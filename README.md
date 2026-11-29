@@ -5,6 +5,10 @@ I use VS Code's run_in_terminal tool to send shell commands to an integrated ter
 
 For one-shot commands, I wait for the output and exit status. I don't type into the terminal UI or read its scrollback directly; I see what the tool returns. File reads and edits normally use separate workspace tools.
 
+### git pollution
+Cleanup: `git for-each-ref --format='delete %(refname)' refs/agents/ | git update-ref --stdin`
+bugreport for no setting: https://github.com/microsoft/vscode/issues/348838
+
 ## Tests
 
 Run the standalone test drivers, lexer/parser corpus checks and bounded differential suite with full compiler and test output:
