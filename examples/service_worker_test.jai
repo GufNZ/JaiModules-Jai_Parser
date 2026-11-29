@@ -635,6 +635,130 @@ test_pressure_and_reserved_shutdown :: () {
 	print("X5 delayed drain/full capacity/reservation negative control \e[92mPASS\e[0m\n");
 }
 
+test_combined_retirement_at_capacity :: () {
+	max_handles :: 4;
+	fixture := open("X5-combined-retirement", max_handles);
+	service := fixture.host.service;
+	session := fixture.session;
+	handle := fixture.host.session;
+
+	old_ticket := submit(fixture, "old :: 1;");
+	observation := await(fixture, old_ticket);
+	assert(observation.update.kind == .PUBLISHED);
+	Service.free_observation(*observation);
+	release(fixture, old_ticket);
+
+	Service.arm_pause(session, .PUBLICATION);
+	ticket := submit(fixture, "replacement :: 2;");
+	assert(Service.await_pause(session, .PUBLICATION));
+	attached_ok, attached := Service.observe_ticket(service, ticket);
+	assert(attached_ok && !attached.terminal);
+	overflow_ok, _, overflow_error := Service.observe_ticket(service, ticket);
+	assert(!overflow_ok && overflow_error.admission.limit == .LIVE_HANDLES);
+
+	mailbox := Service.last_mailbox(session);
+	assert(mailbox.ok && mailbox.syntax.count == 1 && mailbox.syntax[0].snapshot);
+	head := session.head;
+	assert(head && head.references == 1 && head.members.count == 1);
+	head_source := head.members[0].source;
+	provider_source := session.provider.documents[0].overlay.source;
+	assert(head_source && provider_source && head_source != provider_source);
+	assert(!session.registry.free_slots.count && session.registry.slots.count == max_handles);
+	assert(session.registrations.count == max_handles);
+	slots := session.registry.slots.data;
+	registrations := session.registrations.data;
+
+	// The ledger tracks the delegate addresses, which include the owner headers.
+	output_memory := mailbox.syntax.data.(*u8) - size_of(Service.Owned_Allocation);
+	head_memory := head.(*u8) - size_of(Service.Owned_Allocation);
+	head_source_memory := head_source.(*u8) - size_of(Service.Owned_Allocation);
+	provider_source_memory := provider_source.(*u8) - size_of(Service.Owned_Allocation);
+	release_targets: [3]*void = .[head_memory, head_source_memory, provider_source_memory];
+	before_allocations: s64;
+	Service.with_lock(
+		*allocation_ledger.gate,
+		#code {
+			assert(table_contains(*allocation_ledger.sizes, output_memory));
+			for release_targets {
+				assert(table_contains(*allocation_ledger.sizes, it));
+			}
+			before_allocations = allocation_ledger.allocation_attempts;
+			allocation_ledger.reject_allocations = true;
+		}
+	);
+
+	Service.arm_pause(session, .CLEANUP);
+	shutdown_ok, shutdown, shutdown_error := Service.request_shutdown(service, handle);
+	assert(shutdown_ok, "Reserved shutdown failed at full capacity: %.", shutdown_error);
+	assert(shutdown.slot == session.shutdown_registration.slot && shutdown.generation == session.shutdown_registration.generation);
+	Service.resume_pause(session, .PUBLICATION);
+	assert(Service.await_pause(session, .CLEANUP));
+	Service.with_lock(
+		*session.gate,
+		#code {
+			assert(mailbox.consumed && !mailbox.syntax.data && mailbox.retired_output.syntax.count == 1);
+			assert(session.cleanup_pins == 1 && !session.retired_output_head && !session.retired_output_tail);
+			assert(session.lifecycle == .DRAINING);
+		}
+	);
+	wait_ok, waited := Service.wait(service, shutdown, .{clock_identity = service.clock_identity, nanoseconds = 0});
+	assert(wait_ok && waited.timed_out && waited.observation.phase == .DRAINING);
+	Service.free_observation(*waited.observation);
+
+	Service.resume_pause(session, .CLEANUP);
+	observation = await(fixture, shutdown);
+	assert(observation.kind == .SHUTDOWN && session.lifecycle == .STOPPED);
+	Service.free_observation(*observation);
+	observation = await(fixture, attached.waiter);
+	assert(observation.kind == .UPDATE && observation.update.kind == .CANCELLED && observation.update.cancellation == .SHUTDOWN);
+	Service.free_observation(*observation);
+	Service.with_lock(
+		*allocation_ledger.gate,
+		#code {
+			assert(allocation_ledger.allocation_attempts == before_allocations, "Shutdown or output retirement attempted allocation.");
+			assert(!table_contains(*allocation_ledger.sizes, output_memory), "Shutdown did not reclaim the discarded mailbox output.");
+			for release_targets {
+				assert(table_contains(*allocation_ledger.sizes, it));
+			}
+		}
+	);
+
+	// The cancelled update still owns its candidate world. Session release must drop the provider's reference, not the candidate's.
+	assert(session.ledger.live[Service.Limit_Name.LIVE_HANDLES] == max_handles && !session.registry.free_slots.count);
+	source_references := provider_source.references;
+	assert(source_references == 2 && head_source.references == 1);
+	release(fixture, handle);
+	assert(!Service.handle_is_live(*session.registry, handle) && session.registry.free_slots.count == 1);
+	assert(session.registry.free_slots.head == handle.slot && session.ledger.live[Service.Limit_Name.LIVE_HANDLES] == max_handles - 1);
+	assert(session.registry.slots.data == slots && session.registry.slots.count == max_handles);
+	assert(session.registrations.data == registrations && session.registrations.count == max_handles);
+	assert(!session.head && !session.provider.documents[0].overlay.source && !session.provider.documents[0].has_overlay);
+	assert(!session.retired_world_head && !session.retired_world_tail && !session.retired_source_head && !session.retired_source_tail && !session.cleanup_pins);
+	assert(!provider_source.retired_references && !provider_source.next_retired && provider_source.references == source_references - 1);
+	Service.with_lock(
+		*allocation_ledger.gate,
+		#code {
+			assert(allocation_ledger.allocation_attempts == before_allocations, "Session release or its retirement cleanup attempted allocation.");
+			assert(!table_contains(*allocation_ledger.sizes, head_memory) && !table_contains(*allocation_ledger.sizes, head_source_memory));
+			assert(table_contains(*allocation_ledger.sizes, provider_source_memory));
+			allocation_ledger.reject_allocations = false;
+		}
+	);
+
+	release(fixture, attached.waiter);
+	release(fixture, ticket);
+	Service.with_lock(
+		*allocation_ledger.gate,
+		#code {
+			assert(!table_contains(*allocation_ledger.sizes, provider_source_memory), "The cancelled update retained source backing after release.");
+		}
+	);
+	release(fixture, shutdown);
+	assert(!Service.session_of(service, handle) && !service.owned_allocations && !service.owned_bytes);
+	assert_no_owned_allocations();
+	print("X5/X8 combined world/output/source retirement at full handle capacity \e[92mPASS\e[0m\n");
+}
+
 test_registration_and_wait :: () {
 	for 0..2 {
 		fixture := open(tprint("X1-%", it));
@@ -19582,6 +19706,7 @@ main :: () {
 		test_retirement_while_waiting();
 		test_reentrant_dispatch();
 		test_pressure_and_reserved_shutdown();
+		test_combined_retirement_at_capacity();
 		test_drain_allocation_failures();
 		test_drain_output_interleavings();
 		test_drain_output_interleavings(direct = true);

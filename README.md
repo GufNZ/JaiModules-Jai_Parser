@@ -1,5 +1,10 @@
 # Jai_Parser
 
+## VSCode AI note about using the right integrated terminal:
+I use VS Code's run_in_terminal tool to send shell commands to an integrated terminal. Here that's a Cygwin Bash session. The shell can retain its working directory and environment between calls, so I specify the directory explicitly when it matters.
+
+For one-shot commands, I wait for the output and exit status. I don't type into the terminal UI or read its scrollback directly; I see what the tool returns. File reads and edits normally use separate workspace tools.
+
 ## Tests
 
 Run the standalone test drivers, lexer/parser corpus checks and bounded differential suite with full compiler and test output:
