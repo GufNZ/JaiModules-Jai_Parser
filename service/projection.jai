@@ -263,7 +263,7 @@ fill_token_projection :: (projection: *Token_Projection) -> Projection_Fault {
 	parsed := *projection.owner.parsed;
 	source := projection.owner.source;
 
-	projection.tokens = NewArray(parsed.tokens.count, Token_Record, initialized = false);
+	projection.tokens = NewArray(parsed.tokens.count, Token_Record, initialize = false);
 	for * parsed.tokens {
 		failure := project_source_token(*projection.tokens[it_index], it, source);
 		if failure != .NONE {
@@ -272,7 +272,7 @@ fill_token_projection :: (projection: *Token_Projection) -> Projection_Fault {
 	}
 
 
-	projection.synthetic_tokens = NewArray(parsed.synthetic_tokens.count, Synthetic_Token_Record, initialized = false);
+	projection.synthetic_tokens = NewArray(parsed.synthetic_tokens.count, Synthetic_Token_Record, initialize = false);
 	for * parsed.synthetic_tokens {
 		tag_ok, tag := token_tag(it.token.type);
 		if !tag_ok {
@@ -296,7 +296,7 @@ fill_token_projection :: (projection: *Token_Projection) -> Projection_Fault {
 		};
 	}
 
-	projection.recoveries = NewArray(parsed.recovery_records.count, Recovery_Observation, initialized = false);
+	projection.recoveries = NewArray(parsed.recovery_records.count, Recovery_Observation, initialize = false);
 	for parsed.recovery_records {
 		record := *projection.recoveries[it_index];
 		record.* = .{
@@ -321,7 +321,7 @@ fill_token_projection :: (projection: *Token_Projection) -> Projection_Fault {
 	}
 
 
-	projection.diagnostics = NewArray(parsed.diagnostics.count, Raw_Diagnostic, initialized = false);
+	projection.diagnostics = NewArray(parsed.diagnostics.count, Raw_Diagnostic, initialize = false);
 	for * parsed.diagnostics {
 		failure := project_raw_diagnostic(*projection.diagnostics[it_index], it);
 		if failure != .NONE {
@@ -445,7 +445,7 @@ project_raw_diagnostic :: (record: *Raw_Diagnostic, diagnostic: *Parser.Parse_Di
 	}
 
 
-	record.related = NewArray(diagnostic.related_information.count, Raw_Related_Diagnostic, initialized = false);
+	record.related = NewArray(diagnostic.related_information.count, Raw_Related_Diagnostic, initialize = false);
 	for diagnostic.related_information {
 		record.related[it_index] = .{
 			token_span = span_observation(it.span),

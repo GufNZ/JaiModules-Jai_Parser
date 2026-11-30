@@ -732,7 +732,7 @@ apply_source_batch_with_storage :: (
 	}
 
 	for staging.contexts {
-		array_add(*model.contexts, it);
+		append_reserved_provider_entry(*model.contexts, it);
 	}
 
 	for staged: staging.states {
@@ -743,7 +743,7 @@ apply_source_batch_with_storage :: (
 			existing.* = staged.*;
 			free(staged);
 		} else {
-			array_add(*model.documents, staged);
+			append_reserved_provider_entry(*model.documents, staged);
 		}
 	}
 
@@ -752,7 +752,7 @@ apply_source_batch_with_storage :: (
 	model.frontier_counter = counter;
 	model.accepted_frontier = frontier;
 	frontier = .[];
-	array_add(*model.batch_storage, staging.storage);
+	append_reserved_provider_entry(*model.batch_storage, staging.storage);
 	array_free(staging.states);
 	array_free(staging.contexts);
 	array_free(staging.referenced_contexts);
@@ -856,9 +856,37 @@ reject :: (staging: *Batch_Staging, code: Operation_Error_Code) -> bool {
 	return false;
 }
 
-argument :: (staging: *Batch_Staging, rule: Argument_Rule, names: .. string) -> bool {
+append_staging_path :: (staging: *Batch_Staging, field: Path_Step, element: Path_Step) -> bool {
+	if staging.path.allocated - staging.path.count < 2 {
+		staging.error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false;
+	}
+
+
+	staging.path.data[staging.path.count] = field;
+	staging.path.data[staging.path.count + 1] = element;
+	staging.path.count += 2;
+	return true;
+}
+
+append_staging_fields :: (staging: *Batch_Staging, names: []string) -> bool {
+	if names.count > staging.path.allocated - staging.path.count {
+		staging.error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false;
+	}
+
+
 	for names {
-		array_add(*staging.path, .{kind = .FIELD, name = it});
+		staging.path.data[staging.path.count] = .{kind = .FIELD, name = it};
+		staging.path.count += 1;
+	}
+
+	return true;
+}
+
+argument :: (staging: *Batch_Staging, rule: Argument_Rule, names: .. string) -> bool {
+	if !append_staging_fields(staging, names) {
+		return false;
 	}
 
 	staging.error.rule = rule;
@@ -969,11 +997,15 @@ stage_batch :: (staging: *Batch_Staging, batch: Source_Batch) -> bool {
 	staging.contexts.allocated = contexts.count;
 	staging.contexts.allocator = staging.context_list_allocator;
 	for registration: batch.contexts {
-		array_add(
-			*staging.path,
+		if !append_staging_path(
+			staging,
 			.{kind = .FIELD, name = "contexts"},
 			.{kind = .ELEMENT, index = it_index}
-		);
+		) {
+			return false;
+		}
+
+
 		failure, admitted := validate_context_registration(registration.identity, registration.descriptor);
 		if failure != .NONE {
 			return argument(staging, .INVALID_ENCODING);
@@ -1007,7 +1039,11 @@ stage_batch :: (staging: *Batch_Staging, batch: Source_Batch) -> bool {
 		}
 
 
-		array_add(*staging.contexts, admitted);
+		if !append_staging_entry(staging, *staging.contexts, admitted) {
+			return false;
+		}
+
+
 		staging.path.count = 0;
 	}
 
@@ -1032,16 +1068,21 @@ stage_batch :: (staging: *Batch_Staging, batch: Source_Batch) -> bool {
 	staging.referenced_contexts = references;
 	tracked_count := model.documents.count;
 	for event, event_index: batch.events {
-		array_add(
-			*staging.path,
+		if !append_staging_path(
+			staging,
 			.{kind = .FIELD, name = "events"},
 			.{kind = .ELEMENT, index = event_index}
-		);
+		) {
+			return false;
+		}
+
+
 		for 0..event_index - 1 {
 			if bytes_equal(batch.events[it].document, event.document) {
 				return argument(staging, .DUPLICATE, "document");
 			}
 		}
+
 
 		existing := find_document(model, event.document);
 		if !existing {
@@ -1069,11 +1110,15 @@ stage_batch :: (staging: *Batch_Staging, batch: Source_Batch) -> bool {
 		}
 
 		if !used {
-			array_add(
-				*staging.path,
+			if !append_staging_path(
+				staging,
 				.{kind = .FIELD, name = "contexts"},
 				.{kind = .ELEMENT, index = it_index}
-			);
+			) {
+				return false;
+			}
+
+
 			return argument(staging, .INCONSISTENT_BINDING);
 		}
 	}
@@ -1082,8 +1127,29 @@ stage_batch :: (staging: *Batch_Staging, batch: Source_Batch) -> bool {
 	return true;
 }
 
-known_context :: (staging: *Batch_Staging, identity: []u8) -> bool {
-	array_add(*staging.referenced_contexts, identity);
+append_reserved_provider_entry :: (list: *[..]$T, entry: T) {
+	assert(list.count < list.allocated);
+	(list.data + list.count).* = entry;
+	list.count += 1;
+}
+
+append_staging_entry :: (staging: *Batch_Staging, list: *[..]$T, entry: T) -> bool {
+	if list.count >= list.allocated {
+		staging.error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false;
+	}
+
+
+	append_reserved_provider_entry(list, entry);
+	return true;
+}
+
+require_staging_context :: (staging: *Batch_Staging, identity: []u8, names: ..string) -> bool {
+	if !append_staging_entry(staging, *staging.referenced_contexts, identity) {
+		return false;
+	}
+
+
 	if has_context(staging.model, identity) {
 		return true;
 	}
@@ -1096,7 +1162,7 @@ known_context :: (staging: *Batch_Staging, identity: []u8) -> bool {
 	}
 
 
-	return false;
+	return argument(staging, .INCONSISTENT_BINDING, ..names);
 }
 
 // A host-issued key under this provider's namespace and policy version:
@@ -1123,9 +1189,10 @@ expected_equal :: (a: Expected_Provider_State, b: Expected_Provider_State) -> bo
 
 stage_source :: (staging: *Batch_Staging, input: Source_Input, names: .. string) -> *Source_Backing {
 	if input.kind != .INLINE_BYTES {
-		for names {
-			array_add(*staging.path, .{kind = .FIELD, name = it});
+		if !append_staging_fields(staging, names) {
+			return null;
 		}
+
 
 		capability(staging, "PROVIDER_LEASE");
 		return null;
@@ -1164,8 +1231,8 @@ valid_provenance :: (staging: *Batch_Staging, provenance: Observation_Provenance
 
 // Applies a disk observation to `state.disk`, checking its revision claim against the bytes rather than trusting it:
 stage_disk :: (staging: *Batch_Staging, state: *Document_State, observation: Disk_Observation, resulting: []u8) -> bool {
-	if !known_context(staging, observation.syntax_context) {
-		return argument(staging, .INCONSISTENT_BINDING, "disk", "context");
+	if !require_staging_context(staging, observation.syntax_context, "disk", "context") {
+		return false;
 	}
 
 
@@ -1286,11 +1353,15 @@ stage_edited_source :: (staging: *Batch_Staging, source: *Source_Backing, edits:
 
 	for edit: edits {
 		if edit.start_byte > edit.end_byte || edit.end_byte > xx current.count {
-			array_add(
-				*staging.path,
+			if !append_staging_path(
+				staging,
 				.{kind = .FIELD, name = "edits"},
 				.{kind = .ELEMENT, index = it_index}
-			);
+			) {
+				return null;
+			}
+
+
 			argument(staging, .OUT_OF_RANGE);
 			return null;
 		}
@@ -1403,8 +1474,8 @@ stage_event :: (staging: *Batch_Staging, event: Document_Event, existing: *Docum
 	}
 
 
-	if !known_context(staging, event.source_context) {
-		return argument(staging, .INCONSISTENT_BINDING, "source_context");
+	if !require_staging_context(staging, event.source_context, "source_context") {
+		return false;
 	}
 
 
@@ -1418,7 +1489,12 @@ stage_event :: (staging: *Batch_Staging, event: Document_Event, existing: *Docum
 
 	state := state_storage.data;
 	state.* = .{};
-	array_add(*staging.states, state);
+	if !append_staging_entry(staging, *staging.states, state) {
+		free(state,, staging.state_allocator);
+		return false;
+	}
+
+
 	revisions_ok, used_revisions := try_source_batch_revisions(existing, staging.revision_allocator);
 	if !revisions_ok {
 		staging.error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
@@ -1574,6 +1650,5 @@ stage_event :: (staging: *Batch_Staging, event: Document_Event, existing: *Docum
 	}
 
 
-	array_add(*state.used_revisions, state.provider_revision);
-	return true;
+	return append_staging_entry(staging, *state.used_revisions, state.provider_revision);
 }

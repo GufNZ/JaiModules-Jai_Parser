@@ -33,7 +33,7 @@ append_framed :: (bytes: *[..]u8, value: []u8) {
 
 little_endian :: (value: u64, width: s64) -> []u8 {
 	assert(width >= 1 && width <= 8);
-	result := NewArray(width, u8, initialized = false);
+	result := NewArray(width, u8, initialize = false);
 	for 0..width - 1 {
 		result[it] = xx ((value >> (8 * it)) & 0xFF);
 	}
@@ -139,7 +139,7 @@ v_enum :: (schema: []u8, tag: string) -> []u8 {
 
 #scope_file
 with_leading :: (leading: [][]u8, rest: [][]u8) -> [][]u8 {
-	all := NewArray(leading.count + rest.count, []u8, initialized = false,, temp);
+	all := NewArray(leading.count + rest.count, []u8, initialize = false,, temp);
 	for leading {
 		all[it_index] = it;
 	}

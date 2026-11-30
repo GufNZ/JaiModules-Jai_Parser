@@ -82,7 +82,23 @@ issue_session :: (incarnation: *Service_Incarnation) -> bool, Session_Identities
 	}
 
 
-	return true, .{session = xx make_key("session", incarnation.namespace, little_endian(token, 8,, temp))};
+	identity_ok, identity := try_session_identity(context.allocator, incarnation.namespace, token);
+	return identity_ok, .{session = identity};
+}
+
+try_session_identity :: (allocator: Allocator, namespace: []u8, token: u64) -> (bool, Session_ID) {
+	ok, key := try_token_identity(allocator, "session", namespace, token);
+	return ok, xx key;
+}
+
+try_token_identity :: (allocator: Allocator, tag: string, parent: []u8, token: u64) -> (bool, []u8) {
+	bytes: [8]u8;
+	for 0..7 {
+		bytes[it] = xx ((token >> (it * 8)) & 0xFF);
+	}
+
+	ok, key := try_output_key(allocator, tag, parent, bytes);
+	return ok, key;
 }
 
 issue_world :: (identities: *Session_Identities) -> bool, World_ID {
@@ -92,7 +108,8 @@ issue_world :: (identities: *Session_Identities) -> bool, World_ID {
 	}
 
 
-	return true, xx make_key("world", xx identities.session, little_endian(token, 8));
+	identity_ok, identity := try_token_identity(context.allocator, "world", xx identities.session, token);
+	return identity_ok, xx identity;
 }
 
 issue_result :: (identities: *Session_Identities) -> bool, Result_ID {
@@ -102,7 +119,8 @@ issue_result :: (identities: *Session_Identities) -> bool, Result_ID {
 	}
 
 
-	return true, xx make_key("result", xx identities.session, little_endian(token, 8));
+	identity_ok, identity := try_token_identity(context.allocator, "result", xx identities.session, token);
+	return identity_ok, xx identity;
 }
 
 issue_operation :: (identities: *Session_Identities) -> bool, Operation_ID {
@@ -112,7 +130,8 @@ issue_operation :: (identities: *Session_Identities) -> bool, Operation_ID {
 	}
 
 
-	return true, xx make_key("operation", xx identities.session, little_endian(token, 8));
+	identity_ok, identity := try_token_identity(context.allocator, "operation", xx identities.session, token);
+	return identity_ok, xx identity;
 }
 
 Handle_Kind :: enum u8 {
@@ -137,6 +156,32 @@ register_handle :: (registry: *Handle_Registry, $kind: Handle_Kind) -> bool, Han
 		return true, .{session = registry.session, slot = slot, generation = entry.generation, owner_service = registry.owner_service, owner_token = registry.owner_token};
 	}
 
+
+	if registry.slots.count == registry.slots.allocated {
+		capacity := registry.slots.allocated;
+		if capacity >= S64_MAX / size_of(Registration_Slot) {
+			return false, .{};
+		}
+
+
+		capacity += min(max(capacity, 4), S64_MAX / size_of(Registration_Slot) - capacity);
+		allocator := ifx registry.slots.allocator.proc then registry.slots.allocator else context.allocator;
+		ok, storage := try_output_array(allocator, capacity, Registration_Slot);
+		if !ok {
+			return false, .{};
+		}
+
+
+		previous := registry.slots.data;
+		if registry.slots.count {
+			memcpy(storage.data, previous, registry.slots.count * size_of(Registration_Slot));
+		}
+
+		registry.slots.data = storage.data;
+		registry.slots.allocated = storage.count;
+		registry.slots.allocator = allocator;
+		free(previous,, allocator);
+	}
 
 	array_add(*registry.slots, .{generation = 1, kind = kind, live = true});
 	return true, .{session = registry.session, slot = xx (registry.slots.count - 1), generation = 1, owner_service = registry.owner_service, owner_token = registry.owner_token};

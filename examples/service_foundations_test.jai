@@ -201,6 +201,11 @@ hex :: (digest: Service.Digest_128) -> string {
 	return builder_to_string(*builder,, temp);
 }
 
+reject_identity_allocation :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {
+	assert(mode == .ALLOCATE);
+	return null;
+}
+
 test_identities :: () {
 	authority := "test-authority".([]u8);
 	incarnation := Service.make_service_incarnation(authority, 7);
@@ -211,8 +216,28 @@ test_identities :: () {
 	ok_a, session_a := Service.issue_session(*incarnation);
 	ok_b, session_b := Service.issue_session(*incarnation);
 	assert(ok_a && ok_b && !Service.bytes_equal(xx session_a.session, xx session_b.session));
-	_, world := Service.issue_world(*session_a);
-	_, result := Service.issue_result(*session_a);
+	{
+		push_allocator(.{proc = reject_identity_allocation});
+		world_ok, rejected := Service.issue_world(*session_a);
+		assert(!world_ok && !rejected.count && session_a.world_counter.next == 2);
+	}
+
+	world_ok, world := Service.issue_world(*session_a);
+	assert(world_ok && session_a.world_counter.next == 3);
+	key := Service.make_key("world", session_a.session.([]u8), Service.little_endian(2, 8,, temp));
+	assert(Service.bytes_equal(world.([]u8), key));
+	free(key.data);
+	{
+		push_allocator(.{proc = reject_identity_allocation});
+		result_ok, rejected := Service.issue_result(*session_a);
+		assert(!result_ok && !rejected.count && session_a.result_counter.next == 2);
+	}
+
+	result_ok, result := Service.issue_result(*session_a);
+	assert(result_ok && session_a.result_counter.next == 3);
+	result_key := Service.make_key("result", session_a.session.([]u8), Service.little_endian(2, 8,, temp));
+	assert(Service.bytes_equal(result.([]u8), result_key));
+	free(result_key.data);
 	assert(!Service.bytes_equal(xx world, xx result), "\e[91mEqual tokens in different domains must stay distinct.\e[0m");
 
 	counter := Service.Identity_Counter.{next = Service.U64_MAX - 1};
@@ -231,6 +256,13 @@ reject_registry_allocation :: (mode: Allocator_Mode, size: s64, old_size: s64, o
 test_handle_registry :: () {
 	registry: Service.Handle_Registry;
 	registry.session = xx "session-a".([]u8);
+	defer array_free(registry.slots);
+
+	{
+		push_allocator(.{proc = reject_identity_allocation});
+		allocated, rejected := Service.register_handle(*registry, .WORLD);
+		assert(!allocated && !rejected.generation && !registry.slots.count && !registry.slots.data);
+	}
 
 	ok, world := Service.register_handle(*registry, .WORLD);
 	assert(ok && world.slot == 0 && world.generation == 1 && Service.handle_is_live(*registry, world));
@@ -275,6 +307,21 @@ test_handle_registry :: () {
 		assert(second_ok && second.slot == ticket.slot && second.generation == ticket.generation + 1);
 		assert(!registry.free_slots.count && registry.slots.count == 3);
 	}
+
+	while registry.slots.count < registry.slots.allocated {
+		assert(Service.register_handle(*registry, .TICKET));
+	}
+
+	before := registry.slots;
+	registry.slots.allocator = .{proc = reject_identity_allocation};
+	allocated, rejected := Service.register_handle(*registry, .RESULT);
+	registry.slots.allocator = before.allocator;
+	assert(!allocated && !rejected.generation && !registry.free_slots.count);
+	assert(registry.slots.data == before.data && registry.slots.count == before.count && registry.slots.allocated == before.allocated);
+	assert(registry.slots[world.slot].retired && registry.slots[world.slot].generation == Service.U64_MAX);
+	assert(registry.slots[ticket.slot].live && registry.slots[ticket.slot].generation == ticket.generation + 1);
+	retry_ok, retried := Service.register_handle(*registry, .RESULT);
+	assert(retry_ok && retried.slot == xx before.count && retried.generation == 1);
 }
 
 test_limits :: () {

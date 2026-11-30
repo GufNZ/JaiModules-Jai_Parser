@@ -28,6 +28,7 @@ Allocation_Ledger :: struct {
 	sizes: Table(*void, s64);
 	live_bytes: s64;
 	allocation_attempts: s64;
+	fail_allocation_at: s64;
 	reject_allocations: bool;
 	directory_retirement: *Directory_Retirement;
 	pool_cleanup: *Pool_Cleanup_Probe;
@@ -134,7 +135,7 @@ spy_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *vo
 		#code {
 			if mode == .ALLOCATE || mode == .RESIZE {
 				ledger.allocation_attempts += 1;
-				if ledger.reject_allocations {
+				if ledger.reject_allocations || ledger.allocation_attempts == ledger.fail_allocation_at {
 					return null;
 				}
 			}
@@ -667,9 +668,18 @@ test_combined_retirement_at_capacity :: () {
 	assert(session.registrations.count == max_handles);
 	slots := session.registry.slots.data;
 	registrations := session.registrations.data;
+	completions := session.completions.data;
+	completion_count := session.completions.count;
+	queued_world: *Service.World;
+	{
+		push_allocator(Service.owner_allocator(session));
+		queued_world = New(Service.World);
+		queued_world.references = 1;
+	}
 
 	// The ledger tracks the delegate addresses, which include the owner headers.
 	output_memory := mailbox.syntax.data.(*u8) - size_of(Service.Owned_Allocation);
+	queued_world_memory := queued_world.(*u8) - size_of(Service.Owned_Allocation);
 	head_memory := head.(*u8) - size_of(Service.Owned_Allocation);
 	head_source_memory := head_source.(*u8) - size_of(Service.Owned_Allocation);
 	provider_source_memory := provider_source.(*u8) - size_of(Service.Owned_Allocation);
@@ -679,6 +689,7 @@ test_combined_retirement_at_capacity :: () {
 		*allocation_ledger.gate,
 		#code {
 			assert(table_contains(*allocation_ledger.sizes, output_memory));
+			assert(table_contains(*allocation_ledger.sizes, queued_world_memory));
 			for release_targets {
 				assert(table_contains(*allocation_ledger.sizes, it));
 			}
@@ -687,10 +698,33 @@ test_combined_retirement_at_capacity :: () {
 		}
 	);
 
-	Service.arm_pause(session, .CLEANUP);
+	Service.with_lock(
+		*session.gate,
+		#code {
+			Service.release_world(session, queued_world);
+			assert(session.retired_world_head == queued_world && session.retired_world_tail == queued_world);
+			assert(!session.registrations[attached.waiter.slot].terminal);
+		}
+	);
 	shutdown_ok, shutdown, shutdown_error := Service.request_shutdown(service, handle);
 	assert(shutdown_ok, "Reserved shutdown failed at full capacity: %.", shutdown_error);
 	assert(shutdown.slot == session.shutdown_registration.slot && shutdown.generation == session.shutdown_registration.generation);
+	Service.with_lock(
+		*session.gate,
+		#code {
+			assert(session.lifecycle == .DRAINING && !session.shutdown.terminal);
+			assert(!session.retired_world_head && !session.retired_world_tail && !session.cleanup_pins);
+			assert(session.completions.data == completions && session.completions.count == completion_count + 1);
+		}
+	);
+	Service.with_lock(
+		*allocation_ledger.gate,
+		#code {
+			assert(allocation_ledger.allocation_attempts == before_allocations);
+			assert(!table_contains(*allocation_ledger.sizes, queued_world_memory));
+		}
+	);
+	Service.arm_pause(session, .CLEANUP);
 	Service.resume_pause(session, .PUBLICATION);
 	assert(Service.await_pause(session, .CLEANUP));
 	Service.with_lock(
@@ -701,17 +735,38 @@ test_combined_retirement_at_capacity :: () {
 			assert(session.lifecycle == .DRAINING);
 		}
 	);
-	wait_ok, waited := Service.wait(service, shutdown, .{clock_identity = service.clock_identity, nanoseconds = 0});
-	assert(wait_ok && waited.timed_out && waited.observation.phase == .DRAINING);
+	wait_ok, waited := Service.wait(service, shutdown, .{
+		clock_identity = service.clock_identity,
+		nanoseconds = 0,
+	});
+	assert(wait_ok && waited.timed_out && waited.observation.kind == .PENDING && waited.observation.phase == .DRAINING);
+	assert(Service.bytes_equal(waited.observation.operation_identity.([]u8), session.shutdown.identity.([]u8)));
 	Service.free_observation(*waited.observation);
 
 	Service.resume_pause(session, .CLEANUP);
-	observation = await(fixture, shutdown);
-	assert(observation.kind == .SHUTDOWN && session.lifecycle == .STOPPED);
-	Service.free_observation(*observation);
-	observation = await(fixture, attached.waiter);
-	assert(observation.kind == .UPDATE && observation.update.kind == .CANCELLED && observation.update.cancellation == .SHUTDOWN);
-	Service.free_observation(*observation);
+	Service.with_lock(
+		*session.gate,
+		#code {
+			for 1..10 {
+				if session.lifecycle == .STOPPED {
+					break;
+				}
+
+				Service.wait_changed(session, 1_000_000_000);
+			}
+
+			assert(session.lifecycle == .STOPPED && session.shutdown.terminal);
+			assert(Service.handle_is_live(*session.registry, attached.waiter));
+			registration := session.registrations[attached.waiter.slot];
+			assert(registration.terminal && registration.observation.kind == .UPDATE);
+			assert(registration.observation.update.kind == .CANCELLED && registration.observation.update.cancellation == .SHUTDOWN);
+		}
+	);
+	poll_ok, stopped := Service.poll(service, shutdown);
+	assert(poll_ok && stopped.kind == .SHUTDOWN);
+	assert(Service.bytes_equal(stopped.operation_identity.([]u8), session.shutdown.identity.([]u8)));
+	Service.free_observation(*stopped);
+
 	Service.with_lock(
 		*allocation_ledger.gate,
 		#code {
@@ -1018,6 +1073,7 @@ free_records :: (records: []Service.Completion_Record, allocator: Allocator = co
 Output_Action :: enum {
 	NONE;
 	RELEASE_WAITER;
+	POLL_WAITER;
 	RELEASE_TICKET;
 	OTHER_DRAIN;
 	RELEASE_SESSION;
@@ -1077,6 +1133,8 @@ Output_Action :: enum {
 Output_Interleaving :: struct {
 	drain: Drain_Fixture;
 	action: Output_Action;
+	waiter_allocator: Allocator;
+	waiter_backing_memory: *void;
 	ok: bool;
 	replacement: Service.Handle(.RESULT);
 	replacement_world: Service.Handle(.WORLD);
@@ -1170,6 +1228,17 @@ output_interleaving_job :: (thread: *Thread) -> s64 {
 				assert(started.kind == .AVAILABLE);
 				job.replacement = started.result;
 			}
+
+		case .POLL_WAITER;
+			ok, observation, error := Service.poll(fixture.host.service, job.drain.first,, job.waiter_allocator);
+			job.ok = !ok && error.code == .INVALID_HANDLE;
+			Service.free_observation(*observation,, job.waiter_allocator);
+			Service.with_lock(
+				*allocation_ledger.gate,
+				#code {
+					assert(table_contains(*allocation_ledger.sizes, job.waiter_backing_memory));
+				}
+			);
 
 		case .OTHER_DRAIN;
 			job.ok, job.records = Service.drain_completions(fixture.host.service, fixture.host.session, 8);
@@ -1796,20 +1865,48 @@ close_output_probe :: (probe: *Output_Probe) {
 	destroy(*probe.backing.gate);
 }
 
-test_drain_allocation_failures :: () {
+test_drain_allocation_failures :: (owner_snapshot := false) {
 	drain := prepared_drain("X5-output-failures");
 	probe: Output_Probe;
 	allocator := open_output_probe(*probe);
 	fail_at: s64 = 1;
 	while true {
-		probe.fail_at = fail_at;
+		probe.fail_at = ifx !owner_snapshot then fail_at;
 		probe.allocations = 0;
+		before_attempts: s64;
+		before_bytes: s64;
+		before_count: s64;
+		if owner_snapshot {
+			Service.with_lock(
+				*allocation_ledger.gate,
+				#code {
+					before_attempts = allocation_ledger.allocation_attempts;
+					before_bytes = allocation_ledger.live_bytes;
+					before_count = allocation_ledger.sizes.count;
+					allocation_ledger.fail_allocation_at = before_attempts + fail_at;
+				}
+			);
+		}
+
 		ok, records, error := Service.drain_completions(
 			drain.fixture.host.service,
 			drain.fixture.host.session,
 			8
 			,, allocator
 		);
+		if owner_snapshot {
+			Service.with_lock(
+				*allocation_ledger.gate,
+				#code {
+					allocation_ledger.fail_allocation_at = 0;
+					assert(allocation_ledger.allocation_attempts - before_attempts == fail_at - xx ok);
+					assert(allocation_ledger.live_bytes == before_bytes && allocation_ledger.sizes.count == before_count);
+				}
+			);
+
+			assert(ok == !!probe.allocations);
+		}
+
 		if ok {
 			assert(records.count == 2 && probe.allocations == fail_at - 1);
 			assert(records[0].registration.slot == drain.first.slot && records[1].registration.slot == drain.second.slot);
@@ -1839,7 +1936,7 @@ test_drain_allocation_failures :: () {
 
 	close_output_probe(*probe);
 	finish_drain(drain);
-	print("X5 every caller-output allocation failure preserves readiness \e[92mPASS\e[0m\n");
+	print("X5 every drain allocation failure preserves readiness (owner snapshot = %) \e[92mPASS\e[0m\n", owner_snapshot);
 }
 
 test_drain_output_interleavings :: (direct := false) {
@@ -1892,10 +1989,20 @@ test_observer_output_failures :: () {
 		drain := prepared_drain(tprint("X1-observer-failure-%", use_wait));
 		probe: Output_Probe;
 		allocator := open_output_probe(*probe);
+		before_attempts: s64;
+		Service.with_lock(
+			*allocation_ledger.gate,
+			#code {
+				before_attempts = allocation_ledger.allocation_attempts;
+				allocation_ledger.reject_allocations = true;
+			}
+		);
+
 		fail_at: s64 = 1;
 		while true {
 			probe.fail_at = fail_at;
 			probe.allocations = 0;
+
 			ok: bool;
 			observation: Service.Observation;
 			error: Service.Operation_Error;
@@ -1932,11 +2039,57 @@ test_observer_output_failures :: () {
 			assert(fail_at < 100);
 		}
 
+		Service.with_lock(
+			*allocation_ledger.gate,
+			#code {
+				allocation_ledger.reject_allocations = false;
+				assert(allocation_ledger.allocation_attempts == before_attempts);
+			}
+		);
+
 		close_output_probe(*probe);
 		finish_drain(drain);
 	}
 
-	print("X1 every poll/wait output allocation failure preserves terminal state \e[92mPASS\e[0m\n");
+	print("X1 waiter poll/wait caller allocation failures preserve terminal state without owner allocations \e[92mPASS\e[0m\n");
+}
+
+test_ticket_observation_without_owner_copy :: () {
+	drain := prepared_output_read(.TERMINAL_TICKET);
+	service := drain.fixture.host.service;
+	before_attempts: s64;
+	Service.with_lock(
+		*allocation_ledger.gate,
+		#code {
+			before_attempts = allocation_ledger.allocation_attempts;
+			allocation_ledger.reject_allocations = true;
+		}
+	);
+
+	poll_ok, polled := Service.poll(service, drain.ticket);
+	assert(poll_ok && polled.kind == .UPDATE && polled.update.kind == .PUBLISHED);
+	waited := await(drain.fixture, drain.ticket);
+	assert(waited.kind == .UPDATE && waited.update.kind == .PUBLISHED);
+	observe_ok, observed := Service.observe_ticket(service, drain.ticket);
+	assert(observe_ok && observed.terminal && observed.observation.update.kind == .PUBLISHED);
+	assert(Service.bytes_equal(polled.operation_identity.([]u8), waited.operation_identity.([]u8)));
+	assert(Service.bytes_equal(polled.operation_identity.([]u8), observed.observation.operation_identity.([]u8)));
+	assert(Service.bytes_equal(polled.provider_frontier, observed.observation.provider_frontier));
+	assert(polled.documents.count == 1 && observed.observation.documents.count == 1);
+	assert(Service.bytes_equal(polled.documents[0], observed.observation.documents[0]));
+	Service.free_observation(*polled);
+	Service.free_observation(*waited);
+	Service.free_observation(*observed.observation);
+	Service.with_lock(
+		*allocation_ledger.gate,
+		#code {
+			allocation_ledger.reject_allocations = false;
+			assert(allocation_ledger.allocation_attempts == before_attempts);
+		}
+	);
+
+	finish_drain(drain);
+	print("X1 terminal ticket exports need no owner snapshot \e[92mPASS\e[0m\n");
 }
 
 test_observer_output_retirement :: (direct := false) {
@@ -1970,6 +2123,50 @@ test_observer_output_retirement :: (direct := false) {
 	}
 
 	print("X3 poll/wait caller allocation permits retirement and reuse (direct = %) \e[92mPASS\e[0m\n", direct);
+}
+
+test_nested_waiter_output_retirement :: () {
+	drain := prepared_drain("X3-nested-waiter-retirement");
+	backing_memory: *void;
+	Service.with_lock(
+		*drain.fixture.session.gate,
+		#code {
+			registration := drain.fixture.session.registrations[drain.first.slot];
+			assert(registration.terminal);
+			backing_memory = registration.observation.operation_identity.data - size_of(Service.Owned_Allocation);
+		}
+	);
+
+	inner := Output_Probe.{direct = true, job = .{drain = drain, action = .RELEASE_WAITER}};
+	inner_allocator := open_output_probe(*inner);
+	outer := Output_Probe.{
+		direct = true,
+		job = .{
+			drain = drain,
+			action = .POLL_WAITER,
+			waiter_allocator = inner_allocator,
+			waiter_backing_memory = backing_memory,
+		},
+	};
+
+	outer_allocator := open_output_probe(*outer);
+	ok, observation, error := Service.poll(drain.fixture.host.service, drain.first,, outer_allocator);
+	assert(outer.gate_progress && outer.job.ok && !ok && error.code == .INVALID_HANDLE);
+	assert(inner.gate_progress && inner.job.ok);
+	assert(inner.job.replacement.slot == drain.first.slot && inner.job.replacement.generation != drain.first.generation);
+	Service.with_lock(
+		*allocation_ledger.gate,
+		#code {
+			assert(!table_contains(*allocation_ledger.sizes, backing_memory));
+		}
+	);
+
+	Service.free_observation(*observation,, outer_allocator);
+	close_output_probe(*outer);
+	close_output_probe(*inner);
+	release(drain.fixture, inner.job.replacement);
+	finish_drain(drain, first_released = true);
+	print("X3 overlapping waiter exports survive retirement and slot reuse \e[92mPASS\e[0m\n");
 }
 
 test_drain_output_negative_controls :: () {
@@ -2386,6 +2583,46 @@ test_description_output_failures :: () {
 
 	probe: Output_Probe;
 	allocator := open_output_probe(*probe);
+	owner_fail_at: s64 = 1;
+	while true {
+		before_attempts: s64;
+		before_bytes: s64;
+		before_count: s64;
+		Service.with_lock(
+			*allocation_ledger.gate,
+			#code {
+				before_attempts = allocation_ledger.allocation_attempts;
+				before_bytes = allocation_ledger.live_bytes;
+				before_count = allocation_ledger.sizes.count;
+				allocation_ledger.fail_allocation_at = before_attempts + owner_fail_at;
+			}
+		);
+
+		ok, description, error := Service.describe_session(drain.fixture.host.service, drain.fixture.host.session,, allocator);
+		Service.with_lock(
+			*allocation_ledger.gate,
+			#code {
+				allocation_ledger.fail_allocation_at = 0;
+				assert(allocation_ledger.allocation_attempts - before_attempts == owner_fail_at - xx ok);
+				assert(allocation_ledger.live_bytes == before_bytes && allocation_ledger.sizes.count == before_count);
+			}
+		);
+
+		if ok {
+			assert(owner_fail_at > 15 && !!probe.allocations);
+			assert_description_copy(description, expected);
+			Service.free_description(*description,, allocator);
+			break;
+		}
+
+
+		assert(error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED);
+		assert(!description.session_identity.count && !description.tracked_document_states.count);
+		assert(!probe.allocations && !probe.backing.live_bytes && !probe.backing.sizes.count);
+		owner_fail_at += 1;
+		assert(owner_fail_at < 100);
+	}
+
 	fail_at: s64 = 1;
 	while true {
 		probe.fail_at = fail_at;
@@ -2415,7 +2652,7 @@ test_description_output_failures :: () {
 	Service.free_description(*expected);
 	close_output_probe(*probe);
 	finish_drain(drain);
-	print("X5 every description allocation failure and deep-copy isolation \e[92mPASS\e[0m\n");
+	print("X5 every owner and caller description allocation failure and deep-copy isolation \e[92mPASS\e[0m\n");
 }
 
 test_description_output_interleavings :: (direct := false) {
@@ -3823,7 +4060,8 @@ test_source_candidate_join_admission :: (
 
 						assert(Service.take(session, .LIVE_HANDLES, .IN_FLIGHT_OPERATIONS));
 						operation := Service.new_update_operation(session, world.frontier, array_copy(original.update_data.documents));
-						joined = Service.register(session, .TICKET, .{operation = operation});
+						assert(!!operation);
+						joined = Service.register(session, .TICKET, .{operation = operation}, allow_unprepared = true);
 						operation.registrations += 1;
 						Service.with_lock(
 							*allocation_ledger.gate,
@@ -12092,7 +12330,24 @@ test_terminal_query_owner_backing :: () {
 		while true {
 			probe.allocations = 0;
 			probe.fail_at = fail_at;
+			before_attempts: s64;
+			Service.with_lock(
+				*allocation_ledger.gate,
+				#code {
+					before_attempts = allocation_ledger.allocation_attempts;
+					allocation_ledger.fail_allocation_at = before_attempts + 2;
+				}
+			);
+
 			ok, output, error := Service.query(fixture.host.service, test.request,, allocator);
+			Service.with_lock(
+				*allocation_ledger.gate,
+				#code {
+					allocation_ledger.fail_allocation_at = 0;
+					assert(allocation_ledger.allocation_attempts == before_attempts + 1);
+				}
+			);
+
 			Service.with_lock(
 				*fixture.session.gate,
 				#code {
@@ -17972,7 +18227,43 @@ test_shutdown_identity_exhaustion :: () {
 				assert(session.ledger.live[it_index] == it && session.ledger.reserved[it_index] == before.reserved[it_index]);
 			}
 
-			session.identities.operation_counter.next = Service.U64_MAX - 1;
+			session.identities.operation_counter.next = Service.U64_MAX - 2;
+			session.faults.allocate_shutdown_backing = true;
+		}
+	);
+
+	before_attempts: s64;
+	before_bytes: s64;
+	Service.with_lock(
+		*allocation_ledger.gate,
+		#code {
+			before_attempts = allocation_ledger.allocation_attempts;
+			before_bytes = allocation_ledger.live_bytes;
+			allocation_ledger.fail_allocation_at = before_attempts + 1;
+		}
+	);
+
+	key_ok, failed_shutdown, key_error := Service.request_shutdown(fixture.host.service, fixture.host.session);
+	assert(!key_ok && !failed_shutdown.owner_token && key_error.code == .ADMISSION_DENIED && key_error.admission.kind == .RESOURCE_EXHAUSTED);
+	Service.with_lock(
+		*allocation_ledger.gate,
+		#code {
+			allocation_ledger.fail_allocation_at = 0;
+			assert(allocation_ledger.allocation_attempts == before_attempts + 1 && allocation_ledger.live_bytes == before_bytes);
+		}
+	);
+
+	Service.with_lock(
+		*session.gate,
+		#code {
+			assert(session.lifecycle == .OPEN && !session.shutdown);
+			assert(!Service.handle_is_live(*session.registry, session.shutdown_registration));
+			assert(session.identities.operation_counter.next == Service.U64_MAX - 1);
+			for before.live {
+				assert(session.ledger.live[it_index] == it && session.ledger.reserved[it_index] == before.reserved[it_index]);
+			}
+
+			session.faults.allocate_shutdown_backing = false;
 		}
 	);
 
@@ -17987,7 +18278,7 @@ test_shutdown_identity_exhaustion :: () {
 	Service.free_observation(*observation);
 	release(fixture, last);
 	close(fixture);
-	print("X5 first-shutdown identity exhaustion/no mutation/final token canonical encoding \e[92mPASS\e[0m\n");
+	print("X5 first-shutdown identity rejection/exhaustion/no admission mutation/final token canonical encoding \e[92mPASS\e[0m\n");
 }
 
 Provider_Error_Case :: enum {
@@ -18595,6 +18886,34 @@ test_open_output_failures :: () {
 		assert_no_owned_allocations();
 	}
 
+	for 1..2 {
+		fail_at := it;
+		before_attempts: s64;
+		Service.with_lock(
+			*allocation_ledger.gate,
+			#code {
+				before_attempts = allocation_ledger.allocation_attempts;
+				allocation_ledger.fail_allocation_at = before_attempts + fail_at;
+			}
+		);
+
+		token := service.incarnation.session_counter.next;
+		ok, opened, error := Service.open_session(service, options,, allocator);
+		Service.with_lock(
+			*allocation_ledger.gate,
+			#code {
+				allocation_ledger.fail_allocation_at = 0;
+				assert(allocation_ledger.allocation_attempts == before_attempts + fail_at);
+			}
+		);
+
+		assert(!ok && error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED);
+		assert(!opened.session.generation && !opened.description.session_identity.count && !probe.allocations);
+		assert(service.incarnation.session_counter.next == token + 1);
+		assert(!service.sessions.count && !service.owned_allocations && !service.owned_bytes);
+		assert_no_owned_allocations();
+	}
+
 	service.fail_worker_startup = true;
 	started, failed_start, start_error := Service.open_session(service, options,, allocator);
 	assert(!started && start_error.code == .ADMISSION_DENIED && start_error.admission.kind == .RESOURCE_EXHAUSTED);
@@ -18614,6 +18933,9 @@ test_open_output_failures :: () {
 		if ok {
 			assert(fail_at == 6 && probe.allocations == 5);
 			assert(service.sessions.count == 1 && opened.session.generation == 1);
+			key := Service.make_key("session", service.incarnation.namespace, Service.little_endian(token, 8,, temp));
+			assert(opened.session.owner_token == token && Service.bytes_equal(opened.session.session.([]u8), key));
+			free(key.data);
 			described, expected := Service.describe_session(service, opened.session);
 			assert(described);
 			assert_description_copy(opened.description, expected);
@@ -18770,6 +19092,15 @@ test_world_output_failures :: () {
 		kind := it;
 		drain := prepared_world_output(kind);
 		selector := world_output_selector(drain, kind);
+		before_attempts: s64;
+		Service.with_lock(
+			*allocation_ledger.gate,
+			#code {
+				before_attempts = allocation_ledger.allocation_attempts;
+				allocation_ledger.reject_allocations = true;
+			}
+		);
+
 		ok, expected := Service.acquire_world(drain.fixture.host.service, selector);
 		assert(ok && expected.kind != .ACQUIRED);
 		live_handles := drain.fixture.session.ledger.live[Service.Limit_Name.LIVE_HANDLES];
@@ -18799,6 +19130,14 @@ test_world_output_failures :: () {
 		}
 
 
+		Service.with_lock(
+			*allocation_ledger.gate,
+			#code {
+				allocation_ledger.reject_allocations = false;
+				assert(allocation_ledger.allocation_attempts == before_attempts);
+			}
+		);
+
 		close_output_probe(*probe);
 		free_world_output(*expected);
 		if selector.kind == .HEAD {
@@ -18808,7 +19147,7 @@ test_world_output_failures :: () {
 		finish_drain(drain, held = true);
 	}
 
-	print("X5 every world-acquisition descriptive allocation failure \e[92mPASS\e[0m\n");
+	print("X5 world-acquisition caller allocation failures without owner snapshots \e[92mPASS\e[0m\n");
 }
 
 test_world_output_retirement :: (direct := false) {
@@ -19577,6 +19916,48 @@ test_source_batch_pool_checks :: () {
 	test_source_registration_interleavings(direct = true, negative_control = true, pool = true, pool_retirement = true);
 }
 
+test_worker_syntax_backing_failure :: () {
+	fixture := open("X5-worker-syntax-backing");
+	session := fixture.session;
+	Service.arm_pause(session, .SELECTED);
+	Service.arm_pause(session, .PUBLICATION);
+	ticket := submit(fixture, "answer :: 42;");
+	assert(Service.await_pause(session, .SELECTED));
+	Service.with_lock(
+		*allocation_ledger.gate,
+		#code {
+			allocation_ledger.fail_allocation_at = allocation_ledger.allocation_attempts + 1;
+		}
+	);
+
+	Service.resume_pause(session, .SELECTED);
+	assert(Service.await_pause(session, .PUBLICATION));
+	Service.with_lock(
+		*allocation_ledger.gate,
+		#code {
+			assert(allocation_ledger.allocation_attempts == allocation_ledger.fail_allocation_at);
+			allocation_ledger.fail_allocation_at = 0;
+		}
+	);
+
+	mailbox := Service.last_mailbox(session);
+	assert(!mailbox.ok && !mailbox.syntax.count && !mailbox.syntax.data);
+	Service.resume_pause(session, .PUBLICATION);
+
+	observation := await(fixture, ticket);
+	assert(observation.update.kind == .FAILED && !observation.update.world_identity.count);
+	assert(observation.update.failure.stage == .PARSER && observation.update.failure.code == .RESOURCE_LIMIT);
+	Service.free_observation(*observation);
+	release(fixture, ticket);
+
+	retry := submit(fixture, "answer :: 43;");
+	world := world_of(fixture, retry);
+	release(fixture, world);
+	release(fixture, retry);
+	close(fixture);
+	print("X5 worker syntax backing failure/recovery PASS\n");
+}
+
 test_analysis_ticket_checks :: () {
 	test_analysis_candidate_snapshot();
 	for bool.[false, true] {
@@ -19708,10 +20089,13 @@ main :: () {
 		test_pressure_and_reserved_shutdown();
 		test_combined_retirement_at_capacity();
 		test_drain_allocation_failures();
+		test_drain_allocation_failures(owner_snapshot = true);
 		test_drain_output_interleavings();
 		test_drain_output_interleavings(direct = true);
 		test_observer_output_failures();
+		test_ticket_observation_without_owner_copy();
 		test_observer_output_retirement();
+		test_nested_waiter_output_retirement();
 		test_observer_output_retirement(direct = true);
 		test_drain_output_negative_controls();
 		test_acquisition_output_failures();
@@ -19927,6 +20311,7 @@ main :: () {
 		test_provider_error_interleavings(direct = true);
 		test_open_argument_interleavings();
 		test_open_argument_interleavings(direct = true);
+		test_worker_syntax_backing_failure();
 		test_analysis_ticket_checks();
 		test_analysis_argument_failures();
 		test_terminal_query_failures();

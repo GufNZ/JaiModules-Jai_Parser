@@ -391,12 +391,18 @@ Exit: user decision recorded.
 			The caller-copy export audit is complete; remaining output risks are internal owner snapshots and backing, not unidentified public-copy routes.
 			This item depends on implementation and fault-injection qualification, not external approval or a test environment.
 				- [ ] Attain both orderings and discriminating negative controls for remaining provider construction/transfer, source/analysis admission, identity, result, candidate, task and queue allocation boundaries.
-				- [ ] Qualify owner-snapshot allocation rejection and cleanup in `describe`, `export_bytes`, `export_observation` and `drain_completions`, preserving coherent copies and exact-handle revalidation.
+				- [x] Qualify owner-snapshot allocation rejection and cleanup in `drain_completions`, preserving coherent copies and exact-handle revalidation.
+				`export_bytes` and `export_observation` now copy from pinned backing without owner snapshots.
 				- [ ] Qualify terminal observation/completion and free-slot/retirement backing under cancellation, completion, shutdown and release winners, including exhausted-capacity cleanup.
 				- [ ] Qualify recoverable worker scratch failure and aggregate byte-limit admission at exact and one-over limits without publication or retained charges on rejection.
 				- [ ] Attain the remaining owner allocator allocation/free callbacks in direct and blocking modes, proving gate progress, lifetime protection and trace-local negative-control detection.
 		- [ ] Implement recoverable worker scratch/allocation failure with the preallocated `FAILED`/`RESOURCE_LIMIT` outcome.
 		The current SDK `array_reserve` asserts on failed reallocation; returning null from the tracked allocator is not a safe service failure boundary.
+			- [x] Make the parse-index member syntax table allocation fallible; report `FAILED` with `PARSER`/`RESOURCE_LIMIT` without publishing a world.
+			A paused real worker rejects the exact allocation, then publishes a later update and passes the teardown leak checks.
+			All twelve service configurations pass on x64 and optimised LLVM.
+			- [ ] Make mailbox creation and list growth recoverable without dropping queued work.
+			- [ ] Qualify the remaining parser and projection scratch allocation failures and partial-output cleanup.
 		- [ ] Enforce aggregate `OWNED_BYTES` and `RETAINED_SOURCE_BYTES`, charge fixed worker/reaper/control backing and reserved scratch before admission, and qualify exact/one-over byte limits.
 		Current heap accounting and final sweeping are not quota enforcement.
 		- [ ] Complete caller-output staging outside the state gate and revalidation before returning copies or consuming registrations.
@@ -514,12 +520,72 @@ Exit: user decision recorded.
 						| `release` | Scalar status/errors | `release_handle` free-slot growth, retirement queues, terminal observation creation and cleanup backing |
 						| World/result/source/node/token/recovery accessors | Borrowed backing; checked range paths | No new caller-copy allocation on successful access |
 
-					- [ ] Make owner snapshots recoverably fallible in `describe`, `export_bytes`, `export_observation` and `drain_completions`, preserving coherent snapshots, call pins and checked caller-copy cleanup.
-					- [ ] Stage checked identity materialisation for `issue_session`, `issue_operation`, `issue_world` and `issue_result`; their counter-exhaustion bool does not qualify `make_key` allocation failure.
-					Ignored identity failures in legacy `new_update_operation` and diagnostic-worker `new_result` also need explicit admission/failure handling without identity reuse.
+					- [x] Make owner snapshots recoverably fallible in `describe` and `drain_completions`, or remove them as in `export_bytes` and `export_observation`, preserving coherent copies, call pins and checked caller-copy cleanup.
+						- [x] Make the `export_observation` owner copy return `ADMISSION_DENIED`/`RESOURCE_EXHAUSTED` on allocation failure and free partial copies.
+						The original waiter `poll` and `wait` sweeps failed each owner allocation through the first success, checked no caller allocation on rejection, and preserved completion charges and the retry result.
+						Waiters now bypass that owner copy.
+						All twelve service configurations pass on x64 and optimised LLVM.
+						- [x] Copy shutdown observations directly to caller storage outside the state gate.
+						The call pin keeps the immutable shutdown identity alive, and the export still revalidates the handle afterward.
+						The full-capacity worker test checks public `wait` while draining and `poll` after shutdown with owner allocations rejected.
+						All twelve service configurations pass on x64 and optimised LLVM.
+						- [x] Copy ticket observations directly to caller storage outside the state gate.
+						A temporary operation pin keeps the borrowed backing alive during the copy, and the export still revalidates the exact handle afterward.
+						Worker tests cover `poll`, `wait` and terminal `observe_ticket` under owner allocation denial, plus ticket release and same-slot reuse from direct and blocking caller allocator callbacks.
+						All twelve service configurations pass on x64 and optimised LLVM.
+						- [x] Copy waiter observations directly to caller storage outside the state gate.
+						Pin operation-backed observations and keep terminal backing alive independently of slot reuse until the last reader exits.
+						Worker tests sweep caller allocation failures under owner allocation denial, verify exact-generation rejection on release and reuse, and check that nested readers retain the original backing until the outer copy finishes.
+						All twelve service configurations pass on x64 and optimised LLVM.
+						- [x] Copy world observations directly to caller storage outside the state gate.
+						The query call keeps its local inputs alive and a temporary world reference protects the captured bytes through the copy, even if the original handle is released and its slot reused.
+						The terminal query failure sweep permits the owner identity allocation and verifies that no owner snapshot is attempted.
+						Direct and blocking callbacks exercise world handle reuse and owner retirement, including caller-copy failure and exact-handle rejection.
+						All twelve service configurations pass on x64 and optimised LLVM.
+						- [x] Copy `export_bytes` output directly to caller storage outside the state gate.
+						Pin the selected world for a published frontier or the selected operation for a pending identity, then revalidate the exact source handle after copying.
+						The world-acquisition sweeps reject all owner allocations while checking caller allocation failures and coherent retry output.
+						Direct and blocking callbacks exercise retirement and slot reuse.
+						All twelve service configurations pass on x64 and optimised LLVM.
+						- [x] Make description snapshots recoverably fallible.
+						The snapshot preserves canonical document order and coherent state, and exact session revalidation still follows the caller copy.
+						Worker tests sweep owner and caller allocation failures, verify partial cleanup, and retry successfully.
+						Private `open_session` constructs its caller description directly without an owner snapshot.
+						Public description owner allocation and partial cleanup still run under the state gate.
+						All twelve service configurations pass on x64 and optimised LLVM.
+						- [x] Make owner snapshots in `drain_completions` recoverably fallible and qualify their failure and cleanup paths.
+						Owner and caller allocation sweeps verify that failed drains preserve completion readiness and retry in order.
+						In-place compaction removes owner allocation during delivery; stale caller copies and completed snapshots are freed outside the state gate.
+						Snapshot allocation and partial cleanup within a failed record still run under the state gate.
+						All twelve service configurations pass on x64 and optimised LLVM.
+					- [x] Stage checked identity materialisation for `issue_session`, `issue_operation`, `issue_world` and `issue_result`.
+						- [x] Make `issue_session` key allocation checked.
+						`open_session` reserves its token under the directory lock, then allocates private session storage and materialises the key directly in its owner heap outside the lock.
+						Worker tests reject both allocations, verify no published session or owner leak, and check canonical encoding with a fresh token on retry.
+						The identity foundations and all twelve service configurations pass.
+						- [x] Make `issue_operation` key allocation checked.
+						A failed key allocation consumes its token without publishing an operation; the fixture-only `new_update_operation` returns null on identity failure.
+						The allocating shutdown control verifies rejection without admission mutation, then the reserved production path encodes the final usable token without allocation.
+						The identity foundations and all twelve service configurations pass.
+						- [x] Make `issue_world` key allocation checked and remove the unchecked new-world identity fallback from `start_candidate`.
+						New candidates use prepared backing; joins continue to reuse the existing world identity.
+						The foundation test rejects key allocation and verifies canonical encoding with a fresh token on retry.
+						All twelve service configurations pass on x64 and optimised LLVM.
+						- [x] Make `issue_result` key allocation checked.
+						The foundation test injects rejection and verifies canonical encoding with a fresh token on retry.
+						Diagnostic publication already prepares checked backing before `new_result` issues a token.
+						Backing failure or token exhaustion fails the query at `.PUBLICATION` with `.RESOURCE_LIMIT` instead of installing diagnostics.
+						The worker failure and retry tests pass on x64 and optimised LLVM.
 					First `request_shutdown` now checks token exhaustion before committing reservations or changing lifecycle.
-					Immediate-result `query` now stages canonical result identity backing and commits operation/result tokens only after checked allocation and exact-world revalidation; other identity routes remain unqualified.
+					Immediate-result `query` stages canonical result identity backing and commits operation/result tokens only after checked allocation and exact-world revalidation.
 					- [ ] Stage checked registration backing for `register_handle`, `register` and `new_waiter` before ledger/reference/generation mutation; qualify `observe_ticket`, successful world/result acquisition, `query`, `retain` and repeated shutdown requests.
+						- [x] Require prepared backing at normal service `register` calls.
+						Only test builds can explicitly opt into the unprepared path used by the allocating shutdown control and synthetic update fixture.
+						All twelve service configurations pass on x64 and optimised LLVM.
+						- [x] Make standalone `register_handle` slot growth checked before modifying the registry or issuing a fresh generation.
+						Foundation tests reject both initial and populated growth, verify unchanged live and retired slots, and retry with the next fresh slot at generation one.
+						Release and free-slot reuse remain allocation-free.
+						All twelve service configurations pass on x64 and optimised LLVM.
 						- [x] Add shared checked registration backing preparation and route `retain` through it before taking `LIVE_HANDLES`, incrementing world/result references or issuing a generation.
 						`prepare_registration_backing` allocates candidate slot/pointer arrays and a `Registration` object outside the state gate, then copies only the current descriptors under the gate.
 						`finish_registration_backing` frees replaced/unused/partial backing outside the gate.
@@ -1135,12 +1201,19 @@ Exit: user decision recorded.
 															Twenty groups cover caller-receipt rejection, registry/operation-list capacity retries and duplicate-event discard, with direct/blocking allocating and retain/release reentry, suppressed-callback controls and held-heap-gate controls.
 															Exactly one captured free occurs; private admission charges, retained-world readability, exact successful edited bytes and final zero caller/owner ledgers remain checked.
 												- [ ] Check staging pointer/path/context/reference arrays and final provider document/context/frontier commit backing.
+													- [x] Bound staging diagnostic path appends to the checked four-step reservation.
+													Reject an oversized append with `RESOURCE_EXHAUSTED` before changing the path rather than allowing unchecked growth.
+													The provider regression verifies the exact four-step edit path.
+													All twelve service configurations pass on x64 and optimised LLVM.
 													- [x] Reserve checked staging state-pointer backing before event state acquisition.
 													After context registration validation, reserve one pointer per validated batch event with `try_output_array`; install its allocator/capacity in the empty staging list so each event's state append requires no growth.
 													Isolated one/two-event allocation rejection through publication preserves frontier, original source identity/references, document count, registrations/counters and charges without caller receipt allocation; final caller/owner ledgers are zero.
 													- [x] Reserve checked staging context-reference backing before event validation.
 													`try_source_batch_references` checks doubling and byte-size overflow, then reserves two reference slots per event.
-													`stage_event` and `stage_disk` are the only callers of `known_context`, each at most once per event; future callers must preserve or revise this bound.
+													`stage_event` and `stage_disk` are the only callers of `require_staging_context`, each at most once per event; future callers must preserve or revise this bound.
+													- [x] Bound staging context, state-pointer and reference appends to their checked reservations.
+													Capacity exhaustion returns `RESOURCE_EXHAUSTED` without growing the list; missing contexts retain their existing binding diagnostic.
+													The allocation rejection sweeps and the disk case that fills both reference slots pass in all twelve service configurations.
 													Helper tests cover negative/overflow counts without allocator calls, empty storage, allocation rejection and filling reserved capacity without growth.
 													One/two-event overlay and full two-reference disk cases qualify admission rollback; reference rejection also frees the already-reserved state list, with zero final caller/owner ledgers.
 													- [x] Qualify staging state-pointer allocation callbacks, lifecycle/session/frontier winners, receipt retries and actual-free controls beyond the initial rejection sweeps.
@@ -1296,6 +1369,9 @@ Exit: user decision recorded.
 														- [x] Prepare checked document/context replacement arrays atomically, retaining existing headers on rejection and reusing spare capacity.
 														`try_source_batch_commit` checks count addition and byte sizes, copies only existing entries and releases prepared document backing if context allocation fails.
 														Replacements install only after frontier and pool-transfer capacity preparation succeed; subsequent appends fit prepared capacity.
+														- [x] Write standalone provider documents, contexts and pool ownership entries directly into reserved commit capacity without a growth fallback.
+														Bound the staged revision-history append to its checked reservation as well.
+														The provider regression suite and all twelve service configurations pass on x64 and optimised LLVM.
 														Helper sweeps cover first/second allocation failure, unchanged original headers/prefixes, no-growth reuse and negative/overflow counts without allocator calls.
 														Actual no-growth and new-document/context batches qualify rejection through publication with zero final caller/owner ledgers.
 														- [x] Prepare checked canonical frontier identity and counter advancement before commit, rejecting token exhaustion without assertion or mutation.
@@ -1480,6 +1556,8 @@ Exit: user decision recorded.
 											- [x] Prepare checked live provider pool-transfer backing outside the state gate and install it only after admission revalidation.
 											Capture the required live capacity before private staging; when growth is needed, allocate independent replacement backing outside the gate and revalidate the exact session, lifecycle and accepted frontier before commit.
 											Commit copies the current pool pointers into prepared backing without allocation and transfers the staged root; the ordinary admission finaliser frees rejected/replaced list backing and the emptied private list outside the gate.
+											`commit_provider_copy` checks that the staged batch owns one pool root and writes it directly into the reserved live slot without an array growth fallback.
+											All twelve service configurations pass on x64 and optimised LLVM.
 											Empty/full helper rejection sweeps and real submissions filling live capacity reject either private-list or live-transfer allocation without changing live pool backing/frontier/counters or retaining private charges.
 											Direct/blocking live-transfer callbacks replace the source frontier; normal calls reject with `BASE_MISMATCH`/`FRONTIER`, while `allow_stale_source_batch_storage` detects skipped final frontier validation through forbidden admission/publication.
 											Successful transfers preserve submitted bytes, original retained worlds stay readable and final caller/owner ledgers are zero.
@@ -1620,7 +1698,7 @@ Exit: user decision recorded.
 						Full worker qualification now passes on both backends, closing the earlier world-backing verification gap.
 						Analysis admission backing and combined allocation-failure, callback/capacity and cross-stage actual-free qualification are complete.
 						Allocator-wide callback qualification, remaining terminal/result backing, retirement safety and aggregate byte quotas remain open.
-					- [ ] Complete allocation-free first shutdown under injected exhaustion, including pending completion and retirement pressure.
+					- [x] Complete allocation-free first shutdown under injected exhaustion, including pending completion and retirement pressure.
 						- [x] Physically prepare the first shutdown registration and operation-identity backing during private `open_session` admission.
 						`prepare_shutdown_backing` makes six checked owner allocations: two-slot `registry.slots`, two-entry `session.registrations`, two `Registration` objects, `shutdown_control` and canonical identity bytes.
 						The session slot starts at generation one; the dedicated shutdown slot remains non-live and absent from `free_slots` until first activation, so ordinary registrations cannot consume it.
@@ -1630,9 +1708,21 @@ Exit: user decision recorded.
 						Idle and handle-saturated sessions activate the original slot without tracked owner allocation while such allocations are rejected; canonical identity bytes, generation, unchanged registry/registration counts and retained-world readability are checked.
 						The `allocate_shutdown_backing` negative control detects the old allocating identity/registration path.
 						Counter exhaustion preserves lifecycle, reservations and the non-live slot; the final valid token has the canonical encoding without wraparound.
-						- [ ] Prove allocation-free first shutdown with pending waiter completions and retirement queues after their remaining terminal/cleanup backing tasks below are implemented.
-						This reserve increment does not qualify `resolve_waiter`, retirement/free-slot growth, repeated shutdown registration or all owner allocator callbacks.
+						- [x] Prove allocation-free first shutdown with pending waiter completions and retirement queues.
+						Verification (2026-11-30): `test_combined_retirement_at_capacity` starts shutdown with a pending waiter, a queued world and a full handle registry.
+						Shutdown uses its reserved handle, appends one completion without growing backing, and frees the queued world before returning.
+						The test holds owner allocation rejection through `STOPPED` and session release, verifies `.SHUTDOWN` cancellation and discarded mailbox output cleanup, and requires zero allocation attempts during that interval.
+						All twelve service configurations pass on x64 and optimised LLVM.
+						This does not qualify repeated shutdown registration or all owner allocator callbacks.
 					- [ ] Stage checked result/operation/candidate/task/key/queue backing before admission or provider commit in `query`, `submit_source_batch`, `request_analysis`, `new_update_operation`, `new_result` and `start_candidate`; rollback charges/references and reject without publication on failure.
+						- [x] Write source and analysis operations into reserved `session.operations` slots with no array-growth fallback.
+						`submit_source_batch` checks capacity at commit; `request_analysis` rechecks it after off-gate preparation.
+						All twelve service configurations pass on x64 and optimised LLVM.
+						- [x] Remove `start_candidate` fallback allocation of capture, task and task-key backing.
+						Candidate world, task, operation and ready-list appends use reserved capacity directly, including promotion from the optional queue.
+						All twelve service configurations pass on x64 and optimised LLVM.
+						Require a prepared capture and the appropriate staged backing for a new world, a capturable task or a pending task join.
+						The coordinator and all twelve service configurations pass on x64 and optimised LLVM.
 						- [x] Stage pending-query `Operation`, canonical operation-identity bytes and `session.operations` capacity before waiter publication; issue the identity token only after admission or a terminal frontier winner.
 							- [x] Sweep all three backing allocations in direct/blocking callback modes, including shutdown, frontier replacement, source-handle reuse, all four quotas and operation-counter exhaustion; require callback-relative charge/reference/queue atomicity.
 							- [x] Check late waiter-stage counter exhaustion and operation-list capacity loss, final-token encoding, private waiter-storage cleanup and zero caller/owner ledgers; pass the focused suite and all twelve service configurations on both backends.
@@ -1695,7 +1785,13 @@ Exit: user decision recorded.
 						- [x] Prepare completion-list backing outside the state gate before waiter admission, reserving space for queued entries and every admitted pending waiter.
 						Verification (2026-11-23): 76 shared scenarios cover ticket/world preparation failure and allocation-free fanout, direct/blocking handle reuse, terminal-ticket completion/shutdown, query frontier/shutdown/counter winners, quotas and real competing-waiter capacity retry/rejection.
 						The bound is `completions.count + ledger.live[PENDING_REGISTRATIONS] + 1`; queued stale references remain counted after their completion charge is released.
-						`new_waiter` revalidates source/lifecycle/terminal/counter/quota winners before charging, and `resolve_waiter` asserts spare capacity before detachment, so completion append cannot allocate.
+						   `new_waiter` revalidates source/lifecycle/terminal/counter/quota winners before charging.
+						`resolve_waiter` asserts spare capacity before detachment and writes directly into the reserved completion slot, with no array-growth fallback.
+						All twelve service configurations pass on x64 and optimised LLVM.
+
+						Pending diagnostic queries append their session operation, new task, ready entry and task operation using reserved capacity.
+						`new_waiter` also writes the waiter entry directly into reserved capacity for both query and update-ticket waiters.
+						All twelve service configurations pass on x64 and optimised LLVM.
 						Both focused backends and all twelve service configurations pass, with unchanged callback-relative charges/tokens and independent zero caller/owner ledgers.
 						- [x] Recoverably prepare terminal observation bytes before terminal/detachment mutation and revalidate cancellation, completion and shutdown winners.
 							- [x] Prepare query-waiter observation backing before admission and fill terminal outcomes without allocating during `resolve_waiter`.
@@ -1736,7 +1832,7 @@ Exit: user decision recorded.
 						Both focused backends and all twelve service configurations pass.
 						No production change was needed for completion-list cleanup qualification; terminal observation backing is a separate requirement above.
 						This closes `resolve_waiter` observation/completion staging and its backing-free qualification, not free-slot/retirement queue safety or the service-wide allocator callback contract.
-					- [ ] Make `release_handle` free-slot growth and `retired_worlds`/`retired_outputs`/`retired_sources` queue admission allocation-safe, including shutdown/release at exhausted capacity.
+					- [x] Make `release_handle` free-slot growth and `retired_worlds`/`retired_outputs`/`retired_sources` queue admission allocation-safe, including shutdown/release at exhausted capacity.
 						- [x] Make registration free-slot return and reuse allocation-free with intrusive slot links.
 						- [x] Queue retired worlds in an intrusive FIFO, detach the queue under the session gate and reclaim worlds outside it.
 						The coordinator test rejects any allocator call during retirement and checks order; all twelve service configurations pass.
@@ -1745,7 +1841,10 @@ Exit: user decision recorded.
 						- [x] Queue retired source backing without allocation, counting every detached disk or overlay reference even when several share the same backing.
 						The coordinator test rejects allocator calls, checks FIFO order and verifies that cleanup drops exactly the retired references.
 						All twelve service configurations pass.
-						- [ ] Qualify combined retirement under release and shutdown at exhausted capacity.
+						- [x] Qualify combined retirement under release and shutdown at exhausted capacity.
+						Verification (2026-11-30): `test_combined_retirement_at_capacity` fills the handle registry, rejects owner allocations through shutdown and session release, and checks reclamation of discarded mailbox output, world and source backing before final teardown.
+						The test observes lifecycle and waiter cancellation under the gate without exporting an allocating observation snapshot.
+						All twelve service configurations pass on x64 and optimised LLVM.
 					Owner delegate allocation/free callbacks still require the outstanding no-host-callback-under-gate qualification; checked caller exporters alone do not close it.
 			Internal owner/snapshot/control allocation itself also lacks a recoverable failure boundary.
 			The service-wide no-host-callback-under-gate contract remains open.

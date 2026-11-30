@@ -221,6 +221,10 @@ test_overlay_chain :: () {
 	ok, error = submit(model, .[], stale);
 	expect_rejected(model, ok, error, .INVALID_ARGUMENT, frontier, "edit past the end");
 	assert(error.rule == .OUT_OF_RANGE && error.path.count == 4 && error.path[3].index == 0);
+	assert(error.path[0].kind == .FIELD && error.path[0].name == "events");
+	assert(error.path[1].kind == .ELEMENT && error.path[1].index == 0);
+	assert(error.path[2].kind == .FIELD && error.path[2].name == "edits");
+	assert(error.path[3].kind == .ELEMENT);
 
 	stale.edit_overlay.edits = .[.{start_byte = 0, end_byte = 1}];
 	stale.resulting_provider_revision = rev(model, main_doc, "1");

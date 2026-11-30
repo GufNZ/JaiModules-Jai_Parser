@@ -2413,18 +2413,35 @@ export_argument_error :: (
 	return error;
 }
 
-export_bytes :: (session: *Session, handle: Handle($K), source: []u8) -> (ok: bool, bytes: []u8, error: Operation_Error) {
+export_bytes :: (
+	session: *Session,
+	handle: Handle($K),
+	source: []u8,
+	backing: $Backing
+) -> (ok: bool, bytes: []u8, error: Operation_Error) {
 	allocator := output_allocator();
-	snapshot := array_copy(source);
+	#if Backing == *Operation {
+		backing.registrations += 1;
+	} else {
+		#assert Backing == *World;
+		backing.references += 1;
+	}
+
 	ok: bool;
 	output: []u8;
 	unlock(
 		*session.gate,
 		#code {
-			ok, output = try_output_bytes(allocator, snapshot);
-			free(snapshot.data);
+			ok, output = try_output_bytes(allocator, source);
 		}
 	);
+
+	#if Backing == *Operation {
+		backing.registrations -= 1;
+		reap(session, backing);
+	} else {
+		release_world(session, backing);
+	}
 
 	owner, registration := lookup_pinned(session, handle);
 	live := !!owner;
@@ -2469,25 +2486,33 @@ export_query_terminal :: (session: *Session, handle: Handle(.WORLD), observation
 	return true, .{kind = .TERMINAL, observation = output}, .{};
 }
 
-export_world_observation :: (session: *Session, handle: Handle($K), observation: Observation) -> (ok: bool, acquisition: World_Acquisition, error: Operation_Error) {
-	if observation.kind == .PENDING {
-		ok, identity, error := export_bytes(session, handle, xx observation.operation_identity);
-		if !ok {
-			return false, .{}, error;
+export_world_observation :: (
+	session: *Session,
+	handle: Handle($K),
+	observation: Observation,
+	operation: *Operation
+) -> (ok: bool, acquisition: World_Acquisition, error: Operation_Error) {
+	#if K != .SESSION {
+		if observation.kind != .PENDING {
+			ok, output, error := export_observation(session, handle, observation);
+			if !ok {
+				return false, .{}, error;
+			}
+
+
+			return true, .{kind = .UNAVAILABLE, unavailable = .UPDATE_TERMINAL, observation = output}, .{};
 		}
-
-
-		return true, .{kind = .PENDING, operation_identity = xx identity}, .{};
 	}
 
 
-	ok, output, error := export_observation(session, handle, observation);
+	assert(observation.kind == .PENDING);
+	ok, identity, error := export_bytes(session, handle, xx observation.operation_identity, operation);
 	if !ok {
 		return false, .{}, error;
 	}
 
 
-	return true, .{kind = .UNAVAILABLE, unavailable = .UPDATE_TERMINAL, observation = output}, .{};
+	return true, .{kind = .PENDING, operation_identity = xx identity}, .{};
 }
 
 try_output_tracked_document :: (allocator: Allocator, source: Tracked_Document) -> (ok: bool, document: Tracked_Document) {
@@ -2543,7 +2568,11 @@ try_output_tracked_document :: (allocator: Allocator, source: Tracked_Document) 
 	return true, result;
 }
 
-try_output_description :: (allocator: Allocator, source: Session_Description) -> (ok: bool, description: Session_Description) {
+try_output_description :: (
+	allocator: Allocator,
+	source: Session_Description,
+	documents: []*Document_State = .[]
+) -> (ok: bool, description: Session_Description) {
 	result := source;
 	result.session_identity = .[];
 	result.workspace = .[];
@@ -2579,7 +2608,10 @@ try_output_description :: (allocator: Allocator, source: Session_Description) ->
 	}
 
 
-	ok:, result.tracked_document_states = try_output_array(allocator, source.tracked_document_states.count, Tracked_Document);
+	count := ifx documents.count
+		then documents.count
+		else source.tracked_document_states.count;
+	ok:, result.tracked_document_states = try_output_array(allocator, count, Tracked_Document);
 	if !ok {
 		free_description(*result,, allocator);
 		return false, .{};
@@ -2591,6 +2623,42 @@ try_output_description :: (allocator: Allocator, source: Session_Description) ->
 		if !ok {
 			free_description(*result,, allocator);
 			return false, .{};
+		}
+	}
+
+
+	for documents {
+		tracked := Tracked_Document.{
+			document = it.document,
+			provider_revision = it.provider_revision,
+			binding = it.binding,
+			disk_kind = it.disk.kind,
+			disk_source_revision = ifx it.disk.source then it.disk.source.revision,
+			disk_context = it.disk.syntax_context,
+			has_overlay = it.has_overlay,
+			overlay_installation_revision = it.overlay.installation_revision,
+			overlay_source_revision = ifx it.has_overlay then it.overlay.source.revision,
+			overlay_context = it.overlay.syntax_context,
+			overlay_origin = it.overlay.origin,
+			selection = selected_document(it).selection,
+		};
+
+		ok, result.tracked_document_states[it_index] = try_output_tracked_document(allocator, tracked);
+		if !ok {
+			free_description(*result,, allocator);
+			return false, .{};
+		}
+	}
+
+
+	if documents.count {
+		tracked := result.tracked_document_states;
+		for index: 1..tracked.count - 1 {
+			position := index;
+			while position > 0 && compare_canonical(tracked[position - 1].document, tracked[position].document) > 0 {
+				tracked[position - 1], tracked[position] = tracked[position], tracked[position - 1];
+				position -= 1;
+			}
 		}
 	}
 
@@ -2693,40 +2761,89 @@ try_output_records :: (allocator: Allocator, snapshots: []Completion_Record) -> 
 release_drain_copies :: (
 	session: *Session,
 	snapshots: []Completion_Record,
-	discarded: []Observation,
 	records: []Completion_Record,
+	returned: s64,
 	allocator: Allocator
 ) {
+	owner := owner_allocator(session);
 	unlock(
 		*session.gate,
 		#code {
-			for * snapshots {
-				free_observation(*it.observation);
+			free_output_records(owner, snapshots);
+			if returned {
+				for returned..records.count - 1 {
+					free_observation(*records[it].observation,, allocator);
+				}
+			} else {
+				free_output_records(allocator, records);
 			}
-
-			array_free(snapshots);
-			for * discarded {
-				free_observation(it,, allocator);
-			}
-
-			array_free(discarded);
-			free_output_records(allocator, records);
 		}
 	);
 }
 
-export_observation :: (session: *Session, handle: Handle($K), source: Observation) -> (ok: bool, observation: Observation, error: Operation_Error) {
+export_observation :: (
+	session: *Session,
+	handle: Handle($K),
+	source: Observation,
+	waiter_operation: *Operation = null
+) -> (ok: bool, observation: Observation, error: Operation_Error) {
+	#assert K == .TICKET || K == .WAITER || K == .WORLD || K == .SHUTDOWN;
 	allocator := output_allocator();
-	snapshot := owned_observation(source);
+	operation: *Operation;
+	waiter_pin: Waiter_Observation_Pin;
+	#if K == .TICKET {
+		operation = session.registrations[handle.slot].operation;
+		operation.registrations += 1;
+	} else #if K == .WAITER {
+		waiter := session.registrations[handle.slot];
+		if waiter.terminal && !waiter_operation {
+			waiter_pin.next = waiter.observation_pins;
+			if waiter_pin.next {
+				waiter_pin.next.previous = *waiter_pin;
+			}
+
+			waiter.observation_pins = *waiter_pin;
+		} else {
+			operation = waiter.operation;
+			operation.registrations += 1;
+		}
+	} else #if K == .WORLD {
+		world := session.registrations[handle.slot].world;
+		world.references += 1;
+	}
+
+
 	ok: bool;
 	output: Observation;
 	unlock(
 		*session.gate,
 		#code {
-			ok, output = try_output_observation(allocator, snapshot);
-			free_observation(*snapshot);
+			ok, output = try_output_observation(allocator, source);
 		}
 	);
+
+	#if K == .TICKET || K == .WAITER {
+		if operation {
+			operation.registrations -= 1;
+			reap(session, operation);
+		} else #if K == .WAITER {
+			if waiter_pin.next {
+				waiter_pin.next.previous = waiter_pin.previous;
+			}
+
+			if waiter_pin.previous {
+				waiter_pin.previous.next = waiter_pin.next;
+			} else if !waiter_pin.retired {
+				session.registrations[handle.slot].observation_pins = waiter_pin.next;
+			} else if waiter_pin.next {
+				waiter_pin.next.retired = true;
+			} else {
+				finish_waiter_observation_backing(session, *source);
+			}
+		}
+	} else #if K == .WORLD {
+		release_world(session, world);
+	}
 
 	live, registration := lookup_pinned(session, handle);
 	#if TEST_HOOKS && K == .WORLD {

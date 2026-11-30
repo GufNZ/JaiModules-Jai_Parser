@@ -392,7 +392,14 @@ Registration :: struct {
 	terminal:		bool;
 
 	observation:	Observation;
+	observation_pins: *Waiter_Observation_Pin;
 	delivered:		bool;
+}
+
+Waiter_Observation_Pin :: struct {
+	previous: *Waiter_Observation_Pin;
+	next:     *Waiter_Observation_Pin;
+	retired:  bool;
 }
 
 Retired_Output :: struct {
@@ -603,32 +610,43 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 	}
 
 
-	identities_ok: bool;
-	identities: Session_Identities;
+	token_ok: bool;
 	owner_token: u64;
 	lock(
 		*service.directory,
 		#code {
-			push_allocator(service.allocator);
-
-			identities_ok, identities = issue_session(*service.incarnation);
-			owner_token = service.incarnation.session_counter.next - 1;
+			token_ok, owner_token = issue_token(*service.incarnation.session_counter);
 		}
 	);
 
-	if !identities_ok {
+	if !token_ok {
 		return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
 	}
 
 
-	session := New(Session,, service.allocator);
+	storage_ok, storage := try_output_array(service.allocator, 1, Session);
+	if !storage_ok {
+		return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+	}
+
+
+	session := storage.data;
+	session.* = .{};
+	session.heap.service = service;
+	session.heap.delegate = service.allocator;
+	init(*session.heap.gate);
+	identity_ok, identity := try_session_identity(owner_allocator(session), service.incarnation.namespace, owner_token);
+	if !identity_ok {
+		destroy(*session.heap.gate);
+		free(session,, service.allocator);
+		return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+	}
+
+
 	#if TEST_HOOKS {
 		atomic_add(*service.owned_allocations, 1);
 		atomic_add(*service.owned_bytes, size_of(Session));
 	}
-	session.heap.service = service;
-	session.heap.delegate = service.allocator;
-	init(*session.heap.gate);
 	use_owner_memory(session);
 	init(*session.gate);
 	init(*session.changed);
@@ -639,9 +657,7 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 		}
 	}
 	session.service = service;
-	session.identities = identities;
-	session.identities.session = xx array_copy(identities.session.([]u8));
-	free(identities.session.data,, service.allocator);
+	session.identities.session = identity;
 	session.workspace = array_copy(options.workspace);
 	session.ledger.limits = limits;
 	session.registry.session = session.identities.session;
@@ -676,9 +692,7 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 	}
 
 
-	snapshot := describe(session, context.allocator);
-	output_ok, description := try_output_description(output_allocator(), snapshot);
-	free_description(*snapshot);
+	output_ok, description := try_describe(session, output_allocator());
 	#if TEST_HOOKS {
 		output_ok ||= service.allow_failed_open_output;
 	}
@@ -747,7 +761,12 @@ describe_session :: (service: *Service, handle: Handle(.SESSION)) -> (ok: bool, 
 
 	use_owner_memory(session);
 
-	snapshot := describe(session, context.allocator);
+	snapshot_ok, snapshot := try_describe(session, context.allocator);
+	if !snapshot_ok {
+		return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+	}
+
+
 	allocator := output_allocator();
 	ok: bool;
 	output: Session_Description;
@@ -1532,7 +1551,7 @@ submit_source_batch_attempt :: (
 	};
 
 	commit_provider_copy(session.provider, staged, *transfer);
-	array_add(*session.operations, operation);
+	append_reserved_candidate_entry(*session.operations, operation);
 	backing.* = .{};
 	supersede_obsolete(session);
 	start_candidate(session, operation, *candidate_capture, *candidate_world, *candidate_task, *candidate_join);
@@ -1852,7 +1871,7 @@ request_analysis :: (service: *Service, handle: Handle(.SESSION), request: Analy
 			documents = documents,
 		},
 	};
-	array_add(*session.operations, operation);
+	append_reserved_candidate_entry(*session.operations, operation);
 	backing = .{};
 
 	// Commit: bind the prepared capture to live source backing before starting or joining work.
@@ -1967,14 +1986,14 @@ acquire_world :: (service: *Service, selector: World_Selector) -> (ok: bool, acq
 
 		for session.operations {
 			if it.kind == .UPDATE && !it.terminal && bytes_equal(it.update_data.frontier, selector.head.expected_frontier) {
-				ok, acquisition, error := export_world_observation(session, selector.head.session, pending_observation(it));
+				ok, acquisition, error := export_world_observation(session, selector.head.session, pending_observation(it), it);
 				return ok, acquisition, error;
 			}
 		}
 
 
 		if head {
-			ok, frontier, error := export_bytes(session, selector.head.session, head.frontier);
+			ok, frontier, error := export_bytes(session, selector.head.session, head.frontier, head);
 			if !ok {
 				return false, .{}, error;
 			}
@@ -2015,12 +2034,12 @@ acquire_world :: (service: *Service, selector: World_Selector) -> (ok: bool, acq
 	operation := registration.operation;
 	if observation.kind == .PENDING || observation.update.kind != .PUBLISHED {
 		if selector.update.use_waiter {
-			ok, acquisition, error := export_world_observation(session, selector.update.waiter, observation);
+			ok, acquisition, error := export_world_observation(session, selector.update.waiter, observation, operation);
 			return ok, acquisition, error;
 		}
 
 
-		ok, acquisition, error := export_world_observation(session, selector.update.ticket, observation);
+		ok, acquisition, error := export_world_observation(session, selector.update.ticket, observation, operation);
 		return ok, acquisition, error;
 	}
 
@@ -2287,7 +2306,7 @@ query :: (service: *Service, request: Query_Request) -> (ok: bool, started: Quer
 
 	backing.operation = null;
 	backing.identity = .[];
-	array_add(*session.operations, operation);
+	append_reserved_candidate_entry(*session.operations, operation);
 	key := task_backing.key;
 	task := find_query_task(session, key);
 	if !task {
@@ -2313,14 +2332,14 @@ query :: (service: *Service, request: Query_Request) -> (ok: bool, started: Quer
 		task_backing.key = .[];
 		task_backing.operations = .[];
 		world.references += 1;
-		array_add(*session.tasks, task);
-		array_add(*session.ready, task);
+		append_reserved_candidate_entry(*session.tasks, task);
+		append_reserved_candidate_entry(*session.ready, task);
 	} else if task.operations.count >= task.operations.allocated {
 		assert(join_backing.task == task && join_backing.operations.count > task.operations.count);
 		adopt_source_candidate_join_backing(session, *join_backing);
 	}
 
-	array_add(*task.operations, operation);
+	append_reserved_candidate_entry(*task.operations, operation);
 	operation.query_data.task = task;
 	return true, .{kind = .PENDING, waiter = waiter}, .{};
 }
@@ -2579,7 +2598,7 @@ cancel_waiter :: (service: *Service, handle: Handle(.WAITER)) -> (ok: bool, outc
 			}
 		}
 
-		ok, output, error := export_observation(session, handle, observation);
+		ok, output, error := export_observation(session, handle, observation, waiter_operation = operation);
 		if !ok {
 			return false, .{}, error;
 		}
@@ -2625,40 +2644,59 @@ drain_completions :: (service: *Service, handle: Handle(.SESSION), maximum: u64)
 	}
 
 
-	snapshots: [..]Completion_Record;
+	ready: s64;
 	for session.completions {
+		if ready == xx maximum {
+			break;
+		}
+
+		registration := live_registration(session, it);
+		if registration && !registration.delivered {
+			ready += 1;
+		}
+	}
+
+	owner := owner_allocator(session);
+	snapshot_ok, snapshots := try_output_array(owner, ready, Completion_Record);
+	if !snapshot_ok {
+		return false, .[], .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+	}
+
+	allocator := output_allocator();
+	records: []Completion_Record;
+	returned: s64;
+	defer {
+		release_drain_copies(session, snapshots, records, returned, allocator);
+	}
+
+	filled: s64;
+	for session.completions {
+		if filled == ready {
+			break;
+		}
+
+
 		registration := live_registration(session, it);
 		if !registration || registration.delivered {
 			continue;
 		}
 
 
-		if snapshots.count == xx maximum {
-			break;
+		snapshot := *snapshots[filled];
+		snapshot.registration = .{
+			session = session.identities.session,
+			slot = it.slot,
+			generation = it.generation,
+			owner_service = service,
+			owner_token = session.registry.owner_token,
+		};
+
+		snapshot_ok, snapshot.observation = try_output_observation(owner, registration.observation);
+		if !snapshot_ok {
+			return false, .[], .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
 		}
 
-
-		array_add(
-			*snapshots,
-			.{
-				registration = .{
-					session = session.identities.session,
-					slot = it.slot,
-					generation = it.generation,
-					owner_service = service,
-					owner_token = session.registry.owner_token,
-				},
-				observation = owned_observation(registration.observation),
-			}
-		);
-	}
-
-	allocator := output_allocator();
-	records: []Completion_Record;
-	discarded: [..]Observation;
-	returned := false;
-	defer {
-		release_drain_copies(session, snapshots, discarded, ifx returned then .[] else records, allocator);
+		filled += 1;
 	}
 
 	ok: bool;
@@ -2697,18 +2735,18 @@ drain_completions :: (service: *Service, handle: Handle(.SESSION), maximum: u64)
 		if !registration || registration.delivered {
 			#if TEST_HOOKS {
 				if session.faults.allow_stale_drain_output {
-					records[count] = records[it_index];
+					records[count], records[it_index] = records[it_index], records[count];
 					count += 1;
 					continue;
 				}
 			}
 
 
-			array_add(*discarded, records[it_index].observation);
 			continue;
 		}
 
-		records[count] = records[it_index];
+
+		records[count], records[it_index] = records[it_index], records[count];
 		count += 1;
 		registration.delivered = true;
 		give(session, .COMPLETION_RECORDS);
@@ -2722,13 +2760,11 @@ drain_completions :: (service: *Service, handle: Handle(.SESSION), maximum: u64)
 	}
 
 	if !count {
-		records.count = 0;
 		return true, .[], .{};
 	}
 
-	records.count = count;
-	returned = true;
-	return true, records, .{};
+	returned = count;
+	return true, .{data = records.data, count = count}, .{};
 }
 
 retain :: (service: *Service, handle: Handle($K)) -> (ok: bool, retained: Handle(K), error: Operation_Error) {
@@ -2853,7 +2889,11 @@ release :: (service: *Service, handle: Handle($K)) -> bool, Operation_Error {
 			give(session, .COMPLETION_RECORDS);
 		}
 
-		observation_backing = registration.observation;
+		if registration.observation_pins {
+			registration.observation_pins.retired = true;
+		} else {
+			observation_backing = registration.observation;
+		}
 
 		operation.registrations -= 1;
 		reap(session, operation);
@@ -2952,7 +2992,7 @@ request_shutdown :: (service: *Service, handle: Handle(.SESSION)) -> (ok: bool, 
 	shutdown_handle := session.shutdown_registration;
 	#if TEST_HOOKS {
 		if session.faults.allocate_shutdown_backing {
-			shutdown_handle = register(session, .SHUTDOWN, .{operation = operation});
+			shutdown_handle = register(session, .SHUTDOWN, .{operation = operation}, allow_unprepared = true);
 		} else {
 			session.registry.slots[shutdown_handle.slot].live = true;
 			session.registrations[shutdown_handle.slot].* = .{kind = .SHUTDOWN, operation = operation};
@@ -3604,8 +3644,16 @@ compute_task :: (session: *Session, mailbox: *Mailbox) {
 	task := mailbox.task;
 	world := task.world;
 	if task.kind == .PARSE_INDEX {
+		syntax_ok, syntax_table := try_output_array(context.allocator, world.members.count, Member_Syntax);
+		if !syntax_ok {
+			mailbox.ok = false;
+			mailbox.failure = .{stage = .PARSER, code = .RESOURCE_LIMIT};
+			return;
+		}
+
+
+		mailbox.syntax = syntax_table;
 		mailbox.ok = true;
-		mailbox.syntax = NewArray(world.members.count, Member_Syntax);
 		for world.members {
 			if stop_requested(session, task) {
 				return;
@@ -3973,11 +4021,24 @@ live_registration :: (session: *Session, reference: Slot_Reference) -> *Registra
 	return ifx slot.live && slot.generation == reference.generation then session.registrations[reference.slot];
 }
 
-register :: (session: *Session, $kind: Handle_Kind, registration: Registration) -> Handle(kind) {
+register :: (
+	session: *Session,
+	$kind: Handle_Kind,
+	registration: Registration,
+	$allow_unprepared := false
+) -> Handle(kind) {
+	#if allow_unprepared {
+		#assert TEST_HOOKS;
+	} else {
+		assert(registration_backing_ready(session));
+	}
+
 	ok, handle := register_handle(*session.registry, kind);
 	assert(ok);
-	while session.registrations.count <= xx handle.slot {
-		array_add(*session.registrations, New(Registration));
+	#if allow_unprepared {
+		while session.registrations.count <= xx handle.slot {
+			array_add(*session.registrations, New(Registration));
+		}
 	}
 
 	session.registrations[handle.slot].* = registration;
@@ -3985,44 +4046,20 @@ register :: (session: *Session, $kind: Handle_Kind, registration: Registration) 
 	return handle;
 }
 
-describe :: (session: *Session, allocator: Allocator = .{}) -> Session_Description {
-	push_allocator(ifx allocator.proc then allocator else output_allocator());
-
-	documents := tracked_documents(session.provider);
-	tracked := NewArray(documents.count, Tracked_Document);
-	for documents {
-		selected := selected_document(it);
-		tracked[it_index] = .{
-			document = array_copy(it.document),
-			provider_revision = array_copy(it.provider_revision),
-			binding = .{
-				document = array_copy(it.binding.document),
-				absolute_path = .{encoding = it.binding.absolute_path.encoding, code_units = array_copy(it.binding.absolute_path.code_units)},
-				provider_policy_version = it.binding.provider_policy_version,
-			},
-			disk_kind = it.disk.kind,
-			disk_source_revision = array_copy(ifx it.disk.source then it.disk.source.revision),
-			disk_context = array_copy(it.disk.syntax_context),
-			has_overlay = it.has_overlay,
-			overlay_installation_revision = array_copy(it.overlay.installation_revision),
-			overlay_source_revision = array_copy(ifx it.has_overlay then it.overlay.source.revision),
-			overlay_context = array_copy(it.overlay.syntax_context),
-			overlay_origin = it.overlay.origin,
-			selection = selected.selection,
-		};
-	}
-
-	return .{
-		session_identity = xx array_copy(session.identities.session.([]u8)),
-		workspace = array_copy(session.workspace),
-		provider_namespace = array_copy(session.provider.provider_namespace),
+try_describe :: (session: *Session, allocator: Allocator) -> (bool, Session_Description) {
+	source := Session_Description.{
+		session_identity = session.identities.session,
+		workspace = session.workspace,
+		provider_namespace = session.provider.provider_namespace,
 		lifecycle = session.lifecycle,
-		accepted_frontier = array_copy(session.provider.accepted_frontier),
-		tracked_document_states = tracked,
-		clock_identity = array_copy(session.service.clock_identity),
+		accepted_frontier = session.provider.accepted_frontier,
+		clock_identity = session.service.clock_identity,
 		effective_limits = session.ledger.limits,
 		store_mode = .DISABLED,
 	};
+
+	ok, description := try_output_description(allocator, source, session.provider.documents);
+	return ok, description;
 }
 
 // The session-owned copy of an accepted document identity.
@@ -4042,7 +4079,11 @@ sort_canonical :: (values: [][]u8) {
 
 new_update_operation :: (session: *Session, frontier: []u8, documents: [][]u8) -> *Operation {
 	ok, identity := issue_operation(*session.identities);
-	assert(ok);
+	if !ok {
+		return null;
+	}
+
+
 	operation := New(Operation);
 	operation.identity = identity;
 	operation.kind = .UPDATE;
@@ -4078,28 +4119,14 @@ find_candidate_task :: (session: *Session, world: *World) -> *Task {
 start_candidate :: (
 	session: *Session,
 	operation: *Operation,
-	prepared: *Source_Candidate_Capture = null,
+	prepared: *Source_Candidate_Capture,
 	prepared_world: *Source_Candidate_World_Backing = null,
 	prepared_task: *Source_Candidate_Task_Backing = null,
 	prepared_join: *Source_Candidate_Join_Backing = null
 ) {
-	capture: Source_Candidate_Capture;
-	if prepared {
-		capture = prepared.*;
-		prepared.* = .{};
-	} else {
-		ok: bool;
-		ok, capture = try_source_candidate_capture(session.provider, session.identities.session, operation.update_data.frontier, operation.update_data.documents);
-		assert(ok);
-	}
-
-	defer {
-		if prepared {
-			prepared.* = capture;
-		} else {
-			free_source_candidate_capture(*capture);
-		}
-	}
+	capture := prepared.*;
+	prepared.* = .{};
+	defer prepared.* = capture;
 
 	members := capture.members;
 	key := capture.key;
@@ -4114,13 +4141,11 @@ start_candidate :: (
 		} else {
 			task := find_candidate_task(session, existing);
 			if task {
-				if prepared_join {
-					assert(source_candidate_join_backing_ready(session, key, prepared_join));
-					adopt_source_candidate_join_backing(session, prepared_join);
-				}
+				assert(prepared_join && source_candidate_join_backing_ready(session, key, prepared_join));
+				adopt_source_candidate_join_backing(session, prepared_join);
 
 				require_task(session, task);
-				array_add(*task.operations, operation);
+				append_reserved_candidate_entry(*task.operations, operation);
 			}
 		}
 
@@ -4134,32 +4159,24 @@ start_candidate :: (
 		}
 	}
 
-	world: *World;
-	identity: World_ID;
-	if prepared_world {
-		ok, token := issue_token(*session.identities.world_counter);
-		assert(ok && prepared_world.world && source_candidate_world_backing_ready(session, prepared_world));
-		for 0..7 {
-			prepared_world.identity[prepared_world.identity.count - 8 + it] = xx ((token >> (it * 8)) & 0xFF);
-		}
+	assert(prepared_world && prepared_world.world && source_candidate_world_backing_ready(session, prepared_world));
+	ok, token := issue_token(*session.identities.world_counter);
+	assert(ok);
+	for 0..7 {
+		prepared_world.identity[prepared_world.identity.count - 8 + it] = xx ((token >> (it * 8)) & 0xFF);
+	}
 
-		world = prepared_world.world;
-		identity = xx prepared_world.identity;
-		prepared_world.world = null;
-		prepared_world.identity = .[];
-		if session.worlds.count >= session.worlds.allocated {
-			previous := session.worlds;
-			memcpy(prepared_world.worlds.data, previous.data, previous.count * size_of(*World));
-			session.worlds.data = prepared_world.worlds.data;
-			session.worlds.allocated = prepared_world.worlds.count;
-			session.worlds.allocator = owner_allocator(session);
-			prepared_world.worlds = .{data = previous.data, count = previous.allocated};
-		}
-	} else {
-		ok, generated := issue_world(*session.identities);
-		assert(ok);
-		identity = generated;
-		world = New(World);
+	world := prepared_world.world;
+	identity := prepared_world.identity.(World_ID);
+	prepared_world.world = null;
+	prepared_world.identity = .[];
+	if session.worlds.count >= session.worlds.allocated {
+		previous := session.worlds;
+		memcpy(prepared_world.worlds.data, previous.data, previous.count * size_of(*World));
+		session.worlds.data = prepared_world.worlds.data;
+		session.worlds.allocated = prepared_world.worlds.count;
+		session.worlds.allocator = owner_allocator(session);
+		prepared_world.worlds = .{data = previous.data, count = previous.allocated};
 	}
 
 	world.* = .{
@@ -4173,7 +4190,7 @@ start_candidate :: (
 
 	capture.members = .[];
 	capture.key = .[];
-	array_add(*session.worlds, world);
+	append_reserved_candidate_entry(*session.worlds, world);
 	operation.world = world;
 	session.head_target = world;
 	if !capture.capturable {
@@ -4184,41 +4201,30 @@ start_candidate :: (
 	}
 
 
-	task: *Task;
-	if prepared_task {
-		assert(prepared_task.task && source_candidate_task_backing_ready(session, prepared_task));
-		set_source_candidate_task_world(prepared_task, world.identity);
-		adopt_source_candidate_task_list(*session.tasks, *prepared_task.tasks, owner_allocator(session));
-		adopt_source_candidate_task_list(*session.ready, *prepared_task.ready, owner_allocator(session));
-		task = prepared_task.task;
-		operations: [..]*Operation;
-		operations.data = prepared_task.operations.data;
-		operations.allocated = prepared_task.operations.count;
-		operations.allocator = owner_allocator(session);
-		task.* = .{
-			kind = .PARSE_INDEX,
-			key = prepared_task.key,
-			world = world,
-			attempt = 1,
-			operations = operations,
-		};
+	assert(prepared_task && prepared_task.task && source_candidate_task_backing_ready(session, prepared_task));
+	set_source_candidate_task_world(prepared_task, world.identity);
+	adopt_source_candidate_task_list(*session.tasks, *prepared_task.tasks, owner_allocator(session));
+	adopt_source_candidate_task_list(*session.ready, *prepared_task.ready, owner_allocator(session));
+	task := prepared_task.task;
+	operations: [..]*Operation;
+	operations.data = prepared_task.operations.data;
+	operations.allocated = prepared_task.operations.count;
+	operations.allocator = owner_allocator(session);
+	task.* = .{
+		kind = .PARSE_INDEX,
+		key = prepared_task.key,
+		world = world,
+		attempt = 1,
+		operations = operations,
+	};
 
-		prepared_task.task = null;
-		prepared_task.key = .[];
-		prepared_task.operations = .[];
-	} else {
-		task = New(Task);
-		task.* = .{
-			kind = .PARSE_INDEX,
-			key = make_key("execution-task", xx session.identities.session, xx world.identity, xx "PARSE_INDEX"),
-			world = world,
-			attempt = 1,
-		};
-	}
+	prepared_task.task = null;
+	prepared_task.key = .[];
+	prepared_task.operations = .[];
 
-	array_add(*task.operations, operation);
-	array_add(*session.tasks, task);
-	array_add(*session.ready, task);
+	append_reserved_candidate_entry(*task.operations, operation);
+	append_reserved_candidate_entry(*session.tasks, task);
+	append_reserved_candidate_entry(*session.ready, task);
 }
 
 // A new accepted frontier supersedes pending older updates and cancels every unfinished task and query on older worlds.
@@ -4455,7 +4461,7 @@ new_waiter :: (
 
 	handle := register(session, .WAITER, .{operation = operation, observation = observation});
 	observation = .{};
-	array_add(*operation.waiters, .{slot = handle.slot, generation = handle.generation});
+	append_reserved_candidate_entry(*operation.waiters, .{slot = handle.slot, generation = handle.generation});
 	operation.registrations += 1;
 	return handle, .{}, false;
 }
@@ -4516,7 +4522,7 @@ resolve_waiter :: (session: *Session, operation: *Operation, slot: u64, observat
 	}
 
 	give(session, .PENDING_REGISTRATIONS);
-	array_add(*session.completions, reference);
+	append_reserved_candidate_entry(*session.completions, reference);
 }
 
 pending_observation :: (operation: *Operation) -> Observation {

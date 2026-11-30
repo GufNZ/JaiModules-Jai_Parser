@@ -47,6 +47,12 @@ unlock :: (mutex: *Mutex, body: Code) #expand {
 
 #scope_module
 
+append_reserved_candidate_entry :: (list: *[..]$T, entry: T) {
+	assert(list.count < list.allocated);
+	(list.data + list.count).* = entry;
+	list.count += 1;
+}
+
 require_task :: (session: *Session, task: *Task) {
 	if task.phase != .READY || !task.optional {
 		return;
@@ -60,7 +66,7 @@ require_task :: (session: *Session, task: *Task) {
 	}
 
 	task.optional = false;
-	array_add(*session.ready, task);
+	append_reserved_candidate_entry(*session.ready, task);
 }
 
 monotonic_now :: (service: *Service) -> u64 {
@@ -591,8 +597,9 @@ stage_provider_copy :: (model: *Provider_Model, backing: *Source_Provider_Backin
 }
 
 commit_provider_copy :: (model: *Provider_Model, staged: *Provider_Model, transfer: *[..]*Pool) {
-	if model.batch_storage.count + staged.batch_storage.count > model.batch_storage.allocated {
-		assert(transfer.allocated >= model.batch_storage.count + staged.batch_storage.count);
+	assert(staged.batch_storage.count == 1);
+	if model.batch_storage.count == model.batch_storage.allocated {
+		assert(transfer.allocated > model.batch_storage.count);
 		memcpy(transfer.data, model.batch_storage.data, model.batch_storage.count * size_of(*Pool));
 		transfer.count = model.batch_storage.count;
 		model.batch_storage, transfer.* = transfer.*, model.batch_storage;
@@ -602,7 +609,9 @@ commit_provider_copy :: (model: *Provider_Model, staged: *Provider_Model, transf
 	model.contexts, staged.contexts = staged.contexts, model.contexts;
 	model.frontier_counter = staged.frontier_counter;
 	model.accepted_frontier = staged.accepted_frontier;
-	array_add(*model.batch_storage, ..staged.batch_storage);
+	assert(model.batch_storage.count < model.batch_storage.allocated);
+	model.batch_storage.data[model.batch_storage.count] = staged.batch_storage[0];
+	model.batch_storage.count += 1;
 	staged.batch_storage.count = 0;
 }
 
