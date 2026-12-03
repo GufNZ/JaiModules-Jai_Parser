@@ -207,18 +207,15 @@ Scope_Directive_Tag :: enum u8 {
 }
 
 project_declaration_index :: (snapshot: *Syntax_Snapshot) -> Projection_Fault, *Declaration_Index {
-	index := New(Declaration_Index);
-	index.snapshot = snapshot;
-	set_allocators(*index.storage, context.allocator);
-
-	fault := fill_declaration_index(index,, Allocator.{pool_allocator_proc, *index.storage});
-	if fault.failure != .NONE {
-		release_declaration_index(index);
-		return fault, null;
-	}
-
-
+	fault, index := project_declaration_index_impl(snapshot);
 	return fault, index;
+}
+
+#if TEST_HOOKS {
+	project_declaration_index_small_pool_for_test :: (snapshot: *Syntax_Snapshot) -> Projection_Fault, *Declaration_Index {
+		fault, index := project_declaration_index_impl(snapshot, small_pool = true);
+		return fault, index;
+	}
 }
 
 release_declaration_index :: (index: *Declaration_Index) {
@@ -228,14 +225,42 @@ release_declaration_index :: (index: *Declaration_Index) {
 
 #scope_file
 
+project_declaration_index_impl :: (snapshot: *Syntax_Snapshot, $small_pool := false) -> Projection_Fault, *Declaration_Index {
+	ok, indices := try_output_array(context.allocator, 1, Declaration_Index);
+	if !ok {
+		return .{failure = .RESOURCE_LIMIT, record = "declaration_index"}, null;
+	}
+
+
+	index := indices.data;
+	index.* = .{};
+	index.snapshot = snapshot;
+	#if small_pool {
+		export_size := max(size_of(Program_Export_Occurrence), size_of(Program_Export_Name));
+		index.storage.memblock_size = HEADER_SIZE + export_size + 8;
+		index.storage.oversized_size = export_size + 1;
+	}
+
+	set_allocators(*index.storage, context.allocator);
+
+	fault := fill_declaration_index(index);
+	if fault.failure != .NONE {
+		release_declaration_index(index);
+		return fault, null;
+	}
+
+
+	return fault, index;
+}
+
 Index_Builder :: struct {
 	snapshot: *Syntax_Snapshot;
+	storage: *Pool;
 
 	// Owning node, top-level owning field and that field's list position (-1 when not a list element), per node ID:
 	parents:		[]s64;
 	edges:			[]string;
 	edge_elements:	[]s64;
-	path:			[..]Path_Step;
 
 	// Container of the node itself, and the container its owned children inherit:
 	outer:		[]Container;
@@ -256,6 +281,11 @@ Index_Builder :: struct {
 	regions:		[..]Shared_Region;
 	reasons:		[..]Coverage_Reason;
 	fault:			Projection_Fault;
+}
+
+Index_Edge_Prefix :: struct {
+	steps:	[2]Path_Step;
+	count:	s64;
 }
 
 Name_Pair :: struct {
@@ -317,21 +347,39 @@ AMBIGUOUS_RECOVERY_DETAIL	:: "A recovery event at this declaration's first token
 // Establish owning edges before emitting entries.  Containment, scope, and recovery attribution
 // all depend on the same owner chain; following aliases as owners could duplicate declarations.
 fill_declaration_index :: (index: *Declaration_Index) -> Projection_Fault {
-	b: Index_Builder;
-	b.snapshot = index.snapshot;
+	b := Index_Builder.{snapshot = index.snapshot, storage = *index.storage};
 	nodes := b.snapshot.nodes;
 	count := nodes.count;
-	b.parents			= NewArray(count, s64);
-	b.edges				= NewArray(count, string);
-	b.edge_elements		= NewArray(count, s64);
-	b.outer				= NewArray(count, Container);
-	b.inner				= NewArray(count, Container);
-	b.region_ids		= NewArray(count, s64);
-	b.anchor_lists		= NewArray(count, s64);
-	b.anchor_positions	= NewArray(count, s64);
-	b.enum_mode			= NewArray(count, bool);
-	b.last_directive	= NewArray(count, s64);
-	b.entry_of_node		= NewArray(count, s64);
+	defer {
+		free(b.parents.data);
+		free(b.edges.data);
+		free(b.edge_elements.data);
+		free(b.outer.data);
+		free(b.inner.data);
+		free(b.region_ids.data);
+		free(b.anchor_lists.data);
+		free(b.anchor_positions.data);
+		free(b.enum_mode.data);
+		free(b.last_directive.data);
+		free(b.entry_of_node.data);
+	}
+
+	if (
+		!try_index_table(*b.parents, count)
+		|| !try_index_table(*b.edges, count)
+		|| !try_index_table(*b.edge_elements, count)
+		|| !try_index_table(*b.outer, count)
+		|| !try_index_table(*b.inner, count)
+		|| !try_index_table(*b.region_ids, count)
+		|| !try_index_table(*b.anchor_lists, count)
+		|| !try_index_table(*b.anchor_positions, count)
+		|| !try_index_table(*b.enum_mode, count)
+		|| !try_index_table(*b.last_directive, count)
+		|| !try_index_table(*b.entry_of_node, count)
+	) {
+		return .{failure = .RESOURCE_LIMIT, record = "declaration_index_scratch"};
+	}
+
 
 	for 0..count - 1 {
 		b.parents[it] = -1;
@@ -339,16 +387,13 @@ fill_declaration_index :: (index: *Declaration_Index) -> Projection_Fault {
 		b.entry_of_node[it] = -1;
 	}
 
+	push_allocator(pool_allocator_proc, *index.storage);
+
 	// Entry emission relies on a single owner per node and must wait until those links are checked.
 	// First pass: resolve owning edges into tables keyed by snapshot node ID:
 	for record, id: nodes {
 		for record.fields {
-			b.path.count = 0;
-			for step: it.path {
-				array_add(*b.path, step);
-			}
-
-			link(*b, it.value, id);
+			link(*b, it.value, id, index_edge_prefix(.{}, it.path));
 		}
 
 		if b.fault.failure != .NONE {
@@ -393,6 +438,11 @@ fill_declaration_index :: (index: *Declaration_Index) -> Projection_Fault {
 				// A compound's shared properties are a helper declaration, not an entry:
 				if parent_kind != "COMPOUND_DECLARATION" || edge != "declaration_properties" {
 					entry := emit_declaration(*b, id);
+					if b.fault.failure != .NONE {
+						return b.fault;
+					}
+
+
 					b.inner[id] = .{kind = .DECLARATION, local_id = entry};
 					b.entry_of_node[id] = xx entry;
 				}
@@ -439,15 +489,34 @@ fill_declaration_index :: (index: *Declaration_Index) -> Projection_Fault {
 	return .{};
 }
 
+try_index_table :: (table: *[]$T, count: s64) -> bool {
+	ok, storage := try_output_array(context.allocator, count, T);
+	table.* = storage;
+	return ok;
+}
+
+index_edge_prefix :: (prefix: Index_Edge_Prefix, steps: []Path_Step) -> Index_Edge_Prefix {
+	result := prefix;
+	for steps {
+		if result.count == result.steps.count {
+			break;
+		}
+
+		result.steps[result.count] = it;
+		result.count += 1;
+	}
+
+	return result;
+}
+
 // Records each node's single owner and owning field, looking through helper records:
-link :: (b: *Index_Builder, value: Field_Value, owner: s64) {
+link :: (b: *Index_Builder, value: Field_Value, owner: s64, prefix: Index_Edge_Prefix) {
 	nodes := b.snapshot.nodes;
 	if value.kind == {
 		case .LIST;
 			for value.elements {
-				array_add(*b.path, .{kind = .ELEMENT, index = it_index});
-				link(b, it, owner);
-				b.path.count -= 1;
+				step := Path_Step.{kind = .ELEMENT, index = it_index};
+				link(b, it, owner, index_edge_prefix(prefix, .[step]));
 			}
 
 		case .NODE;
@@ -466,16 +535,16 @@ link :: (b: *Index_Builder, value: Field_Value, owner: s64) {
 			}
 
 
-			if child <= owner || child >= nodes.count || b.parents[child] != -1 {
+			if child <= owner || child >= nodes.count || b.parents[child] != -1 || !prefix.count {
 				fail(b, .INVALID_REFERENCE, "nodes", owner);
 				return;
 			}
 
 
 			b.parents[child] = owner;
-			b.edges[child] = b.path[0].name;
-			b.edge_elements[child] = ifx b.path.count > 1 && b.path[1].kind == .ELEMENT
-				then b.path[1].index
+			b.edges[child] = prefix.steps[0].name;
+			b.edge_elements[child] = ifx prefix.count > 1 && prefix.steps[1].kind == .ELEMENT
+				then prefix.steps[1].index
 				else -1;
 
 		case .HELPER;
@@ -491,14 +560,8 @@ link :: (b: *Index_Builder, value: Field_Value, owner: s64) {
 			}
 
 
-			saved := b.path.count;
 			for b.snapshot.helpers[helper].fields {
-				for step: it.path {
-					array_add(*b.path, step);
-				}
-
-				link(b, it.value, owner);
-				b.path.count = saved;
+				link(b, it.value, owner, index_edge_prefix(prefix, it.path));
 			}
 	}
 }
@@ -530,24 +593,90 @@ field_bytes :: (fields: []Field_Observation, first: string, second := "") -> []u
 	return ifx value.kind == .BYTES then value.bytes;
 }
 
+try_index_append_capacity :: (b: *Index_Builder, values: *[..]$T) -> bool {
+	if values.count < values.allocated {
+		return true;
+	}
+
+
+	if values.allocated > S64_MAX / 2 {
+		return false;
+	}
+
+
+	capacity := max(4, values.allocated * 2);
+	ok, storage := try_output_array(
+		.{proc = source_batch_metadata_pool_allocate, data = b.storage},
+		capacity,
+		T
+	);
+
+	if !ok {
+		return false;
+	}
+
+
+	if values.count {
+		memcpy(storage.data, values.data, values.count * size_of(T));
+	}
+
+	values.data = storage.data;
+	values.allocated = storage.count;
+	return true;
+}
+
 add_reason :: (b: *Index_Builder, code: Coverage_Code, subject_node: s64, impacts: Coverage_Impact, detail: string, path: .. string) -> Coverage_Reason {
+	if b.fault.failure != .NONE {
+		return .{};
+	}
+
+
+	ok, field_path := try_output_array(
+		.{proc = source_batch_metadata_pool_allocate, data = b.storage},
+		path.count,
+		Path_Step
+	);
+
+	if !ok {
+		fail(b, .RESOURCE_LIMIT, "declaration_index_coverage_path", subject_node);
+		return .{};
+	}
+
+
 	reason := Coverage_Reason.{
 		code = code,
 		subject = .{kind = .NODE, local_node_id = xx subject_node},
 		impacts = impacts,
-		detail_utf8 = detail
+		detail_utf8 = detail,
+		field_path = field_path
 	};
-	reason.field_path = NewArray(path.count, Path_Step);
 	for path {
 		reason.field_path[it_index] = .{kind = .FIELD, name = it};
 	}
+
+	if !try_index_append_capacity(b, *b.reasons) {
+		fail(b, .RESOURCE_LIMIT, "declaration_index_reasons", subject_node);
+		return .{};
+	}
+
 
 	array_add(*b.reasons, reason);
 	return reason;
 }
 
 add_entry :: (b: *Index_Builder, entry: Index_Entry) -> u64 {
+	if b.fault.failure == .RESOURCE_LIMIT {
+		return 0;
+	}
+
+
 	id := b.entries.count.(u64);
+	if !try_index_append_capacity(b, *b.entries) {
+		fail(b, .RESOURCE_LIMIT, "declaration_index_entries", xx entry.declaration_node_id);
+		return 0;
+	}
+
+
 	array_add(*b.entries, entry);
 	b.entries[id].local_entry_id = id;
 	return id;
@@ -618,6 +747,11 @@ unmapped_name :: (b: *Index_Builder, id: s64, producer: []u8, path: .. string) -
 }
 
 visibility_of :: (b: *Index_Builder, id: s64) -> Visibility_Syntax {
+	if b.fault.failure == .RESOURCE_LIMIT {
+		return .{};
+	}
+
+
 	list := b.anchor_lists[id];
 	if list < 0 {
 		return .{};
@@ -643,7 +777,22 @@ visibility_of :: (b: *Index_Builder, id: s64) -> Visibility_Syntax {
 			add_reason(b, .UNKNOWN_VISIBILITY, directive, .VISIBILITY, "The scope directive has no registered tag.", "scope_type");
 	}
 
-	observations := NewArray(1, Origin);
+	if b.fault.failure == .RESOURCE_LIMIT {
+		return .{};
+	}
+
+
+	ok, observations := try_output_array(
+		.{proc = source_batch_metadata_pool_allocate, data = b.storage},
+		1,
+		Origin
+	);
+	if !ok {
+		fail(b, .RESOURCE_LIMIT, "declaration_index_visibility", id);
+		return .{};
+	}
+
+
 	observations[0] = node_origin(b, directive);
 	return .{
 		scope_directive = tag,
@@ -666,11 +815,26 @@ correlate_prefix :: (
 	export: *Program_Export_Occurrence;
 	marked := token_is(b, i, byte_tag(#char "#")) && identifier_is(b, i + 1, "program_export");
 	if marked {
-		export = New(Program_Export_Occurrence);
+		allocator := Allocator.{proc = source_batch_metadata_pool_allocate, data = b.storage};
+		ok, occurrences := try_output_array(allocator, 1, Program_Export_Occurrence);
+		if !ok {
+			fail(b, .RESOURCE_LIMIT, "declaration_index_program_export", id);
+			return false, i, null;
+		}
+
+
+		export = occurrences.data;
 		export.marker_origin = token_origin(b, i, i + 1);
 		i += 2;
 		if token_is(b, i, named_tag("STRING")) {
-			export.name_argument = New(Program_Export_Name);
+			name_ok, names := try_output_array(allocator, 1, Program_Export_Name);
+			if !name_ok {
+				fail(b, .RESOURCE_LIMIT, "declaration_index_program_export_name", id);
+				return false, i, null;
+			}
+
+
+			export.name_argument = names.data;
 			export.name_argument.* = .{origin = token_origin(b, i, i), value_bytes = b.snapshot.tokens[i].value.bytes};
 			i += 1;
 		}
@@ -844,6 +1008,11 @@ emit_declaration :: (b: *Index_Builder, id: s64) -> u64 {
 	} else {
 		first := record.token_span.first;
 		prefix_ok, next, occurrence := correlate_prefix(b, id, first, flags, field_bytes(record.fields, "program_export_name"));
+		if b.fault.failure == .RESOURCE_LIMIT {
+			return 0;
+		}
+
+
 		export = occurrence;
 
 		last := -1;
@@ -944,6 +1113,11 @@ emit_compound :: (b: *Index_Builder, id: s64) {
 		flags,
 		field_bytes(properties_record.fields, "program_export_name")
 	);
+	if b.fault.failure == .RESOURCE_LIMIT {
+		return;
+	}
+
+
 	if !prefix_ok {
 		add_reason(
 			b,
@@ -956,7 +1130,6 @@ emit_compound :: (b: *Index_Builder, id: s64) {
 	}
 
 	region_id := b.regions.count;
-	b.region_ids[id] = region_id;
 	bindings: [..]u64;
 	arguments_field := field_of(nodes[comma].fields, "arguments");
 	arguments := ifx arguments_field.kind == .LIST then arguments_field.elements;
@@ -1025,12 +1198,34 @@ emit_compound :: (b: *Index_Builder, id: s64) {
 				program_export_syntax = export
 			}
 		);
+		if b.fault.failure == .RESOURCE_LIMIT {
+			return;
+		}
+
+
+		if !try_index_append_capacity(b, *bindings) {
+			fail(b, .RESOURCE_LIMIT, "declaration_index_bindings", id);
+			return;
+		}
+
+
 		array_add(*bindings, entry);
 	}
 
 	if !record.has_origin {
 		add_reason(b, .UNMAPPED_ORIGIN, id, .SOURCE_MAPPING, "The compound declaration has no mapped source span.");
 	}
+
+	if b.fault.failure == .RESOURCE_LIMIT {
+		return;
+	}
+
+
+	if !try_index_append_capacity(b, *b.regions) {
+		fail(b, .RESOURCE_LIMIT, "declaration_index_regions", id);
+		return;
+	}
+
 
 	array_add(
 		*b.regions,
@@ -1041,6 +1236,7 @@ emit_compound :: (b: *Index_Builder, id: s64) {
 			binding_entries = bindings
 		}
 	);
+	b.region_ids[id] = region_id;
 }
 
 // `parse_enum_member` builds a bare member from exactly `IDENT ;`:
@@ -1066,7 +1262,9 @@ emit_enum_member :: (b: *Index_Builder, id: s64) {
 		}
 	);
 
-	b.entry_of_node[id] = b.entries.count - 1;
+	if b.fault.failure == .NONE {
+		b.entry_of_node[id] = b.entries.count - 1;
+	}
 }
 
 // Enum-member mode runs along the enum body and the branches of non-switch static ifs that are direct statements of such a block:

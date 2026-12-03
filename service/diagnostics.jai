@@ -51,7 +51,6 @@ Diagnostics_Projection :: struct {
 	parse_status:	Parse_Status_Observation;
 	records:		[]Diagnostic_Record;
 	tokens:			*Token_Projection;
-	storage:		Pool;
 }
 
 project_diagnostics :: (owner: *Owned_Syntax) -> Projection_Fault, *Diagnostics_Projection {
@@ -61,18 +60,20 @@ project_diagnostics :: (owner: *Owned_Syntax) -> Projection_Fault, *Diagnostics_
 	}
 
 
-	projection := New(Diagnostics_Projection);
+	ok, projections := try_output_array(context.allocator, 1, Diagnostics_Projection);
+	if !ok {
+		release_token_projection(tokens);
+		return .{failure = .RESOURCE_LIMIT, record = "diagnostics_projection"}, null;
+	}
+
+
+	projection := projections.data;
+	projection.* = .{};
 	projection.owner = owner;
 	projection.tokens = tokens;
 	projection.parse_status = tokens.parse_status;
-	set_allocators(*projection.storage, context.allocator);
 
-	fault: Projection_Fault;
-	{
-		push_allocator(pool_allocator_proc, *projection.storage);
-		fault = fill_diagnostics(projection);
-	}
-
+	fault := fill_diagnostics(projection);
 	if fault.failure != .NONE {
 		release_diagnostics_projection(projection);
 		return fault, null;
@@ -83,8 +84,12 @@ project_diagnostics :: (owner: *Owned_Syntax) -> Projection_Fault, *Diagnostics_
 }
 
 release_diagnostics_projection :: (projection: *Diagnostics_Projection) {
+	for projection.records {
+		free(it.related.data);
+	}
+
+	free(projection.records.data);
 	release_token_projection(projection.tokens);
-	release(*projection.storage);
 	free(projection);
 }
 
@@ -145,7 +150,13 @@ is_valid_utf8 :: (bytes: []u8) -> bool {
 fill_diagnostics :: (projection: *Diagnostics_Projection) -> Projection_Fault {
 	tokens := projection.tokens;
 	raw := tokens.diagnostics;
-	projection.records = NewArray(raw.count, Diagnostic_Record);
+	ok, records := try_output_array(context.allocator, raw.count, Diagnostic_Record);
+	if !ok {
+		return .{failure = .RESOURCE_LIMIT, record = "diagnostic_records"};
+	}
+
+
+	projection.records = records;
 	for raw {
 		if !is_valid_utf8(it.message_bytes) {
 			return .{.INVALID_TEXT, "diagnostics", it_index};
@@ -158,7 +169,13 @@ fill_diagnostics :: (projection: *Diagnostics_Projection) -> Projection_Fault {
 		}
 
 
-		related := NewArray(it.related.count, Related_Diagnostic);
+		related_ok, related := try_output_array(context.allocator, it.related.count, Related_Diagnostic);
+		if !related_ok {
+			return .{.RESOURCE_LIMIT, "related", it_index};
+		}
+
+
+		projection.records[it_index].related = related;
 		for other: it.related {
 			if !is_valid_utf8(other.message_bytes) {
 				return .{.INVALID_TEXT, "related", it_index};

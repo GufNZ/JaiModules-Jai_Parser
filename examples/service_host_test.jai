@@ -16,10 +16,237 @@ main :: () {
 	make_directory_if_it_does_not_exist(root, recursive = true);
 
 	test_open(root);
+	test_open_backing_failures(root);
+	test_batch_backing_failures(root);
+	test_host_retained_backing_failures(root);
 	test_disk_and_overlay(root);
 	test_absence_and_unavailability(root);
 	test_dispatch(root);
 	print("Service host \e[92mPASS\e[0m.\n");
+}
+
+Host_Open_Probe :: struct {
+	allocator: Allocator;
+	reject_size: s64;
+	rejected: bool;
+	live: s64;
+}
+
+probe_host_open :: (mode: Allocator_Mode, size: s64, old_size: s64, memory: *void, data: *void) -> *void {
+	probe := data.(*Host_Open_Probe);
+	if mode == .ALLOCATE && size == probe.reject_size && !probe.rejected {
+		probe.rejected = true;
+		return null;
+	}
+
+
+	result := probe.allocator.proc(mode, size, old_size, memory, probe.allocator.data);
+	if (mode == .ALLOCATE || mode == .RESIZE && !memory) && result {
+		probe.live += 1;
+	} else if (mode == .FREE || mode == .RESIZE && !size) && memory {
+		probe.live -= 1;
+	}
+
+	return result;
+}
+
+test_open_backing_failures :: (root: string) {
+	project := tprint("%/allocation_failures", root);
+	make_directory_if_it_does_not_exist(project, recursive = true);
+	epoch_path := tprint("%/%", project, Service.EPOCH_FILE_NAME);
+	authority := tprint("%1%2", Service.HARNESS_AUTHORITY_PREFIX, project);
+	epoch_bytes: [8]u8;
+	workspace := Service.make_key("harness-workspace", xx authority);
+	provider := Service.make_key("harness-provider", xx authority);
+	host_key := Service.make_key("harness-host", xx authority, epoch_bytes);
+    incarnation := Service.make_service_incarnation(xx authority, 0);
+    clock := Service.clock_identity(incarnation);
+	defer free(workspace.data);
+	defer free(provider.data);
+	defer free(host_key.data);
+	defer free(incarnation.namespace.data);
+	defer free(clock.data);
+
+	ceilings, minima := limits();
+	requests := s64.[
+		project.count,
+		workspace.count,
+		provider.count,
+		host_key.count,
+		size_of(Service.Harness_Host),
+		size_of(Service.Service),
+		incarnation.namespace.count,
+		clock.count,
+	];
+	for reject_size: requests {
+		probe := Host_Open_Probe.{allocator = context.allocator, reject_size = reject_size};
+		{
+			push_allocator(probe_host_open, *probe);
+			failure, host, error := Service.open_harness_host(project, ceilings, minima);
+			assert(failure == .SESSION_REJECTED && !host, "request % returned %", reject_size, failure);
+			assert(error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED);
+		}
+
+		assert(probe.rejected && !probe.live, "request % retained % allocations", reject_size, probe.live);
+		assert(file_exists(epoch_path) == (it_index >= 3));
+	}
+
+	host := open(project);
+	assert(host.epoch == 6 && Service.close_harness_host(host));
+	print("Host and service startup allocation failure/cleanup/retry PASS\n");
+}
+
+test_batch_backing_failures :: (root: string) {
+	host := open(root);
+	defer {
+		assert(Service.close_harness_host(host));
+	}
+
+	RELATIVE :: "fault_target.jai";
+	document := Service.harness_document(host, RELATIVE,, temp);
+	token: [8]u8;
+	revision := Service.provider_revision_id(host.provider_namespace, host.session_identity, document, token,, temp);
+	descriptor_size, identity_size, binding_path_size: s64;
+	{
+		push_allocator(temp);
+		sample := Service.begin_batch(host);
+		assert(Service.set_overlay(*sample, RELATIVE, "target :: 0;"));
+		descriptor_size = sample.contexts[0].descriptor.count;
+		identity_size = sample.contexts[0].identity.count;
+		binding_path_size = sample.events[0].binding.absolute_path.code_units.count;
+	}
+
+	requests := s64.[
+		document.count,
+		revision.count,
+		4 * size_of(Service.Document_Event),
+		4 * size_of(Service.Context_Registration),
+		8 * size_of(Service.Document_Event),
+		8 * size_of(Service.Context_Registration),
+		descriptor_size,
+		identity_size,
+		binding_path_size,
+		size_of(Service.Document_Binding),
+	];
+	for reject_size: requests {
+		batch := Service.begin_batch(host);
+		if it_index >= 4 {
+			for 0..3 {
+				assert(Service.set_overlay(*batch, tprint("prefix_%.jai", it), "prefix :: 0;"));
+			}
+		}
+
+		defer {
+			for batch.events {
+				free(it.document.data);
+				free(it.resulting_provider_revision.data);
+				if it.binding {
+					free(it.binding.absolute_path.code_units.data);
+					free(it.binding);
+				}
+			}
+			for batch.contexts {
+				free(it.identity.data);
+				free(it.descriptor.data);
+			}
+			array_free(batch.events);
+			array_free(batch.contexts);
+		}
+
+		events := batch.events;
+		contexts := batch.contexts;
+		probe := Host_Open_Probe.{allocator = context.allocator, reject_size = reject_size};
+		{
+			push_allocator(probe_host_open, *probe);
+			batch.events.allocator = context.allocator;
+			batch.contexts.allocator = context.allocator;
+			assert(!Service.set_overlay(*batch, RELATIVE, "target :: 0;"), "request % was not rejected", reject_size);
+			batch.events.allocator = events.allocator;
+			batch.contexts.allocator = contexts.allocator;
+		}
+
+		assert(probe.rejected && !probe.live, "request % retained % allocations", reject_size, probe.live);
+		assert(batch.events.count == events.count && batch.events.data == events.data);
+		assert(batch.contexts.count == contexts.count && batch.contexts.data == contexts.data);
+		assert(Service.set_overlay(*batch, RELATIVE, "target :: 0;"));
+		assert(batch.events.count == events.count + 1 && batch.contexts.count == contexts.count + 1);
+		assert(Service.bytes_equal(batch.events[events.count].document, document));
+		assert(Service.bytes_equal(batch.events[events.count].source_context, batch.contexts[contexts.count].identity));
+	}
+
+	print("Host batch keys, context descriptor and list growth allocation failure/cleanup/retry PASS\n");
+}
+
+test_host_retained_backing_failures :: (root: string) {
+	host := open(root);
+	defer {
+		assert(Service.close_harness_host(host));
+	}
+
+	RELATIVE :: "retained_fault.jai";
+	BODY :: "retained_fault :: 123456789;";
+	assert(write_entire_file(tprint("%/%", root, RELATIVE), BODY));
+
+	batch: Service.Host_Batch;
+	{
+		push_allocator(temp);
+		batch = Service.begin_batch(host);
+		assert(Service.set_overlay(*batch, "prefix.jai", "prefix :: 0;"));
+	}
+
+	batch.events.allocator = temp;
+	batch.contexts.allocator = temp;
+	revision := Service.source_revision_of(xx BODY,, temp);
+	encoded: [8]u8;
+	confirmation_key := Service.make_key("harness-confirmation", host.host_authority, encoded,, temp);
+	for reject_size: s64.[encoded.count, BODY.count, revision.count, confirmation_key.count] {
+		probe := Host_Open_Probe.{allocator = context.allocator, reject_size = reject_size};
+		{
+			push_allocator(probe_host_open, *probe);
+			ok := ifx reject_size == confirmation_key.count
+				then Service.restore_overlay(*batch, RELATIVE, BODY, xx "candidate")
+				else Service.observe_disk(*batch, RELATIVE);
+
+			assert(!ok, "request % was not rejected", reject_size);
+		}
+
+		assert(probe.rejected && !probe.live, "request % retained % allocations", reject_size, probe.live);
+		assert(batch.events.count == 1 && batch.contexts.count == 1);
+		assert(batch.events[0].kind == .SET_OVERLAY);
+	}
+
+	{
+		push_allocator(temp);
+		assert(Service.observe_disk(*batch, RELATIVE));
+	}
+
+	for reject_size: s64.[4 * size_of([]u8), batch.contexts[0].identity.count] {
+		probe := Host_Open_Probe.{allocator = context.allocator, reject_size = reject_size};
+		{
+			push_allocator(probe_host_open, *probe);
+			ok, accepted, error := Service.submit_batch(*batch);
+			assert(!ok && !accepted.ticket.generation);
+			assert(error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED);
+		}
+
+		assert(probe.rejected && !probe.live && !host.registered.count && !host.registered.data);
+		ok, description := Service.describe_session(host.service, host.session,, temp);
+		assert(ok && Service.bytes_equal(description.accepted_frontier, batch.description.accepted_frontier));
+	}
+
+	ticket := submit(*batch);
+	world := world_of(host, ticket);
+	assert(host.registered.count == 2 && snapshot_text(host, world, RELATIVE) == BODY);
+	disk_only := Service.begin_batch(host);
+	lookup_key := Service.harness_document(host, RELATIVE,, temp);
+	lookup_probe := Host_Open_Probe.{allocator = context.allocator, reject_size = lookup_key.count};
+	{
+		push_allocator(probe_host_open, *lookup_probe);
+		assert(!Service.edit_overlay(*disk_only, RELATIVE, .[]));
+	}
+	assert(!lookup_probe.rejected && !lookup_probe.live && !disk_only.events.count);
+	assert(Service.release(host.service, world) && Service.release(host.service, ticket));
+	print("Host registry, binding and observation backing failure/cleanup/retry PASS\n");
 }
 
 limits :: () -> Service.Limits, Service.Limits {

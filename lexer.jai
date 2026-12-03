@@ -348,6 +348,7 @@ Token :: struct {
 Identifier_Storage :: struct {
 	names: Table(string, Table_String);
 	pool: Pool;
+	materialised_names: bool;
 }
 
 Lexer :: struct {
@@ -379,6 +380,7 @@ Lexer :: struct {
 	eof_token.type = .END_OF_INPUT;
 
 	user_data: *void;
+	materialisation_backing: *Materialisation_Backing;
 	error_callback: (lexer: *Lexer, message: string, line: s32, column: s32);
 	detail_callback: (lexer: *Lexer, message: string);
 
@@ -426,11 +428,13 @@ Hex_Digit_Type :: enum u8 {
 }
 
 copy_identifier_name :: (lexer: *Lexer, name: string, source_name: string) -> Table_String {
-	return copy_string(name).(Table_String);
+	_, copied := try_copy_lexer_text(lexer.materialisation_backing, name);//QUESTION: why is this unchecked?
+	return copied.(Table_String);
 }
 
 intern_identifier :: (lexer: *Lexer, name: string, source_name: string) -> Table_String {
 	storage := lexer.identifier_storage;
+	backing := lexer.materialisation_backing;
 	found, canonical := table_find(*storage.names, name);
 	if found {
 		return canonical;
@@ -439,13 +443,61 @@ intern_identifier :: (lexer: *Lexer, name: string, source_name: string) -> Table
 
 	if source_name == name && !lexer.should_free_input {
 		canonical = source_name.(Table_String);
+	} else if backing {
+		ok, copied := try_copy_lexer_text(backing, name);
+		if !ok {
+			return "".(Table_String);
+		}
+
+
+		canonical = copied.(Table_String);
 	} else {
 		push_allocator(pool_allocator_proc, *storage.pool);
 		canonical = copy_string(name).(Table_String);
 	}
 
+	if backing && !try_reserve_interned_identifier(backing, storage) {
+		return "".(Table_String);
+	}
+
+
 	table_add(*storage.names, canonical.(string), canonical);
 	return canonical;
+}
+
+try_reserve_interned_identifier :: (backing: *Materialisation_Backing, storage: *Identifier_Storage) -> bool {
+	if backing.failed {
+		return false;
+	}
+
+
+	names := *storage.names;
+	if (names.slots_filled + 1) * 100 < names.allocated * names.LOAD_FACTOR_PERCENT {
+		return true;
+	}
+
+
+	if names.allocated >= 0x1_0000_0000 {
+		backing.failed = true;
+		return false;
+	}
+
+	capacity := max(names.SIZE_MIN, names.allocated * 2);
+	ok, entries := try_materialised_array(backing, capacity, names.Entry);
+	if !ok {
+		return false;
+	}
+
+
+	memset(entries.data, 0, entries.count * size_of(names.Entry));
+	previous := names.*;
+	names.* = .{allocated = capacity, entries = entries};
+	storage.materialised_names = true;
+	for previous {
+		table_add(names, it_index, it);
+	}
+
+	return true;
 }
 
 set_identifier_storage :: (lexer: *Lexer, storage: *Identifier_Storage) {
@@ -465,14 +517,19 @@ set_identifier_storage :: (lexer: *Lexer, storage: *Identifier_Storage) {
 }
 
 release_identifier_storage :: (storage: *Identifier_Storage) {
-	deinit(*storage.names);
+	if storage.materialised_names {
+		storage.names = .{};
+		storage.materialised_names = false;
+	} else {
+		deinit(*storage.names);
+	}
 	release(*storage.pool);
 }
 
 #scope_file
 
-copy_token_name :: (name: string, token_to_fill: *Token) {
-	token_to_fill.ident_value.name = copy_string(name).(Table_String);
+copy_token_name :: (lexer: *Lexer, name: string, token_to_fill: *Token) {
+	token_to_fill.ident_value.name = copy_identifier_name(lexer, name, "");
 }
 
 #scope_export
@@ -1094,10 +1151,20 @@ parse_here_string_body :: (lexer: *Lexer, terminator: string, want_cr := false, 
 	assert(cursor >= string_start);
 	len := string_end - string_start;
 
-	result_string: string;
+	capacity := len + 1;
+	if want_cr {
+		capacity += net_lines;
+	}
+
+	storage_ok, result_string := try_allocate_here_string(lexer.materialisation_backing, capacity);
+	if !storage_ok {
+		rewind();
+		return null;
+	}
+
+
 	if want_cr {
 		// Insert \r before every \n if there isn't one already:
-		result_string = alloc_string(len+net_lines+1);	// Add space for one \r per line.  We might waste a few bytes here if there are alreay some \r in the string, but we don't want to do a pre-pass to figure out how many we can save.
 		dest := result_string.data;
 		chunk_start := lexer.input.data + string_start;
 		end := lexer.input.data + string_end;
@@ -1123,7 +1190,6 @@ parse_here_string_body :: (lexer: *Lexer, terminator: string, want_cr := false, 
 		memcpy(dest, chunk_start, chunk_size);
 	} else if contains_carriage_return {
 		// Remove \r before every \n if there is one:
-		result_string = alloc_string(len+1);	// We waste a few bytes here but we don't want to do a pre-pass to figure out how many we can save.
 		dest := result_string.data;
 
 		chunk_start := lexer.input.data + string_start;
@@ -1148,7 +1214,6 @@ parse_here_string_body :: (lexer: *Lexer, terminator: string, want_cr := false, 
 
 	} else {
 		// No need to normalize, just copy everything at once:
-		result_string = alloc_string(len+1);	// We waste a few bytes here but we don't want to do a pre-pass to figure out how many we can save.
 		memcpy(result_string.data, lexer.input.data + string_start, len);
 	}
 
@@ -1301,7 +1366,7 @@ make_ident_or_keyword :: (lexer: *Lexer) -> *Token {
 	keyword_type := check_for_keyword(result);
 	if keyword_type {
 		result.type = keyword_type;
-		copy_token_name(name, result);
+		copy_token_name(lexer, name, result);
 	} else {
 		source_name := slice(lexer.input, start, lexer.input_cursor - start);
 		result.ident_value.name = lexer.identifier_handler(lexer, name, source_name);
@@ -1700,6 +1765,26 @@ make_number :: (lexer: *Lexer) -> *Token {
 	return result;
 }
 
+try_allocate_here_string :: (backing: *Materialisation_Backing, capacity: s64) -> (ok: bool, value: string) {
+	if !backing {
+		return true, alloc_string(capacity);
+	}
+
+
+	ok, bytes := try_materialised_array(backing, capacity, u8);
+	return ok, xx bytes;
+}
+
+try_append_decoded_byte :: (backing: *Materialisation_Backing, bytes: *[..]u8, byte: u8) -> bool {
+	if !try_reserve_materialised_item(backing, bytes) {
+		return false;
+	}
+
+
+	array_add(bytes, byte);
+	return true;
+}
+
 make_string_constant :: (lexer: *Lexer) -> *Token {
 	result := get_unused_token(lexer);
 	result.type = .STRING;
@@ -1709,6 +1794,8 @@ make_string_constant :: (lexer: *Lexer) -> *Token {
 	source_end := source_start;
 
 	builder: String_Builder;
+	decoded: [..]u8;
+	backing := lexer.materialisation_backing;
 	while 1 {
 		c := peek_next_character(lexer);
 		eat_character(lexer);
@@ -1804,7 +1891,19 @@ make_string_constant :: (lexer: *Lexer) -> *Token {
 						s.data = buf.data;
 
 						character_utf32_to_utf8(value, *s);
-						append(*builder, s);
+						if backing {
+							#if EVALUATE_STRING_ESCAPES {
+								for s {
+									if !try_append_decoded_byte(backing, *decoded, it) {
+										return result;
+									}
+								}
+							}
+						} else {
+							append(*builder, s);
+						}
+
+
 						source_end = lexer.input_cursor;
 
 						continue;	// NOTE: Do not fall through to the bottom.
@@ -1822,14 +1921,35 @@ make_string_constant :: (lexer: *Lexer) -> *Token {
 
 		source_end = lexer.input_cursor;
 		// NOTE: In the case of Unicode characters, we continue rather than falling through to the bottom, so don't depend on that!
-		append(*builder, c.(u8));
+		if backing {
+			#if EVALUATE_STRING_ESCAPES {
+				if !try_append_decoded_byte(backing, *decoded, c.(u8)) {
+					return result;
+				}
+			}
+		} else {
+			append(*builder, c.(u8));
+		}
 	}
 
-	#if EVALUATE_STRING_ESCAPES {
-		append(*builder, 0);	// Zero-terminate the string!
 
-		data := builder_to_string(*builder);
-		data.count -= 1;		// Don't count the zero-termination in the length.
+	#if EVALUATE_STRING_ESCAPES {
+		data: string;
+		if backing {
+			if decoded.count {
+				if !try_append_decoded_byte(backing, *decoded, 0) {
+					return result;
+				}
+
+
+				data = .{data = decoded.data, count = decoded.count - 1};
+			}
+		} else {
+			append(*builder, 0);
+			data = builder_to_string(*builder);
+			data.count -= 1;
+		}
+
 
 		if data.count {
 			result.string_value = data;
@@ -2460,7 +2580,7 @@ compose_new_token :: (lexer: *Lexer) -> *Token {
 					// This will change later when we do structured notes, probably.
 
 					result.type = .NOTE;
-					copy_token_name(result.string_value, result);
+					copy_token_name(lexer, result.string_value, result);
 
 					return result;
 				}

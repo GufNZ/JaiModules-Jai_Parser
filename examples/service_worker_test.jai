@@ -23,15 +23,17 @@ ANALYSIS_TICKET_ONLY :: WORKER_TEST_MODE == "analysis-ticket";
 QUERY_OPERATION_ONLY :: WORKER_TEST_MODE == "query-operation";
 
 Allocation_Ledger :: struct {
-	gate: Mutex;
-	delegate: Allocator;
-	sizes: Table(*void, s64);
-	live_bytes: s64;
-	allocation_attempts: s64;
-	fail_allocation_at: s64;
-	reject_allocations: bool;
-	directory_retirement: *Directory_Retirement;
-	pool_cleanup: *Pool_Cleanup_Probe;
+	gate:							Mutex;
+	delegate:						Allocator;
+	sizes:							Table(*void, s64);
+	live_bytes:						s64;
+	allocation_attempts:			s64;
+	fail_allocation_at:				s64;
+	fail_allocation_size:			s64;
+	skip_allocation_size_matches:	s64;
+	reject_allocations:				bool;
+	directory_retirement:			*Directory_Retirement;
+	pool_cleanup:					*Pool_Cleanup_Probe;
 }
 
 allocation_ledger: Allocation_Ledger;
@@ -135,7 +137,16 @@ spy_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *vo
 		#code {
 			if mode == .ALLOCATE || mode == .RESIZE {
 				ledger.allocation_attempts += 1;
-				if ledger.reject_allocations || ledger.allocation_attempts == ledger.fail_allocation_at {
+				matches_size := ledger.fail_allocation_size && size == ledger.fail_allocation_size;
+				if matches_size && ledger.skip_allocation_size_matches {
+					ledger.skip_allocation_size_matches -= 1;
+					matches_size = false;
+				}
+
+				if (ledger.reject_allocations
+					|| ledger.allocation_attempts == ledger.fail_allocation_at
+					|| matches_size
+				) {
 					return null;
 				}
 			}
@@ -18886,7 +18897,7 @@ test_open_output_failures :: () {
 		assert_no_owned_allocations();
 	}
 
-	for 1..2 {
+	for 1..8 {
 		fail_at := it;
 		before_attempts: s64;
 		Service.with_lock(
@@ -18913,6 +18924,8 @@ test_open_output_failures :: () {
 		assert(!service.sessions.count && !service.owned_allocations && !service.owned_bytes);
 		assert_no_owned_allocations();
 	}
+
+	print("X5 private session workspace and provider construction allocation failure/cleanup PASS\n");
 
 	service.fail_worker_startup = true;
 	started, failed_start, start_error := Service.open_session(service, options,, allocator);
@@ -19916,8 +19929,1999 @@ test_source_batch_pool_checks :: () {
 	test_source_registration_interleavings(direct = true, negative_control = true, pool = true, pool_retirement = true);
 }
 
-test_worker_syntax_backing_failure :: () {
-	fixture := open("X5-worker-syntax-backing");
+test_token_buffer_backing_failures :: () {
+	push_allocator(spy_allocate, *allocation_ledger);
+	owner := Service.own_parse("value :: (", "missing.jai");
+	baseline_bytes := allocation_ledger.live_bytes;
+	baseline_count := allocation_ledger.sizes.count;
+	assert(owner.parsed.tokens.count && owner.parsed.synthetic_tokens.count && owner.parsed.recovery_records.count && owner.parsed.diagnostics.count);
+
+	producer_diagnostics := owner.parsed.diagnostics;
+	Diagnostic :: type_of(producer_diagnostics[0]);
+	Related_Info :: type_of(producer_diagnostics[0].related_information[0]);
+	related := Related_Info.[.{message = "related evidence"}];
+	diagnostics := Diagnostic.[producer_diagnostics[0], producer_diagnostics[0]];
+	for * diagnostics {
+		it.related_information = related;
+	}
+
+	owner.parsed.diagnostics.data = diagnostics.data;
+	owner.parsed.diagnostics.count = diagnostics.count;
+	for string.["tokens", "synthetic_tokens", "recoveries", "diagnostics", "diagnostics", "diagnostics"] {
+		failure_at := allocation_ledger.allocation_attempts + 2 + it_index;
+		allocation_ledger.fail_allocation_at = failure_at;
+		fault, projection := Service.project_tokens(owner);
+		allocation_ledger.fail_allocation_at = 0;
+		assert(allocation_ledger.allocation_attempts == failure_at);
+		assert(fault.failure == .RESOURCE_LIMIT && fault.record == it && !projection);
+		if it_index >= 4 {
+			assert(fault.index == it_index - 4);
+		}
+
+		assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
+	}
+
+	before_tokens := allocation_ledger.allocation_attempts;
+	fault, projection := Service.project_tokens(owner);
+	assert(fault.failure == .NONE && projection);
+	for projection.diagnostics {
+		assert(it.related.count == 1 && it.related[0].message_bytes.(string) == "related evidence");
+	}
+
+	token_allocations := allocation_ledger.allocation_attempts - before_tokens;
+	Service.release_token_projection(projection);
+	for string.["diagnostic_records", "related", "related"] {
+		failure_at := allocation_ledger.allocation_attempts + token_allocations + 2 + it_index;
+		allocation_ledger.fail_allocation_at = failure_at;
+		diagnostic_fault, projected := Service.project_diagnostics(owner);
+		allocation_ledger.fail_allocation_at = 0;
+		assert(allocation_ledger.allocation_attempts == failure_at);
+		assert(diagnostic_fault.failure == .RESOURCE_LIMIT && diagnostic_fault.record == it && !projected);
+		if it_index {
+			assert(diagnostic_fault.index == it_index - 1);
+		}
+
+		assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
+	}
+
+	diagnostic_fault, projected := Service.project_diagnostics(owner);
+	assert(diagnostic_fault.failure == .NONE && projected && projected.records.count == diagnostics.count);
+	for projected.records {
+		assert(it.related.count == 1 && it.related[0].message_utf8 == "related evidence");
+	}
+
+	Service.release_diagnostics_projection(projected);
+	assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
+	print("X5 diagnostics projection buffer failures/cleanup/retry PASS\n");
+
+	owner.parsed.diagnostics = producer_diagnostics;
+	Service.release_owned_syntax(owner);
+	assert_no_owned_allocations();
+	print("X5 token projection buffer failures/cleanup/retry PASS\n");
+}
+
+test_node_projection_growth_failures :: () {
+	push_allocator(spy_allocate, *allocation_ledger);
+	COMPOUND :: "a, b: int;\n";
+	COMPOUND_COUNT :: 512;
+	source: [COMPOUND.count * COMPOUND_COUNT]u8;
+	for 0..COMPOUND_COUNT - 1 {
+		memcpy(source.data + it * COMPOUND.count, COMPOUND.data, COMPOUND.count);
+	}
+
+	owner := Service.own_parse(string.{data = source.data, count = source.count}, "node_growth.jai");
+	baseline_bytes := allocation_ledger.live_bytes;
+	baseline_count := allocation_ledger.sizes.count;
+	fault, projection := Service.project_nodes(owner);
+	assert(fault.failure == .NONE && projection);
+	node_count := projection.nodes.count;
+	helper_count := projection.helpers.count;
+	Service.release_node_projection(projection);
+	assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
+
+	request_sizes := s64.[
+		COMPOUND_COUNT * 2 * size_of(*void),
+		node_count * size_of(Service.Node_Record),
+		helper_count * size_of(Service.Helper_Record),
+		COMPOUND_COUNT * size_of(Service.Field_Value)
+	];
+	pool: Pool;
+	for string.["node_projection_walk_children", "node_projection_records", "node_projection_helper_records", "node_projection_nested_values"] {
+		payload_size := request_sizes[it_index];
+		assert(payload_size >= pool.oversized_size);
+		allocation_ledger.fail_allocation_size = payload_size + HEADER_SIZE + pool.alignment - 1;
+		fault, projection = Service.project_nodes(owner);
+		allocation_ledger.fail_allocation_size = 0;
+		assert(fault.failure == .RESOURCE_LIMIT && fault.record == it && !projection, "%: %", it, fault);
+		assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
+	}
+
+	id_table: Table(*void, s64);
+	id_bucket_request := 512 * size_of(id_table.Entry) + HEADER_SIZE + pool.alignment - 1;
+	for string.["node_projection_node_ids", "node_projection_helper_ids", "node_projection_field_scratch"] {
+		allocation_ledger.fail_allocation_size = ifx it_index == 2
+			then 8 * size_of(Service.Field_Observation)
+			else id_bucket_request;
+		allocation_ledger.skip_allocation_size_matches = ifx it_index == 1 then 1;
+		fault, projection = Service.project_nodes(owner);
+		allocation_ledger.fail_allocation_size = 0;
+		allocation_ledger.skip_allocation_size_matches = 0;
+		assert(fault.failure == .RESOURCE_LIMIT && fault.record == it && !projection, "%: %", it, fault);
+		assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
+	}
+
+	fault, projection = Service.project_nodes(owner);
+	assert(fault.failure == .NONE && projection && projection.root == 0);
+	assert(projection.nodes.count == node_count && projection.helpers.count == helper_count);
+	Service.release_node_projection(projection);
+	assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
+	Service.release_owned_syntax(owner);
+	assert_no_owned_allocations();
+	print("X5 node projection child and record allocation failure/cleanup/retry PASS\n");
+	print("X5 node projection ID table and field scratch failure/cleanup/retry PASS\n");
+	print("X5 node projection nested value allocation failure/cleanup/retry PASS\n");
+
+	path_sizes := s64.[size_of(Service.Path_Step), "second".count, 2 * size_of(Service.Field_Observation), size_of(string)];
+	for string.[
+		"node_projection_field_path",
+		"node_projection_field_path_name",
+		"node_projection_sorted_fields",
+		"node_projection_flag_selection"
+	] {
+		allocation_ledger.fail_allocation_size = path_sizes[it_index] + HEADER_SIZE + pool.alignment - 1;
+		path_fault := Service.project_field_paths_for_test();
+		allocation_ledger.fail_allocation_size = 0;
+		assert(path_fault.failure == .RESOURCE_LIMIT && path_fault.record == it, "%: %", it, path_fault);
+		assert_no_owned_allocations();
+	}
+
+	path_fault := Service.project_field_paths_for_test();
+	assert(path_fault.failure == .NONE);
+	assert_no_owned_allocations();
+	print("X5 node projection field path allocation failure/cleanup/retry PASS\n");
+	print("X5 node projection sorted field allocation failure/cleanup/retry PASS\n");
+	print("X5 node projection flag selection failure/cleanup/retry PASS\n");
+
+	owner = Service.own_parse("f :: (using a: A, b: B) {}", "header_targets.jai");
+	baseline_bytes = allocation_ledger.live_bytes;
+	baseline_count = allocation_ledger.sizes.count;
+	for 0..1 {
+		allocation_ledger.fail_allocation_size = size_of(s64);
+		allocation_ledger.skip_allocation_size_matches = it;
+		fault, projection = Service.project_nodes(owner);
+		allocation_ledger.fail_allocation_size = 0;
+		allocation_ledger.skip_allocation_size_matches = 0;
+		assert(fault.failure == .RESOURCE_LIMIT && fault.record == "node_projection_header_targets" && !projection, "%", fault);
+		assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
+	}
+
+	fault, projection = Service.project_nodes(owner);
+	assert(fault.failure == .NONE && projection);
+	assert(projection.root == 0 && projection.nodes[0].kind == "BLOCK" && projection.nodes[1].kind == "DECLARATION");
+	argument_id := -1;
+	using_target_id := -1;
+	for projection.nodes {
+		if it.kind == "PROCEDURE_HEADER" {
+			assert(it_index > 1 && it.local_node_id == it_index.(u64));
+			for it.fields {
+				if it.path.count == 1 && it.path[0].name == "arguments" {
+					assert(it.value.kind == .LIST && it.value.elements.count == 2);
+					argument_id = it.value.elements[0].node.id;
+				}
+			}
+		} else if it.kind == "USING" {
+			for it.fields {
+				if it.path.count == 1 && it.path[0].name == "expression" {
+					assert(it.value.kind == .NODE && it.value.node.relationship == .ALIAS);
+					using_target_id = it.value.node.id;
+				}
+			}
+		}
+	}
+
+	assert(argument_id >= 0 && using_target_id == argument_id);
+	Service.release_node_projection(projection);
+	assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
+	Service.release_owned_syntax(owner);
+	assert_no_owned_allocations();
+	print("X5 node projection header target scratch failure/cleanup/retry PASS\n");
+	print("X5 node projection cleanup after earlier records failure/retry PASS\n");
+}
+
+test_node_projection_alias_growth_failures :: () {
+	push_allocator(spy_allocate, *allocation_ledger);
+	DECLARATION_COUNT :: 200;
+	declarations := string.["f :: (using a: A) {}\n", "M :: #import \"Module\"(ENABLED = true);\n"];
+	fault_records := string.["node_projection_parameter_using_targets", "node_projection_import_calls"];
+	alias_fields := string.["expression", "procedure_expression"];
+	alias_nodes := string.["USING", "PROCEDURE_CALL"];
+	alias_table: Table(*void, *void);
+	pool: Pool;
+	request_size := 512 * size_of(alias_table.Entry) + HEADER_SIZE + pool.alignment - 1;
+	for declaration, fixture_index: declarations {
+		source: [DECLARATION_COUNT * 64]u8;
+		assert(declaration.count <= 64);
+		for 0..DECLARATION_COUNT - 1 {
+			memcpy(source.data + it * declaration.count, declaration.data, declaration.count);
+		}
+
+		owner := Service.own_parse(string.{data = source.data, count = DECLARATION_COUNT * declaration.count}, "projection_aliases.jai");
+		defer Service.release_owned_syntax(owner);
+
+		baseline_bytes := allocation_ledger.live_bytes;
+		baseline_count := allocation_ledger.sizes.count;
+		found_target := false;
+		for 0..2 {
+			allocation_ledger.fail_allocation_size = request_size;
+			allocation_ledger.skip_allocation_size_matches = it;
+			fault, projection := Service.project_nodes(owner);
+			allocation_ledger.fail_allocation_size = 0;
+			allocation_ledger.skip_allocation_size_matches = 0;
+			assert(fault.failure == .RESOURCE_LIMIT && !projection, "%", fault);
+			assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
+			if fault.record == fault_records[fixture_index] {
+				found_target = true;
+				break;
+			}
+		}
+
+		assert(found_target, "Did not reject %", fault_records[fixture_index]);
+		fault, projection := Service.project_nodes(owner);
+		assert(fault.failure == .NONE && projection);
+		alias_count := 0;
+		for node: projection.nodes {
+			if node.kind == alias_nodes[fixture_index] {
+				for field: node.fields {
+					if field.path.count == 1 && field.path[0].name == alias_fields[fixture_index] {
+						assert(field.value.kind == .NODE && field.value.node.relationship == .ALIAS && field.value.node.id >= 0);
+						alias_count += 1;
+					}
+				}
+			}
+		}
+
+		assert(alias_count == DECLARATION_COUNT);
+		Service.release_node_projection(projection);
+		assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
+	}
+
+	assert_no_owned_allocations();
+	print("X5 node projection alias table growth failure/cleanup/retry PASS\n");
+}
+
+test_snapshot_backing_failures :: () {
+	push_allocator(spy_allocate, *allocation_ledger);
+	owner := Service.own_parse("answer :: 42;", "snapshot.jai");
+	baseline_bytes := allocation_ledger.live_bytes;
+	baseline_count := allocation_ledger.sizes.count;
+	before_tokens := allocation_ledger.allocation_attempts;
+	token_fault, tokens := Service.project_tokens(owner);
+	assert(token_fault.failure == .NONE && tokens);
+	node_ordinal := allocation_ledger.allocation_attempts - before_tokens + 1;
+	Service.release_token_projection(tokens);
+
+	failure_at := allocation_ledger.allocation_attempts + node_ordinal;
+	allocation_ledger.fail_allocation_at = failure_at;
+	diagnostic_fault, diagnostics := Service.project_diagnostics(owner);
+	allocation_ledger.fail_allocation_at = 0;
+	assert(allocation_ledger.allocation_attempts == failure_at);
+	assert(diagnostic_fault.failure == .RESOURCE_LIMIT && diagnostic_fault.record == "diagnostics_projection" && !diagnostics);
+	assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
+
+	diagnostic_fault, diagnostics = Service.project_diagnostics(owner);
+	assert(diagnostic_fault.failure == .NONE && diagnostics && diagnostics.owner == owner);
+	Service.release_diagnostics_projection(diagnostics);
+	assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
+	print("X5 diagnostics projection backing failure/cleanup/retry PASS\n");
+
+	failure_at = allocation_ledger.allocation_attempts + 2;
+	allocation_ledger.fail_allocation_at = failure_at;
+	node_fault, nodes := Service.project_nodes(owner);
+	allocation_ledger.fail_allocation_at = 0;
+	assert(allocation_ledger.allocation_attempts == failure_at);
+	assert(node_fault.failure == .RESOURCE_LIMIT && node_fault.record == "node_projection_walk_stack" && !nodes);
+	assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
+
+	node_fault, nodes = Service.project_nodes(owner);
+	assert(node_fault.failure == .NONE && nodes && nodes.root == 0 && nodes.nodes.count > 1);
+	Service.release_node_projection(nodes);
+	assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
+	print("X5 node projection traversal scratch failure/cleanup/retry PASS\n");
+
+	before_attempts := allocation_ledger.allocation_attempts;
+	fault, snapshot := Service.project_snapshot(owner);
+	assert(fault.failure == .NONE && snapshot);
+	envelope_ordinal := allocation_ledger.allocation_attempts - before_attempts;
+	assert(node_ordinal > 1 && envelope_ordinal > node_ordinal);
+	Service.release_snapshot(snapshot);
+	assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
+
+	ordinals := s64.[1, node_ordinal, envelope_ordinal];
+	for string.["token_projection", "node_projection", "snapshot"] {
+		failure_at = allocation_ledger.allocation_attempts + ordinals[it_index];
+		allocation_ledger.fail_allocation_at = failure_at;
+		fault, snapshot = Service.project_snapshot(owner);
+		allocation_ledger.fail_allocation_at = 0;
+		assert(allocation_ledger.allocation_attempts == failure_at);
+		assert(fault.failure == .RESOURCE_LIMIT && fault.record == it && !snapshot);
+		assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
+	}
+
+	fault, snapshot = Service.project_snapshot(owner);
+	assert(fault.failure == .NONE && snapshot && snapshot.owner == owner);
+	snapshot_bytes := allocation_ledger.live_bytes;
+	snapshot_count := allocation_ledger.sizes.count;
+	failure_at = allocation_ledger.allocation_attempts + 1;
+	allocation_ledger.fail_allocation_at = failure_at;
+	index_fault, index := Service.project_declaration_index(snapshot);
+	allocation_ledger.fail_allocation_at = 0;
+	assert(allocation_ledger.allocation_attempts == failure_at);
+	assert(index_fault.failure == .RESOURCE_LIMIT && index_fault.record == "declaration_index" && !index);
+	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
+
+	for 2..12 {
+		failure_at = allocation_ledger.allocation_attempts + it;
+		allocation_ledger.fail_allocation_at = failure_at;
+		index_fault, index = Service.project_declaration_index(snapshot);
+		allocation_ledger.fail_allocation_at = 0;
+		assert(allocation_ledger.allocation_attempts == failure_at);
+		assert(index_fault.failure == .RESOURCE_LIMIT && index_fault.record == "declaration_index_scratch" && !index);
+		assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
+	}
+
+	index_fault, index = Service.project_declaration_index(snapshot);
+	assert(index_fault.failure == .NONE && index && index.snapshot == snapshot && index.entries.count);
+	Service.release_declaration_index(index);
+	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
+	print("X5 declaration index record and per-node table failures/cleanup/retry PASS\n");
+
+	for snapshot.nodes {
+		if it.kind == "DECLARATION" {
+			for * it.fields {
+				if it.path[0].name == "entry" {
+					it.value.bytes = xx "unmapped";
+				}
+			}
+		}
+	}
+
+	failure_at = allocation_ledger.allocation_attempts + 13;
+	allocation_ledger.fail_allocation_at = failure_at;
+	index_fault, index = Service.project_declaration_index(snapshot);
+	allocation_ledger.fail_allocation_at = 0;
+	assert(allocation_ledger.allocation_attempts == failure_at);
+	assert(index_fault.failure == .RESOURCE_LIMIT && index_fault.record == "declaration_index_coverage_path" && !index);
+	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
+
+	index_fault, index = Service.project_declaration_index(snapshot);
+	assert(index_fault.failure == .NONE && index && index.coverage.reasons.count == 1);
+	path := index.coverage.reasons[0].field_path;
+	assert(path.count == 2 && path[0].name == "entry" && path[1].name == "name");
+	Service.release_declaration_index(index);
+	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
+	print("X5 declaration index coverage path failure/cleanup/retry PASS\n");
+
+	Service.release_snapshot(snapshot);
+	Service.release_owned_syntax(owner);
+	assert_no_owned_allocations();
+
+	owner = Service.own_parse("#scope_export\nanswer :: 42;", "visibility.jai");
+	fault, snapshot = Service.project_snapshot(owner);
+	assert(fault.failure == .NONE && snapshot);
+	snapshot_bytes = allocation_ledger.live_bytes;
+	snapshot_count = allocation_ledger.sizes.count;
+	failure_at = allocation_ledger.allocation_attempts + 13;
+	allocation_ledger.fail_allocation_at = failure_at;
+	index_fault, index = Service.project_declaration_index(snapshot);
+	allocation_ledger.fail_allocation_at = 0;
+	assert(allocation_ledger.allocation_attempts == failure_at);
+	assert(index_fault.failure == .RESOURCE_LIMIT && index_fault.record == "declaration_index_visibility" && !index);
+	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
+
+	index_fault, index = Service.project_declaration_index(snapshot);
+	assert(index_fault.failure == .NONE && index && index.entries.count == 1);
+	visibility := index.entries[0].visibility_syntax;
+	assert(visibility.scope_directive == .SCOPE_EXPORT && visibility.observations.count == 1);
+	assert(visibility.observations[0].kind == .SOURCE && visibility.observations[0].span.start == 0);
+	Service.release_declaration_index(index);
+	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
+	Service.release_snapshot(snapshot);
+	Service.release_owned_syntax(owner);
+	assert_no_owned_allocations();
+	print("X5 declaration index visibility allocation failure/cleanup/retry PASS\n");
+
+	owner = Service.own_parse("#program_export \"name\" f :: () {}", "program_export.jai");
+	fault, snapshot = Service.project_snapshot(owner);
+	assert(fault.failure == .NONE && snapshot);
+	snapshot_bytes = allocation_ledger.live_bytes;
+	snapshot_count = allocation_ledger.sizes.count;
+	failure_at = allocation_ledger.allocation_attempts + 13;
+	allocation_ledger.fail_allocation_at = failure_at;
+	index_fault, index = Service.project_declaration_index(snapshot);
+	allocation_ledger.fail_allocation_at = 0;
+	assert(allocation_ledger.allocation_attempts == failure_at);
+	assert(index_fault.failure == .RESOURCE_LIMIT && index_fault.record == "declaration_index_program_export" && !index);
+	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
+
+	index_fault, index = Service.project_declaration_index(snapshot);
+	assert(index_fault.failure == .NONE && index && index.entries.count == 1);
+	export := index.entries[0].program_export_syntax;
+	assert(export && export.name_argument && export.name_argument.value_bytes.(string) == "name");
+	Service.release_declaration_index(index);
+	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
+	print("X5 declaration index program export allocation failure/cleanup/retry PASS\n");
+
+	failure_at = allocation_ledger.allocation_attempts + 14;
+	allocation_ledger.fail_allocation_at = failure_at;
+	index_fault, index = Service.project_declaration_index_small_pool_for_test(snapshot);
+	allocation_ledger.fail_allocation_at = 0;
+	assert(allocation_ledger.allocation_attempts == failure_at);
+	assert(index_fault.failure == .RESOURCE_LIMIT && index_fault.record == "declaration_index_program_export_name" && !index);
+	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
+
+	index_fault, index = Service.project_declaration_index_small_pool_for_test(snapshot);
+	assert(index_fault.failure == .NONE && index && index.entries.count == 1);
+	export = index.entries[0].program_export_syntax;
+	assert(export && export.marker_origin.kind == .SOURCE && export.name_argument && export.name_argument.origin.kind == .SOURCE);
+	assert(export.name_argument.value_bytes.(string) == "name");
+	Service.release_declaration_index(index);
+	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
+	Service.release_snapshot(snapshot);
+	Service.release_owned_syntax(owner);
+	assert_no_owned_allocations();
+	print("X5 declaration index program export name failure/cleanup/retry PASS\n");
+
+	DECLARATION :: "entry :: 1;\n";
+	ENTRY_COUNT :: 256;
+	entry_source: [DECLARATION.count * ENTRY_COUNT]u8;
+	for 0..ENTRY_COUNT - 1 {
+		memcpy(entry_source.data + it * DECLARATION.count, DECLARATION.data, DECLARATION.count);
+	}
+
+	owner = Service.own_parse(string.{data = entry_source.data, count = entry_source.count}, "entries.jai");
+	fault, snapshot = Service.project_snapshot(owner);
+	assert(fault.failure == .NONE && snapshot);
+	snapshot_bytes = allocation_ledger.live_bytes;
+	snapshot_count = allocation_ledger.sizes.count;
+	failure_at = allocation_ledger.allocation_attempts + 14;
+	allocation_ledger.fail_allocation_at = failure_at;
+	index_fault, index = Service.project_declaration_index(snapshot);
+	allocation_ledger.fail_allocation_at = 0;
+	assert(allocation_ledger.allocation_attempts == failure_at);
+	assert(index_fault.failure == .RESOURCE_LIMIT && index_fault.record == "declaration_index_entries" && !index);
+	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
+
+	index_fault, index = Service.project_declaration_index(snapshot);
+	assert(index_fault.failure == .NONE && index && index.entries.count == ENTRY_COUNT);
+	for index.entries {
+		assert(it.local_entry_id == it_index.(u64) && it.name.kind == .SPELLED && it.name.spelled.spelling_bytes.(string) == "entry");
+	}
+
+	Service.release_declaration_index(index);
+	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
+	print("X5 declaration index entry growth failure/cleanup/retry PASS\n");
+
+	for snapshot.nodes {
+		if it.kind == "DECLARATION" {
+			for * it.fields {
+				if it.path[0].name == "entry" {
+					it.value.bytes = xx "unmapped";
+				}
+			}
+		}
+	}
+
+	found_reason_failure := false;
+	for 14..32 {
+		failure_at = allocation_ledger.allocation_attempts + it;
+		allocation_ledger.fail_allocation_at = failure_at;
+		index_fault, index = Service.project_declaration_index(snapshot);
+		allocation_ledger.fail_allocation_at = 0;
+		assert(allocation_ledger.allocation_attempts == failure_at);
+		assert(index_fault.failure == .RESOURCE_LIMIT && !index);
+		assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
+		if index_fault.record == "declaration_index_reasons" {
+			found_reason_failure = true;
+			break;
+		}
+	}
+
+	assert(found_reason_failure);
+	index_fault, index = Service.project_declaration_index(snapshot);
+	assert(index_fault.failure == .NONE && index && index.coverage.reasons.count == ENTRY_COUNT);
+	for index.coverage.reasons {
+		assert(it.field_path.count == 2 && it.field_path[0].name == "entry" && it.field_path[1].name == "name");
+	}
+
+	Service.release_declaration_index(index);
+	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
+	Service.release_snapshot(snapshot);
+	Service.release_owned_syntax(owner);
+	assert_no_owned_allocations();
+	print("X5 declaration index reason growth failure/cleanup/retry PASS\n");
+
+	COMPOUND :: "a, b: int;\n";
+	REGION_COUNT :: 256;
+	region_source: [COMPOUND.count * REGION_COUNT]u8;
+	for 0..REGION_COUNT - 1 {
+		memcpy(region_source.data + it * COMPOUND.count, COMPOUND.data, COMPOUND.count);
+	}
+
+	owner = Service.own_parse(string.{data = region_source.data, count = region_source.count}, "regions.jai");
+	fault, snapshot = Service.project_snapshot(owner);
+	assert(fault.failure == .NONE && snapshot);
+	snapshot_bytes = allocation_ledger.live_bytes;
+	snapshot_count = allocation_ledger.sizes.count;
+	failure_at = allocation_ledger.allocation_attempts + 19;
+	allocation_ledger.fail_allocation_at = failure_at;
+	index_fault, index = Service.project_declaration_index(snapshot);
+	allocation_ledger.fail_allocation_at = 0;
+	assert(allocation_ledger.allocation_attempts == failure_at);
+	assert(index_fault.failure == .RESOURCE_LIMIT && index_fault.record == "declaration_index_regions" && !index, "%", index_fault);
+	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
+
+	index_fault, index = Service.project_declaration_index(snapshot);
+	assert(index_fault.failure == .NONE && index && index.shared_regions.count == REGION_COUNT && index.entries.count == 2 * REGION_COUNT);
+	for index.shared_regions {
+		assert(it.local_region_id == it_index.(u64) && it.binding_entries.count == 2);
+		assert(it.binding_entries[0] == (2 * it_index).(u64) && it.binding_entries[1] == (2 * it_index + 1).(u64));
+	}
+
+	Service.release_declaration_index(index);
+	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
+	Service.release_snapshot(snapshot);
+	Service.release_owned_syntax(owner);
+	assert_no_owned_allocations();
+	print("X5 declaration index region growth failure/cleanup/retry PASS\n");
+
+	BINDING_COUNT :: 1024;
+	BINDING_PREFIX :: "a, ";
+	BINDING_END :: "b: int;";
+	binding_source: [BINDING_PREFIX.count * (BINDING_COUNT - 1) + BINDING_END.count]u8;
+	for 0..BINDING_COUNT - 2 {
+		memcpy(binding_source.data + it * BINDING_PREFIX.count, BINDING_PREFIX.data, BINDING_PREFIX.count);
+	}
+
+	memcpy(binding_source.data + binding_source.count - BINDING_END.count, BINDING_END.data, BINDING_END.count);
+	owner = Service.own_parse(string.{data = binding_source.data, count = binding_source.count}, "bindings.jai");
+	fault, snapshot = Service.project_snapshot(owner);
+	assert(fault.failure == .NONE && snapshot);
+	snapshot_bytes = allocation_ledger.live_bytes;
+	snapshot_count = allocation_ledger.sizes.count;
+	found_binding_failure := false;
+	for 14..32 {
+		failure_at = allocation_ledger.allocation_attempts + it;
+		allocation_ledger.fail_allocation_at = failure_at;
+		index_fault, index = Service.project_declaration_index(snapshot);
+		allocation_ledger.fail_allocation_at = 0;
+		assert(allocation_ledger.allocation_attempts == failure_at);
+		assert(index_fault.failure == .RESOURCE_LIMIT && !index);
+		assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
+		if index_fault.record == "declaration_index_bindings" {
+			found_binding_failure = true;
+			break;
+		}
+	}
+
+	assert(found_binding_failure);
+	index_fault, index = Service.project_declaration_index(snapshot);
+	assert(index_fault.failure == .NONE && index && index.shared_regions.count == 1 && index.entries.count == BINDING_COUNT);
+	bindings := index.shared_regions[0].binding_entries;
+	assert(bindings.count == BINDING_COUNT);
+	for bindings {
+		assert(it == it_index.(u64) && index.entries[it].local_entry_id == it);
+	}
+
+	Service.release_declaration_index(index);
+	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
+	Service.release_snapshot(snapshot);
+	Service.release_owned_syntax(owner);
+	assert_no_owned_allocations();
+	print("X5 declaration index binding growth failure/cleanup/retry PASS\n");
+	print("X5 snapshot backing failures/cleanup/retry PASS\n");
+}
+
+Materialisation_Probe :: struct {
+	pool: *Pool;
+	attempts: s64;
+	reject_size: s64;
+	reject_old_size: s64 = -1;
+	skip_matches: s64;
+	rejected: bool;
+}
+
+probe_materialisation_storage :: (mode: Allocator_Mode, size: s64, old_size: s64, memory: *void, data: *void) -> *void {
+	probe := data.(*Materialisation_Probe);
+	if mode == .ALLOCATE || mode == .RESIZE {
+		probe.attempts += 1;
+		if size == probe.reject_size && (probe.reject_old_size < 0 || old_size == probe.reject_old_size) {
+			if !probe.skip_matches {
+				probe.rejected = true;
+				return null;
+			}
+
+
+			probe.skip_matches -= 1;
+		}
+	}
+
+
+	return pool_allocator_proc(mode, size, old_size, memory, probe.pool);
+}
+
+test_parser_interned_identifier_backing_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true, INTERN_IDENTIFIERS = true);
+	push_allocator(spy_allocate, *allocation_ledger);
+	SOURCE :: #string END
+aa :: canon\_name; ab :: canon_name; ac :: 0; ad :: 0; ae :: 0; af :: 0;
+ag :: 0; ah :: 0; ai :: 0; aj :: 0; ak :: 0; al :: 0; am :: 0; an :: 0;
+ao :: 0; ap :: 0; aq :: 0; ar :: 0; as :: 0; at :: 0; au :: 0; av :: 0;
+aw :: 0; ax :: 0;
+END
+	identifier_storage: Parser.Identifier_Storage;
+	Names :: type_of(identifier_storage.names);
+	TABLE_SIZE :: Names.SIZE_MIN * size_of(Names.Entry);
+	COPY_SIZE :: "canon_name".count;
+	for reject_size: s64.[TABLE_SIZE, COPY_SIZE, TABLE_SIZE * 2, 0] {
+		{
+			pool: Pool;
+			set_allocators(*pool, context.allocator);
+			defer release(*pool);
+
+			node_pool: Pool;
+			set_allocators(*node_pool, context.allocator);
+			defer release(*node_pool);
+
+			probe := Materialisation_Probe.{pool = *pool, reject_size = reject_size};
+			push_allocator(pool_allocator_proc, *pool);
+			ok, parsed := Parser.parse_file_with_prepared_node_pool(
+				SOURCE,
+				"interned_identifier_backing.jai",
+				*node_pool,
+				.{proc = probe_materialisation_storage, data = *probe}
+			);
+			defer Parser.release_parser_names(*parsed);
+			defer Parser.release_parser_tree(*parsed);
+
+			assert(ok == !reject_size && probe.rejected == !!reject_size, "interning request %", reject_size);
+			names := *parsed.identifier_storage.names;
+			assert(!parsed.diagnostics.count);
+			if ok {
+				assert(parsed.root && parsed.status == .COMPLETE && Parser.reconstruct_source(*parsed) == SOURCE);
+				assert(names.allocated == Names.SIZE_MIN * 2 && names.count == 25);
+				canonical: string;
+				matches: s64;
+				for parsed.tokens {
+					if it.type == .IDENT && it.ident_value.name == "canon_name" {
+						if matches {
+							assert(canonical.data == it.ident_value.name.data);
+						} else {
+							assert(it.original_text == "canon\\_name" && it.ident_value.name.data != it.original_text.data);
+							canonical = it.ident_value.name;
+						}
+						matches += 1;
+					}
+				}
+				assert(matches == 2);
+			} else {
+				assert(!parsed.root);
+				if reject_size == TABLE_SIZE {
+					assert(!names.allocated && !names.count);
+				} else {
+					assert(names.allocated == Names.SIZE_MIN);
+					assert(names.count == (ifx reject_size == COPY_SIZE then 1 else 22));
+				}
+			}
+		}
+
+		assert_no_owned_allocations();
+	}
+
+	print("X5 parser interned identifier copy and table backing failure/cleanup/retry PASS\n");
+}
+
+test_parser_materialisation_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	push_allocator(spy_allocate, *allocation_ledger);
+	DECLARATION :: "answer :: 42;\n";
+	DECLARATION_COUNT :: 128;
+	storage: [DECLARATION.count * DECLARATION_COUNT]u8;
+	for 0..DECLARATION_COUNT - 1 {
+		memcpy(storage.data + it * DECLARATION.count, DECLARATION.data, DECLARATION.count);
+	}
+
+	source := string.{data = storage.data, count = storage.count};
+	pool_defaults: Pool;
+	allocation_ledger.fail_allocation_size = 256 * size_of(Parser.Parser_Token) + HEADER_SIZE + pool_defaults.alignment - 1;
+	owner := Service.try_own_parse(source, "token_growth.jai");
+	allocation_ledger.fail_allocation_size = 0;
+	assert(!owner);
+	assert_no_owned_allocations();
+	owner = Service.try_own_parse(source, "token_growth.jai");
+	assert(owner && owner.parsed.tokens.count > 256 && owner.parsed.root);
+	assert(owner.parsed.root.(*Parser.Parser_Block).statements.count == DECLARATION_COUNT);
+	Service.release_owned_syntax(owner);
+	assert_no_owned_allocations();
+	print("X5 parser retained-token growth failure/cleanup/retry PASS\n");
+
+	BAD_SOURCE :: "value :: \"\\d?\";";
+	scratch_requests := s64.[
+		4 * size_of(Parser.Lexer_Error),
+		"A decimal digit is required here.\n".count,
+		4 * size_of(string),
+		"\\d must be followed by exactly three decimal digits.\n".count
+	];
+	requests := s64.[
+		scratch_requests[0],
+		scratch_requests[1],
+		scratch_requests[2],
+		scratch_requests[3],
+		size_of(Parser.Parse_Diagnostic),
+		size_of(Parser.Parse_Diagnostic_Info),
+		0
+	];
+	for requests {
+		pool: Pool;
+		set_allocators(*pool, context.allocator);
+		defer release(*pool);
+
+		node_pool: Pool;
+		set_allocators(*node_pool, context.allocator);
+		defer release(*node_pool);
+
+		probe := Materialisation_Probe.{pool = *pool, reject_size = it};
+
+		push_allocator(pool_allocator_proc, *pool);
+		ok, parsed := Parser.parse_file_with_prepared_node_pool(
+			BAD_SOURCE,
+			"lexer_diagnostics.jai",
+			*node_pool,
+			.{proc = probe_materialisation_storage, data = *probe},
+			resolve_identifiers = false
+		);
+		defer Parser.release_parser_names(*parsed);
+		defer Parser.release_parser_tree(*parsed);
+
+		if it_index < scratch_requests.count {
+			assert(probe.attempts == it_index + 3, "scratch case %: % attempts", it_index, probe.attempts);
+			assert(parsed.tokens.count > 0 && parsed.tokens.count < 5);
+		} else {
+			assert(probe.attempts > scratch_requests.count + 1 && parsed.tokens.count > 4);
+		}
+		if it {
+			assert(!ok && probe.rejected && !parsed.root);
+		} else {
+			assert(ok && !probe.rejected && parsed.root && parsed.diagnostics.count == 1);
+			assert(parsed.diagnostics[0].kind == .LEXER_ERROR && parsed.diagnostics[0].related_information.count == 1);
+			assert(parsed.diagnostics[0].message == "A decimal digit is required here.\n");
+			assert(parsed.diagnostics[0].related_information[0].message == "\\d must be followed by exactly three decimal digits.\n");
+		}
+	}
+
+	assert_no_owned_allocations();
+	print("X5 parser lexer diagnostic scratch failure/cleanup/retry PASS\n");
+	print("X5 parser retained lexer diagnostic failure/cleanup/retry PASS\n");
+}
+
+test_parser_lexer_payload_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	push_allocator(spy_allocate, *allocation_ledger);
+	QUOTED :: "value :: \"abc\\u00E9xyz\";";
+	DECODED :: "abc\xC3\xA9xyz";
+	HERE :: "value :: #string END\nbody\r\nEND;";
+	HERE_CR :: "value :: #string,cr END\nbody\nEND;";
+	Fixture :: struct {
+		source: string;
+		expected: string;
+		request: s64;
+		token_type: Parser.Token_Type;
+	}
+	fixtures: [12]Fixture = .[
+		.{QUOTED, DECODED, 4, .STRING},
+		.{QUOTED, DECODED, 8, .STRING},
+		.{QUOTED, DECODED, 16, .STRING},
+		.{HERE, "body\n", "body\r\n".count + 1, .STRING},
+		.{HERE_CR, "body\r\n", "body\r\n".count + 1, .STRING},
+		.{"long_identifier :: 42;", "long_identifier", "long_identifier".count, .IDENT},
+		.{"value :: true;", "true", "true".count, .KEYWORD_TRUE},
+		.{"value :: 42; @plain_note", "plain_note", "plain_note".count, .NOTE},
+		.{"value :: 42; @\"quoted_note\"", "quoted_note", "quoted_note".count, .NOTE},
+		.{HERE, "string", "string".count, .IDENT},
+		.{HERE_CR, "cr", "cr".count, .IDENT},
+		.{HERE, "END", "END".count, .IDENT},
+	];
+	for fixture: fixtures {
+		for reject: bool.[true, false] {
+			pool: Pool;
+			set_allocators(*pool, context.allocator);
+			defer release(*pool);
+
+			node_pool: Pool;
+			set_allocators(*node_pool, context.allocator);
+			defer release(*node_pool);
+
+			probe := Materialisation_Probe.{pool = *pool, reject_size = ifx reject then fixture.request else 0};
+			push_allocator(pool_allocator_proc, *pool);
+			ok, parsed := Parser.parse_file_with_prepared_node_pool(
+				fixture.source,
+				"lexer_strings.jai",
+				*node_pool,
+				.{proc = probe_materialisation_storage, data = *probe},
+				resolve_identifiers = false
+			);
+			defer Parser.release_parser_names(*parsed);
+			defer Parser.release_parser_tree(*parsed);
+
+			assert(probe.rejected == reject && ok != reject, "payload case %: request %, attempts %", fixture.source, fixture.request, probe.attempts);
+			if reject {
+				assert(!parsed.root && !parsed.diagnostics.count);
+			} else {
+				assert(parsed.root && parsed.status == .COMPLETE && !parsed.diagnostics.count, "payload retry: %", fixture.source);
+				assert(Parser.reconstruct_source(*parsed) == fixture.source);
+			}
+
+			found := false;
+			for parsed.tokens {
+				if it.type != fixture.token_type {
+					continue;
+				}
+
+
+				if it.type == .STRING {
+					assert(it.string_value == fixture.expected);
+					assert(it.string_value.data[it.string_value.count] == 0);
+					found = true;
+				} else if it.ident_value.name == fixture.expected {
+					found = true;
+				}
+			}
+			assert(found != reject);
+		}
+
+		assert_no_owned_allocations();
+	}
+
+	print("X5 parser quoted-string and here-string backing failure/cleanup/retry PASS\n");
+	print("X5 parser lexer name backing failure/cleanup/retry PASS\n");
+}
+
+test_parser_recovery_backing_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	push_allocator(spy_allocate, *allocation_ledger);
+	SOURCE :: "before :: 1; main :: () { a := 1 b := 2 c := 3 d := 4 e := 5 f := 6; } after :: 2;";
+	item_sizes := s64.[size_of(Parser.Parse_Diagnostic), size_of(Parser.Recovery_Record), size_of(Parser.Synthetic_Token)];
+	for capacity: s64.[4, 8, 0] {
+		for item_size: item_sizes {
+			pool: Pool;
+			set_allocators(*pool, context.allocator);
+			defer release(*pool);
+
+			node_pool: Pool;
+			set_allocators(*node_pool, context.allocator);
+			defer release(*node_pool);
+
+			probe := Materialisation_Probe.{pool = *pool, reject_size = capacity * item_size};
+			push_allocator(pool_allocator_proc, *pool);
+			ok, parsed := Parser.parse_file_with_prepared_node_pool(
+				SOURCE,
+				"parser_recovery.jai",
+				*node_pool,
+				.{proc = probe_materialisation_storage, data = *probe},
+				resolve_identifiers = false
+			);
+			defer Parser.release_parser_names(*parsed);
+			defer Parser.release_parser_tree(*parsed);
+
+			assert(parsed.root && Parser.reconstruct_source(*parsed) == SOURCE, "recovery request %", probe.reject_size);
+			statements := parsed.root.(*Parser.Parser_Block).statements;
+			assert(statements.count >= 1 && statements[0].kind == .DECLARATION);
+			expected_count := 5;
+			if capacity {
+				assert(!ok && probe.rejected && statements.count < 3, "recovery request %", probe.reject_size);
+				expected_count = ifx capacity == 8 then 4 else 0;
+			} else {
+				assert(ok && !probe.rejected && parsed.status == .RECOVERED && statements.count == 3);
+			}
+
+			assert(parsed.diagnostics.count == expected_count, "recovery request %: diagnostics %", probe.reject_size, parsed.diagnostics.count);
+			assert(parsed.recovery_records.count == expected_count && parsed.synthetic_tokens.count == expected_count);
+			for parsed.recovery_records {
+				assert(it.kind == .MISSING_TOKEN && it.diagnostic_index == it_index && it.synthetic_token_index == it_index);
+				assert(it.owner && parsed.diagnostics[it_index].expected_token == #char ";");
+				assert(parsed.synthetic_tokens[it_index].token.type == #char ";");
+			}
+
+			if !capacity {
+				break;
+			}
+		}
+
+		assert_no_owned_allocations();
+	}
+
+	print("X5 parser diagnostic and recovery backing failure/cleanup/retry PASS\n");
+}
+
+test_parser_file_metadata_backing_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	push_allocator(spy_allocate, *allocation_ledger);
+	SOURCE :: "a :: 1; b :: 2; c :: 3; d :: 4; e :: 5; f :: 6;";
+	STATEMENT_SIZE :: size_of(*Parser.Parser_Node);
+	RESTART_SIZE :: size_of(Parser.Restart_Point);
+	Fixture :: struct {
+		source: string;
+		item_size: s64;
+		capacity: s64;
+		statements: s64;
+		restarts: s64;
+	}
+	fixtures: [7]Fixture = .[
+		.{SOURCE, STATEMENT_SIZE, 4, 0, 1},
+		.{SOURCE, STATEMENT_SIZE, 8, 4, 5},
+		.{SOURCE, RESTART_SIZE, 4, 0, 0},
+		.{SOURCE, RESTART_SIZE, 8, 4, 4},
+		.{SOURCE, 0, 0, 6, 7},
+		.{"", RESTART_SIZE, 4, 0, 0},
+		.{"", 0, 0, 0, 1},
+	];
+	for fixture: fixtures {
+		{
+			pool: Pool;
+			set_allocators(*pool, context.allocator);
+			defer release(*pool);
+
+			node_pool: Pool;
+			set_allocators(*node_pool, context.allocator);
+			defer release(*node_pool);
+
+			probe := Materialisation_Probe.{
+				pool = *pool,
+				reject_size = fixture.capacity * fixture.item_size,
+				reject_old_size = ifx fixture.capacity == 8
+					then 4 * fixture.item_size
+					else 0
+			};
+			push_allocator(pool_allocator_proc, *pool);
+			ok, parsed := Parser.parse_file_with_prepared_node_pool(
+				fixture.source,
+				"file_metadata.jai",
+				*node_pool,
+				.{proc = probe_materialisation_storage, data = *probe},
+				resolve_identifiers = false
+			);
+			defer Parser.release_parser_names(*parsed);
+			defer Parser.release_parser_tree(*parsed);
+
+			assert(ok == !fixture.capacity && probe.rejected == !!fixture.capacity, "file metadata case %", it_index);
+			assert(parsed.root && Parser.reconstruct_source(*parsed) == fixture.source);
+			statements := parsed.root.(*Parser.Parser_Block).statements;
+			assert(statements.count == fixture.statements, "file metadata case %: % statements", it_index, statements.count);
+			assert(parsed.restart_points.count == fixture.restarts, "file metadata case %: % restart points", it_index, parsed.restart_points.count);
+			for statements {
+				assert(it.kind == .DECLARATION && it.(*Parser.Parser_Declaration).name[0] == #char "a" + it_index);
+			}
+
+			if ok {
+				assert(parsed.status == .COMPLETE && !parsed.diagnostics.count);
+				assert(parsed.restart_points[parsed.restart_points.count - 1].kind == .BLOCK);
+			}
+		}
+
+		assert_no_owned_allocations();
+	}
+
+	print("X5 parser file statements and restart points failure/cleanup/retry PASS\n");
+}
+
+test_parser_lexical_backing_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	push_allocator(spy_allocate, *allocation_ledger);
+	BINDINGS :: "a :: 1; b :: 2; c :: 3; d :: 4; e :: 5; f :: a;";
+	CHILDREN :: "a :: () {} b :: () {} c :: () {} d :: () {} e :: () {} f :: () {}";
+	for test_children: bool.[false, true] {
+		source := ifx test_children
+			then CHILDREN
+			else BINDINGS;
+		item_size := ifx test_children
+			then size_of(*Parser.Parser_Lexical_Scope)
+			else size_of(Parser.Parser_Binding);
+		for capacity: s64.[4, 8, 0] {
+			{
+				pool: Pool;
+				set_allocators(*pool, context.allocator);
+				defer release(*pool);
+
+				node_pool: Pool;
+				set_allocators(*node_pool, context.allocator);
+				defer release(*node_pool);
+
+				probe := Materialisation_Probe.{
+					pool = *pool,
+					reject_size = capacity * item_size,
+					reject_old_size = ifx capacity == 8
+						then 4 * item_size
+						else 0
+				};
+				push_allocator(pool_allocator_proc, *pool);
+				ok, parsed := Parser.parse_file_with_prepared_node_pool(
+					source,
+					"lexical_backing.jai",
+					*node_pool,
+					.{proc = probe_materialisation_storage, data = *probe}
+				);
+				defer Parser.release_parser_names(*parsed);
+				defer Parser.release_parser_tree(*parsed);
+
+				assert(ok == !capacity && probe.rejected == !!capacity);
+				assert(parsed.root && parsed.root_scope && Parser.reconstruct_source(*parsed) == source);
+				expected_count := ifx ok
+					then 6
+					else ifx capacity == 8
+						then 4
+						else 0;
+				if test_children {
+					children := parsed.root_scope.children;
+					assert(children.count == expected_count, "child request %: % entries", capacity, children.count);
+					for children {
+						assert(it.parent == parsed.root_scope);
+					}
+				} else {
+					bindings := parsed.root_scope.bindings;
+					assert(bindings.count == expected_count, "binding request %: % entries", capacity, bindings.count);
+					for bindings {
+						assert(it.declaration && it.name == it.declaration.name && it.name[0] == #char "a" + it_index);
+					}
+				}
+
+				if ok {
+					assert(parsed.status == .COMPLETE && !parsed.diagnostics.count);
+					assert(parsed.root.(*Parser.Parser_Block).statements.count == 6);
+				}
+			}
+
+			assert_no_owned_allocations();
+		}
+	}
+
+	print("X5 parser lexical children and bindings failure/cleanup/retry PASS\n");
+}
+
+test_parser_lexical_expression_backing_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	push_allocator(spy_allocate, *allocation_ledger);
+	REFERENCES :: "value :: value + value + value + value + value + value;";
+	ACCESSES :: "value :: value.aa.bb.cc.dd.ee.ff;";
+	ITEM_SIZE :: size_of(*Parser.Parser_Ident);
+	for test_accesses: bool.[false, true] {
+		source := ifx test_accesses
+			then ACCESSES
+			else REFERENCES;
+		for capacity: s64.[4, 8, 0] {
+			{
+				pool: Pool;
+				set_allocators(*pool, context.allocator);
+				defer release(*pool);
+
+				node_pool: Pool;
+				set_allocators(*node_pool, context.allocator);
+				defer release(*node_pool);
+
+				probe := Materialisation_Probe.{
+					pool = *pool,
+					reject_size = capacity * ITEM_SIZE,
+					reject_old_size = ifx capacity == 8
+						then 4 * ITEM_SIZE
+						else 0,
+					skip_matches = test_accesses.(s64)
+				};
+				push_allocator(pool_allocator_proc, *pool);
+				ok, parsed := Parser.parse_file_with_prepared_node_pool(
+					source,
+					"lexical_expression_backing.jai",
+					*node_pool,
+					.{proc = probe_materialisation_storage, data = *probe}
+				);
+				defer Parser.release_parser_names(*parsed);
+				defer Parser.release_parser_tree(*parsed);
+
+				assert(ok == !capacity && probe.rejected == !!capacity);
+				assert(parsed.root && parsed.root_scope && Parser.reconstruct_source(*parsed) == source);
+				references := parsed.root_scope.references;
+				accesses := parsed.root_scope.member_accesses;
+				retained := ifx ok
+					then 6
+					else ifx capacity == 8
+						then 4
+						else 0;
+				if test_accesses {
+					assert(accesses.count == retained && references.count == retained + (ifx ok then 1 else 2));
+					for accesses {
+						assert(it.operator_type == #char "." && it.right == references[it_index + 1]);
+						assert(!!(references[it_index + 1].flags & .IS_RHS_OF_DOT_DEREFERENCE));
+					}
+				} else {
+					assert(references.count == retained && !accesses.count);
+				}
+
+				if ok {
+					assert(parsed.status == .COMPLETE && !parsed.diagnostics.count);
+					statements := parsed.root.(*Parser.Parser_Block).statements;
+					assert(statements.count == 1);
+					declaration := statements[0].(*Parser.Parser_Declaration);
+					for references {
+						if it.flags & .IS_RHS_OF_DOT_DEREFERENCE {
+							assert(!it.resolved_declaration);
+						} else {
+							assert(it.name == "value" && it.resolved_declaration == declaration);
+						}
+					}
+				}
+			}
+
+			assert_no_owned_allocations();
+		}
+	}
+
+	print("X5 parser lexical references and member accesses failure/cleanup/retry PASS\n");
+}
+
+test_parser_nested_statement_backing_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	push_allocator(spy_allocate, *allocation_ledger);
+	SOURCE :: "main :: () { using 1; using 2; using 3; using 4; using 5; using 6; } after :: 7;";
+	ITEM_SIZE :: size_of(*Parser.Parser_Node);
+	Fixture :: struct {
+		capacity: s64;
+		skip_matches: s64;
+		statements: s64;
+		usings: s64;
+	}
+	fixtures: [5]Fixture = .[
+		.{4, 2, 0, 0},
+		.{4, 3, 0, 1},
+		.{8, 0, 4, 4},
+		.{8, 1, 4, 5},
+		.{0, 0, 6, 6},
+	];
+	for fixture: fixtures {
+		{
+			pool: Pool;
+			set_allocators(*pool, context.allocator);
+			defer release(*pool);
+
+			node_pool: Pool;
+			set_allocators(*node_pool, context.allocator);
+			defer release(*node_pool);
+
+			probe := Materialisation_Probe.{
+				pool = *pool,
+				reject_size = fixture.capacity * ITEM_SIZE,
+				reject_old_size = ifx fixture.capacity == 8 then 4 * ITEM_SIZE else 0,
+				skip_matches = fixture.skip_matches
+			};
+			push_allocator(pool_allocator_proc, *pool);
+			ok, parsed := Parser.parse_file_with_prepared_node_pool(
+				SOURCE,
+				"nested_statement_backing.jai",
+				*node_pool,
+				.{proc = probe_materialisation_storage, data = *probe}
+			);
+			defer Parser.release_parser_names(*parsed);
+			defer Parser.release_parser_tree(*parsed);
+
+			assert(ok == !fixture.capacity && probe.rejected == !!fixture.capacity, "nested backing case %", it_index);
+			assert(parsed.root && parsed.root_scope.children.count == 1 && Parser.reconstruct_source(*parsed) == SOURCE);
+			header_scope := parsed.root_scope.children[0];
+			assert(header_scope.children.count == 1);
+			scope := header_scope.children[0];
+			assert(scope.owner && scope.owner.kind == .BLOCK);
+			statements := scope.owner.(*Parser.Parser_Block).statements;
+			assert(statements.count == fixture.statements && scope.usings.count == fixture.usings, "nested backing case %", it_index);
+			for statements {
+				assert(it.kind == .USING && it == scope.usings[it_index]);
+			}
+
+			file_statements := parsed.root.(*Parser.Parser_Block).statements;
+			if ok {
+				assert(parsed.status == .COMPLETE && !parsed.diagnostics.count && file_statements.count == 2);
+			} else {
+				assert(!file_statements.count && !parsed.diagnostics.count);
+			}
+		}
+
+		assert_no_owned_allocations();
+	}
+
+	print("X5 parser lexical usings and nested statements failure/cleanup/retry PASS\n");
+}
+
+test_parser_singleton_block_backing_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	push_allocator(spy_allocate, *allocation_ledger);
+	STATEMENT_SOURCE :: "main :: () { before := 0; if true then return; after := 2; }";
+	EXPRESSION_SOURCE :: "main :: () { before := 0; value := ifx true then 1; after := 2; }";
+	for expression_branch: bool.[false, true] {
+		source := ifx expression_branch
+			then EXPRESSION_SOURCE
+			else STATEMENT_SOURCE;
+		for reject: bool.[true, false] {
+			{
+				pool: Pool;
+				set_allocators(*pool, context.allocator);
+				defer release(*pool);
+
+				node_pool: Pool;
+				set_allocators(*node_pool, context.allocator);
+				defer release(*node_pool);
+
+				probe := Materialisation_Probe.{
+					pool = *pool,
+					reject_size = ifx reject
+						then 4 * size_of(*Parser.Parser_Node)
+						else 0,
+					reject_old_size = 0,
+					skip_matches = 3
+				};
+				push_allocator(pool_allocator_proc, *pool);
+				ok, parsed := Parser.parse_file_with_prepared_node_pool(
+					source,
+					"singleton_block_backing.jai",
+					*node_pool,
+					.{proc = probe_materialisation_storage, data = *probe}
+				);
+				defer Parser.release_parser_names(*parsed);
+				defer Parser.release_parser_tree(*parsed);
+
+				assert(ok != reject && probe.rejected == reject);
+				assert(parsed.root && !parsed.diagnostics.count && Parser.reconstruct_source(*parsed) == source);
+				assert(parsed.root_scope.children.count == 1);
+				header_scope := parsed.root_scope.children[0];
+				assert(header_scope.children.count == 1);
+				scope := header_scope.children[0];
+				assert(scope.owner && scope.owner.kind == .BLOCK);
+				statements := scope.owner.(*Parser.Parser_Block).statements;
+				assert(statements.count == (ifx ok then 3 else 1));
+				assert(statements[0].kind == .DECLARATION && statements[0].(*Parser.Parser_Declaration).name == "before");
+				if ok {
+					conditional := statements[1];
+					if expression_branch {
+						assert(conditional.kind == .DECLARATION);
+						conditional = conditional.(*Parser.Parser_Declaration).expression;
+					}
+
+					assert(conditional.kind == .IF);
+					branch := conditional.(*Parser.Parser_If).then_block;
+					assert(branch && branch.statements.count == 1 && branch.owning_statement == conditional);
+					assert(branch.statements[0].kind == (ifx expression_branch then .LITERAL else .RETURN));
+					assert(parsed.status == .COMPLETE && statements[2].(*Parser.Parser_Declaration).name == "after");
+				}
+			}
+
+			assert_no_owned_allocations();
+		}
+	}
+
+	print("X5 parser unbraced statement and ifx block backing failure/cleanup/retry PASS\n");
+}
+
+test_parser_switch_backing_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	push_allocator(spy_allocate, *allocation_ledger);
+	CASES :: "main :: () { if 1 == { case 1; case 2; case 3; case 4; case 5; case 6; } }";
+	BODY :: "main :: () { if 1 == { case 1; return; return; return; return; return; return; } }";
+	ITEM_SIZE :: size_of(*Parser.Parser_Node);
+	for test_body: bool.[false, true] {
+		source := ifx test_body
+			then BODY
+			else CASES;
+		for capacity: s64.[4, 8, 0] {
+			{
+				pool: Pool;
+				set_allocators(*pool, context.allocator);
+				defer release(*pool);
+
+				node_pool: Pool;
+				set_allocators(*node_pool, context.allocator);
+				defer release(*node_pool);
+
+				probe := Materialisation_Probe.{
+					pool = *pool,
+					reject_size = capacity * ITEM_SIZE,
+					reject_old_size = ifx capacity == 8
+						then 4 * ITEM_SIZE
+						else 0,
+					skip_matches = ifx capacity == 4
+						then 4
+						else ifx capacity == 8 && !test_body
+							then 1
+							else 0
+				};
+				push_allocator(pool_allocator_proc, *pool);
+				ok, parsed := Parser.parse_file_with_prepared_node_pool(
+					source,
+					"switch_backing.jai",
+					*node_pool,
+					.{proc = probe_materialisation_storage, data = *probe}
+				);
+				defer Parser.release_parser_names(*parsed);
+				defer Parser.release_parser_tree(*parsed);
+
+				assert(ok == !capacity && probe.rejected == !!capacity, "switch body %, capacity %", test_body, capacity);
+				assert(parsed.root && !parsed.diagnostics.count && Parser.reconstruct_source(*parsed) == source);
+				scope := parsed.root_scope;
+				for 1..3 {
+					assert(scope.children.count == 1);
+					scope = scope.children[0];
+				}
+
+				assert(scope.owner && scope.owner.kind == .BLOCK);
+				switch_block := scope.owner.(*Parser.Parser_Block);
+				assert(switch_block.owning_statement.kind == .IF);
+				retained := ifx ok
+					then 6
+					else ifx capacity == 8
+						then 4
+						else 0;
+				if test_body {
+					assert(scope.children.count == 1 && switch_block.statements.count == ok.(s64));
+					body := scope.children[0].owner.(*Parser.Parser_Block);
+					assert(body.parent == switch_block && body.statements.count == retained);
+					for body.statements {
+						assert(it.kind == .RETURN);
+					}
+				} else {
+					assert(switch_block.statements.count == retained);
+					for switch_block.statements {
+						assert(it.kind == .CASE);
+						arm := it.(*Parser.Parser_Case);
+						assert(arm.condition.(*Parser.Parser_Literal)._u64 == xx (it_index + 1));
+						assert(arm.then_block.parent == switch_block && arm.then_block.owning_statement == arm);
+					}
+				}
+
+				if ok {
+					assert(parsed.status == .COMPLETE);
+				}
+			}
+
+			assert_no_owned_allocations();
+		}
+	}
+
+	print("X5 parser switch cases and case bodies failure/cleanup/retry PASS\n");
+}
+
+test_parser_aggregate_backing_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	push_allocator(spy_allocate, *allocation_ledger);
+	PARAMETERS :: "Example :: struct (a := 1, b := 2, c := 3, d := 4, e := 5, f := 6) {}";
+	MEMBERS :: "Example :: struct { a :: 1; b :: 2; c :: 3; d :: 4; e :: 5; f :: 6; }";
+	ITEM_SIZE :: size_of(*Parser.Parser_Node);
+	for test_members: bool.[false, true] {
+		source := ifx test_members
+			then MEMBERS
+			else PARAMETERS;
+		for capacity: s64.[4, 8, 0] {
+			{
+				pool: Pool;
+				set_allocators(*pool, context.allocator);
+				defer release(*pool);
+
+				node_pool: Pool;
+				set_allocators(*node_pool, context.allocator);
+				defer release(*node_pool);
+
+				probe := Materialisation_Probe.{
+					pool = *pool,
+					reject_size = capacity * ITEM_SIZE,
+					reject_old_size = ifx capacity == 8
+						then 4 * ITEM_SIZE
+						else 0,
+					skip_matches = ifx capacity == 4
+						then 1 + test_members.(s64)
+						else 0
+				};
+				push_allocator(pool_allocator_proc, *pool);
+				ok, parsed := Parser.parse_file_with_prepared_node_pool(
+					source,
+					"aggregate_backing.jai",
+					*node_pool,
+					.{proc = probe_materialisation_storage, data = *probe}
+				);
+				defer Parser.release_parser_names(*parsed);
+				defer Parser.release_parser_tree(*parsed);
+
+				assert(ok == !capacity && probe.rejected == !!capacity, "aggregate members %, capacity %", test_members, capacity);
+				assert(parsed.root && !parsed.diagnostics.count && Parser.reconstruct_source(*parsed) == source);
+				assert(parsed.root_scope.children.count == 1);
+				aggregate := parsed.root_scope.children[0].owner;
+				assert(aggregate && aggregate.kind == .STRUCT);
+				structure := aggregate.(*Parser.Parser_Struct);
+				block := ifx test_members
+					then structure.block
+					else structure.arguments_block;
+				assert(block && block.block_type == (ifx test_members then .DATA_DECLARATIONS else .STRUCT_ARGUMENTS));
+				retained := ifx ok
+					then 6
+					else ifx capacity == 8
+						then 4
+						else 0;
+				assert(block.statements.count == retained, "aggregate members %, capacity %: % entries", test_members, capacity, block.statements.count);
+				for block.statements {
+					assert(it.kind == .DECLARATION && it.(*Parser.Parser_Declaration).name[0] == #char "a" + it_index);
+				}
+
+				file_statements := parsed.root.(*Parser.Parser_Block).statements;
+				if ok {
+					assert(parsed.status == .COMPLETE && file_statements.count == 1);
+					assert(file_statements[0].(*Parser.Parser_Declaration).expression == structure);
+				} else {
+					assert(!file_statements.count);
+				}
+			}
+
+			assert_no_owned_allocations();
+		}
+	}
+
+	print("X5 parser aggregate parameters and members failure/cleanup/retry PASS\n");
+}
+
+test_parser_asm_and_quick_lambda_backing_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	push_allocator(spy_allocate, *allocation_ledger);
+	ASM_SOURCE :: "main :: () { before := 0; #asm { mov dst, 1; mov dst, 2; mov dst, 3; mov dst, 4; mov dst, 5; mov dst, 6; } after := 7; }";
+	ASM_CLOSING :: "main :: () { before := 0; #asm { mov dst, 1 } }";
+	ASM_EOF :: "main :: () { before := 0; #asm { mov dst, 1";
+	QUICK_SOURCE :: "before :: 0; main :: () => 1; after :: 2;";
+	ITEM_SIZE :: size_of(*Parser.Parser_Node);
+	Fixture :: struct {
+		source: string;
+		capacity: s64;
+		skip_matches: s64;
+	}
+	fixtures: [7]Fixture = .[
+		.{ASM_SOURCE, 4, 3},
+		.{ASM_SOURCE, 8, 0},
+		.{ASM_CLOSING, 4, 3},
+		.{ASM_EOF, 4, 3},
+		.{ASM_SOURCE, 0, 0},
+		.{QUICK_SOURCE, 4, 2},
+		.{QUICK_SOURCE, 0, 0},
+	];
+	for fixture: fixtures {
+		{
+			pool: Pool;
+			set_allocators(*pool, context.allocator);
+			defer release(*pool);
+			node_pool: Pool;
+
+			set_allocators(*node_pool, context.allocator);
+			defer release(*node_pool);
+
+			probe := Materialisation_Probe.{
+				pool = *pool,
+				reject_size = fixture.capacity * ITEM_SIZE,
+				reject_old_size = ifx fixture.capacity == 8
+					then 4 * ITEM_SIZE
+					else 0,
+				skip_matches = fixture.skip_matches
+			};
+			push_allocator(pool_allocator_proc, *pool);
+			ok, parsed := Parser.parse_file_with_prepared_node_pool(
+				fixture.source,
+				"asm_and_quick_backing.jai",
+				*node_pool,
+				.{proc = probe_materialisation_storage, data = *probe}
+			);
+			defer Parser.release_parser_names(*parsed);
+			defer Parser.release_parser_tree(*parsed);
+
+			assert(ok == !fixture.capacity && probe.rejected == !!fixture.capacity, "block backing case %", it_index);
+			assert(parsed.root && !parsed.diagnostics.count && Parser.reconstruct_source(*parsed) == fixture.source);
+			assert(parsed.root_scope.children.count == 1, "block backing case %: missing procedure scope", it_index);
+			header_scope := parsed.root_scope.children[0];
+			if fixture.source == QUICK_SOURCE {
+				header := header_scope.owner.(*Parser.Parser_Procedure_Header);
+				assert(header.body_or_null && header.body_or_null.block);
+				statements := header.body_or_null.block.statements;
+				assert(statements.count == ok.(s64));
+				if ok {
+					assert(statements[0].kind == .RETURN);
+					assert(!!(statements[0].(*Parser.Parser_Return).return_flags & .AUTO_INSERTED_FOR_QUICK_LAMBDA));
+				}
+				assert(parsed.root.(*Parser.Parser_Block).statements.count == (ifx ok then 3 else 1));
+			} else {
+				assert(header_scope.children.count == 1);
+				statements := header_scope.children[0].owner.(*Parser.Parser_Block).statements;
+				assert(statements.count == (ifx ok then 3 else 1));
+				assert(statements[0].(*Parser.Parser_Declaration).name == "before");
+				if ok {
+					assert(statements[1].kind == .ASM);
+					assembly := statements[1].(*Parser.Parser_Asm);
+					assert(assembly.statements.count == 6);
+					for assembly.statements {
+						assert(it.instruction && it.instruction.mnemonic.name == "mov");
+					}
+				}
+			}
+
+			if ok {
+				assert(parsed.status == .COMPLETE);
+			}
+		}
+
+		assert_no_owned_allocations();
+	}
+
+	print("X5 parser assembly and quick lambda backing failure/cleanup/retry PASS\n");
+}
+
+test_parser_asm_operand_and_modifier_backing_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	push_allocator(spy_allocate, *allocation_ledger);
+	OPERANDS :: "main :: () { before := 0; #asm { mov aa, bb, cc, dd, ee, ff; } }";
+	MODIFIERS :: "main :: () { before := 0; #asm { mov dst !n !d !u !z & mask &* bits; } }";
+	ITEM_SIZE :: size_of(*Parser.Parser_Asm_Operand);
+	for source: string.[OPERANDS, MODIFIERS] {
+		for capacity: s64.[4, 8, 0] {
+			{
+				pool: Pool;
+				set_allocators(*pool, context.allocator);
+				defer release(*pool);
+
+				node_pool: Pool;
+				set_allocators(*node_pool, context.allocator);
+				defer release(*node_pool);
+
+				probe := Materialisation_Probe.{
+					pool = *pool,
+					reject_size = capacity * ITEM_SIZE,
+					reject_old_size = ifx capacity == 8
+						then 4 * ITEM_SIZE
+						else 0,
+					skip_matches = ifx capacity == 4
+						then ifx source == OPERANDS
+							then 4
+							else 5
+						else 0
+				};
+				push_allocator(pool_allocator_proc, *pool);
+				ok, parsed := Parser.parse_file_with_prepared_node_pool(
+					source,
+					"asm_operand_backing.jai",
+					*node_pool,
+					.{proc = probe_materialisation_storage, data = *probe}
+				);
+				defer Parser.release_parser_names(*parsed);
+				defer Parser.release_parser_tree(*parsed);
+
+				assert(ok == !capacity && probe.rejected == !!capacity, "capacity %: %", capacity, source);
+				assert(parsed.root && !parsed.diagnostics.count && Parser.reconstruct_source(*parsed) == source);
+				assert(parsed.root_scope.children.count == 1 && parsed.root_scope.children[0].children.count == 1);
+				statements := parsed.root_scope.children[0].children[0].owner.(*Parser.Parser_Block).statements;
+				assert(statements.count == (ifx ok then 2 else 1));
+				assert(statements[0].(*Parser.Parser_Declaration).name == "before");
+				if ok {
+					assert(parsed.status == .COMPLETE && statements[1].kind == .ASM);
+					assembly := statements[1].(*Parser.Parser_Asm);
+					assert(assembly.statements.count == 1 && assembly.statements[0].instruction);
+					operands := assembly.statements[0].instruction.operands;
+					if source == OPERANDS {
+						assert(operands.count == 6);
+						for operands {
+							token := parsed.tokens[it.span.first];
+							assert(token.ident_value.name[0] == #char "a" + it_index);
+						}
+					} else {
+						assert(operands.count == 1 && operands[0].modifiers.count == 6);
+						modifiers := operands[0].modifiers;
+						assert(modifiers[0].kind == .BANG_N && modifiers[1].kind == .BANG_D);
+						assert(modifiers[2].kind == .BANG_U && modifiers[3].kind == .BANG_Z);
+						assert(modifiers[4].kind == .AMPERSAND && modifiers[5].kind == .AMPERSAND_STAR);
+					}
+				}
+			}
+
+			assert_no_owned_allocations();
+		}
+	}
+
+	print("X5 parser assembly operands and modifiers backing failure/cleanup/retry PASS\n");
+}
+
+test_parser_argument_and_asm_feature_backing_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	push_allocator(spy_allocate, *allocation_ledger);
+	CALL :: "main :: () { before := 0; target(1, 2, 3, 4, 5, 6); after := 7; }";
+	RETURN :: "main :: () { before := 0; return 1, 2, 3, 4, 5, 6; after := 7; }";
+	QUICK :: "before :: 0; main :: () => 1; after :: 7;";
+	ASM :: "main :: () { before := 0; #asm aa, bb, cc, dd, ee, ff {} after := 7; }";
+	for source: string.[CALL, RETURN, QUICK, ASM] {
+		item_size := ifx source == ASM
+			then size_of(*Parser.Parser_Asm_Feature)
+			else size_of(Parser.Parser_Argument);
+		for capacity: s64.[4, 8, 0] {
+			if source == QUICK && capacity == 8 {
+				continue;
+			}
+
+
+			{
+				pool: Pool;
+				set_allocators(*pool, context.allocator);
+				defer release(*pool);
+
+				node_pool: Pool;
+				set_allocators(*node_pool, context.allocator);
+				defer release(*node_pool);
+
+				probe := Materialisation_Probe.{
+					pool = *pool,
+					reject_size = capacity * item_size,
+					reject_old_size = ifx capacity == 8 then 4 * item_size else 0,
+					skip_matches = ifx source == ASM && capacity == 4 then 3 else 0
+				};
+				push_allocator(pool_allocator_proc, *pool);
+				ok, parsed := Parser.parse_file_with_prepared_node_pool(
+					source,
+					"arguments_and_features.jai",
+					*node_pool,
+					.{proc = probe_materialisation_storage, data = *probe}
+				);
+				defer Parser.release_parser_names(*parsed);
+				defer Parser.release_parser_tree(*parsed);
+
+				assert(ok == !capacity && probe.rejected == !!capacity, "argument/feature capacity %: %", capacity, source);
+				assert(parsed.root && !parsed.diagnostics.count && Parser.reconstruct_source(*parsed) == source);
+				assert(parsed.root_scope.children.count == 1);
+				header_scope := parsed.root_scope.children[0];
+				file_statements := parsed.root.(*Parser.Parser_Block).statements;
+				arguments: []Parser.Parser_Argument;
+				if source == QUICK {
+					assert(file_statements.count == (ifx ok then 3 else 1));
+					header := header_scope.owner.(*Parser.Parser_Procedure_Header);
+					statements := header.body_or_null.block.statements;
+					assert(statements.count == ok.(s64));
+					if ok {
+						assert(statements[0].kind == .RETURN);
+						arguments = statements[0].(*Parser.Parser_Return).arguments_unsorted;
+					}
+				} else {
+					assert(header_scope.children.count == 1);
+					block := header_scope.children[0].owner.(*Parser.Parser_Block);
+					assert(block.statements.count == (ifx ok then 3 else 1));
+					assert(block.statements[0].(*Parser.Parser_Declaration).name == "before");
+					if ok {
+						statement := block.statements[1];
+						if source == ASM {
+							assert(statement.kind == .ASM);
+							features := statement.(*Parser.Parser_Asm).features;
+							assert(features.count == 6);
+							for features {
+								assert(it.name.name[0] == #char "a" + it_index);
+							}
+						} else if source == RETURN {
+							assert(statement.kind == .RETURN);
+							arguments = statement.(*Parser.Parser_Return).arguments_unsorted;
+						} else {
+							assert(statement.kind == .PROCEDURE_CALL);
+							arguments = statement.(*Parser.Parser_Procedure_Call).arguments_unsorted;
+						}
+					}
+				}
+
+				if ok {
+					assert(parsed.status == .COMPLETE);
+					assert(arguments.count == (ifx source == ASM then 0 else ifx source == QUICK then 1 else 6));
+					for arguments {
+						assert(it.expression.kind == .LITERAL && it.expression.(*Parser.Parser_Literal)._u64 == xx (it_index + 1));
+					}
+				}
+			}
+
+			assert_no_owned_allocations();
+		}
+	}
+
+	print("X5 parser call, return, quick-lambda arguments and asm feature backing failure/cleanup/retry PASS\n");
+}
+
+test_parser_signature_and_call_context_backing_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	push_allocator(spy_allocate, *allocation_ledger);
+	PARAMETERS :: "value :: (using a := 1, using b := 2, using c := 3, using d := 4, using e := 5, using f := 6) {}";
+	RETURNS :: "value :: () -> (a: $A, b: $B, c: $C, d: $D, e: $E, f: $F) {}";
+	ARROW :: "value :: #run -> (a: $A, b: $B, c: $C, d: $D, e: $E, f: $F) {};";
+	CALL :: "value :: target(,, 1, 2, 3, 4, 5, 6);";
+	Fixture :: struct {
+		source: string;
+		initial_skip: s64;
+		growth_skip: s64;
+	}
+	fixtures: [5]Fixture = .[
+		.{PARAMETERS, 1, 0},
+		.{PARAMETERS, 2, 1},
+		.{RETURNS, 1, 0},
+		.{ARROW, 1, 0},
+		.{CALL, 1, 0},
+	];
+	ITEM_SIZE :: size_of(*Parser.Parser_Node);
+	for fixture: fixtures {
+		for capacity: s64.[4, 8, 0] {
+			{
+				pool: Pool;
+				set_allocators(*pool, context.allocator);
+				defer release(*pool);
+
+				node_pool: Pool;
+				set_allocators(*node_pool, context.allocator);
+				defer release(*node_pool);
+
+				probe := Materialisation_Probe.{
+					pool = *pool,
+					reject_size = capacity * ITEM_SIZE,
+					reject_old_size = ifx capacity == 8
+						then 4 * ITEM_SIZE
+						else 0,
+					skip_matches = ifx capacity == 4
+						then fixture.initial_skip
+						else fixture.growth_skip
+				};
+				push_allocator(pool_allocator_proc, *pool);
+				ok, parsed := Parser.parse_file_with_prepared_node_pool(
+					fixture.source,
+					"signature_and_call_context.jai",
+					*node_pool,
+					.{proc = probe_materialisation_storage, data = *probe}
+				);
+				defer Parser.release_parser_names(*parsed);
+				defer Parser.release_parser_tree(*parsed);
+
+				assert(ok == !capacity && probe.rejected == !!capacity, "capacity %: %", capacity, fixture.source);
+				assert(parsed.root && !parsed.diagnostics.count && Parser.reconstruct_source(*parsed) == fixture.source, "capacity %: %", capacity, fixture.source);
+				statements := parsed.root.(*Parser.Parser_Block).statements;
+				assert(statements.count == ok.(s64));
+				if fixture.source == CALL {
+					if ok {
+						declaration := statements[0].(*Parser.Parser_Declaration);
+						assert(declaration.expression.kind == .PROCEDURE_CALL);
+						call := declaration.expression.(*Parser.Parser_Procedure_Call);
+						assert(!call.arguments_unsorted.count && call.context_modification);
+						expressions := call.context_modification.modification_expressions;
+						assert(expressions.count == 6);
+						for expressions {
+							assert(it.kind == .LITERAL && it.(*Parser.Parser_Literal)._u64 == xx (it_index + 1));
+						}
+					}
+				} else {
+					assert(parsed.root_scope.children.count == 1);
+					owner := parsed.root_scope.children[0].owner;
+					assert(owner && owner.kind == .PROCEDURE_HEADER);
+					header := owner.(*Parser.Parser_Procedure_Header);
+					entries := ifx fixture.source == PARAMETERS
+						then header.arguments
+						else header.returns;
+					retained := ifx ok
+						then 6
+						else ifx capacity == 8
+							then
+							4 else 0;
+					assert(entries.count == retained, "capacity %: % entries in %", capacity, entries.count, fixture.source);
+					for entries {
+						assert(it.name[0] == #char "a" + it_index);
+					}
+
+					if fixture.source == PARAMETERS {
+						assert(header.parameter_usings.count == entries.count);
+						for header.parameter_usings {
+							assert(it.expression == entries[it_index]);
+						}
+					}
+				}
+
+				if ok {
+					assert(parsed.status == .COMPLETE);
+				}
+			}
+
+			assert_no_owned_allocations();
+		}
+	}
+
+	print("X5 parser signature and call context backing failure/cleanup/retry PASS\n");
+}
+
+test_parser_directive_note_and_literal_backing_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	push_allocator(spy_allocate, *allocation_ledger);
+	PROCEDURE :: "before :: 0; value :: () #modify {} #modify {} #modify {} #modify {} #modify {} #modify {} {}";
+	AGGREGATE :: "before :: 0; value :: struct #modify {} #modify {} #modify {} #modify {} #modify {} #modify {} {}";
+	NOTES :: "before :: 0; value :: 1; @aa @bb @cc @dd @ee @ff";
+	LITERAL :: "before :: 0; value :: .[1, 2, 3, 4, 5, 6];";
+	ITEM_SIZE :: size_of(*Parser.Parser_Node);
+	for source: string.[PROCEDURE, AGGREGATE, NOTES, LITERAL] {
+		directives := source == PROCEDURE || source == AGGREGATE;
+		for capacity: s64.[4, 8, 0] {
+			{
+				pool: Pool;
+				set_allocators(*pool, context.allocator);
+				defer release(*pool);
+
+				node_pool: Pool;
+				set_allocators(*node_pool, context.allocator);
+				defer release(*node_pool);
+
+				probe := Materialisation_Probe.{
+					pool = *pool,
+					reject_size = capacity * ITEM_SIZE,
+					reject_old_size = ifx capacity == 8
+						then 4 * ITEM_SIZE
+						else 0,
+					skip_matches = ifx capacity == 4
+						then 1 + directives.(s64)
+						else 0
+				};
+				push_allocator(pool_allocator_proc, *pool);
+				ok, parsed := Parser.parse_file_with_prepared_node_pool(
+					source,
+					"directives_notes_literals.jai",
+					*node_pool,
+					.{proc = probe_materialisation_storage, data = *probe}
+				);
+				defer Parser.release_parser_names(*parsed);
+				defer Parser.release_parser_tree(*parsed);
+
+				assert(ok == !capacity && probe.rejected == !!capacity, "capacity %: %", capacity, source);
+				assert(parsed.root && !parsed.diagnostics.count && Parser.reconstruct_source(*parsed) == source, "capacity %: %", capacity, source);
+				statements := parsed.root.(*Parser.Parser_Block).statements;
+				assert(statements.count == (ifx ok || source == NOTES then 2 else 1));
+				assert(statements[0].(*Parser.Parser_Declaration).name == "before");
+				retained := ifx ok
+					then 6
+					else ifx capacity == 8
+						then 4
+						else 0;
+				if directives {
+					assert(parsed.root_scope.children.count == 1);
+					owner := parsed.root_scope.children[0].owner;
+					entries := ifx source == PROCEDURE
+						then owner.(*Parser.Parser_Procedure_Header).modify_directives
+						else owner.(*Parser.Parser_Struct).modify_directives;
+
+					assert(entries.count == retained, "capacity %: % directives in %", capacity, entries.count, source);
+					for entries {
+						assert(it.kind == .DIRECTIVE_MODIFY);
+						if it_index {
+							assert(entries[it_index - 1].first_token < it.first_token);
+						}
+					}
+				} else if source == NOTES {
+					notes := statements[1].(*Parser.Parser_Declaration).notes;
+					assert(notes.count == retained);
+					for notes {
+						assert(it.text[0] == #char "a" + it_index);
+					}
+				} else if ok {
+					literal := statements[1].(*Parser.Parser_Declaration).expression.(*Parser.Parser_Literal);
+					members := literal.array_literal_info.array_members;
+					assert(members.count == retained);
+					for members {
+						assert(it.kind == .LITERAL && it.(*Parser.Parser_Literal)._u64 == xx (it_index + 1));
+					}
+				}
+
+				if ok {
+					assert(parsed.status == .COMPLETE);
+				}
+			}
+
+			assert_no_owned_allocations();
+		}
+	}
+
+	print("X5 parser modify directives, notes and literal backing failure/cleanup/retry PASS\n");
+}
+
+test_parser_filter_comma_and_shorthand_backing_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	push_allocator(spy_allocate, *allocation_ledger);
+	FILTER :: "before :: 0; value :: (using,except(aa, bb, cc, dd, ee, ff) item := 1) {}";
+	TARGETS :: "before :: 0; aa, bb, cc, dd, ee, ff := 1;";
+	VALUES :: "before :: 0; value := 1, 2, 3, 4, 5, 6;";
+	SHORTHAND :: "before :: 0; value :: item => 1;";
+	for source: string.[FILTER, TARGETS, VALUES, SHORTHAND] {
+		scope_list := source == FILTER || source == SHORTHAND;
+		item_size := ifx scope_list
+			then size_of(*Parser.Parser_Node)
+			else size_of(Parser.Parser_Comma_Separated_Argument);
+
+		for capacity: s64.[4, 8, 0] {
+			if source == SHORTHAND && capacity == 8 {
+				continue;
+			}
+
+
+			{
+				pool: Pool;
+				set_allocators(*pool, context.allocator);
+				defer release(*pool);
+
+				node_pool: Pool;
+				set_allocators(*node_pool, context.allocator);
+				defer release(*node_pool);
+
+				probe := Materialisation_Probe.{
+					pool = *pool,
+					reject_size = capacity * item_size,
+					reject_old_size = ifx capacity == 8
+						then 4 * item_size
+						else 0,
+					skip_matches = ifx scope_list && capacity == 4
+						then 2
+						else 0
+				};
+				push_allocator(pool_allocator_proc, *pool);
+				ok, parsed := Parser.parse_file_with_prepared_node_pool(
+					source,
+					"filter_comma_and_shorthand.jai",
+					*node_pool,
+					.{proc = probe_materialisation_storage, data = *probe}
+				);
+				defer Parser.release_parser_names(*parsed);
+				defer Parser.release_parser_tree(*parsed);
+
+				assert(ok == !capacity && probe.rejected == !!capacity, "capacity %: %", capacity, source);
+				assert(parsed.root && !parsed.diagnostics.count && Parser.reconstruct_source(*parsed) == source);
+				statements := parsed.root.(*Parser.Parser_Block).statements;
+				assert(statements.count == (ifx ok then 2 else 1));
+				assert(statements[0].(*Parser.Parser_Declaration).name == "before");
+				if scope_list {
+					assert(parsed.root_scope.children.count == 1);
+					header := parsed.root_scope.children[0].owner.(*Parser.Parser_Procedure_Header);
+					assert(header.kind == .PROCEDURE_HEADER && header.arguments.count == ok.(s64));
+					assert(header.parameter_usings.count == (source == FILTER && ok).(s64));
+					if ok {
+						assert(header.arguments[0].name == "item" && header.body_or_null);
+						if source == FILTER {
+							usage := header.parameter_usings[0];
+							assert(usage.expression == header.arguments[0]);
+							members := usage.filter_expression.(*Parser.Parser_Literal).array_literal_info.array_members;
+							assert(members.count == 6);
+							for members {
+								assert(it.(*Parser.Parser_Literal)._string[0] == #char "a" + it_index);
+							}
+						}
+					}
+				} else if ok {
+					list := ifx source == TARGETS
+						then statements[1].(*Parser.Parser_Compound_Declaration).comma_separated_assignment
+						else statements[1].(*Parser.Parser_Declaration).expression.(*Parser.Parser_Comma_Separated_Arguments);
+
+					assert(list.arguments.count == 6);
+					for list.arguments {
+						if source == TARGETS {
+							assert(it.node.(*Parser.Parser_Ident).name[0] == #char "a" + it_index);
+						} else {
+							assert(it.node.(*Parser.Parser_Literal)._u64 == xx (it_index + 1));
+						}
+					}
+				}
+
+				if ok {
+					assert(parsed.status == .COMPLETE);
+				}
+			}
+
+			assert_no_owned_allocations();
+		}
+	}
+
+	print("X5 parser using filter, comma lists and shorthand parameter failure/cleanup/retry PASS\n");
+}
+
+test_worker_syntax_backing_failure :: (failure_ordinal: s64) {
+	fixture := open(tprint("X5-worker-syntax-backing-%", failure_ordinal));
 	session := fixture.session;
 	Service.arm_pause(session, .SELECTED);
 	Service.arm_pause(session, .PUBLICATION);
@@ -19926,7 +21930,7 @@ test_worker_syntax_backing_failure :: () {
 	Service.with_lock(
 		*allocation_ledger.gate,
 		#code {
-			allocation_ledger.fail_allocation_at = allocation_ledger.allocation_attempts + 1;
+			allocation_ledger.fail_allocation_at = allocation_ledger.allocation_attempts + failure_ordinal;
 		}
 	);
 
@@ -19941,7 +21945,13 @@ test_worker_syntax_backing_failure :: () {
 	);
 
 	mailbox := Service.last_mailbox(session);
-	assert(!mailbox.ok && !mailbox.syntax.count && !mailbox.syntax.data);
+	assert(!mailbox.ok);
+	if failure_ordinal > 1 {
+		assert(mailbox.syntax.count == 1 && !mailbox.syntax[0].owner);
+	} else {
+		assert(!mailbox.syntax.count && !mailbox.syntax.data);
+	}
+
 	Service.resume_pause(session, .PUBLICATION);
 
 	observation := await(fixture, ticket);
@@ -19955,7 +21965,7 @@ test_worker_syntax_backing_failure :: () {
 	release(fixture, world);
 	release(fixture, retry);
 	close(fixture);
-	print("X5 worker syntax backing failure/recovery PASS\n");
+	print("X5 worker syntax backing failure/recovery (allocation = %) PASS\n", failure_ordinal);
 }
 
 test_analysis_ticket_checks :: () {
@@ -20311,7 +22321,31 @@ main :: () {
 		test_provider_error_interleavings(direct = true);
 		test_open_argument_interleavings();
 		test_open_argument_interleavings(direct = true);
-		test_worker_syntax_backing_failure();
+		test_snapshot_backing_failures();
+		test_node_projection_growth_failures();
+		test_node_projection_alias_growth_failures();
+		test_token_buffer_backing_failures();
+		for 1..6 {
+			test_worker_syntax_backing_failure(it);
+		}
+		test_parser_materialisation_failures();
+		test_parser_interned_identifier_backing_failures();
+		test_parser_lexer_payload_failures();
+		test_parser_recovery_backing_failures();
+		test_parser_file_metadata_backing_failures();
+		test_parser_lexical_backing_failures();
+		test_parser_lexical_expression_backing_failures();
+		test_parser_nested_statement_backing_failures();
+		test_parser_singleton_block_backing_failures();
+		test_parser_switch_backing_failures();
+		test_parser_aggregate_backing_failures();
+		test_parser_asm_and_quick_lambda_backing_failures();
+		test_parser_asm_operand_and_modifier_backing_failures();
+		test_parser_argument_and_asm_feature_backing_failures();
+		test_parser_signature_and_call_context_backing_failures();
+		test_parser_directive_note_and_literal_backing_failures();
+		test_parser_filter_comma_and_shorthand_backing_failures();
+
 		test_analysis_ticket_checks();
 		test_analysis_argument_failures();
 		test_terminal_query_failures();

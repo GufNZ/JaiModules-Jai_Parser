@@ -496,14 +496,69 @@ selected_document :: (state: *Document_State) -> Selected_Document {
 // The descriptor must already have passed `validate_provider_descriptor`.
 // The initial frontier precedes every accepted batch:
 open_provider_model :: (descriptor: Provider_Adapter_Descriptor, provider_namespace: []u8, session: Session_ID, host_authority: []u8, limits: Limits) -> *Provider_Model {
-	model := New(Provider_Model);
+	model := try_open_provider_model(descriptor, provider_namespace, session, host_authority, limits);
+	assert(!!model);
+	return model;
+}
+
+try_open_provider_model :: (
+	descriptor: Provider_Adapter_Descriptor,
+	provider_namespace: []u8,
+	session: Session_ID,
+	host_authority: []u8,
+	limits: Limits
+) -> *Provider_Model {
+	allocator := context.allocator;
+	model_ok, storage := try_output_array(allocator, 1, Provider_Model);
+	if !model_ok {
+		return null;
+	}
+
+
+	model := storage.data;
+	model.* = .{};
+	committed := false;
+	defer {
+		if !committed {
+			free(model.host_authority.data);
+			free(model.session.([]u8).data);
+			free(model.provider_namespace.data);
+			free(model);
+		}
+	}
+
+	namespace_ok, namespace_copy := try_output_bytes(allocator, provider_namespace);
+	if !namespace_ok {
+		return null;
+	}
+
+
+	model.provider_namespace = namespace_copy;
+	session_ok, session_copy := try_output_bytes(allocator, session.([]u8));
+	if !session_ok {
+		return null;
+	}
+
+
+	model.session = xx session_copy;
+	authority_ok, authority_copy := try_output_bytes(allocator, host_authority);
+	if !authority_ok {
+		return null;
+	}
+
+
+	model.host_authority = authority_copy;
+	frontier_ok, frontier, counter := try_source_batch_frontier(model, allocator);
+	if !frontier_ok {
+		return null;
+	}
+
+
 	model.descriptor = descriptor;
-	model.provider_namespace = array_copy(provider_namespace);
-	model.session = xx array_copy(session.([]u8));
-	model.host_authority = array_copy(host_authority);
 	model.limits = limits;
-	_, token := issue_token(*model.frontier_counter);
-	model.accepted_frontier = provider_frontier_id(model.provider_namespace, model.session, token);
+	model.frontier_counter = counter;
+	model.accepted_frontier = frontier;
+	committed = true;
 	return model;
 }
 
@@ -567,38 +622,100 @@ find_context :: (model: *Provider_Model, identity: []u8) -> *Admitted_Context {
 
 // Session-level registrations from `OpenSession`; all are admitted or none:
 register_contexts :: (model: *Provider_Model, registrations: []Context_Registration) -> bool, Operation_Error {
-	admitted: [..]Admitted_Context;
-	for registrations {
-		failure, context_value := admit_context(it.identity, it.descriptor);
-		duplicate := has_context(model, context_value.identity);
-		for other: admitted {
-			duplicate ||= bytes_equal(other.identity, context_value.identity);
-		}
-
-		if failure != .NONE || duplicate {
-			array_free(admitted);
-			error := Operation_Error.{
-				code = .INVALID_ARGUMENT,
-				rule = ifx failure != .NONE
-					then Argument_Rule.INVALID_ENCODING
-					else .DUPLICATE,
-				path = array_copy(
-					Path_Step.[
-						.{kind = .FIELD, name = "contexts"},
-						.{kind = .ELEMENT, index = it_index},
-					],
-				),
-			};
-			return false, error;
-		}
-
-
-		array_add(*admitted, context_value);
+	if !registrations.count {
+		return true, .{};
 	}
 
 
-	array_add(*model.contexts, ..admitted);
-	array_free(admitted);
+	allocator := context.allocator;
+	exhausted := Operation_Error.{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+	staging_ok, admitted := try_output_array(allocator, registrations.count, Admitted_Context);
+	if !staging_ok {
+		return false, exhausted;
+	}
+
+
+	defer free(admitted.data);
+
+	for registrations {
+        failure, context_value := validate_context_registration(it.identity, it.descriptor);
+		duplicate := has_context(model, context_value.identity);
+		for previous: 0..it_index - 1 {
+			duplicate ||= bytes_equal(admitted[previous].identity, context_value.identity);
+		}
+
+		if failure != .NONE || duplicate {
+			rule := ifx failure != .NONE
+				then Argument_Rule.INVALID_ENCODING
+				else .DUPLICATE;
+
+			return false, try_output_argument_error(allocator, rule, "contexts", it_index);
+		}
+
+
+		admitted[it_index] = context_value;
+	}
+
+	pool := try_source_batch_pool(allocator);
+	if !pool {
+		return false, exhausted;
+	}
+
+
+	defer {
+		if pool {
+			release(pool);
+			free(pool);
+		}
+	}
+
+	for * admitted {
+		fields := (*[]u8).[
+			*it.identity,
+			*it.descriptor,
+			*it.paths.visible_filename.code_units,
+			*it.paths.visible_directory.code_units,
+			*it.paths.relative_base.code_units,
+		];
+		for fields {
+			ok, storage := try_source_batch_metadata(pool, it.*);
+			if !ok {
+				return false, exhausted;
+			}
+
+
+			it.* = storage;
+		}
+	}
+
+
+	commit_ok, commit := try_source_batch_commit(model, 0, admitted.count, allocator);
+	if !commit_ok {
+		return false, exhausted;
+	}
+
+
+	if !try_source_batch_storage(model, allocator) {
+		free(commit.contexts.data);
+		return false, exhausted;
+	}
+
+
+	if commit.contexts.count {
+		previous := model.contexts;
+		model.contexts.data = commit.contexts.data;
+		model.contexts.allocated = commit.contexts.count;
+		model.contexts.allocator = allocator;
+		array_free(previous);
+	}
+
+	for admitted {
+		append_reserved_provider_entry(*model.contexts, it);
+	}
+
+	append_reserved_provider_entry(*model.batch_storage, pool);
+	pool = null;
+
 	return true, .{};
 }
 

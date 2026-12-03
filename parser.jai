@@ -513,6 +513,7 @@ Parser_Comma_Separated_Argument :: struct {
 
 Parser :: struct {
 	parsed: *Parsed_Source;
+	checked_backing: *Materialisation_Backing;
 	edit_source: *Parsed_Source;
 	edit_start: s64;
 	edit_end: s64;
@@ -547,7 +548,9 @@ push_lexical_scope :: (parser: *Parser) -> *Parser_Lexical_Scope {
 	scope.references.allocator = parser_node_allocator(parser.parsed);
 	scope.member_accesses.allocator = parser_node_allocator(parser.parsed);
 	scope.usings.allocator = parser_node_allocator(parser.parsed);
-	if scope.parent {
+	if (scope.parent
+		&& (!parser.checked_backing || try_reserve_materialised_item(parser.checked_backing, *scope.parent.children))
+	) {
 		array_add(*scope.parent.children, scope);
 	}
 
@@ -613,14 +616,72 @@ Lexer_Error :: struct {
 }
 
 collect_lexer_error :: (lexer: *Lexer, message: string, line: s32, column: s32) {
-	errors := lexer.user_data.(*[..]Lexer_Error);
-	array_add(errors, .{message = copy_string(message), line = line, column = column});
+	capture := lexer.user_data.(*Lexer_Diagnostic_Capture);
+	backing := capture.backing;
+	if backing && !try_reserve_materialised_item(backing, *capture.errors) {
+		return;
+	}
+
+
+	ok, copied := try_copy_lexer_text(backing, message);
+	if !ok {
+		return;
+	}
+
+
+	array_add(*capture.errors, .{message = copied, line = line, column = column});
 }
 
 collect_lexer_detail :: (lexer: *Lexer, message: string) {
-	errors := lexer.user_data.(*[..]Lexer_Error);
-	assert(!!errors.count);
-	array_add(*errors.data[errors.count - 1].details, copy_string(message));
+	capture := lexer.user_data.(*Lexer_Diagnostic_Capture);
+	if capture.backing && capture.backing.failed {
+		return;
+	}
+
+
+	assert(!!capture.errors.count);
+	details := *capture.errors[capture.errors.count - 1].details;
+	if capture.backing && !try_reserve_materialised_item(capture.backing, details) {
+		return;
+	}
+
+
+	ok, copied := try_copy_lexer_text(capture.backing, message);
+	if !ok {
+		return;
+	}
+
+
+	array_add(details, copied);
+}
+
+Lexer_Diagnostic_Capture :: struct {
+	backing: *Materialisation_Backing;
+	errors: [..]Lexer_Error;
+}
+
+try_copy_lexer_text :: (backing: *Materialisation_Backing, text: string) -> (ok: bool, copied: string) {
+	if !backing {
+		return true, copy_string(text);
+	}
+
+
+	if backing.failed {
+		return false, "";
+	}
+
+
+	ok, bytes := try_materialised_array(backing, text.count, u8);
+	if !ok {
+		return false, "";
+	}
+
+
+	if bytes.count {
+		memcpy(bytes.data, text.data, bytes.count);
+	}
+
+	return true, xx bytes;
 }
 
 token_at :: (parsed: *Parsed_Source, index: Token_Index) -> *Parser_Token #expand {
@@ -654,9 +715,12 @@ parseInit :: (
 	edit_source: *Parsed_Source = null,
 	edit_start: s64 = 0,
 	edit_end: s64 = 0,
-	resolve_identifiers: bool = true
+	resolve_identifiers: bool = true,
+	prepared_node_pool: *Pool = null,
+	checked_backing: *Materialisation_Backing = null
 ) -> *Parsed_Source, Parser #expand {
 	parser: Parser;
+	parser.checked_backing = checked_backing;
 	parser.edit_source = edit_source;
 	parser.edit_start = edit_start;
 	parser.edit_end = edit_end;
@@ -666,10 +730,16 @@ parseInit :: (
 		else *materialise_tokens(source);
 
 	parser.parsed.fully_pathed_filename = fully_pathed_filename;
-	set_allocators(*parser.parsed.node_pool);
+	if prepared_node_pool {
+		parser.parsed.node_pool = prepared_node_pool.*;
+		prepared_node_pool.* = .{};
+	} else {
+		set_allocators(*parser.parsed.node_pool);
+	}
+
 	parser.parsed.root_scope = push_lexical_scope(*parser);
 	parser.parsed.root = rootParser(*parser);
-	if resolve_identifiers {
+	if resolve_identifiers && (!checked_backing || !checked_backing.failed) {
 		resolve_lexical_references(parser.parsed.root_scope);
 	}
 
@@ -764,6 +834,32 @@ parse_file :: (source: string, fully_pathed_filename: string = "", warn_unnecess
 	return result;
 }
 
+parse_file_with_prepared_node_pool :: (
+	source: string,
+	filename: string,
+	prepared_node_pool: *Pool,
+	checked_allocator: Allocator,
+	resolve_identifiers: bool = true
+) -> (ok: bool, parsed: Parsed_Source) {
+	backing := Materialisation_Backing.{allocator = checked_allocator};
+	materialised := materialise_tokens(source, backing = *backing);
+	if backing.failed {
+		return false, materialised;
+	}
+
+
+	result, parser := parseInit(
+		source,
+		parse_file_node,
+		filename,
+		materialised = *materialised,
+		resolve_identifiers = resolve_identifiers,
+		prepared_node_pool = prepared_node_pool,
+		checked_backing = *backing
+	);
+	return !backing.failed, result.*;
+}
+
 // Parse a complete replacement snapshot after one edit to old.source's byte range [start, end).
 // The unchanged prefix and suffix must match exactly; otherwise return an empty result and false without parsing.
 // On success, retain the old filename and return a new, independently owned tree and token snapshot.
@@ -798,9 +894,12 @@ parse_file_node :: (parser: *Parser) -> *Parser_Node {
 	parser.current_scope.owner = result;
 
 	statements: [..]*Parser_Node;
-	statements.allocator = parser_node_allocator(parser.parsed);
+	backing := parser.checked_backing;
+	if !backing {
+		statements.allocator = parser_node_allocator(parser.parsed);
+	}
 
-	while parser_peek(parser).type != .END_OF_INPUT {
+	while (!backing || !backing.failed) && parser_peek(parser).type != .END_OF_INPUT {
 		guard := parser_progress_guard(parser);
 		declaration := reuse_simple_declaration(parser);
 		if !declaration {
@@ -808,6 +907,11 @@ parse_file_node :: (parser: *Parser) -> *Parser_Node {
 		}
 
 		if declaration {
+			if backing && !try_reserve_materialised_item(backing, *statements) {
+				break;
+			}
+
+
 			array_add(*statements, declaration);
 			finish_statement(parser, declaration);
 		} else {
@@ -1075,7 +1179,7 @@ reuse_simple_declaration :: (parser: *Parser) -> *Parser_Node {
 				finish_node(parser, declaration, start);
 				if !reassignment_compound {
 					for copied_arguments {
-						array_add(*parser.current_scope.bindings, Parser_Binding.{name = it.node.(*Parser_Ident).name, declaration = properties});
+						add_lexical_binding(parser, .{name = it.node.(*Parser_Ident).name, declaration = properties});
 					}
 				}
 
@@ -1520,7 +1624,7 @@ copy_reusable_expression :: (parser: *Parser, original: *Parser_Node, token_delt
 
 				ident.resolved_declaration = null;
 				if register_reference {
-					array_add(*parser.current_scope.references, ident);
+					append_lexical_entry(parser, *parser.current_scope.references, ident);
 				}
 
 				result = ident;
@@ -1596,7 +1700,7 @@ copy_reusable_expression :: (parser: *Parser, original: *Parser_Node, token_delt
 				binary.left = copy_reusable_expression(parser, old_binary.left, token_delta);
 				binary.right = copy_reusable_expression(parser, old_binary.right, token_delta);
 				if binary.operator_type == #char "." && parser.current_scope {
-					array_add(*parser.current_scope.member_accesses, binary);
+					append_lexical_entry(parser, *parser.current_scope.member_accesses, binary);
 				}
 
 				result = binary;
@@ -1654,11 +1758,14 @@ parse_block_node :: (parser: *Parser, parent: *Parser_Block = null, block_type :
 	result.block_type = block_type;
 
 	statements: [..]*Parser_Node;
-	statements.allocator = parser_node_allocator(parser.parsed);
+	backing := parser.checked_backing;
+	if !backing {
+		statements.allocator = parser_node_allocator(parser.parsed);
+	}
 
 	token := parser_peek(parser);
 	// Keep declaration, enum, and imperative grammars in the same scoped recovery loop.
-	while token.type != #char "}" && token.type != .END_OF_INPUT {
+	while (!backing || !backing.failed) && token.type != #char "}" && token.type != .END_OF_INPUT {
 		guard := parser_progress_guard(parser);
 		statement: *Parser_Node;
 		if enum_members && parser_peek(parser).type == .IDENT && parser_peek(parser, 1).type == #char ";" {
@@ -1678,6 +1785,11 @@ parse_block_node :: (parser: *Parser, parent: *Parser_Block = null, block_type :
 		}
 
 		if statement {
+			if backing && !try_reserve_materialised_item(backing, *statements) {
+				break;
+			}
+
+
 			array_add(*statements, statement);
 			finish_statement(parser, statement);
 		} else {
@@ -2158,6 +2270,12 @@ add_asm_operand :: (parser: *Parser, operands: *[..]*Parser_Asm_Operand, first: 
 	}
 
 
+	backing := parser.checked_backing;
+	if backing && !try_reserve_materialised_item(backing, operands) {
+		return;
+	}
+
+
 	operand := New(Parser_Asm_Operand,, parser_node_allocator(parser.parsed));
 	operand.span = make_token_span(first, one_past_last);
 	base_end := one_past_last;
@@ -2183,11 +2301,18 @@ add_asm_operand :: (parser: *Parser, operands: *[..]*Parser_Asm_Operand, first: 
 
 	if base_end < one_past_last {
 		modifiers: [..]*Parser_Asm_Operand_Modifier;
-		modifiers.allocator = parser_node_allocator(parser.parsed);
+		if !backing {
+			modifiers.allocator = parser_node_allocator(parser.parsed);
+		}
 		position := base_end;
 
 		// Suffixes may stack, e.g. `[base]! &* mask`; retain their source order.
 		while position < one_past_last {
+			if backing && !try_reserve_materialised_item(backing, *modifiers) {
+				return;
+			}
+
+
 			modifier_first := position;
 			modifier := New(Parser_Asm_Operand_Modifier,, parser_node_allocator(parser.parsed));
 			token_type := parser.parsed.tokens[position].type;
@@ -2367,18 +2492,26 @@ parse_asm_instruction_span :: (parser: *Parser, statement: *Parser_Asm_Statement
 	}
 
 	operands: [..]*Parser_Asm_Operand;
-	operands.allocator = parser_node_allocator(parser.parsed);
+	backing := parser.checked_backing;
+	if !backing {
+		operands.allocator = parser_node_allocator(parser.parsed);
+	}
 	parenthesis_depth: s64;
 	bracket_depth: s64;
 	brace_depth: s64;
 	index := operand_first;
 	// Commas inside memory or parenthesized values do not separate instruction operands.
-	while index < content_one_past_last {
+	while index < content_one_past_last && (!backing || !backing.failed) {
 		token_type := parser.parsed.tokens[index].type;
 		at_top_level := (!parenthesis_depth && !bracket_depth && !brace_depth);
 		// Split only unambiguous adjacent values; other operand forms stay intact for syntax parsing.
 		if at_top_level && index == operand_first + 1 && parser.parsed.tokens[operand_first].type == .IDENT && (token_type == .IDENT || token_type == .NUMBER) {
 			add_asm_operand(parser, *operands, operand_first, index);
+			if backing && backing.failed {
+				break;
+			}
+
+
 			saved_cursor := parser.cursor;
 			parser.cursor = index;
 			add_missing_token(parser, #char ",");
@@ -2425,8 +2558,17 @@ parse_asm_statement :: (parser: *Parser, enclosing_scope: *Parser_Block) -> *Par
 	parser_eat(parser, 2);
 
 	features: [..]*Parser_Asm_Feature;
-	features.allocator = parser_node_allocator(parser.parsed);
+	backing := parser.checked_backing;
+	if !backing {
+		features.allocator = parser_node_allocator(parser.parsed);
+	}
+
 	while parser_peek(parser).type == .IDENT {
+		if backing && !try_reserve_materialised_item(backing, *features) {
+			break;
+		}
+
+
 		feature_first := parser.cursor;
 		feature_token := parser_eat(parser);
 		feature_name := new_parser_node(parser, Parser_Ident);
@@ -2448,7 +2590,14 @@ parse_asm_statement :: (parser: *Parser, enclosing_scope: *Parser_Block) -> *Par
 	result.features = features;
 	result.enclosing_scope = enclosing_scope;
 	statements: [..]*Parser_Asm_Statement;
-	statements.allocator = parser_node_allocator(parser.parsed);
+	if backing && backing.failed {
+		return finish_node(parser, result, first);
+	}
+
+
+	if !backing {
+		statements.allocator = parser_node_allocator(parser.parsed);
+	}
 
 	if !parser_expect(parser, #char "{") {
 		result.statements = statements;
@@ -2460,7 +2609,7 @@ parse_asm_statement :: (parser: *Parser, enclosing_scope: *Parser_Block) -> *Par
 	statement_first := parser.cursor;
 	brace_depth: s64 = 1;
 	// Nested braces belong to assembly statements; only the outer brace ends the block.
-	while brace_depth && parser_peek(parser).type != .END_OF_INPUT {
+	while brace_depth && (!backing || !backing.failed) && parser_peek(parser).type != .END_OF_INPUT {
 		token := parser_peek(parser);
 		if token.type == #char "{" {
 			brace_depth += 1;
@@ -2468,9 +2617,9 @@ parse_asm_statement :: (parser: *Parser, enclosing_scope: *Parser_Block) -> *Par
 			brace_depth -= 1;
 			if !brace_depth {
 				if parser.cursor > statement_first {
-					statement := new_asm_statement(parser, statement_first, parser.cursor, parser.cursor);
-					array_add(*statements, statement);
-					add_missing_token(parser, #char ";");
+					if append_asm_statement(parser, *statements, statement_first, parser.cursor) {
+						add_missing_token(parser, #char ";");
+					}
 				}
 
 				result.body_span = make_token_span(body_first, parser.cursor);
@@ -2480,8 +2629,11 @@ parse_asm_statement :: (parser: *Parser, enclosing_scope: *Parser_Block) -> *Par
 		} else if token.type == #char ";" && brace_depth == 1 {
 			// An unmatched operand bracket must not absorb the next assembly instruction.
 			parser_eat(parser);
-			statement := new_asm_statement(parser, statement_first, parser.cursor, parser.cursor - 1);
-			array_add(*statements, statement);
+			if !append_asm_statement(parser, *statements, statement_first, parser.cursor - 1) {
+				break;
+			}
+
+
 			statement_first = parser.cursor;
 			continue;
 		}
@@ -2491,19 +2643,38 @@ parse_asm_statement :: (parser: *Parser, enclosing_scope: *Parser_Block) -> *Par
 	}
 
 	if brace_depth {
-		if parser.cursor > statement_first {
-			statement := new_asm_statement(parser, statement_first, parser.cursor, parser.cursor);
-			array_add(*statements, statement);
-			add_missing_token(parser, #char ";");
+		if !backing || !backing.failed {
+			if parser.cursor > statement_first && append_asm_statement(parser, *statements, statement_first, parser.cursor) {
+				add_missing_token(parser, #char ";");
+			}
 		}
 
 		result.body_span = make_token_span(body_first, parser.cursor);
-		parser_expect(parser, #char "}");
+		if !backing || !backing.failed {
+			parser_expect(parser, #char "}");
+		}
 	}
 
 	result.statements = statements;
 
 	return finish_node(parser, result, first);
+}
+
+append_asm_statement :: (parser: *Parser, statements: *[..]*Parser_Asm_Statement, first: s64, content_end: s64) -> bool {
+	backing := parser.checked_backing;
+	if backing && !try_reserve_materialised_item(backing, statements) {
+		return false;
+	}
+
+
+	statement := new_asm_statement(parser, first, parser.cursor, content_end);
+	if backing && backing.failed {
+		return false;
+	}
+
+
+	array_add(statements, statement);
+	return true;
 }
 
 parse_statement_block :: (parser: *Parser, parent: *Parser_Block, block_type := Code_Block.block_type.IMPERATIVE, enum_members := false) -> *Parser_Block {
@@ -2532,9 +2703,7 @@ parse_statement_block :: (parser: *Parser, parent: *Parser_Block, block_type := 
 
 	finish_statement(parser, statement);
 
-	statements: [..]*Parser_Node;
-	statements.allocator = parser_node_allocator(parser.parsed);
-	array_add(*statements, statement);
+	statements := singleton_block_statements(parser, statement);
 
 	result := new_parser_node(parser, Parser_Block);
 	result.kind = .BLOCK;
@@ -2667,9 +2836,7 @@ parse_ifx_branch :: (parser: *Parser, parent: *Parser_Block) -> *Parser_Block {
 	}
 
 
-	statements: [..]*Parser_Node;
-	statements.allocator = parser_node_allocator(parser.parsed);
-	array_add(*statements, expression);
+	statements := singleton_block_statements(parser, expression);
 
 	result := new_parser_node(parser, Parser_Block);
 	result.kind = .BLOCK;
@@ -2679,6 +2846,22 @@ parse_ifx_branch :: (parser: *Parser, parent: *Parser_Block) -> *Parser_Block {
 
 	finish_node(parser, result, first);
 	return result;
+}
+
+singleton_block_statements :: (parser: *Parser, statement: *Parser_Node) -> [..]*Parser_Node {
+	statements: [..]*Parser_Node;
+	backing := parser.checked_backing;
+	if backing {
+		if !try_reserve_materialised_item(backing, *statements) {
+			return statements;
+		}
+	} else {
+		statements.allocator = parser_node_allocator(parser.parsed);
+	}
+
+
+	array_add(*statements, statement);
+	return statements;
 }
 
 has_switch_case_block :: (parser: *Parser) -> bool {
@@ -2760,11 +2943,14 @@ parse_case_block :: (parser: *Parser, parent: *Parser_Block, owning_if: *Parser_
 	result.owning_statement = owning_if;
 
 	cases: [..]*Parser_Node;
-	cases.allocator = parser_node_allocator(parser.parsed);
+	backing := parser.checked_backing;
+	if !backing {
+		cases.allocator = parser_node_allocator(parser.parsed);
+	}
 
 	token := parser_peek(parser);
 	// A malformed arm must recover before the next `case`, leaving the switch intact.
-	while token.type != #char "}" && token.type != .END_OF_INPUT {
+	while (!backing || !backing.failed) && token.type != #char "}" && token.type != .END_OF_INPUT {
 		case_first := parser.cursor;
 		if !parser_expect(parser, .KEYWORD_CASE) {
 			parser_synchronise(parser, .STATEMENT);
@@ -2797,8 +2983,11 @@ parse_case_block :: (parser: *Parser, parent: *Parser_Block, owning_if: *Parser_
 		body.block_type = .IMPERATIVE;
 		body.owning_statement = case_node;
 		statements: [..]*Parser_Node;
-		statements.allocator = parser_node_allocator(parser.parsed);
-		while true {
+		if !backing {
+			statements.allocator = parser_node_allocator(parser.parsed);
+		}
+
+		while !backing || !backing.failed {
 			token := parser_peek(parser);
 			if token.type == .KEYWORD_CASE || token.type == #char "}" || token.type == .END_OF_INPUT {
 				break;
@@ -2827,6 +3016,11 @@ parse_case_block :: (parser: *Parser, parent: *Parser_Block, owning_if: *Parser_
 
 			statement := parse_statement(parser, body);
 			if statement {
+				if backing && !try_reserve_materialised_item(backing, *statements) {
+					break;
+				}
+
+
 				array_add(*statements, statement);
 				finish_statement(parser, statement);
 			} else {
@@ -2849,8 +3043,13 @@ parse_case_block :: (parser: *Parser, parent: *Parser_Block, owning_if: *Parser_
 
 		case_node.then_block = body;
 		finish_node(parser, case_node, case_first);
-		array_add(*cases, case_node);
 		parser.current_scope = case_scope;
+		if backing && !try_reserve_materialised_item(backing, *cases) {
+			break;
+		}
+
+
+		array_add(*cases, case_node);
 
 		token = parser_peek(parser);
 	}
@@ -2874,11 +3073,16 @@ set_empty_node_location :: (parser: *Parser, node: *$T/Parser_Node, at: s64) {
 	}
 
 	if node.kind == .BLOCK {
-		array_add(*parser.parsed.restart_points, Restart_Point.{kind = .BLOCK, span = make_token_span(at, at)});
+		add_restart_point(parser, .{kind = .BLOCK, span = make_token_span(at, at)});
 	}
 }
 
 add_duplicate_for_flag :: (parser: *Parser, first: s64) {
+	if !try_reserve_parse_diagnostic(parser) {
+		return;
+	}
+
+
 	diagnostic := Parse_Diagnostic.{
 		kind = .UNEXPECTED_TOKEN,
 		span = make_token_span(first, parser.cursor),
@@ -3080,7 +3284,7 @@ parse_using_statement_after_keyword :: (parser: *Parser, first: s64) -> *Parser_
 	}
 
 	finish_node(parser, result, first);
-	array_add(*parser.current_scope.usings, result);
+	append_lexical_entry(parser, *parser.current_scope.usings, result);
 	return result;
 }
 
@@ -3130,9 +3334,17 @@ parse_using_filter :: (parser: *Parser, result: *Parser_Using) {
 	if parser_eat_if(parser, #char "(") {
 		list_first := parser.cursor - 1;
 		members: [..]*Parser_Node;
-		members.allocator = parser_node_allocator(parser.parsed);
+		backing := parser.checked_backing;
+		if !backing {
+			members.allocator = parser_node_allocator(parser.parsed);
+		}
 
 		while parser_peek(parser).type != #char ")" && parser_peek(parser).type != .END_OF_INPUT {
+			if backing && !try_reserve_materialised_item(backing, *members) {
+				break;
+			}
+
+
 			member_first := parser.cursor;
 			name := parser_peek(parser);
 			if !parser_eat_if(parser, .IDENT) {
@@ -3277,13 +3489,21 @@ parse_return_statement :: (parser: *Parser) -> *Parser_Return {
 	keyword := parser_eat(parser);
 
 	arguments: [..]Parser_Argument;
-	arguments.allocator = parser_node_allocator(parser.parsed);
+	backing := parser.checked_backing;
+	if !backing {
+		arguments.allocator = parser_node_allocator(parser.parsed);
+	}
 
 	token := parser_peek(parser);
-	while token.type != #char ";" && token.type != #char "}" && token.type != .END_OF_INPUT {
+	while (!backing || !backing.failed) && token.type != #char ";" && token.type != #char "}" && token.type != .END_OF_INPUT {
 		expression := parse_value_expression(parser);
 		if !expression {
 			add_expected_expression(parser);
+			break;
+		}
+
+
+		if backing && !try_reserve_materialised_item(backing, *arguments) {
 			break;
 		}
 
@@ -3428,6 +3648,11 @@ parse_declaration_node :: (parser: *Parser, allow_multi_value_expression := true
 			declaration_flags,
 			allow_multi_value_expression
 		);
+		if !compound {
+			return null;
+		}
+
+
 		compound.(*Parser_Compound_Declaration).declaration_properties.program_export_name = program_export_name;
 		return compound;
 	}
@@ -3472,11 +3697,24 @@ parse_compound_declaration :: (
 ) -> *Parser_Node {
 	comma := parser_checkpoint(parser);
 	arguments: [..]Parser_Comma_Separated_Argument;
-	arguments.allocator = parser_node_allocator(parser.parsed);
+	backing := parser.checked_backing;
+	if backing {
+		if !try_reserve_materialised_item(backing, *arguments) {
+			return null;
+		}
+	} else {
+		arguments.allocator = parser_node_allocator(parser.parsed);
+	}
+
 	array_add(*arguments, .{node = first_target});
 	parse_compound_modifier(parser, *arguments[0]);
 
 	while parser_peek(parser).type == #char "," {
+		if backing && !try_reserve_materialised_item(backing, *arguments) {
+			return null;
+		}
+
+
 		#if ENABLE_TRIVIA {
 			arguments[arguments.count - 1].separator_token = xx parser.cursor;
 		}
@@ -3500,6 +3738,12 @@ parse_compound_declaration :: (
 				return null;
 			}
 		}
+
+
+		if backing && backing.failed {
+			return null;
+		}
+
 
 		array_add(*arguments, .{node = target});
 		parse_compound_modifier(parser, *arguments[arguments.count - 1]);
@@ -3564,7 +3808,7 @@ parse_compound_declaration :: (
 		}
 
 
-		array_add(*parser.current_scope.bindings, Parser_Binding.{name = it.node.(*Parser_Ident).name, declaration = properties});
+		add_lexical_binding(parser, .{name = it.node.(*Parser_Ident).name, declaration = properties});
 	}
 
 	return result;
@@ -3604,6 +3848,11 @@ parse_compound_modifier :: (parser: *Parser, argument: *Parser_Comma_Separated_A
 }
 
 add_undeclarable_target :: (parser: *Parser, target: *Parser_Node, operator_first: s64) {
+	if !try_reserve_parse_diagnostic(parser) {
+		return;
+	}
+
+
 	#if ENABLE_TRIVIA {
 		span := make_token_span(target.first_token.(s64), target.one_past_last_token.(s64));
 		actual_token := parser.parsed.tokens[target.first_token.(s64)].type;
@@ -3781,9 +4030,17 @@ parse_declaration_metadata :: (parser: *Parser, properties: *Parser_Declaration,
 
 parse_declaration_notes :: (parser: *Parser, declaration: *Parser_Node) {
 	notes: [..]*Parser_Note;
-	notes.allocator = parser_node_allocator(parser.parsed);
+	backing := parser.checked_backing;
+	if !backing {
+		notes.allocator = parser_node_allocator(parser.parsed);
+	}
 
 	while parser_peek(parser).type == .NOTE {
+		if backing && !try_reserve_materialised_item(backing, *notes) {
+			break;
+		}
+
+
 		first := parser.cursor;
 		token := parser_eat(parser);
 
@@ -3813,6 +4070,11 @@ parse_declaration_notes :: (parser: *Parser, declaration: *Parser_Node) {
 	#if ENABLE_TRIVIA {
 		first = declaration.first_token.(s64);
 	} else {
+		if parser.checked_backing && parser.checked_backing.failed {
+			return;
+		}
+
+
 		first = parser.parsed.restart_points[parser.parsed.restart_points.count - 1].span.first.(s64);
 	}
 
@@ -3828,13 +4090,27 @@ parse_declaration_expression :: (parser: *Parser, allow_multi_value_expression :
 
 
 	arguments: [..]Parser_Comma_Separated_Argument;
-	arguments.allocator = parser_node_allocator(parser.parsed);
+	backing := parser.checked_backing;
+	if backing {
+		if !try_reserve_materialised_item(backing, *arguments) {
+			return first_expression;
+		}
+	} else {
+		arguments.allocator = parser_node_allocator(parser.parsed);
+	}
+
+
 	array_add(*arguments, .{ node = first_expression });
 
 	while parser_eat_if(parser, #char ",") {
 		expression := parse_value_expression(parser);
 		if !expression {
 			add_expected_expression(parser);
+			break;
+		}
+
+
+		if backing && !try_reserve_materialised_item(backing, *arguments) {
 			break;
 		}
 
@@ -4021,13 +4297,15 @@ parse_procedure_type_header :: (parser: *Parser, parse_body := false) -> *Parser
 	quick := procedure_header_terminator(parser) == .QUICK_LAMBDA;
 	parser_expect(parser, #char "(");
 
+	backing := parser.checked_backing;
 	arguments: [..]*Parser_Declaration;
-	arguments.allocator = parser_node_allocator(parser.parsed);
-
 	parameter_usings: [..]*Parser_Using;
-	parameter_usings.allocator = parser_node_allocator(parser.parsed);
+	if !backing {
+		arguments.allocator = parser_node_allocator(parser.parsed);
+		parameter_usings.allocator = parser_node_allocator(parser.parsed);
+	}
 
-	while true {
+	while !backing || !backing.failed {
 		token := parser_peek(parser);
 		if token.type == #char ")" || token.type == .END_OF_INPUT {
 			break;
@@ -4041,6 +4319,11 @@ parse_procedure_type_header :: (parser: *Parser, parse_body := false) -> *Parser
 			parameter_using = new_parser_node(parser, Parser_Using);
 			parameter_using.kind = .USING;
 			parse_using_filter(parser, parameter_using);
+			if backing && backing.failed {
+				break;
+			}
+
+
 			token = parser_peek(parser);
 		}
 
@@ -4086,6 +4369,13 @@ parse_procedure_type_header :: (parser: *Parser, parse_body := false) -> *Parser
 			argument = argument_node.(*Parser_Declaration);
 		}
 
+		if (backing
+			&& (!try_reserve_materialised_item(backing, *arguments)
+				|| (marked_using && !try_reserve_materialised_item(backing, *parameter_usings)))
+		) {
+			break;
+		}
+
 
 		array_add(*arguments, argument);
 		if marked_using {
@@ -4102,8 +4392,11 @@ parse_procedure_type_header :: (parser: *Parser, parse_body := false) -> *Parser
 	parser_expect(parser, #char ")");
 
 	returns: [..]*Parser_Declaration;
-	returns.allocator = parser_node_allocator(parser.parsed);
-	if parser_eat_if(parser, .RIGHT_ARROW) {
+	if !backing {
+		returns.allocator = parser_node_allocator(parser.parsed);
+	}
+
+	if (!backing || !backing.failed) && parser_eat_if(parser, .RIGHT_ARROW) {
 		parenthesized := parser_eat_if(parser, #char "(");
 
 		while true {
@@ -4131,6 +4424,11 @@ parse_procedure_type_header :: (parser: *Parser, parse_body := false) -> *Parser
 				declaration.kind = .DECLARATION;
 				declaration.type_inst = return_type;
 				finish_node(parser, declaration, return_first);
+			}
+
+
+			if backing && !try_reserve_materialised_item(backing, *returns) {
+				break;
 			}
 
 
@@ -4173,22 +4471,9 @@ parse_procedure_type_header :: (parser: *Parser, parse_body := false) -> *Parser
 
 	parse_procedure_flags(parser, result);
 
-	modify_directives: [..]*Parser_Directive_Modify;
-	modify_directives.allocator = parser_node_allocator(parser.parsed);
+	result.modify_directives = parse_modify_directives(parser);
 
-	while parser_peek_if(parser, #char "#", .IDENT) && parser_peek(parser, 1).ident_value.name == "modify" {
-		modify := parse_declaration_directive(parser);
-		if !modify || modify.kind != .DIRECTIVE_MODIFY {
-			break;
-		}
-
-
-		array_add(*modify_directives, modify.(*Parser_Directive_Modify));
-	}
-
-	result.modify_directives = modify_directives;
-
-	if parse_body {
+	if parse_body && (!backing || !backing.failed) {
 		parse_procedure_body(parser, result, first);
 	}
 
@@ -4200,6 +4485,31 @@ parse_procedure_type_header :: (parser: *Parser, parse_body := false) -> *Parser
 	return result;
 }
 
+parse_modify_directives :: (parser: *Parser) -> [..]*Parser_Directive_Modify {
+	backing := parser.checked_backing;
+	modify_directives: [..]*Parser_Directive_Modify;
+	if !backing {
+		modify_directives.allocator = parser_node_allocator(parser.parsed);
+	}
+
+	while parser_peek_if(parser, #char "#", .IDENT) && parser_peek(parser, 1).ident_value.name == "modify" {
+		if backing && !try_reserve_materialised_item(backing, *modify_directives) {
+			break;
+		}
+
+
+		modify := parse_declaration_directive(parser);
+		if !modify || modify.kind != .DIRECTIVE_MODIFY || (backing && backing.failed) {
+			break;
+		}
+
+
+		array_add(*modify_directives, modify.(*Parser_Directive_Modify));
+	}
+
+	return modify_directives;
+}
+
 // Parse arrow-return shorthand in a child scope so named returns do not leak into the enclosing declaration.
 parse_arrow_procedure_header :: (parser: *Parser, first: s64) -> *Parser_Procedure_Header {
 	parent_scope := parser.current_scope;
@@ -4208,12 +4518,15 @@ parse_arrow_procedure_header :: (parser: *Parser, first: s64) -> *Parser_Procedu
 
 	parser_expect(parser, .RIGHT_ARROW);
 
+	backing := parser.checked_backing;
 	returns: [..]*Parser_Declaration;
-	returns.allocator = parser_node_allocator(parser.parsed);
+	if !backing {
+		returns.allocator = parser_node_allocator(parser.parsed);
+	}
 
 	parenthesized := parser_eat_if(parser, #char "(");
 
-	while true {
+	while !backing || !backing.failed {
 		return_first := parser.cursor;
 		declaration: *Parser_Declaration;
 
@@ -4238,6 +4551,11 @@ parse_arrow_procedure_header :: (parser: *Parser, first: s64) -> *Parser_Procedu
 
 		if !declaration {
 			add_expected_expression(parser);
+			break;
+		}
+
+
+		if backing && !try_reserve_materialised_item(backing, *returns) {
 			break;
 		}
 
@@ -4479,18 +4797,21 @@ parse_procedure_body :: (parser: *Parser, header: *Parser_Procedure_Header, firs
 			return_node.return_flags |= .AUTO_INSERTED_FOR_QUICK_LAMBDA;
 
 			if expression {
+				backing := parser.checked_backing;
 				arguments: [..]Parser_Argument;
-				arguments.allocator = parser_node_allocator(parser.parsed);
-				array_add(*arguments, .{expression = expression});
-				return_node.arguments_unsorted = arguments;
+				if !backing {
+					arguments.allocator = parser_node_allocator(parser.parsed);
+				}
+
+				if !backing || try_reserve_materialised_item(backing, *arguments) {
+					array_add(*arguments, .{expression = expression});
+					return_node.arguments_unsorted = arguments;
+				}
 			}
 
 			finish_node(parser, return_node, first);
 
-
-			statements: [..]*Parser_Node;
-			statements.allocator = parser_node_allocator(parser.parsed);
-			array_add(*statements, return_node);
+			statements := singleton_block_statements(parser, return_node);
 
 			body.block = new_parser_node(parser, Parser_Block);
 			body.block.kind = .BLOCK;
@@ -4602,20 +4923,12 @@ parse_aggregate_definition :: (parser: *Parser) -> *Parser_Node {
 
 	parse_struct_modifiers(parser, result);
 
-	modify_directives: [..]*Parser_Directive_Modify;
-	modify_directives.allocator = parser_node_allocator(parser.parsed);
-
-	while parser_peek_if(parser, #char "#", .IDENT) && parser_peek(parser, 1).ident_value.name == "modify" {
-		modify := parse_declaration_directive(parser);
-		if !modify || modify.kind != .DIRECTIVE_MODIFY {
-			break;
-		}
-
-
-		array_add(*modify_directives, modify.(*Parser_Directive_Modify));
+	result.modify_directives = parse_modify_directives(parser);
+	if parser.checked_backing && parser.checked_backing.failed {
+		return finish_node(parser, result, first);
 	}
 
-	result.modify_directives = modify_directives;
+
 	result.block = parse_aggregate_block(parser, false);
 	if result.block {
 		result.block.belongs_to_struct = result;
@@ -4635,14 +4948,22 @@ parse_aggregate_parameter_block :: (parser: *Parser) -> *Parser_Block {
 	parser_expect(parser, #char "(");
 
 	statements: [..]*Parser_Node;
-	statements.allocator = parser_node_allocator(parser.parsed);
+	backing := parser.checked_backing;
+	if !backing {
+		statements.allocator = parser_node_allocator(parser.parsed);
+	}
 
 	token := parser_peek(parser);
-	while token.type != #char ")" && token.type != .END_OF_INPUT {
+	while (!backing || !backing.failed) && token.type != #char ")" && token.type != .END_OF_INPUT {
 		parameter := parse_declaration_node(parser, false);
 		if !parameter {
 			add_expected_expression(parser);
 			parser_synchronise(parser, .DECLARATION);
+			break;
+		}
+
+
+		if backing && !try_reserve_materialised_item(backing, *statements) {
 			break;
 		}
 
@@ -4696,9 +5017,12 @@ parse_aggregate_block :: (parser: *Parser, enum_members: bool) -> *Parser_Block 
 	result.node_flags |= .IS_PARENTHESIZED;
 
 	statements: [..]*Parser_Node;
-	statements.allocator = parser_node_allocator(parser.parsed);
+	backing := parser.checked_backing;
+	if !backing {
+		statements.allocator = parser_node_allocator(parser.parsed);
+	}
 
-	while true {
+	while !backing || !backing.failed {
 		token := parser_peek(parser);
 		if token.type == #char "}" || token.type == .END_OF_INPUT {
 			break;
@@ -4749,6 +5073,11 @@ parse_aggregate_block :: (parser: *Parser, enum_members: bool) -> *Parser_Block 
 		}
 
 		if member {
+			if backing && !try_reserve_materialised_item(backing, *statements) {
+				break;
+			}
+
+
 			array_add(*statements, member);
 			finish_statement(parser, member);
 		} else {
@@ -5036,6 +5365,11 @@ parser_ensure_progress :: inline (parser: *Parser, guard: Parser_Progress_Guard)
 	first := parser.cursor;
 	parser_eat(parser);
 
+	if parser.checked_backing && !try_reserve_materialised_item(parser.checked_backing, *parser.parsed.recovery_records) {
+		return true;
+	}
+
+
 	array_add(
 		*parser.parsed.recovery_records,
 		Recovery_Record.{
@@ -5156,7 +5490,9 @@ parser_synchronise :: (parser: *Parser, synchronization_context: Synchronization
 	}
 
 	span := make_token_span(first, parser.cursor);
-	if record_skip && parser.cursor > first {
+	if (record_skip && parser.cursor > first
+		&& (!parser.checked_backing || try_reserve_materialised_item(parser.checked_backing, *parser.parsed.recovery_records))
+	) {
 		array_add(
 			*parser.parsed.recovery_records,
 			Recovery_Record.{
@@ -5601,7 +5937,7 @@ parse_postfix_suffixes :: (parser: *Parser, result: *Parser_Node, first: s64) ->
 				access.left = result;
 				access.right = member;
 				if parser.current_scope {
-					array_add(*parser.current_scope.member_accesses, access);
+					append_lexical_entry(parser, *parser.current_scope.member_accesses, access);
 				}
 
 				result = finish_node(parser, access, first);
@@ -5630,10 +5966,13 @@ parse_procedure_call :: (parser: *Parser, procedure: *Parser_Node, first: s64) -
 	parser_eat(parser);
 
 	arguments: [..]Parser_Argument;
-	arguments.allocator = parser_node_allocator(parser.parsed);
+	backing := parser.checked_backing;
+	if !backing {
+		arguments.allocator = parser_node_allocator(parser.parsed);
+	}
 	context_modification: *Parser_Context_Modification;
 
-	while true {
+	while !backing || !backing.failed {
 		token := parser_peek(parser);
 		if token.type == #char ")" || token.type == .END_OF_INPUT{
 			break;
@@ -5644,13 +5983,20 @@ parse_procedure_call :: (parser: *Parser, procedure: *Parser_Node, first: s64) -
 			context_modification = new_parser_node(parser, Parser_Context_Modification);
 
 			expressions: [..]*Parser_Node;
-			expressions.allocator = parser_node_allocator(parser.parsed);
+			if !backing {
+				expressions.allocator = parser_node_allocator(parser.parsed);
+			}
 
 			while parser_peek(parser).type != #char ")" && parser_peek(parser).type != .END_OF_INPUT {
 				expression := parse_value_expression(parser);
 				if !expression {
 					add_expected_expression(parser);
 					parser_synchronise(parser, .EXPRESSION);
+					break;
+				}
+
+
+				if backing && !try_reserve_materialised_item(backing, *expressions) {
 					break;
 				}
 
@@ -5695,6 +6041,11 @@ parse_procedure_call :: (parser: *Parser, procedure: *Parser_Node, first: s64) -
 			argument.expression.node_flags |= .EXPRESSION_IS_SPREAD;
 			finish_node(parser, argument.expression, expression_first);
 		}
+
+		if backing && !try_reserve_materialised_item(backing, *arguments) {
+			break;
+		}
+
 
 		array_add(*arguments, argument);
 
@@ -5751,9 +6102,12 @@ parse_aggregate_literal :: (
 	parser_eat(parser);
 
 	members: [..]*Parser_Node;
-	members.allocator = parser_node_allocator(parser.parsed);
+	backing := parser.checked_backing;
+	if !backing {
+		members.allocator = parser_node_allocator(parser.parsed);
+	}
 
-	while true {
+	while !backing || !backing.failed {
 		token := parser_peek(parser);
 		if token.type == closing_token || token.type == .END_OF_INPUT{
 			break;
@@ -5763,6 +6117,11 @@ parse_aggregate_literal :: (
 		if !member {
 			add_expected_expression(parser);
 			parser_synchronise(parser, .EXPRESSION);
+			break;
+		}
+
+
+		if backing && !try_reserve_materialised_item(backing, *members) {
 			break;
 		}
 
@@ -6015,12 +6374,16 @@ parse_primary :: (parser: *Parser) -> *Parser_Node {
 				header.procedure_flags |= .QUICK;
 
 				arguments: [..]*Parser_Declaration;
-				arguments.allocator = parser_node_allocator(parser.parsed);
-				array_add(*arguments, argument);
+				backing := parser.checked_backing;
+				if !backing {
+					arguments.allocator = parser_node_allocator(parser.parsed);
+				}
 
-				header.arguments = arguments;
-
-				parse_procedure_body(parser, header, first);
+				if !backing || try_reserve_materialised_item(backing, *arguments) {
+					array_add(*arguments, argument);
+					header.arguments = arguments;
+					parse_procedure_body(parser, header, first);
+				}
 
 				finish_node(parser, header, first);
 				return header;
@@ -6033,7 +6396,7 @@ parse_primary :: (parser: *Parser) -> *Parser_Node {
 			result.kind = .IDENT;
 			result.name = token.ident_value.name;
 			finish_node(parser, result, first);
-			array_add(*parser.current_scope.references, result);
+			append_lexical_entry(parser, *parser.current_scope.references, result);
 			return result;
 
 		// Numeric literal `42`, `0xFF`, or `1.5`, preserving spelling-dependent flags.
@@ -6625,7 +6988,21 @@ parse_expression_directive :: (parser: *Parser, first: s64, name: string) -> *Pa
 	}
 }
 
+try_reserve_parse_diagnostic :: (parser: *Parser, synthetic := false) -> bool {
+	backing := parser.checked_backing;
+	return !backing || (
+		try_reserve_materialised_item(backing, *parser.parsed.diagnostics)
+		&& try_reserve_materialised_item(backing, *parser.parsed.recovery_records)
+		&& (!synthetic || try_reserve_materialised_item(backing, *parser.parsed.synthetic_tokens))
+	);
+}
+
 add_missing_token :: (parser: *Parser, expectedType: Token_Type) {
+	if !try_reserve_parse_diagnostic(parser, synthetic = true) {
+		return;
+	}
+
+
 	actual := parser_peek(parser);
 
 	synthetic := Synthetic_Token.{
@@ -6671,6 +7048,11 @@ add_expected_expression :: (parser: *Parser) {
 }
 
 add_expected_expression_at :: (parser: *Parser, span: Token_Span, message: string) {
+	if !try_reserve_parse_diagnostic(parser) {
+		return;
+	}
+
+
 	actual_token := parser_peek(parser).type;
 	diagnostic := Parse_Diagnostic.{
 		kind = .EXPECTED_EXPRESSION,
@@ -6705,6 +7087,11 @@ add_unexpected_token :: (parser: *Parser) {
 
 	parser_eat(parser);
 	parser_synchronise(parser, .EXPRESSION, false);
+
+	if !try_reserve_parse_diagnostic(parser) {
+		return;
+	}
+
 
 	diagnostic := Parse_Diagnostic.{
 		kind = .UNEXPECTED_TOKEN,
@@ -6758,7 +7145,7 @@ finish_node :: (parser: *Parser, node: *$T/Parser_Node, first: s64) -> *T {
 	if node.kind == .DECLARATION {
 		declaration := node.(*Parser_Declaration);
 		if declaration.name {
-			array_add(*parser.current_scope.bindings, .{name = declaration.name, declaration = declaration});
+			add_lexical_binding(parser, .{name = declaration.name, declaration = declaration});
 		}
 	}
 
@@ -6767,11 +7154,35 @@ finish_node :: (parser: *Parser, node: *$T/Parser_Node, first: s64) -> *T {
 			then Restart_Point.kind.BLOCK
 			else .DECLARATION;
 
-		array_add(*parser.parsed.restart_points, .{kind = kind, span = make_token_span(first, parser.cursor)});
+		add_restart_point(parser, .{kind = kind, span = make_token_span(first, parser.cursor)});
 	}
 
 	claim_recoveries(parser, node, first);
 	return node;
+}
+
+add_lexical_binding :: (parser: *Parser, binding: Parser_Binding) {
+	append_lexical_entry(parser, *parser.current_scope.bindings, binding);
+}
+
+append_lexical_entry :: (parser: *Parser, entries: *[..]$Item, entry: Item) {
+	backing := parser.checked_backing;
+	if backing && !try_reserve_materialised_item(backing, entries) {
+		return;
+	}
+
+
+	array_add(entries, entry);
+}
+
+add_restart_point :: (parser: *Parser, point: Restart_Point) {
+	backing := parser.checked_backing;
+	if backing && !try_reserve_materialised_item(backing, *parser.parsed.restart_points) {
+		return;
+	}
+
+
+	array_add(*parser.parsed.restart_points, point);
 }
 
 // Builders finish innermost first, so an unowned event recorded after this node's first token belongs to the smallest node around it.
@@ -6805,13 +7216,20 @@ release_recoveries :: (parser: *Parser, first: s64) {
 // Only an identical token and trivia boundary after the edit permits suffix reuse.
 // Here strings and lexer errors force full lexing because their tokenisation depends on wider context.
 // Every copied token gets new-source views and adjusted locations.
-materialise_tokens :: (source: string, old: *Parsed_Source = null, edit_start: s64 = 0, edit_end: s64 = 0) -> Parsed_Source {
+materialise_tokens :: (
+	source: string,
+	old: *Parsed_Source = null,
+	edit_start: s64 = 0,
+	edit_end: s64 = 0,
+	backing: *Materialisation_Backing = null
+) -> Parsed_Source {
 	result: Parsed_Source;
 	result.source = source;
 
-	errors: [..]Lexer_Error;
+	capture := Lexer_Diagnostic_Capture.{backing = backing};
 	lexer: Lexer;
-	lexer.user_data = *errors;
+	lexer.materialisation_backing = backing;
+	lexer.user_data = *capture;
 	lexer.error_callback = collect_lexer_error;
 	lexer.detail_callback = collect_lexer_detail;
 
@@ -6867,8 +7285,12 @@ materialise_tokens :: (source: string, old: *Parsed_Source = null, edit_start: s
 	}
 
 	// The lexer reuses ring slots; retained spans and arbitrary lookahead need stable copies.
-	while true {
+	while !backing || !backing.failed {
 		token := peek_next_token(*lexer);
+		if backing && backing.failed {
+			break;
+		}
+
 
 		#if ENABLE_TRIVIA {
 			if can_reuse && !lexer.reported_error && source_cursor >= edit_end + byte_delta {
@@ -6906,22 +7328,37 @@ materialise_tokens :: (source: string, old: *Parsed_Source = null, edit_start: s
 
 		if token.type == {
 			case .END_OF_INPUT;
-				append_materialised_token(*result, token, *source_cursor);
+				append_materialised_token(*result, token, *source_cursor, backing);
 				break;
 
 			case #char "#";
 				next := peek_token(*lexer, 1);
+				if backing && backing.failed {
+					break;
+				}
+
+
 				if next.type == .IDENT && next.ident_value.name == "string" {
-					materialise_here_string(*result, *lexer, *source_cursor);
+					materialise_here_string(*result, *lexer, *source_cursor, backing);
 					continue;
 				}
 		}
 
 
-		consume_materialised_token(*result, *lexer, *source_cursor);
+		consume_materialised_token(*result, *lexer, *source_cursor, backing);
 	}
 
-	for errors {
+	if backing && backing.failed {
+		return result;
+	}
+
+
+	if backing && !try_allocate_lexer_diagnostics(*result, capture.errors, backing) {
+		return result;
+	}
+
+
+	for capture.errors {
 		index: s64;
 		while index + 1 < result.tokens.count {
 			token := result.tokens[index];
@@ -6933,28 +7370,36 @@ materialise_tokens :: (source: string, old: *Parsed_Source = null, edit_start: s
 			index += 1;
 		}
 
-		related := NewArray(it.details.count, Parse_Diagnostic_Info);
+		related := ifx backing
+			then result.diagnostics[it_index].related_information
+			else NewArray(it.details.count, Parse_Diagnostic_Info);
 		for it.details {
 			related[it_index] = .{span = make_token_span(index, index + 1), message = it};
 		}
 
-		array_free(it.details);
+		if !backing {
+			array_free(it.details);
+		}
 
-		array_add(
-			*result.diagnostics,
-			.{
-				kind = .LEXER_ERROR,
-				span = make_token_span(index, index + 1),
-				message = it.message,
-				related_information = related,
-				lexer_line = it.line,
-				lexer_column = it.column,
-				actual_token = result.tokens[index].type
-			}
-		);
+		diagnostic := Parse_Diagnostic.{
+			kind = .LEXER_ERROR,
+			span = make_token_span(index, index + 1),
+			message = it.message,
+			related_information = related,
+			lexer_line = it.line,
+			lexer_column = it.column,
+			actual_token = result.tokens[index].type
+		};
+		if backing {
+			result.diagnostics[it_index] = diagnostic;
+		} else {
+			array_add(*result.diagnostics, diagnostic);
+		}
 	}
 
-	array_free(errors);
+	if !backing {
+		array_free(capture.errors);
+	}
 
 	result.status = ifx lexer.reported_error
 		then .RECOVERED
@@ -6995,13 +7440,96 @@ copy_materialised_token :: (parsed: *Parsed_Source, lexer: *Lexer, old: Parser_T
 	}
 }
 
+Materialisation_Backing :: struct {
+	allocator: Allocator;
+	failed: bool;
+}
+
+try_materialised_array :: (backing: *Materialisation_Backing, count: s64, $Item: Type) -> (ok: bool, items: []Item) {
+	if !count {
+		return true, .[];
+	}
+
+
+	if count > 0x7FFF_FFFF_FFFF_FFFF / size_of(Item) {
+		backing.failed = true;
+		return false, .[];
+	}
+
+
+	allocator := backing.allocator;
+	storage := allocator.proc(.ALLOCATE, count * size_of(Item), 0, null, allocator.data);
+	if !storage {
+		backing.failed = true;
+		return false, .[];
+	}
+
+
+	return true, .{data = storage.(*Item), count = count};
+}
+
+try_allocate_lexer_diagnostics :: (parsed: *Parsed_Source, errors: []Lexer_Error, backing: *Materialisation_Backing) -> bool {
+	ok, diagnostics := try_materialised_array(backing, errors.count, Parse_Diagnostic);
+	if !ok {
+		return false;
+	}
+
+
+	for errors {
+		related_ok, related := try_materialised_array(backing, it.details.count, Parse_Diagnostic_Info);
+		if !related_ok {
+			return false;
+		}
+
+
+		diagnostics[it_index].related_information = related;
+	}
+
+	parsed.diagnostics.data = diagnostics.data;
+	parsed.diagnostics.count = diagnostics.count;
+	parsed.diagnostics.allocated = diagnostics.count;
+	return true;
+}
+
+try_reserve_materialised_item :: (backing: *Materialisation_Backing, items: *[..]$Item) -> bool {
+	if backing.failed {
+		return false;
+	}
+
+
+	if items.count < items.allocated {
+		return true;
+	}
+
+
+	if items.allocated > 0x7FFF_FFFF_FFFF_FFFF / size_of(Item) / 2 {
+		backing.failed = true;
+		return false;
+	}
+
+
+	capacity := Max(4, items.allocated * 2);
+	allocator := backing.allocator;
+	storage := allocator.proc(.RESIZE, capacity * size_of(Item), items.count * size_of(Item), items.data, allocator.data);
+	if !storage {
+		backing.failed = true;
+		return false;
+	}
+
+
+	items.data = storage.(*Item);
+	items.allocated = capacity;
+	return true;
+}
+
 consume_materialised_token :: (
 	parsed: *Parsed_Source,
 	lexer: *Lexer,
-	source_cursor: *s64
+	source_cursor: *s64,
+	backing: *Materialisation_Backing
 ) -> Token {
 	token := peek_next_token(lexer);
-	append_materialised_token(parsed, token, source_cursor);
+	append_materialised_token(parsed, token, source_cursor, backing);
 	eat_token(lexer);
 	return token.*;
 }
@@ -7009,8 +7537,14 @@ consume_materialised_token :: (
 append_materialised_token :: (
 	parsed: *Parsed_Source,
 	token: *Token,
-	source_cursor: *s64
+	source_cursor: *s64,
+	backing: *Materialisation_Backing
 ) {
+	if backing && !try_reserve_materialised_item(backing, *parsed.tokens) {
+		return;
+	}
+
+
 	#if ENABLE_TRIVIA {
 		materialised: Parser_Token;
 		materialised.lexer_token = token.*;
@@ -7031,18 +7565,44 @@ append_materialised_token :: (
 materialise_here_string :: (
 	parsed: *Parsed_Source,
 	lexer: *Lexer,
-	source_cursor: *s64
+	source_cursor: *s64,
+	backing: *Materialisation_Backing
 ) {
-	consume_materialised_token(parsed, lexer, source_cursor);
-	name := consume_materialised_token(parsed, lexer, source_cursor);
+	consume_materialised_token(parsed, lexer, source_cursor, backing);
+	if backing && backing.failed {
+		return;
+	}
+
+
+	name := consume_materialised_token(parsed, lexer, source_cursor, backing);
+	if backing && backing.failed {
+		return;
+	}
+
+
 	assert(name.type == .IDENT && name.ident_value.name == "string");
 
 	want_cr := false;
 	want_percent := false;
 	while peek_next_token(lexer).type == #char "," {
-		consume_materialised_token(parsed, lexer, source_cursor);
+		if backing && backing.failed {
+			return;
+		}
 
-		modifier := consume_materialised_token(parsed, lexer, source_cursor);
+
+
+		consume_materialised_token(parsed, lexer, source_cursor, backing);
+		if backing && backing.failed {
+			return;
+		}
+
+
+		modifier := consume_materialised_token(parsed, lexer, source_cursor, backing);
+		if backing && backing.failed {
+			return;
+		}
+
+
 		if modifier.type != .IDENT {
 			report_parse_error(lexer, *modifier, "Expected a #string modifier.");
 			return;
@@ -7056,7 +7616,17 @@ materialise_here_string :: (
 		}
 	}
 
-	delimiter := consume_materialised_token(parsed, lexer, source_cursor);
+	if backing && backing.failed {
+		return;
+	}
+
+
+	delimiter := consume_materialised_token(parsed, lexer, source_cursor, backing);
+	if backing && backing.failed {
+		return;
+	}
+
+
 	if delimiter.type != .IDENT {
 		report_parse_error(lexer, *delimiter, "Expected a #string delimiter.");
 		return;
@@ -7069,7 +7639,7 @@ materialise_here_string :: (
 	}
 
 
-	append_materialised_token(parsed, body, source_cursor);
+	append_materialised_token(parsed, body, source_cursor, backing);
 }
 
 #if ENABLE_TRIVIA {

@@ -1,3 +1,4 @@
+/^(\t+)([^\t|][^\n]+)  /$1$2\n$1/g
 # Cache Migration Plan
 
 How the current parser becomes the signed-off syntax-first cache service.
@@ -111,7 +112,8 @@ One shared tail parses comma-separated targets (expressions, with an optional pe
 Both entry points call it.
 Record on the compound node the shared operator token index, each target's modifier token index (or none), and each separating comma's token index.
 Binding classification becomes a function of recorded tokens: declared when the target carries `:`, or carries no modifier under a shared `:`; otherwise assigned.
-Declared targets must be identifiers; anything else is diagnosed.
+Declared targets must be identifiers; anything$1$2
+$1 is diagnosed.
 2. Keep scope-binding registration, notes, metadata and the existing node fields working; update `reuse_simple_declaration`'s compound guard for the new shape.
 3. **`#program_export` prefix.**
 The compiler, its `Program_Print` module and every corpus use put `#program_export ["name"]` before the declaration, in declaration and imperative contexts; parse that form only and stop accepting it as trailing metadata.
@@ -401,8 +403,224 @@ Exit: user decision recorded.
 			- [x] Make the parse-index member syntax table allocation fallible; report `FAILED` with `PARSER`/`RESOURCE_LIMIT` without publishing a world.
 			A paused real worker rejects the exact allocation, then publishes a later update and passes the teardown leak checks.
 			All twelve service configurations pass on x64 and optimised LLVM.
-			- [ ] Make mailbox creation and list growth recoverable without dropping queued work.
-			- [ ] Qualify the remaining parser and projection scratch allocation failures and partial-output cleanup.
+			- [x] Eliminate mailbox allocation and list growth at dispatch by embedding one mailbox in each prepared `Task`.
+			Tasks dispatch once and stay alive through session teardown, so duplicate deliveries still see a stable mailbox and retired output is drained before tasks are freed.
+			Verification: eleven service configurations passed in the matrix; the x64 worker timed out there and passed on a standalone rerun.
+			- [x] Make the `Owned_Syntax` record allocation fallible in the worker; report `FAILED` with `PARSER`/`RESOURCE_LIMIT` and release the partially prepared syntax table.
+			The real-worker regression rejects the exact allocation, checks that no world is published, and verifies a later update and leak-free teardown.
+			All twelve service configurations pass on x64 and optimised LLVM.
+			- [x] Check the owned source and filename copies before parsing; release the owner and any completed copy on rejection.
+			The real-worker regression rejects both copies individually, reports `FAILED` with `PARSER`/`RESOURCE_LIMIT` without publishing a world, and verifies a later update and leak-free teardown.
+			All twelve service configurations pass on x64 and optimised LLVM.
+			- [x] Check the `Syntax_Snapshot` envelope allocation and release both completed projections on rejection; the worker maps the fault to `CONVERSION`/`RESOURCE_LIMIT`.
+			The allocation ledger returns to the parser-owner baseline after exact envelope rejection, and the same owner can be projected again.
+			The snapshot suite and all twelve service configurations pass.
+			- [x] Check the `Token_Projection` and `Node_Projection` record allocations before filling their pools; release the completed token projection if the node allocation is rejected.
+			The snapshot fault sweep denies both records and the envelope separately, restores the parser-owner allocation baseline each time, and retries with the same owner.
+			The snapshot suite and all twelve service configurations pass.
+			- [x] Check the fixed token, synthetic-token, recovery and raw-diagnostic projection arrays; free partially filled arrays and report `CONVERSION`/`RESOURCE_LIMIT` in both worker paths.
+			The fault sweep denies each nonempty array, restores the parser-owner allocation baseline and verifies retry.
+			The snapshot suite and all twelve service configurations pass.
+			- [x] Check related raw-diagnostic arrays and remove the token projection pool; free completed related arrays on later rejection.
+			The fault sweep denies both the first and the second related array, restores the parser-owner allocation baseline and verifies the related records on retry.
+			The snapshot suite and all twelve service configurations pass.
+			- [x] Check the `Diagnostics_Projection` allocation and release the completed token projection on rejection.
+			Exact allocation denial restores the parser-owner ledger baseline, and retry with the same owner succeeds.
+			The snapshot suite and eleven service configurations passed; the optimised LLVM worker timed out in the matrix and passed on a standalone rerun.
+				- [x] Check the diagnostic record and related-record arrays, and remove the diagnostics projection pool.
+				The fault sweep rejects the record array and both nested arrays separately, restores the parser-owner allocation baseline each time, and verifies both related messages on retry.
+				The snapshot suite and all twelve service configurations pass on x64 and optimised LLVM.
+				- [x] Check the outer `Declaration_Index` allocation before building the index.
+				Exact allocation denial returns `RESOURCE_LIMIT` without changing the live snapshot's allocation totals, and retry with the same snapshot produces index entries.
+				The snapshot suite and all twelve service configurations pass on x64 and optimised LLVM.
+				- [x] Check all eleven per-node tables in `fill_declaration_index` and free them when the builder returns.
+				Each allocation rejection returns `RESOURCE_LIMIT` and restores the live snapshot's allocation totals; retry with the same snapshot produces index entries.
+				The snapshot suite and all twelve service configurations pass on x64 and optimised LLVM.
+					- [x] Check node-projection traversal stack and preorder-list growth.
+					Exact first-block rejection returns `RESOURCE_LIMIT`, restores the live parser-owner allocation baseline, and allows projection retry with the same owner.
+					- [x] Reserve the first service-owned parser pool block before entering the parser.
+					The worker rejects the reservation at allocation ordinal five, returns `PARSER`/`RESOURCE_LIMIT` without publishing a world, and publishes a later update with leak-free teardown.
+					The snapshot suite and all twelve service configurations pass on x64 and optimised LLVM.
+					- [x] Reserve the first parser node-pool block before entering the parser and transfer ownership to the parsed source.
+					The worker rejects allocation ordinal six after service pool reservation, returns `PARSER`/`RESOURCE_LIMIT` without publishing a world, and publishes a later update with leak-free teardown.
+					- [x] Check retained token-buffer growth in the service parser path, including ordinary, EOF and here-string appends.
+					The service fixture rejects oversized token growth after prior retained tokens, releases the partial owner, and retries with all 128 declarations intact.
+					- [x] Check retained lexer diagnostic record and related-information allocation before tree construction.
+					A prepared-parser fixture rejects both requests independently after tokenisation and retries with the expected lexer diagnostic and detail.
+					The parser token suite, snapshot suite and all twelve service configurations pass on x64 and optimised LLVM.
+					- [x] Check lexer error scratch record growth and message copies during tokenisation.
+					- [x] Check lexer detail scratch array growth and message copies during tokenisation.
+					The prepared-parser fixture rejects all four scratch requests independently, stops before tree construction, releases rejected parse storage, and verifies both exact messages on retry.
+					- [x] Check decoded quoted-string storage growth, including UTF-8 bytes and the trailing zero, before retaining the token.
+					- [x] Check here-string body storage before copying or normalising line endings.
+					The prepared-parser fixture rejects three quoted-string growth requests and both tested here-string normalisation requests.
+					Each parse stops before tree construction, cleans up, and retries with the exact decoded bytes and original source spans.
+					- [x] Check non-interned identifier and plain-note name copies, including here-string directive, modifier and delimiter lookahead.
+					- [x] Check keyword and quoted-note token name copies.
+					The prepared-parser fixture rejects seven name requests independently, retains no failed token, cleans up before tree construction, and retries with the original token spelling and source.
+					- [x] Check parser diagnostic array growth after tree construction starts.
+					- [x] Check recovery-record and synthetic-token array growth before appending linked parser records.
+					The prepared-parser fixture rejects initial and later growth for all three arrays after a declaration was parsed.
+					Rejection leaves prior records linked, releases the partial tree and backing, and retries with all expected missing-token diagnostics.
+					- [x] Check file-level statement-list growth in the prepared parser using service-owned storage.
+					- [x] Check parser restart-point growth, including the empty-file root.
+					Reject initial and later growth for both arrays and initial growth for the empty-file root.
+					Rejection preserves retained prefixes and source reconstruction, releases partial ownership, and retries with the complete file metadata.
+					- [x] Check lexical scope child-link array growth in the prepared parser.
+					- [x] Check lexical declaration-binding array growth, including the compound-declaration write paths.
+					Reject initial and later growth for each lexical array independently.
+					Rejection preserves the existing links, releases the partial parse, and retries with all expected entries.
+					- [x] Check lexical identifier-reference array growth in the prepared parser.
+					- [x] Check lexical member-access array growth in the prepared parser.
+					Reject initial and later growth for each array independently.
+					Rejection preserves retained entries and releases the partial parse.
+					Retry restores reference resolution and member-access order.
+					- [x] Check lexical `using` array growth in the prepared parser.
+					- [x] Check statement-list growth in `parse_block_node` using service-owned storage.
+					Reject initial and later growth for both arrays independently in a procedure body.
+					Rejection preserves retained entries and releases the partial parse.
+					Retry restores all six statements and lexical `using` links in order.
+					- [x] Check singleton list allocation for unbraced statement blocks in `parse_statement_block`.
+					- [x] Check singleton list allocation for unbraced `ifx` branches in `parse_ifx_branch`.
+					Reject each singleton list independently after retaining an earlier statement.
+					Rejection leaves the retained prefix intact and releases the partial parse.
+					Retry restores the branch body and following statement.
+					- [x] Check switch case-list growth in `parse_case_block`.
+					- [x] Check case-body statement-list growth in `parse_case_block`.
+					Reject initial and later growth for each list independently.
+					Rejection preserves retained entries and source reconstruction, releases the partial parse, and permits retry with complete case and body lists.
+					- [x] Check aggregate parameter-list growth in `parse_aggregate_parameter_block`.
+					- [x] Check aggregate member-list growth in `parse_aggregate_block`.
+					Reject initial and later growth for each list independently.
+					Rejection preserves retained entries and source reconstruction and releases the partial parse.
+					Retry restores all six declarations in order.
+					- [x] Check inline assembly statement-list growth, including the closing-brace and end-of-input recovery paths.
+					- [x] Check synthetic return statement-list allocation for expression-bodied quick lambdas.
+					Reject these allocations independently after retaining an earlier statement.
+					Rejection preserves source reconstruction and releases the partial parse.
+					Successful retries restore the assembly instructions or synthetic return and the following statement.
+					- [x] Check ordinary call argument-list growth in `parse_procedure_call`.
+					- [x] Check explicit return argument-list growth in `parse_return_statement`.
+					- [x] Check synthetic return argument-list allocation for expression-bodied quick lambdas.
+					- [x] Check inline assembly feature-list growth in `parse_asm_statement`.
+					Reject initial and later growth for the three variable-length lists and the initial quick-lambda argument request.
+					Rejection preserves the preceding statement and source reconstruction and releases the partial parse.
+					Retry restores argument values and feature order.
+					- [x] Check parenthesised procedure parameter-list growth.
+					- [x] Check parameter `using` list growth before appending either linked entry.
+					- [x] Check return-declaration list growth in ordinary and arrow-only procedure signatures.
+					- [x] Check call-context expression list growth after `,,`.
+					Reject initial and later growth independently across all four paths.
+					Rejection leaves retained signature entries and parameter links intact and releases the partial parse.
+					Retry restores all expected entries in source order.
+					- [x] Check procedure `#modify` directive-list growth.
+					- [x] Check aggregate `#modify` directive-list growth using the same builder.
+					- [x] Check declaration note-list growth.
+					- [x] Check aggregate literal member-list growth.
+					Reject initial and later growth for each path independently.
+					Rejection preserves source reconstruction and releases the partial parse.
+					Retry restores all entries in source order.
+					- [x] Check name-list growth in `using` filters on procedure parameters.
+					- [x] Check compound declaration target-list growth.
+					- [x] Check comma-separated declaration value-list growth.
+					- [x] Check backing for the single shorthand lambda parameter.
+					Reject initial and later growth for the three lists and the initial shorthand parameter request.
+					Verify source reconstruction, partial-parse cleanup, and a complete retry with entries in source order.
+					- [x] Check instruction operand-list growth and retain earlier statements on rejection.
+					- [x] Check operand modifier-list growth and preserve modifier order on retry.
+					- [x] Check canonical name copies when checked materialisation enables identifier interning.
+					- [x] Check initial intern table backing and later growth before rehashing.
+					Reject initial and later growth for both assembly lists and the intern table, plus the canonical spelling copy.
+					Verify cleanup and complete retries, including canonical pointer identity after rehashing.
+					- [ ] Make remaining lexer-side temporary allocations, other service pool growth, and later parser node-pool growth recoverable.
+					Qualify later node-pool failure after the parser has built a partial tree.
+					- [x] Check node and helper record array allocation after discovery.
+					- [x] Check child-discovery queue growth and stop queueing during output emission.
+					A wide compound fixture rejects three distinct backing requests, returns `RESOURCE_LIMIT`, restores the live parser-owner allocation baseline and retries with the same owner.
+					The snapshot suite and all twelve service configurations pass on x64 and optimised LLVM.
+					- [x] Check node/helper ID table growth and preserve existing IDs during rehash.
+					- [x] Check reusable field-list scratch growth and free its backing when projection exits.
+					The wide compound fixture rejects later growth in each ID table and field-list growth during emission.
+					Each rejection returns `RESOURCE_LIMIT`, restores the live parser-owner allocation baseline, and permits retry with the same owner.
+					The snapshot suite and all twelve service configurations pass on x64 and optimised LLVM.
+					- [x] Check field path arrays and their owned name copies before adding a field.
+					- [x] Check nested `Field_Value` arrays without allocating them during discovery.
+					Fault injection rejects both path requests after an earlier field and a nested list after record array allocation.
+					Rejection returns `RESOURCE_LIMIT`, restores the allocation baseline and permits retry.
+					The snapshot suite and all twelve service configurations pass on x64 and optimised LLVM.
+					- [x] Check the sorted field output allocation before publishing a record.
+					- [x] Compare canonical field paths directly without allocating sort scratch, encoded keys or a key cache.
+					Fault injection rejects the sorted copy after both fields have been built, restores the allocation baseline and verifies retry.
+					The snapshot suite checks emitted order against an independent byte encoder, and all twelve service configurations pass on x64 and optimised LLVM.
+					- [x] Check flag selection allocation during field emission.
+					- [x] Check procedure-header target scratch allocation in both passes and free it on exit.
+					Fault injection rejects a flag selection after earlier fields and the header target array in discovery and emission.
+					Rejection returns `RESOURCE_LIMIT`, restores the allocation baseline, and permits retry with the expected flag and parameter alias.
+					The snapshot suite and all twelve service configurations pass on x64 and optimised LLVM.
+					- [x] Check parameter-using and import-call projector table growth during discovery; update existing entries without allocation during emission.
+					Each wide fixture rejects later bucket growth after prior mappings, returns `RESOURCE_LIMIT`, restores the live parser-owner allocation baseline, and retries with the same owner to recover all 200 aliases.
+					The snapshot suite and all twelve service configurations pass on x64 and optimised LLVM.
+					- [x] Qualify node-projection cleanup on rejection after earlier complete records have been emitted.
+					Reject the second header-target request during emission, after the root and owning declaration precede the header in preorder.
+					The allocation baseline is restored and retry preserves the argument alias.
+					The parser token suite, snapshot suite and all twelve service configurations pass on x64 and optimised LLVM.
+				- [x] Eliminate declaration-index traversal path growth by passing only the two path steps read by `link`.
+				Declaration-index vectors and controls, the snapshot suite and all twelve service configurations pass on x64 and optimised LLVM.
+				- [x] Check pooled declaration-index coverage path allocations and stop emitting output on rejection.
+				The unmapped-name fixture rejects the first pool block, verifies the live snapshot allocation baseline, and retries with the same snapshot to recover the `entry.name` path.
+				The snapshot suite and all twelve service configurations pass on x64 and optimised LLVM.
+				- [x] Make declaration-index visibility observation allocation recoverable.
+				The scope-export fixture rejects the first pool block, verifies the live snapshot allocation baseline, and retries with the same snapshot to recover the directive's source origin.
+				The snapshot suite and all twelve service configurations pass on x64 and optimised LLVM.
+				- [x] Make declaration-index program-export occurrence and optional name allocations recoverable.
+				The named-export fixture rejects the occurrence's first pool block, verifies the live snapshot allocation baseline, and retries with the same snapshot to recover the name payload.
+				- [x] Make declaration-index entry list growth recoverable and qualify cleanup after building prior entries.
+				The entry fixture rejects the second pool allocation, restores the live snapshot allocation baseline, and retries to recover all 256 entries with their ordered IDs.
+				The snapshot suite and all twelve service configurations pass on x64 and optimised LLVM.
+				- [x] Make declaration-index reason and region list growth recoverable and qualify cleanup after prior pooled output was built.
+				Fault injection rejects later reason and region growth, restores the live snapshot allocation baseline, and retries with the same snapshot to recover 256 reason paths or 256 regions and their 512 binding links.
+				The snapshot suite and all twelve service configurations pass on x64 and optimised LLVM.
+				- [x] Make declaration-index binding list growth recoverable and qualify cleanup after prior bindings were built.
+				A wide compound declaration rejects later binding growth, restores the live snapshot allocation baseline, and retries with the same snapshot to recover all 1,024 ordered binding IDs.
+				- [x] Qualify rejection of the optional program-export name allocation after the occurrence has been built.
+				A test-only small pool forces the name onto a second block.
+				Rejecting that block returns `RESOURCE_LIMIT`, releases the partial index, and preserves the snapshot for a retry that recovers both source origins and the name.
+				The snapshot suite and all twelve service configurations pass on x64 and optimised LLVM.
+		- [x] Make harness host root and identity-key staging recoverable before service creation.
+			- [x] Check the normalised root copy.
+			- [x] Check the workspace key allocation.
+			- [x] Check the provider namespace key allocation.
+			- [x] Check the epoch-bound host authority key allocation.
+			- [x] Check the `Harness_Host` envelope allocation.
+			- [x] Check the `Service` envelope allocation before initializing its directory.
+			- [x] Check the service incarnation key allocation.
+			- [x] Check the service clock key allocation.
+			Each rejection returns `SESSION_REJECTED` / `RESOURCE_EXHAUSTED` and releases partial staging.
+			A retry opens successfully without reusing the epoch already issued before the host authority key rejection.
+		- [x] Stage six recoverable harness batch allocations before publishing a prepared event.
+			- [x] Check the document key allocation.
+			- [x] Check the provider revision key allocation.
+			- [x] Check initial and later event-list growth.
+			- [x] Check initial and later context-list growth.
+			- [x] Check the retained context descriptor copy.
+			- [x] Check the context identity key allocation.
+			All eight rejections preserve event and context counts and backing, reclaim staged allocations, and allow retry with the same batch.
+		- [x] Qualify eleven additional harness and path allocation boundaries.
+			- [x] Reserve host context registry growth and copy registered identities before submitting a source batch.
+			- [x] Remove the tracked-document lookup allocation by comparing canonical key fields directly.
+			- [x] Stage both the binding record and retained path bytes before appending an event.
+			- [x] Check source revision keys, observation tokens, confirmation keys, and disk content backing.
+			- [x] Check backing for both UTF-16LE and POSIX-byte path encoders.
+			Registry faults issue no ticket or frontier change.  Event faults restore the prior event and context counts, release private payloads, and permit retry.  An existing file with rejected backing is not reported absent.
+		- [x] Make private `open_session` workspace and initial provider construction recoverable.
+			- [x] Check the session workspace copy.
+			- [x] Check the `Provider_Model` allocation.
+			- [x] Check the provider namespace copy.
+			- [x] Check the provider's session identity copy.
+			- [x] Check the provider host authority copy.
+			- [x] Check the initial accepted frontier key.
+			Sweep these six requests plus the existing session envelope and identity allocations.
+			Rejection leaves no published session, caller allocation, or live owner backing, and issued session identities are not reused.
 		- [ ] Enforce aggregate `OWNED_BYTES` and `RETAINED_SOURCE_BYTES`, charge fixed worker/reaper/control backing and reserved scratch before admission, and qualify exact/one-over byte limits.
 		Current heap accounting and final sweeping are not quota enforcement.
 		- [ ] Complete caller-output staging outside the state gate and revalidation before returning copies or consuming registrations.
@@ -507,7 +725,7 @@ Exit: user decision recorded.
 						No additional unchecked caller-copy return was found in this coordinator audit.
 						Private `invalid`, `invalid_element` and `copy_observation` have no callers; the coordinator's two `describe` calls explicitly select owner backing.
 						Unused helper definitions are not live public-export gaps.
-						Standalone provider/context builders and harness utilities are outside this interface-route closure; their allocation recovery remains unqualified.
+						Standalone provider/context builders and harness utilities are outside this interface-route closure; separately qualified harness staging is listed above.
 
 						| Output Route | Caller Export | Remaining Allocation Boundary |
 						| --- | --- | --- |
@@ -683,6 +901,7 @@ Exit: user decision recorded.
 								`prepare_source_ticket_registration` checks current handle/operation/acquisition quotas before preparing backing.
 								Closed sessions retain `SERVICE_CLOSED` precedence over full quota; retired sessions reject with `INVALID_HANDLE`/`SESSION` even after partial allocation failure.
 								`submit_source_batch_attempt` keeps the provider copy and receipt private, then checks registration readiness before `commit_provider_copy`.
+								The final gated path installs the reserved ticket after all rejection checks and before transferring the provider copy.
 								If receipt callbacks consume prepared capacity, reject that private attempt for retry, free its provider copy/output and release `LIVE_HANDLES`, `IN_FLIGHT_OPERATIONS`, `CONCURRENT_ACQUISITIONS` and `active_admissions` before preparing more registration backing.
 								The outer submission retries after cleanup with current session/lifecycle/frontier checks, including when backing is already ready.
 								No unpublished operation charge is held across ticket-backing callbacks.
@@ -1201,6 +1420,9 @@ Exit: user decision recorded.
 															Twenty groups cover caller-receipt rejection, registry/operation-list capacity retries and duplicate-event discard, with direct/blocking allocating and retain/release reentry, suppressed-callback controls and held-heap-gate controls.
 															Exactly one captured free occurs; private admission charges, retained-world readability, exact successful edited bytes and final zero caller/owner ledgers remain checked.
 												- [ ] Check staging pointer/path/context/reference arrays and final provider document/context/frontier commit backing.
+													- [x] Stage initial provider context registrations with checked array and pooled payload backing.
+													Reject each of five initial backing requests without changing contexts, documents, or the accepted frontier.
+													Verify zero staged allocations on rejection and independent context bytes after retry with the same provider.
 													- [x] Bound staging diagnostic path appends to the checked four-step reservation.
 													Reject an oversized append with `RESOURCE_EXHAUSTED` before changing the path rather than allowing unchecked growth.
 													The provider regression verifies the exact four-step edit path.
@@ -1785,7 +2007,8 @@ Exit: user decision recorded.
 						- [x] Prepare completion-list backing outside the state gate before waiter admission, reserving space for queued entries and every admitted pending waiter.
 						Verification (2026-11-23): 76 shared scenarios cover ticket/world preparation failure and allocation-free fanout, direct/blocking handle reuse, terminal-ticket completion/shutdown, query frontier/shutdown/counter winners, quotas and real competing-waiter capacity retry/rejection.
 						The bound is `completions.count + ledger.live[PENDING_REGISTRATIONS] + 1`; queued stale references remain counted after their completion charge is released.
-						   `new_waiter` revalidates source/lifecycle/terminal/counter/quota winners before charging.
+
+						`new_waiter` revalidates source/lifecycle/terminal/counter/quota winners before charging.
 						`resolve_waiter` asserts spare capacity before detachment and writes directly into the reserved completion slot, with no array-growth fallback.
 						All twelve service configurations pass on x64 and optimised LLVM.
 

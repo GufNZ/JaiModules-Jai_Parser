@@ -169,7 +169,22 @@ windows_path_value :: (spelling: string) -> bool, Path_Value {
 	}
 
 
+	allocator := context.allocator;
+	if spelling.count > S64_MAX / 2 {
+		return false, .{};
+	}
+
+
+	storage_ok, storage := try_output_array(allocator, spelling.count * 2, u8);
+	if !storage_ok {
+		return false, .{};
+	}
+
+
 	units: [..]u8;
+	units.data = storage.data;
+	units.allocated = storage.count;
+	units.allocator = allocator;
 	i := 0;
 	while i < spelling.count {
 		lead := spelling[i];
@@ -219,7 +234,13 @@ posix_path_value :: (bytes: string) -> bool, Path_Value {
 	}
 
 
-	return true, .{encoding = .POSIX_BYTES, code_units = xx copy_string(bytes)};
+	ok, copied := try_output_bytes(context.allocator, xx bytes);
+	if !ok {
+		return false, .{};
+	}
+
+
+	return true, .{encoding = .POSIX_BYTES, code_units = copied};
 }
 
 // `K("path", [encoding_tag, code_units])`:

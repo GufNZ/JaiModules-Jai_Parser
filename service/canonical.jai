@@ -31,6 +31,15 @@ append_framed :: (bytes: *[..]u8, value: []u8) {
 	append_bytes(bytes, value);
 }
 
+epoch_bytes_le :: (value: u64) -> [8]u8 {
+	result: [8]u8;
+	for * result {
+		it.* = xx ((value >> (8 * it_index)) & 0xFF);
+	}
+
+	return result;
+}
+
 little_endian :: (value: u64, width: s64) -> []u8 {
 	assert(width >= 1 && width <= 8);
 	result := NewArray(width, u8, initialize = false);

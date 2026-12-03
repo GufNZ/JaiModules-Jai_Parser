@@ -16,6 +16,7 @@ main :: () {
 	test_save_race();
 	test_reset_restore();
 	test_contexts_and_bindings();
+	test_initial_context_backing_failures();
 	test_capabilities_and_limits();
 	print("Service provider \e[92mPASS\e[0m.\n");
 }
@@ -426,6 +427,64 @@ test_reset_restore :: () {
 	text, selected = selected_text(model, main_doc);
 	assert(text == "unsaved" && selected.selection == .RESTORED_OVERLAY);
 	print("Reset and restore \e[92mPASS\e[0m\n");
+}
+
+Initial_Context_Probe :: struct {
+	allocator: Allocator;
+	reject: s64;
+	allocations: s64;
+	live: s64;
+}
+
+probe_initial_context :: (mode: Allocator_Mode, size: s64, old_size: s64, memory: *void, data: *void) -> *void {
+	probe := data.(*Initial_Context_Probe);
+	if mode == .ALLOCATE {
+		probe.allocations += 1;
+		if probe.allocations == probe.reject {
+			return null;
+		}
+	}
+
+
+	result := probe.allocator.proc(mode, size, old_size, memory, probe.allocator.data);
+	if mode == .ALLOCATE && result {
+		probe.live += 1;
+	} else if mode == .FREE && memory {
+		probe.live -= 1;
+	}
+
+	return result;
+}
+
+test_initial_context_backing_failures :: () {
+	first := registration("D:/project/main.jai");
+	second := registration("D:/project/other.jai");
+	registrations := Service.Context_Registration.[first, second];
+	for 1..5 {
+		model := open();
+		defer Service.close_provider_model(model);
+
+		frontier := model.accepted_frontier;
+		probe := Initial_Context_Probe.{allocator = context.allocator, reject = it};
+		{
+			push_allocator(probe_initial_context, *probe);
+			ok, error := Service.register_contexts(model, registrations);
+			assert(!ok && error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED);
+		}
+
+		assert(probe.allocations == probe.reject && !probe.live);
+		assert(!model.contexts.data && !model.batch_storage.data && !model.documents.count);
+		assert(model.accepted_frontier.data == frontier.data);
+		ok, error := Service.register_contexts(model, registrations);
+		assert(ok && model.contexts.count == 2 && model.batch_storage.count == 1, "%", error);
+		for registrations {
+			context_value := model.contexts[it_index];
+			assert(Service.bytes_equal(context_value.identity, it.identity) && context_value.identity.data != it.identity.data);
+			assert(Service.bytes_equal(context_value.descriptor, it.descriptor) && context_value.descriptor.data != it.descriptor.data);
+		}
+	}
+
+	print("Provider initial context backing failure/cleanup/retry PASS\n");
 }
 
 test_contexts_and_bindings :: () {

@@ -44,7 +44,26 @@ Host_Failure :: enum u8 {
 }
 
 open_harness_host :: (root: string, ceilings: Limits, minima: Limits, requested_limits := Limit_Request.{}) -> Host_Failure, *Harness_Host, Operation_Error {
-	normalised := copy_string(root);
+	allocator := context.allocator;
+	exhausted := Operation_Error.{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+	root_ok, root_bytes := try_output_bytes(allocator, xx root);
+	if !root_ok {
+		return .SESSION_REJECTED, null, exhausted;
+	}
+
+
+	normalised: string = xx root_bytes;
+	workspace, provider_namespace, host_authority: []u8;
+	committed := false;
+	defer {
+		if !committed {
+			free(host_authority.data);
+			free(provider_namespace.data);
+			free(workspace.data);
+			free(root_bytes.data);
+		}
+	}
+
 	for 0..normalised.count - 1 {
 		if normalised[it] == #char "\\" {
 			normalised[it] = #char "/";
@@ -57,26 +76,59 @@ open_harness_host :: (root: string, ceilings: Limits, minima: Limits, requested_
 
 	directory, directory_ok := is_directory(normalised);
 	if !directory || !directory_ok {
-		free(normalised);
 		return .INVALID_ROOT, null, .{};
 	}
 
 
 	authority := tprint("%1%2", HARNESS_AUTHORITY_PREFIX, normalised).([]u8);
+	workspace_ok: bool;
+	workspace_ok, workspace = try_output_key(allocator, "harness-workspace", authority);
+	if !workspace_ok {
+		return .SESSION_REJECTED, null, exhausted;
+	}
+
+
+	provider_ok: bool;
+	provider_ok, provider_namespace = try_output_key(allocator, "harness-provider", authority);
+	if !provider_ok {
+		return .SESSION_REJECTED, null, exhausted;
+	}
+
+
 	epoch_ok, epoch := reserve_epoch(normalised, authority);
 	if !epoch_ok {
-		free(normalised);
 		return .EPOCH_UNAVAILABLE, null, .{};
 	}
 
 
-	host := New(Harness_Host);
+	epoch_bytes := epoch_bytes_le(epoch);
+	authority_ok: bool;
+	authority_ok, host_authority = try_output_key(allocator, "harness-host", authority, epoch_bytes);
+	if !authority_ok {
+		return .SESSION_REJECTED, null, exhausted;
+	}
+
+
+	host_ok, hosts := try_output_array(allocator, 1, Harness_Host);
+	if !host_ok {
+		return .SESSION_REJECTED, null, exhausted;
+	}
+
+
+	host := hosts.data;
+	host.* = .{};
 	host.root = normalised;
 	host.epoch = epoch;
-	host.service = open_service(authority, epoch, ceilings, minima);
-	host.workspace = make_key("harness-workspace", authority);
-	host.provider_namespace = make_key("harness-provider", authority);
-	host.host_authority = make_key("harness-host", authority, little_endian(epoch, 8));
+	host.service = try_open_service(authority, epoch_bytes, ceilings, minima);
+	if !host.service {
+		free(host);
+		return .SESSION_REJECTED, null, exhausted;
+	}
+
+
+	host.workspace = workspace;
+	host.provider_namespace = provider_namespace;
+	host.host_authority = host_authority;
 	options := Session_Options.{
 		version = INTERFACE_VERSION,
 		workspace = host.workspace,
@@ -97,7 +149,10 @@ open_harness_host :: (root: string, ceilings: Limits, minima: Limits, requested_
 
 	opened_ok, opened, error := open_session(host.service, options);
 	if !opened_ok {
-		free(host.root);
+		destroy(*host.service.directory);
+		free(host.service.clock_identity.data);
+		free(host.service.incarnation.namespace.data);
+		free(host.service);
 		free(host);
 		return .SESSION_REJECTED, null, error;
 	}
@@ -105,6 +160,7 @@ open_harness_host :: (root: string, ceilings: Limits, minima: Limits, requested_
 
 	host.session = opened.session;
 	host.session_identity = opened.description.session_identity;
+	committed = true;
 	return .NONE, host, .{};
 }
 
@@ -169,8 +225,13 @@ set_overlay :: (batch: *Host_Batch, relative: string, text: string) -> bool {
 // Edits apply to the tracked overlay's bytes, each to the previous edit's result:
 edit_overlay :: (batch: *Host_Batch, relative: string, edits: []Range_Edit) -> bool {
 	tracked := find_tracked(batch, relative);
+	if !tracked || !tracked.has_overlay {
+		return false;
+	}
+
+
 	event := prepare(batch, relative);
-	if !event || !tracked || !tracked.has_overlay {
+	if !event {
 		return false;
 	}
 
@@ -191,8 +252,7 @@ observe_disk :: (batch: *Host_Batch, relative: string) -> bool {
 
 	ok, disk := disk_observation(batch.host, event, relative);
 	if !ok {
-		batch.events.count -= 1;
-		batch.contexts.count = context_count;
+		rollback_host_event(batch, context_count);
 		return false;
 	}
 
@@ -205,28 +265,27 @@ observe_disk :: (batch: *Host_Batch, relative: string) -> bool {
 // The host saved an overlay installation's bytes itself (default: the current one); clearing it needs matching bytes:
 ack_save :: (batch: *Host_Batch, relative: string, installation: []u8 = .[]) -> bool {
 	tracked := find_tracked(batch, relative);
+	if !tracked || !tracked.has_overlay {
+		return false;
+	}
+
+
 	context_count := batch.contexts.count;
 	event := prepare(batch, relative);
-	if !event || !tracked || !tracked.has_overlay {
+	if !event {
 		return false;
 	}
 
 
 	ok, disk := disk_observation(batch.host, event, relative);
-	if !ok {
-		batch.events.count -= 1;
-		batch.contexts.count = context_count;
+		if !ok || disk.kind != .PRESENT {
+		free(disk.provenance.observation_token.data);
+		rollback_host_event(batch, context_count);
 		return false;
 	}
 
 
 	event.kind = .ACK_SAVE;
-	if disk.kind != .PRESENT {
-		event.ack_save = .{disk = disk};
-		return false;
-	}
-
-
 	expected_overlay_revision := ifx installation.count
 		then installation
 		else tracked.overlay_installation_revision;
@@ -242,7 +301,13 @@ ack_save :: (batch: *Host_Batch, relative: string, installation: []u8 = .[]) -> 
 reset_overlay :: (batch: *Host_Batch, relative: string) -> bool {
 	context_count := batch.contexts.count;
 	event := prepare(batch, relative);
-	if !event || event.expected_provider_state.kind == .UNTRACKED {
+	if !event {
+		return false;
+	}
+
+
+	if event.expected_provider_state.kind == .UNTRACKED {
+		rollback_host_event(batch, context_count);
 		return false;
 	}
 
@@ -255,8 +320,8 @@ reset_overlay :: (batch: *Host_Batch, relative: string) -> bool {
 	}
 
 	if !observed {
-		batch.events.count -= 1;
-		batch.contexts.count = context_count;
+		free(host_confirmation.confirmation_token.data);
+		rollback_host_event(batch, context_count);
 		return false;
 	}
 
@@ -268,22 +333,34 @@ reset_overlay :: (batch: *Host_Batch, relative: string) -> bool {
 
 // The host confirms restoring `text` from `candidate`; the confirmation binds both:
 restore_overlay :: (batch: *Host_Batch, relative: string, text: string, candidate: []u8) -> bool {
+	if !candidate.count {
+		return false;
+	}
+
+
 	context_count := batch.contexts.count;
 	event := prepare(batch, relative);
-	if !event || !candidate.count {
+	if !event {
 		return false;
 	}
 
 
 	ok, host_confirmation := confirmation(batch.host, event, .RESTORE);
 	if !ok {
-		batch.events.count -= 1;
-		batch.contexts.count = context_count;
+		rollback_host_event(batch, context_count);
 		return false;
 	}
 
 
-	host_confirmation.source_revision = source_revision_of(xx text);
+	revision_ok, revision := try_host_source_revision(xx text);
+	if !revision_ok {
+		free(host_confirmation.confirmation_token.data);
+		rollback_host_event(batch, context_count);
+		return false;
+	}
+
+
+	host_confirmation.source_revision = revision;
 	host_confirmation.recovery_candidate = candidate;
 	event.kind = .RESTORE_OVERLAY;
 	event.restore_overlay = .{
@@ -296,6 +373,38 @@ restore_overlay :: (batch: *Host_Batch, relative: string, text: string, candidat
 
 submit_batch :: (batch: *Host_Batch) -> bool, Accepted, Operation_Error {
 	host := batch.host;
+	exhausted := Operation_Error.{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+	ready, registered := try_stage_host_append(host.registered, batch.contexts.count);
+	if !ready {
+		return false, .{}, exhausted;
+	}
+
+
+	allocator := context.allocator;
+	previous_count := registered.count;
+	committed := false;
+	defer {
+		if !committed {
+			for previous_count..registered.count - 1 {
+				free(registered[it].data,, allocator);
+			}
+			if registered.data != host.registered.data {
+				array_free(registered);
+			}
+		}
+	}
+
+	for batch.contexts {
+		copied, identity := try_output_bytes(allocator, it.identity);
+		if !copied {
+			return false, .{}, exhausted;
+		}
+
+
+		array_add(*registered, identity);
+	}
+
+
 	source_batch := Source_Batch.{
 		version = INTERFACE_VERSION,
 		session = host.session_identity,
@@ -305,9 +414,9 @@ submit_batch :: (batch: *Host_Batch) -> bool, Accepted, Operation_Error {
 	};
 	ok, accepted, error := submit_source_batch(host.service, host.session, source_batch);
 	if ok {
-		for batch.contexts {
-			array_add(*host.registered, array_copy(it.identity));
-		}
+		commit_host_append(*host.registered, registered);
+		host.registered.count = registered.count;
+		committed = true;
 	}
 
 	return ok, accepted, error;
@@ -351,34 +460,80 @@ dispatch_completions :: (host: *Harness_Host, handler: Completion_Handler, batch
 
 #scope_file
 
-path_value :: (spelling: string) -> Path_Value {
-	ok: bool;
-	value: Path_Value;
+try_host_path_value :: (spelling: string) -> (ok: bool, value: Path_Value) {
 	#if OS == .WINDOWS {
-		ok, value = windows_path_value(spelling);
+		ok, value := windows_path_value(spelling);
+		return ok, value;
 	} else {
-		ok, value = posix_path_value(spelling);
+		ok, value := posix_path_value(spelling);
+		return ok, value;
 	}
-
-	assert(ok);
-	return value;
 }
 
-context_registration :: (host: *Harness_Host, relative: string) -> Context_Registration {
-	absolute := tprint("%/%", host.root, relative);
-	slash := find_index_from_right(absolute, #char "/");
-	paths := Context_Paths.{
-		visible_filename = path_value(absolute),
-		visible_directory = path_value(slice(absolute, 0, slash)),
-		relative_base = path_value(host.root),
-	};
-	ok, descriptor := syntax_context_descriptor(paths);
-	assert(ok);
-	return .{identity = context_id(descriptor), descriptor = descriptor};
+try_host_context_registration :: (host: *Harness_Host, relative: string) -> (ok: bool, registration: Context_Registration) {
+    descriptor: []u8;
+	{
+		push_allocator(temp);
+		absolute := tprint("%/%", host.root, relative);
+		slash := find_index_from_right(absolute, #char "/");
+		filename_ok, filename := try_host_path_value(absolute);
+		directory_ok, directory := try_host_path_value(slice(absolute, 0, slash));
+		base_ok, base := try_host_path_value(host.root);
+		if !filename_ok || !directory_ok || !base_ok {
+			return false, .{};
+		}
+
+
+		paths := Context_Paths.{
+			visible_filename = filename,
+			visible_directory = directory,
+			relative_base = base,
+		};
+		ok: bool;
+		ok, descriptor = syntax_context_descriptor(paths);
+		if !ok {
+			return false, .{};
+		}
+	}
+
+
+	allocator := context.allocator;
+	descriptor_ok, retained := try_output_bytes(allocator, descriptor);
+	if !descriptor_ok {
+		return false, .{};
+	}
+
+
+	identity_ok, identity := try_output_key(allocator, "context", xx SYNTAX_CONTEXT_SCHEMA, retained);
+	if !identity_ok {
+		free(retained.data);
+		return false, .{};
+	}
+
+
+	return true, .{identity = identity, descriptor = retained};
 }
 
 find_tracked :: (batch: *Host_Batch, relative: string) -> *Tracked_Document {
-	document := harness_document(batch.host, relative);
+	policy_bytes := epoch_bytes_le(HARNESS_POLICY_VERSION);
+	policy: []u8 = .{data = policy_bytes.data, count = 4};
+	fields: [3][]u8;
+	for * batch.description.tracked_document_states {
+		ok, key := parse_key_into(it.document, fields);
+		if (ok && key.tag.(string) == "document" && key.fields.count == fields.count
+			&& bytes_equal(key.fields[0], batch.host.provider_namespace)
+			&& bytes_equal(key.fields[1], policy)
+			&& bytes_equal(key.fields[2], xx relative)
+		) {
+			return it;
+		}
+	}
+
+
+	return null;
+}
+
+find_tracked_document :: (batch: *Host_Batch, document: []u8) -> *Tracked_Document {
 	for * batch.description.tracked_document_states {
 		if bytes_equal(it.document, document) {
 			return it;
@@ -387,6 +542,51 @@ find_tracked :: (batch: *Host_Batch, relative: string) -> *Tracked_Document {
 
 
 	return null;
+}
+
+try_stage_host_append :: (items: [..]$Item, additional: s64 = 1) -> (ok: bool, staged: [..]Item) {
+	if additional < 0 || additional > S64_MAX - items.count {
+		return false, items;
+	}
+
+
+	required := items.count + additional;
+	if required <= items.allocated {
+		return true, items;
+	}
+
+
+	if items.allocated > S64_MAX / 2 {
+		return false, items;
+	}
+
+
+	allocator := ifx items.allocator.proc
+		then items.allocator
+		else context.allocator;
+	ok, backing := try_output_array(allocator, max(required, max(4, items.allocated * 2)), Item);
+	if !ok {
+		return false, items;
+	}
+
+
+	if items.count {
+		memcpy(backing.data, items.data, items.count * size_of(Item));
+	}
+
+	staged: [..]Item;
+	staged.allocator = allocator;
+	staged.data = backing.data;
+	staged.count = items.count;
+	staged.allocated = backing.count;
+	return true, staged;
+}
+
+commit_host_append :: (items: *[..]$Item, staged: [..]Item) {
+	if staged.data != items.data {
+		array_free(items.*);
+		items.* = staged;
+	}
 }
 
 // Fills the identity, base, context, binding and a fresh provider revision shared by every event kind:
@@ -404,37 +604,162 @@ prepare :: (batch: *Host_Batch, relative: string) -> *Document_Event {
 	}
 
 
-	registration := context_registration(host, relative);
+	allocator := context.allocator;
+	policy_bytes := epoch_bytes_le(HARNESS_POLICY_VERSION);
+	policy: []u8 = .{data = policy_bytes.data, count = 4};
+	document_ok, document := try_output_key(allocator, "document", host.provider_namespace, policy, xx relative);
+	if !document_ok {
+		return null;
+	}
+
+
+	token_bytes := epoch_bytes_le(token);
+	revision_ok, revision := try_output_key(allocator, "provider-revision", host.provider_namespace, xx host.session_identity, document, token_bytes);
+	if !revision_ok {
+		free(document.data);
+		return null;
+	}
+
+
+	events_ok, events := try_stage_host_append(batch.events);
+	if !events_ok {
+		free(revision.data);
+		free(document.data);
+		return null;
+	}
+
+
+	retained := false;
+	defer {
+		if !retained {
+			if events.data != batch.events.data {
+				array_free(events);
+			}
+			free(revision.data);
+			free(document.data);
+		}
+	}
+
+	registration_ok, registration := try_host_context_registration(host, relative);
+	if !registration_ok {
+		return null;
+	}
+
+	registration_retained := false;
+	defer {
+		if !registration_retained {
+			free(registration.identity.data);
+			free(registration.descriptor.data);
+		}
+	}
+
+	context_identity := registration.identity;
 	known := false;
 	for host.registered {
-		known ||= bytes_equal(it, registration.identity);
+		if bytes_equal(it, context_identity) {
+			context_identity = it;
+			known = true;
+			break;
+		}
 	}
 
 	for batch.contexts {
-		known ||= bytes_equal(it.identity, registration.identity);
+		if bytes_equal(it.identity, context_identity) {
+			context_identity = it.identity;
+			known = true;
+			break;
+		}
+	}
+
+	tracked := find_tracked_document(batch, document);
+	binding: *Document_Binding;
+	if !tracked {
+		path: Path_Value;
+		{
+			push_allocator(temp);
+			path_ok: bool;
+			path_ok, path = try_host_path_value(tprint("%/%", host.root, relative));
+			if !path_ok {
+				return null;
+			}
+		}
+
+		path_ok, units := try_output_bytes(allocator, path.code_units);
+		if !path_ok {
+			return null;
+		}
+
+
+		binding_ok, bindings := try_output_array(allocator, 1, Document_Binding);
+		if !binding_ok {
+			free(units.data);
+			return null;
+		}
+
+
+		binding = bindings.data;
+		path.code_units = units;
+		binding.* = .{document = document, absolute_path = path, provider_policy_version = HARNESS_POLICY_VERSION};
+	}
+
+
+	defer {
+		if binding && !retained {
+			free(binding.absolute_path.code_units.data);
+			free(binding);
+		}
 	}
 
 	if !known {
+		contexts_ok, contexts := try_stage_host_append(batch.contexts);
+		if !contexts_ok {
+			return null;
+		}
+
+
+		commit_host_append(*batch.contexts, contexts);
 		array_add(*batch.contexts, registration);
+		registration_retained = true;
 	}
 
-	tracked := find_tracked(batch, relative);
+
+	commit_host_append(*batch.events, events);
+	retained = true;
 	event := array_add(*batch.events);
-	event.document = harness_document(host, relative);
-	event.source_context = registration.identity;
-	event.resulting_provider_revision = provider_revision_id(host.provider_namespace, host.session_identity, event.document, little_endian(token, 8));
+	event.document = document;
+	event.source_context = context_identity;
+	event.resulting_provider_revision = revision;
 	if tracked {
 		event.expected_provider_state = .{kind = .REVISION, revision = tracked.provider_revision};
 	} else {
-		event.binding = New(Document_Binding,, temp);
-		event.binding.* = .{
-			document = event.document,
-			absolute_path = path_value(tprint("%/%", host.root, relative)),
-			provider_policy_version = HARNESS_POLICY_VERSION,
-		};
+		event.binding = binding;
 	}
 
 	return event;
+}
+
+rollback_host_event :: (batch: *Host_Batch, context_count: s64) {
+	event := batch.events[batch.events.count - 1];
+	if event.binding {
+		free(event.binding.absolute_path.code_units.data);
+		free(event.binding);
+	}
+	free(event.document.data);
+	free(event.resulting_provider_revision.data);
+	batch.events.count -= 1;
+	for context_count..batch.contexts.count - 1 {
+		free(batch.contexts[it].identity.data);
+		free(batch.contexts[it].descriptor.data);
+	}
+	batch.contexts.count = context_count;
+}
+
+try_host_source_revision :: (bytes: []u8) -> (ok: bool, revision: []u8) {
+	version: [4]u8 = .[1, 0, 0, 0];
+	length := epoch_bytes_le(xx bytes.count);
+	digest := digest_128(bytes);
+	ok, revision := try_output_key(context.allocator, "source", version, length, digest.bytes);
+	return ok, revision;
 }
 
 disk_observation :: (host: *Harness_Host, event: *Document_Event, relative: string) -> bool, Disk_Observation {
@@ -444,25 +769,73 @@ disk_observation :: (host: *Harness_Host, event: *Document_Event, relative: stri
 	}
 
 
-	provenance := Observation_Provenance.{provider_identity = host.provider_namespace, observation_token = little_endian(token, 8,, temp)};
+	encoded := epoch_bytes_le(token);
+	token_ok, observation_token := try_output_bytes(context.allocator, encoded);
+	if !token_ok {
+		return false, .{};
+	}
+
+
+	provenance := Observation_Provenance.{provider_identity = host.provider_namespace, observation_token = observation_token};
 	path := tprint("%/%", host.root, relative);
-	text, read_ok := read_entire_file(path, log_errors = false,, temp);
-	if read_ok {
+	file, opened := file_open(path, log_errors = false,, temp);
+	if opened {
+		defer file_close(*file);
+
+		body_ok, body := try_host_read_file(file);
+		if !body_ok {
+			free(observation_token.data);
+			return false, .{};
+		}
+
+
+		revision_ok, revision := try_host_source_revision(body);
+		if !revision_ok {
+			free(body.data);
+			free(observation_token.data);
+			return false, .{};
+		}
+
+
 		return true, disk_present(
 			event.source_context,
 			provenance,
-			.{kind = .INLINE_BYTES, bytes = xx text},
-			source_revision_of(xx text)
+			.{kind = .INLINE_BYTES, bytes = body},
+			revision
 		);
 	}
 
 
 	if file_exists(path) {
+		free(observation_token.data);
 		return false, .{};
 	}
 
 
 	return true, disk_absent(event.source_context, provenance, event.resulting_provider_revision);
+}
+
+try_host_read_file :: (file: File) -> (ok: bool, bytes: []u8) {
+	length, length_ok := file_length(file);
+	if !length_ok || length < 0 {
+		return false, .[];
+	}
+
+
+	ok, bytes := try_output_array(context.allocator, length, u8);
+	if !ok || !length {
+		return ok, bytes;
+	}
+
+
+	read_ok, count := file_read(file, bytes.data, length);
+	if !read_ok || count != length {
+		free(bytes.data);
+		return false, .[];
+	}
+
+
+	return true, bytes;
 }
 
 confirmation :: (host: *Harness_Host, event: *Document_Event, action: Confirmation_Action) -> bool, Host_Confirmation {
@@ -472,9 +845,15 @@ confirmation :: (host: *Harness_Host, event: *Document_Event, action: Confirmati
 	}
 
 
+	encoded := epoch_bytes_le(token);
+	key_ok, key := try_output_key(context.allocator, "harness-confirmation", host.host_authority, encoded);
+	if !key_ok {
+		return false, .{};
+	}
+
 	return true, .{
 		host_authority = host.host_authority,
-		confirmation_token = make_key("harness-confirmation", host.host_authority, little_endian(token, 8),, temp),
+        confirmation_token = key,
 		document = event.document,
 		expected_provider_state = event.expected_provider_state,
 		action = action,

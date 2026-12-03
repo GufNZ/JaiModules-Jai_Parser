@@ -289,6 +289,29 @@ try_source_batch_pool :: (allocator: Allocator = context.allocator) -> *Pool {
 	return storage.data;
 }
 
+try_prepare_pool_block :: (pool: *Pool) -> bool {
+	if pool.unused_memblocks {
+		return true;
+	}
+
+
+	ok, storage := try_output_array(pool.block_allocator, pool.memblock_size, u8);
+	if !ok {
+		return false;
+	}
+
+
+	block := storage.data.(type_of(pool.unused_memblocks));
+	block.next = null;
+	if pool.overwrite_memory {
+		header_size :: size_of(type_of(pool.current_memblock.*));
+		memset(storage.data + header_size, 0xCC, storage.count - header_size);
+	}
+
+	pool.unused_memblocks = block;
+	return true;
+}
+
 try_source_batch_metadata_storage :: (pool: *Pool, count: s64) -> (ok: bool, storage: []u8) {
 	if count < 0 {
 		return false, .[];
@@ -321,20 +344,8 @@ try_source_batch_metadata_storage :: (pool: *Pool, count: s64) -> (ok: bool, sto
 
 		offset := (pool.current_pos.(u64) & (pool.alignment - 1).(u64)).(s64);
 		bump := (pool.alignment - offset) & (pool.alignment - 1);
-		if pool.bytes_left < count + bump && !pool.unused_memblocks {
-			ok, storage := try_output_array(pool.block_allocator, pool.memblock_size, u8);
-			if !ok {
-				return false, .[];
-			}
-
-
-			block := storage.data.(type_of(pool.unused_memblocks));
-			block.next = null;
-			if pool.overwrite_memory {
-				memset(storage.data + header_size, 0xCC, storage.count - header_size);
-			}
-
-			pool.unused_memblocks = block;
+		if pool.bytes_left < count + bump && !try_prepare_pool_block(pool) {
+			return false, .[];
 		}
 	}
 

@@ -8,7 +8,7 @@ Owned_Syntax :: struct {
 	filename: string;
 	parsed: Parser.Parsed_Source;
 
-	// Backs the copies, the token/diagnostic arrays, decoded token values and the parser's node pool chunks:
+	// Backs the token/diagnostic arrays, decoded token values and the parser's node pool chunks:
 	storage: Pool;
 }
 
@@ -32,13 +32,76 @@ Syntax_Snapshot :: struct {
 
 // Copies `source` and `filename` first, so the caller's buffers can be released or overwritten immediately afterwards:
 own_parse :: (source: string, filename: string) -> *Owned_Syntax {
-	owned := New(Owned_Syntax);
-	set_allocators(*owned.storage, context.allocator);
+	owned := try_own_parse(source, filename);
+	assert(owned != null);
+	return owned;
+}
 
-	push_allocator(pool_allocator_proc, *owned.storage);
-	owned.source = copy_string(source);
-	owned.filename = copy_string(filename);
-	owned.parsed = Parser.parse_file(owned.source, owned.filename, resolve_identifiers = false);
+try_own_parse :: (source: string, filename: string) -> *Owned_Syntax {
+	allocator := context.allocator;
+	ok, owners := try_output_array(allocator, 1, Owned_Syntax);
+	if !ok {
+		return null;
+	}
+
+
+	owned := owners.data;
+	owned.* = .{};
+	source_ok, source_copy := try_output_bytes(allocator, xx source);
+	if !source_ok {
+		free(owned);
+		return null;
+	}
+
+
+	filename_ok, filename_copy := try_output_bytes(allocator, xx filename);
+	if !filename_ok {
+		free(source_copy.data);
+		free(owned);
+		return null;
+	}
+
+
+	owned.source = xx source_copy;
+	owned.filename = xx filename_copy;
+	set_allocators(*owned.storage, allocator);
+	if !try_prepare_pool_block(*owned.storage) {
+		free(owned.filename.data);
+		free(owned.source.data);
+		free(owned);
+		return null;
+	}
+
+
+
+	node_pool: Pool;
+	set_allocators(*node_pool, allocator);
+	if !try_prepare_pool_block(*node_pool) {
+		release_owned_syntax(owned);
+		return null;
+	}
+
+
+	checked_allocator := Allocator.{proc = source_batch_metadata_pool_allocate, data = *owned.storage};
+	ok_parse: bool;
+	{
+		push_allocator(pool_allocator_proc, *owned.storage);
+		ok_parse, owned.parsed = Parser.parse_file_with_prepared_node_pool(
+			owned.source,
+			owned.filename,
+			*node_pool,
+			checked_allocator,
+			resolve_identifiers = false
+		);
+	}
+
+	if !ok_parse {
+		release(*node_pool);
+		release_owned_syntax(owned);
+		return null;
+	}
+
+
 	return owned;
 }
 
@@ -47,6 +110,8 @@ release_owned_syntax :: (owned: *Owned_Syntax) {
 	Parser.release_parser_tree(*owned.parsed);
 	Parser.release_parser_names(*owned.parsed);
 	release(*owned.storage);
+	free(owned.filename.data);
+	free(owned.source.data);
 	free(owned);
 }
 
@@ -77,7 +142,15 @@ project_snapshot :: (owner: *Owned_Syntax) -> Projection_Fault, *Syntax_Snapshot
 	}
 
 
-	snapshot := New(Syntax_Snapshot);
+	ok, snapshots := try_output_array(context.allocator, 1, Syntax_Snapshot);
+	if !ok {
+		release_node_projection(nodes);
+		release_token_projection(tokens);
+		return .{failure = .RESOURCE_LIMIT, record = "snapshot"}, null;
+	}
+
+
+	snapshot := snapshots.data;
 	snapshot.* = .{
 		owner				= owner,
 		source				= owner.source,

@@ -192,6 +192,13 @@ test_schema_tuples :: () {
 }
 
 test_paths :: () {
+	attempts: s64;
+	allocator := Allocator.{proc = reject_view_allocation, data = *attempts};
+	windows_ok, rejected_windows := Service.windows_path_value("D:/jai/file.jai",, allocator);
+	assert(!windows_ok && !rejected_windows.code_units.data && attempts == 1);
+	posix_backing_ok, rejected_posix := Service.posix_path_value("/tmp/file.jai",, allocator);
+	assert(!posix_backing_ok && !rejected_posix.code_units.data && attempts == 2);
+
 	ok, path := Service.windows_path_value("D:/jai/é😀.jai");
 	assert(ok && path.encoding == .WINDOWS_UTF16LE);
 	// `D`, `:`, `/`, `j`, `a`, `i`, `/`, U+00E9, a surrogate pair, `.`, `j`, `a`, `i`: fourteen units.

@@ -362,6 +362,7 @@ Task :: struct {
 	};
 	attempt:	u64;
 	operations:	[..]*Operation;
+	mailbox:	Mailbox;
 }
 
 // One per dispatch; the producer fills it once and the coordinator consumes it once:
@@ -446,7 +447,7 @@ Session :: struct {
 	// Required and optional runnable work, and observation delivery storage:
 	ready:					[..]*Task;
 	optional_ready:			[..]*Task;
-	mailboxes:				[..]*Mailbox;
+	last_dispatched_mailbox: *Mailbox;
 
 	// Retirement queues detached under `gate` for destruction outside it:
 	retired_world_head:		*World;
@@ -550,7 +551,36 @@ Member_State :: enum u8 {
 
 // `epoch` must come from the trusted issuer (phase 2 `reserve_epoch`).
 open_service :: (authority_namespace: []u8, epoch: u64, ceilings: Limits, minima: Limits) -> *Service {
-	service := New(Service);
+	service := try_open_service(authority_namespace, epoch_bytes_le(epoch), ceilings, minima);
+	assert(!!service);
+	return service;
+}
+
+try_open_service :: (authority_namespace: []u8, epoch_bytes: [8]u8, ceilings: Limits, minima: Limits) -> *Service {
+	allocator := context.allocator;
+	service_ok, services := try_output_array(allocator, 1, Service);
+	if !service_ok {
+		return null;
+	}
+
+
+	service := services.data;
+	incarnation_ok, incarnation := try_output_key(allocator, "service-incarnation", authority_namespace, epoch_bytes);
+	if !incarnation_ok {
+		free(service);
+		return null;
+	}
+
+
+	clock_ok, clock := try_output_key(allocator, "service-clock", incarnation);
+	if !clock_ok {
+		free(incarnation.data);
+		free(service);
+		return null;
+	}
+
+
+	service.* = .{};
 	service.allocator = context.default_allocator;
 	#if TEST_HOOKS {
 		if service_test_allocator.proc {
@@ -559,8 +589,8 @@ open_service :: (authority_namespace: []u8, epoch: u64, ceilings: Limits, minima
 	}
 	init(*service.directory);
 	service.clock_base = current_time_monotonic();
-	service.incarnation = make_service_incarnation(authority_namespace, epoch);
-	service.clock_identity = clock_identity(service.incarnation);
+	service.incarnation.namespace = incarnation;
+	service.clock_identity = clock;
 	service.ceilings = ceilings;
 	service.minima = minima;
 	return service;
@@ -658,12 +688,31 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 	}
 	session.service = service;
 	session.identities.session = identity;
-	session.workspace = array_copy(options.workspace);
+	workspace_ok, workspace := try_output_bytes(owner_allocator(session), options.workspace);
+	if !workspace_ok {
+		destroy_session(session);
+		return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+	}
+
+
+	session.workspace = workspace;
 	session.ledger.limits = limits;
 	session.registry.session = session.identities.session;
 	session.registry.owner_service = service;
 	session.registry.owner_token = owner_token;
-	session.provider = open_provider_model(options.provider_capabilities, options.provider_namespace, session.identities.session, options.host_authority, limits);
+	session.provider = try_open_provider_model(
+		options.provider_capabilities,
+		options.provider_namespace,
+		session.identities.session,
+		options.host_authority,
+		limits
+	);
+	if !session.provider {
+		destroy_session(session);
+		return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+	}
+
+
 	contexts_ok, context_error := register_contexts(session.provider, options.contexts);
 	if !contexts_ok {
 		error_ok, output_error := try_output_operation_error(output_allocator(), context_error);
@@ -1544,19 +1593,19 @@ submit_source_batch_attempt :: (
 	operation.* = .{
 		identity = xx backing.identity,
 		kind = .UPDATE,
+		registrations = 1,
 		update_data = .{
 			frontier = frontier,
 			documents = backing.documents,
 		},
 	};
 
+	ticket := register(session, .TICKET, .{operation = operation});
 	commit_provider_copy(session.provider, staged, *transfer);
 	append_reserved_candidate_entry(*session.operations, operation);
 	backing.* = .{};
 	supersede_obsolete(session);
 	start_candidate(session, operation, *candidate_capture, *candidate_world, *candidate_task, *candidate_join);
-	ticket := register(session, .TICKET, .{operation = operation});
-	operation.registrations += 1;
 	accepted := Accepted.{ticket = ticket, frontier = output};
 	frontier = .[];
 	output = .[];
@@ -3572,7 +3621,7 @@ Delivery :: enum u8 {
 		lock(
 			*session.gate,
 			#code {
-				mailbox = session.mailboxes[session.mailboxes.count - 1];
+				mailbox = session.last_dispatched_mailbox;
 			}
 		);
 
@@ -3632,11 +3681,11 @@ select_task :: (session: *Session) -> *Mailbox {
 	task := queue.*[0];
 	array_ordered_remove_by_index(queue, 0);
 	task.phase = .RUNNING;
-	mailbox := New(Mailbox);
+	mailbox := *task.mailbox;
 	mailbox.session = session;
 	mailbox.task = task;
 	mailbox.attempt = task.attempt;
-	array_add(*session.mailboxes, mailbox);
+	session.last_dispatched_mailbox = mailbox;
 	return mailbox;
 }
 
@@ -3666,7 +3715,14 @@ compute_task :: (session: *Session, mailbox: *Mailbox) {
 
 
 			syntax := *mailbox.syntax[it_index];
-			syntax.owner = own_parse(xx it.source.bytes, it.filename);
+			syntax.owner = try_own_parse(xx it.source.bytes, it.filename);
+			if !syntax.owner {
+				mailbox.ok = false;
+				mailbox.failure = .{stage = .PARSER, code = .RESOURCE_LIMIT};
+				return;
+			}
+
+
 			#if TEST_HOOKS {
 				worker_pause(session, .PARSED);
 			}
@@ -3695,12 +3751,7 @@ compute_task :: (session: *Session, mailbox: *Mailbox) {
 
 			if fault.failure != .NONE {
 				mailbox.ok = false;
-				mailbox.failure = .{
-					stage = .CONVERSION,
-					code = ifx fault.failure == .INVALID_TEXT
-						then .INVALID_TEXT
-						else .INVALID_EVIDENCE
-				};
+				mailbox.failure = conversion_failure(fault.failure);
 				break;
 			}
 
@@ -3723,14 +3774,21 @@ compute_task :: (session: *Session, mailbox: *Mailbox) {
 		fault: Projection_Fault;
 		fault, mailbox.diagnostics = project_diagnostics(world.syntax[task.member].owner);
 		mailbox.ok = fault.failure == .NONE;
-		mailbox.failure = .{
-			stage = .CONVERSION,
-			code = ifx fault.failure == .INVALID_TEXT
-				then .INVALID_TEXT
-				else .INVALID_EVIDENCE
-		};
+		mailbox.failure = conversion_failure(fault.failure);
 	}
 
+}
+
+conversion_failure :: (failure: Projection_Failure) -> Failure {
+	if failure == {
+		case .INVALID_TEXT;
+			return .{stage = .CONVERSION, code = .INVALID_TEXT};
+		case .RESOURCE_LIMIT;
+			return .{stage = .CONVERSION, code = .RESOURCE_LIMIT};
+	}
+
+
+	return .{stage = .CONVERSION, code = .INVALID_EVIDENCE};
 }
 
 // Consumes a mailbox once; a duplicate or stale delivery is rejected without touching published state.
@@ -4946,15 +5004,11 @@ destroy_session :: (session: *Session) {
 		release_world(session, session.head);
 	}
 
-	for session.mailboxes {
-		release_mailbox_output(it);
+	for session.tasks {
+		release_mailbox_output(*it.mailbox);
 	}
 
 	cleanup_owned(session);
-
-	for session.mailboxes {
-		free(it);
-	}
 
 	for session.tasks {
 		array_free(it.operations);
@@ -4970,14 +5024,15 @@ destroy_session :: (session: *Session) {
 	}
 
 	assert(!session.operations.count && !session.worlds.count, "Destroyed a session with live operations or worlds.");
-	close_provider_model(session.provider);
+	if session.provider {
+		close_provider_model(session.provider);
+	}
 	array_free(session.registrations);
 	array_free(session.operations);
 	array_free(session.worlds);
 	array_free(session.tasks);
 	array_free(session.ready);
 	array_free(session.optional_ready);
-	array_free(session.mailboxes);
 	array_free(session.completions);
 	array_free(session.registry.slots);
 	destroy(*session.changed);

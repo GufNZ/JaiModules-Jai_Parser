@@ -197,6 +197,7 @@ Projection_Failure :: enum u8 {
 	INVALID_REFERENCE;
 	INVALID_TEXT;
 	CONFLICTING_EVIDENCE;
+	RESOURCE_LIMIT;
 }
 
 // Which record failed conversion; `index` is its position in the producer array:
@@ -213,7 +214,6 @@ Token_Projection :: struct {
 	recoveries:			[]Recovery_Observation;
 	diagnostics:		[]Raw_Diagnostic;
 	parse_status:		Parse_Status_Observation;
-	storage:			Pool;
 }
 
 token_tag :: (type: Parser.Token_Type) -> bool, Token_Tag {
@@ -235,9 +235,15 @@ token_tag :: (type: Parser.Token_Type) -> bool, Token_Tag {
 
 // On success the projection holds one record per producer record, in producer order:
 project_tokens :: (owner: *Owned_Syntax) -> Projection_Fault, *Token_Projection {
-	projection := New(Token_Projection);
+	ok, projections := try_output_array(context.allocator, 1, Token_Projection);
+	if !ok {
+		return .{failure = .RESOURCE_LIMIT, record = "token_projection"}, null;
+	}
+
+
+	projection := projections.data;
+	projection.* = .{};
 	projection.owner = owner;
-	set_allocators(*projection.storage, context.allocator);
 
 	fault := fill_token_projection(projection);
 	if fault.failure != .NONE {
@@ -250,7 +256,14 @@ project_tokens :: (owner: *Owned_Syntax) -> Projection_Fault, *Token_Projection 
 }
 
 release_token_projection :: (projection: *Token_Projection) {
-	release(*projection.storage);
+	for projection.diagnostics {
+		free(it.related.data);
+	}
+
+	free(projection.diagnostics.data);
+	free(projection.recoveries.data);
+	free(projection.synthetic_tokens.data);
+	free(projection.tokens.data);
 	free(projection);
 }
 
@@ -259,11 +272,17 @@ release_token_projection :: (projection: *Token_Projection) {
 // Retain producer order and keep inserted tokens separate from source tokens.  Otherwise an
 // insertion could shift the indices in node spans or appear to have bytes in the original source.
 fill_token_projection :: (projection: *Token_Projection) -> Projection_Fault {
-	push_allocator(pool_allocator_proc, *projection.storage);
+	allocator := context.allocator;
 	parsed := *projection.owner.parsed;
 	source := projection.owner.source;
 
-	projection.tokens = NewArray(parsed.tokens.count, Token_Record, initialize = false);
+	tokens_ok, tokens := try_output_array(allocator, parsed.tokens.count, Token_Record);
+	if !tokens_ok {
+		return .{failure = .RESOURCE_LIMIT, record = "tokens"};
+	}
+
+
+	projection.tokens = tokens;
 	for * parsed.tokens {
 		failure := project_source_token(*projection.tokens[it_index], it, source);
 		if failure != .NONE {
@@ -272,7 +291,13 @@ fill_token_projection :: (projection: *Token_Projection) -> Projection_Fault {
 	}
 
 
-	projection.synthetic_tokens = NewArray(parsed.synthetic_tokens.count, Synthetic_Token_Record, initialize = false);
+	synthetic_ok, synthetic_tokens := try_output_array(allocator, parsed.synthetic_tokens.count, Synthetic_Token_Record);
+	if !synthetic_ok {
+		return .{failure = .RESOURCE_LIMIT, record = "synthetic_tokens"};
+	}
+
+
+	projection.synthetic_tokens = synthetic_tokens;
 	for * parsed.synthetic_tokens {
 		tag_ok, tag := token_tag(it.token.type);
 		if !tag_ok {
@@ -296,7 +321,13 @@ fill_token_projection :: (projection: *Token_Projection) -> Projection_Fault {
 		};
 	}
 
-	projection.recoveries = NewArray(parsed.recovery_records.count, Recovery_Observation, initialize = false);
+	recoveries_ok, recoveries := try_output_array(allocator, parsed.recovery_records.count, Recovery_Observation);
+	if !recoveries_ok {
+		return .{failure = .RESOURCE_LIMIT, record = "recoveries"};
+	}
+
+
+	projection.recoveries = recoveries;
 	for parsed.recovery_records {
 		record := *projection.recoveries[it_index];
 		record.* = .{
@@ -321,7 +352,13 @@ fill_token_projection :: (projection: *Token_Projection) -> Projection_Fault {
 	}
 
 
-	projection.diagnostics = NewArray(parsed.diagnostics.count, Raw_Diagnostic, initialize = false);
+	diagnostics_ok, diagnostics := try_output_array(allocator, parsed.diagnostics.count, Raw_Diagnostic);
+	if !diagnostics_ok {
+		return .{failure = .RESOURCE_LIMIT, record = "diagnostics"};
+	}
+
+
+	projection.diagnostics = diagnostics;
 	for * parsed.diagnostics {
 		failure := project_raw_diagnostic(*projection.diagnostics[it_index], it);
 		if failure != .NONE {
@@ -445,7 +482,13 @@ project_raw_diagnostic :: (record: *Raw_Diagnostic, diagnostic: *Parser.Parse_Di
 	}
 
 
-	record.related = NewArray(diagnostic.related_information.count, Raw_Related_Diagnostic, initialize = false);
+	ok, related := try_output_array(context.allocator, diagnostic.related_information.count, Raw_Related_Diagnostic);
+	if !ok {
+		return .RESOURCE_LIMIT;
+	}
+
+
+	record.related = related;
 	for diagnostic.related_information {
 		record.related[it_index] = .{
 			token_span = span_observation(it.span),
