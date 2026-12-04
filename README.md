@@ -7,7 +7,7 @@ For one-shot commands, I wait for the output and exit status. I don't type into 
 
 ### git pollution
 Cleanup: `git for-each-ref --format='delete %(refname)' refs/agents/ | git update-ref --stdin`
-bugreport for no setting: https://github.com/microsoft/vscode/issues/348838
+bug report for no setting: https://github.com/microsoft/vscode/issues/348838
 
 ## Tests
 
@@ -24,15 +24,11 @@ Ordinary failures are collected while later tests continue; the final exit statu
 The differential runner's self-tests and bounded `--all` mode run once with their existing worker settings; child compiler/runtime logs are replayed afterward because that runner currently captures them.
 Benchmarks and exploratory experiments are not included.
 
-Run these from `modules/Jai_Parser/examples` with `jai <file>.jai -x64 && ./<file>.exe`.
+### Which Files To Run
 
-- `layout_test.jai` checks default lexer layout compatibility and focused token, trivia, here-string, and keyword behaviour across import options.
-- `lex_all_files.jai` scans `.jai` files under `modules`, checking that lexer tokens and trivia account for every source byte without lexer errors.
-- `parser_tokens_test.jai` checks parser-owned token spans and AST shapes, source round trips, and recovery on focused valid and invalid inputs.
-- `differential_test.jai` compares parser ASTs and selected diagnostics with the Jai compiler, including contextual and typechecked fixtures.
-- `parse_how_to.jai` parses the `how_to` corpus, checks nonfatal roots and exact source round trips, and reports zero-diagnostic files, first failing source lines, and diagnostic changes against its checked-in baseline.
+See the [examples entrypoint index](examples/README.md) for standalone drivers, compile-time checks, runner-managed tests, and files that are only loaded by other drivers.
 
-For scalar/SIMD lexer and token-materialisation timing on Windows, run from the same directory:
+For scalar/SIMD lexer and token-materialisation timing on Windows, run from the `examples` directory:
 
 ```bash
 jai lex_all_files.jai -o -llvm

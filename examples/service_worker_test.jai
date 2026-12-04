@@ -34,6 +34,16 @@ Allocation_Ledger :: struct {
 	reject_allocations:				bool;
 	directory_retirement:			*Directory_Retirement;
 	pool_cleanup:					*Pool_Cleanup_Probe;
+	node_block_probe:				*Node_Block_Probe;
+}
+
+Node_Block_Probe :: struct {
+	Entry :: struct {
+		memory: *void;
+		ordinal: s64;
+	}
+	entries: [64]Entry;
+	count: s64;
 }
 
 allocation_ledger: Allocation_Ledger;
@@ -155,6 +165,12 @@ spy_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *vo
 			push_allocator(ledger.delegate);
 
 			result = ledger.delegate.proc(mode, size, old_size, old_memory, ledger.delegate.data);
+			probe := ledger.node_block_probe;
+			if probe && mode == .ALLOCATE && result && size == POOL_BUCKET_SIZE_DEFAULT + size_of(Service.Owned_Allocation) {
+				assert(probe.count < probe.entries.count);
+				probe.entries[probe.count] = .{memory = result, ordinal = ledger.allocation_attempts};
+				probe.count += 1;
+			}
 			if ledger.pool_cleanup && ledger.pool_cleanup.allocation_pending {
 				assert(mode == .ALLOCATE && size == ledger.pool_cleanup.allocation_size + size_of(Service.Owned_Allocation) && result);
 				ledger.pool_cleanup.memory = result;
@@ -20703,6 +20719,53 @@ test_parser_materialisation_failures :: () {
 	print("X5 parser retained lexer diagnostic failure/cleanup/retry PASS\n");
 }
 
+test_parser_formatted_lexer_diagnostic_failure :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	push_allocator(spy_allocate, *allocation_ledger);
+	SOURCE :: "value :: 0h1;";
+	MESSAGE :: "Numbers designated by 0h must be 4, 8 or 16 digits; this one is 1d digits.\n";
+	for reject: bool.[true, false] {
+		{
+			storage: Pool;
+			set_allocators(*storage, context.allocator);
+			defer release(*storage);
+
+			node_pool: Pool;
+			set_allocators(*node_pool, context.allocator);
+			defer release(*node_pool);
+
+			probe := Materialisation_Probe.{pool = *storage, reject_size = ifx reject then MESSAGE.count else 0};
+			ok, parsed := Parser.parse_file_with_prepared_node_pool(
+				SOURCE,
+				"formatted_lexer_diagnostic.jai",
+				*node_pool,
+				.{proc = probe_materialisation_storage, data = *probe}
+			);
+			defer Parser.release_parser_names(*parsed);
+			defer Parser.release_parser_tree(*parsed);
+
+			assert(ok == !reject && probe.rejected == reject);
+			if ok {
+				reconstructed := Parser.reconstruct_source(*parsed);
+				defer free(reconstructed.data);
+
+				assert(parsed.root && parsed.diagnostics.count == 1 && reconstructed == SOURCE);
+				assert(
+					parsed.diagnostics[0].kind == .LEXER_ERROR && parsed.diagnostics[0].message == MESSAGE,
+					"Unexpected formatted lexer diagnostic: %",
+					parsed.diagnostics[0].message
+				);
+			} else {
+				assert(!parsed.root);
+			}
+		}
+
+		assert_no_owned_allocations();
+	}
+
+	print("X5 formatted lexer diagnostic failure/cleanup/retry PASS\n");
+}
+
 test_parser_lexer_payload_failures :: () {
 	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
 	push_allocator(spy_allocate, *allocation_ledger);
@@ -21920,6 +21983,529 @@ test_parser_filter_comma_and_shorthand_backing_failures :: () {
 	print("X5 parser using filter, comma lists and shorthand parameter failure/cleanup/retry PASS\n");
 }
 
+test_parser_later_declaration_node_block_failure :: (
+	source: string,
+	last_kind: type_of(Code_Node.kind) = .DECLARATION,
+	label := "",
+	prefix_nodes: []s64 = .[],
+	check_child_scope := false
+) {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	FIRST :: "first :: 42;\n";
+	block_size: s64;
+	{
+		node_pool: Pool;
+		set_allocators(*node_pool, context.allocator);
+		defer release(*node_pool);
+
+		ok, parsed := Parser.parse_file_with_prepared_node_pool(FIRST, "node_block.jai", *node_pool, context.allocator);
+		defer Parser.release_parser_names(*parsed);
+		defer Parser.release_parser_tree(*parsed);
+
+		assert(ok && parsed.root.(*Parser.Parser_Block).statements.count == 1);
+		block_size = parsed.node_pool.memblock_size - parsed.node_pool.bytes_left;
+		for prefix_nodes {
+			alignment := parsed.node_pool.alignment;
+			block_size = (block_size + alignment - 1) & ~(alignment - 1);
+			block_size += it;
+		}
+	}
+
+	for bool.[true, false] {
+		reject := it;
+		blocks: Pool;
+		set_allocators(*blocks, context.allocator);
+		defer release(*blocks);
+
+		storage: Pool;
+		set_allocators(*storage, context.allocator);
+		defer release(*storage);
+
+		probe := Materialisation_Probe.{
+			pool = *blocks,
+			reject_size = ifx reject
+				then block_size
+				else 0,
+			skip_matches = 1
+		};
+		node_pool: Pool;
+		node_pool.memblock_size = block_size;
+		set_allocators(*node_pool, .{proc = probe_materialisation_storage, data = *probe});
+		defer release(*node_pool);
+
+		ok, parsed := Parser.parse_file_with_prepared_node_pool(
+			source,
+			"node_block.jai",
+			*node_pool,
+			.{proc = pool_allocator_proc, data = *storage}
+		);
+		defer Parser.release_parser_names(*parsed);
+		defer Parser.release_parser_tree(*parsed);
+
+		assert(ok == !reject && probe.rejected == reject);
+		assert(parsed.root && parsed.root_scope && !parsed.diagnostics.count, "Node block case %, reject %", label, reject);
+		statements := parsed.root.(*Parser.Parser_Block).statements;
+		assert(statements.count == (ifx reject then 1 else 2));
+		assert(statements[0].kind == .DECLARATION && statements[0].(*Parser.Parser_Declaration).name == "first");
+		if check_child_scope {
+			assert(parsed.root_scope.children.count == (ifx reject then 0 else 1));
+			if ok {
+				child := parsed.root_scope.children[0];
+				assert(child.parent == parsed.root_scope && child.owner && child.owner.kind == .BLOCK);
+			}
+		}
+
+		if ok {
+			assert(statements[1].kind == last_kind);
+			if last_kind == .DIRECTIVE_WILDCARD {
+				assert(statements[1].(*Parser.Parser_Directive_Wildcard).index == -1);
+			}
+		}
+
+		assert(Parser.reconstruct_source(*parsed) == source);
+		assert(ifx reject then probe.attempts == 2 else probe.attempts >= 2);
+	}
+
+	assert_no_owned_allocations();
+	print("X5 later parser declaration node block failure/cleanup/retry (%) PASS\n", ifx label.count then label else tprint("%", last_kind));
+}
+
+test_parser_compound_node_block_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	SIZES :: s64.[
+		size_of(Parser.Parser_Ident),
+		size_of(Parser.Parser_Ident),
+		size_of(Parser.Parser_Compound_Declaration),
+		size_of(Parser.Parser_Comma_Separated_Arguments),
+		size_of(Parser.Parser_Declaration)
+	];
+	for SIZES {
+		test_parser_later_declaration_node_block_failure(
+			"first :: 42;\nleft, right := pair();\n",
+			.COMPOUND_DECLARATION,
+			tprint("compound node %", it_index + 1),
+			([]s64).{data = SIZES.data, count = it_index}
+		);
+	}
+}
+
+test_parser_directive_child_node_block_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	test_parser_later_declaration_node_block_failure(
+		"first :: 42;\n#add_context token: string;\n",
+		.DIRECTIVE_ADD_CONTEXT,
+		"#add_context declaration",
+		.[size_of(Parser.Parser_Directive_Add_Context)]
+	);
+
+	test_parser_later_declaration_node_block_failure(
+		"first :: 42;\n#overlay (value) bits: u64;\n",
+		.DIRECTIVE_OVERLAY,
+		"#overlay declaration",
+		.[size_of(Parser.Parser_Directive_Overlay), size_of(Parser.Parser_Ident)]
+	);
+
+	test_parser_later_declaration_node_block_failure(
+		"first :: 42;\n#overlay (value) using alias;\n",
+		.DIRECTIVE_OVERLAY,
+		"#overlay using",
+		.[size_of(Parser.Parser_Directive_Overlay), size_of(Parser.Parser_Ident)]
+	);
+
+	test_parser_later_declaration_node_block_failure(
+		"first :: 42;\n#code local := 1;\n",
+		.DIRECTIVE_CODE,
+		"#code declaration",
+		.[size_of(Parser.Parser_Directive_Code)]
+	);
+}
+
+test_parser_directive_block_entry_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	Case :: struct {
+		source: string;
+		kind: type_of(Code_Node.kind);
+		label: string;
+		prefix_nodes: []s64;
+	}
+	CASES :: Case.[
+		.{"first :: 42;\n#code { local := 1; };\n", .DIRECTIVE_CODE, "#code", .[size_of(Parser.Parser_Directive_Code)]},
+		.{"first :: 42;\n#run {}\n", .DIRECTIVE_RUN, "#run", .[size_of(Parser.Parser_Directive_Run)]},
+		.{"first :: 42;\n#modify {}\n", .DIRECTIVE_MODIFY, "#modify", .[size_of(Parser.Parser_Directive_Modify)]},
+		.{
+			"first :: 42;\n#module_parameters {}\n",
+			.DIRECTIVE_MODULE_PARAMETERS,
+			"#module_parameters",
+			.[size_of(Parser.Parser_Directive_Module_Parameters)]
+		},
+		.{"first :: 42;\n#if true {}\n", .IF, "#if", .[size_of(Parser.Parser_If), size_of(Parser.Parser_Literal)]}
+	];
+	for fixture: CASES {
+		prefix_nodes: [3]s64;
+		assert(fixture.prefix_nodes.count < prefix_nodes.count);
+		for fixture.prefix_nodes {
+			prefix_nodes[it_index] = it;
+		}
+
+		prefix_nodes[fixture.prefix_nodes.count] = size_of(Parser.Parser_Lexical_Scope);
+		for bool.[false, true] {
+			block_node := it;
+			test_parser_later_declaration_node_block_failure(
+				fixture.source,
+				fixture.kind,
+				tprint("% block %", fixture.label, ifx block_node then "node" else "scope"),
+				([]s64).{data = prefix_nodes.data, count = fixture.prefix_nodes.count + block_node.(s64)},
+				check_child_scope = true
+			);
+		}
+	}
+}
+
+test_parser_initializer_node_block_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	DECLARATION_SIZE :: size_of(Parser.Parser_Declaration);
+	LITERAL_SIZE :: size_of(Parser.Parser_Literal);
+	test_parser_later_declaration_node_block_failure(
+		"first :: 42;\nsecond :: 43;\n",
+		.DECLARATION,
+		"initializer literal",
+		.[DECLARATION_SIZE]
+	);
+
+	test_parser_later_declaration_node_block_failure(
+		"first :: 42;\nsecond :: ~43;\n",
+		.DECLARATION,
+		"initializer unary operator",
+		.[DECLARATION_SIZE, LITERAL_SIZE]
+	);
+
+	test_parser_later_declaration_node_block_failure(
+		"first :: 42;\nsecond :: xx 43;\n",
+		.DECLARATION,
+		"initializer auto cast",
+		.[DECLARATION_SIZE, LITERAL_SIZE]
+	);
+
+	test_parser_later_declaration_node_block_failure(
+		"first :: 42;\nsecond :: 43 + 44;\n",
+		.DECLARATION,
+		"initializer binary operator",
+		.[DECLARATION_SIZE, LITERAL_SIZE, LITERAL_SIZE]
+	);
+}
+
+test_parser_directive_call_node_block_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	IDENT_SIZE :: size_of(Parser.Parser_Ident);
+	test_parser_later_declaration_node_block_failure("first :: 42;\n#procedure_of_call target();\n", .PROCEDURE_CALL, "call callee");
+	test_parser_later_declaration_node_block_failure(
+		"first :: 42;\n#procedure_of_call target();\n",
+		.PROCEDURE_CALL,
+		"call node",
+		.[IDENT_SIZE]
+	);
+
+	test_parser_later_declaration_node_block_failure(
+		"first :: 42;\n#procedure_of_call target(value = 1);\n",
+		.PROCEDURE_CALL,
+		"call argument name",
+		.[IDENT_SIZE]
+	);
+
+	test_parser_later_declaration_node_block_failure(
+		"first :: 42;\n#procedure_of_call target(,, arena);\n",
+		.PROCEDURE_CALL,
+		"call context modification",
+		.[IDENT_SIZE]
+	);
+
+	test_parser_later_declaration_node_block_failure(
+		"first :: 42;\n#import \"Basic\"();\n",
+		.DIRECTIVE_IMPORT,
+		"import module parameter call",
+		.[size_of(Parser.Parser_Directive_Import)]
+	);
+}
+
+test_parser_primary_postfix_node_block_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	DECL :: size_of(Parser.Parser_Declaration);
+	IDENT :: size_of(Parser.Parser_Ident);
+	LITERAL :: size_of(Parser.Parser_Literal);
+	POINTER_INFO :: size_of(Code_Pointer_Literal_Info);
+	TYPE_INST :: size_of(Parser.Parser_Type_Instantiation);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: \"text\";\n", .DECLARATION, "primary string", .[DECL]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: true;\n", .DECLARATION, "primary boolean", .[DECL]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: null;\n", .DECLARATION, "primary null info", .[DECL]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: null;\n", .DECLARATION, "primary null literal", .[DECL, POINTER_INFO]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: context;\n", .DECLARATION, "primary context", .[DECL]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: items[0];\n", .DECLARATION, "postfix index", .[DECL, IDENT, LITERAL]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: pointer.*;\n", .DECLARATION, "postfix dereference", .[DECL, IDENT]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: item.field;\n", .DECLARATION, "postfix member", .[DECL, IDENT, IDENT]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: item.(s64);\n", .DECLARATION, "postfix cast", .[DECL, IDENT, IDENT, TYPE_INST]);
+}
+
+test_parser_aggregate_literal_node_block_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	DECL :: size_of(Parser.Parser_Declaration);
+	IDENT :: size_of(Parser.Parser_Ident);
+	LITERAL :: size_of(Parser.Parser_Literal);
+	ARRAY_INFO :: size_of(Parser.Parser_Array_Literal_Info);
+	STRUCT_INFO :: size_of(Parser.Parser_Struct_Literal_Info);
+	ARRAY_SOURCE :: "first :: 42;\nsecond :: s64.[1];\n";
+	STRUCT_SOURCE :: "first :: 42;\nsecond :: T.{};\n";
+	test_parser_later_declaration_node_block_failure(ARRAY_SOURCE, .DECLARATION, "array literal", .[DECL, IDENT, LITERAL]);
+	test_parser_later_declaration_node_block_failure(ARRAY_SOURCE, .DECLARATION, "array info", .[DECL, IDENT, LITERAL, LITERAL]);
+	test_parser_later_declaration_node_block_failure(ARRAY_SOURCE, .DECLARATION, "array element type", .[DECL, IDENT, LITERAL, LITERAL, ARRAY_INFO]);
+	test_parser_later_declaration_node_block_failure(STRUCT_SOURCE, .DECLARATION, "struct info", .[DECL, IDENT, LITERAL]);
+	test_parser_later_declaration_node_block_failure(STRUCT_SOURCE, .DECLARATION, "struct literal type", .[DECL, IDENT, LITERAL, STRUCT_INFO]);
+}
+
+test_parser_type_node_block_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	DECL :: size_of(Parser.Parser_Declaration);
+	IDENT :: size_of(Parser.Parser_Ident);
+	TYPE_INST :: size_of(Parser.Parser_Type_Instantiation);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond: s64;\n", .DECLARATION, "type expression", .[DECL]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond: s64;\n", .DECLARATION, "type wrapper", .[DECL, IDENT]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond: *s64;\n", .DECLARATION, "type pointer", .[DECL, IDENT, TYPE_INST]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond: [4]s64;\n", .DECLARATION, "type array", .[DECL]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond: [4]s64;\n", .DECLARATION, "type dimension", .[DECL, TYPE_INST]);
+}
+
+test_parser_procedure_header_node_block_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	DECL :: size_of(Parser.Parser_Declaration);
+	SCOPE :: size_of(Parser.Parser_Lexical_Scope);
+	HEADER :: size_of(Parser.Parser_Procedure_Header);
+	SOURCE :: "first :: 42;\nsecond :: (value: s64) -> s64;\n";
+	test_parser_later_declaration_node_block_failure(SOURCE, .DECLARATION, "procedure scope", .[DECL]);
+	test_parser_later_declaration_node_block_failure(SOURCE, .DECLARATION, "procedure header", .[DECL, SCOPE]);
+	test_parser_later_declaration_node_block_failure(SOURCE, .DECLARATION, "procedure parameter", .[DECL, SCOPE, HEADER]);
+	BODY :: size_of(Parser.Parser_Procedure_Body);
+	BODY_SOURCE :: "first :: 42;\nsecond :: () {}\n";
+	test_parser_later_declaration_node_block_failure(BODY_SOURCE, .DECLARATION, "procedure body", .[DECL, SCOPE, HEADER]);
+	test_parser_later_declaration_node_block_failure(BODY_SOURCE, .DECLARATION, "procedure body scope", .[DECL, SCOPE, HEADER, BODY]);
+	test_parser_later_declaration_node_block_failure(BODY_SOURCE, .DECLARATION, "procedure body block", .[DECL, SCOPE, HEADER, BODY, SCOPE]);
+}
+
+test_parser_aggregate_definition_node_block_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	DECL :: size_of(Parser.Parser_Declaration);
+	SCOPE :: size_of(Parser.Parser_Lexical_Scope);
+	STRUCT :: size_of(Parser.Parser_Struct);
+	ENUM :: size_of(Parser.Parser_Enum);
+	BLOCK :: size_of(Parser.Parser_Block);
+	STRUCT_SOURCE :: "first :: 42;\nsecond :: struct { field: s64; }\n";
+	ENUM_SOURCE :: "first :: 42;\nsecond :: enum { Member; }\n";
+	test_parser_later_declaration_node_block_failure(STRUCT_SOURCE, .DECLARATION, "aggregate scope", .[DECL]);
+	test_parser_later_declaration_node_block_failure(STRUCT_SOURCE, .DECLARATION, "aggregate struct", .[DECL, SCOPE]);
+	test_parser_later_declaration_node_block_failure(STRUCT_SOURCE, .DECLARATION, "aggregate member scope", .[DECL, SCOPE, STRUCT]);
+	test_parser_later_declaration_node_block_failure(STRUCT_SOURCE, .DECLARATION, "aggregate member block", .[DECL, SCOPE, STRUCT, SCOPE]);
+	test_parser_later_declaration_node_block_failure(STRUCT_SOURCE, .DECLARATION, "aggregate member declaration", .[DECL, SCOPE, STRUCT, SCOPE, BLOCK]);
+	test_parser_later_declaration_node_block_failure(ENUM_SOURCE, .DECLARATION, "aggregate enum", .[DECL, SCOPE]);
+	test_parser_later_declaration_node_block_failure(ENUM_SOURCE, .DECLARATION, "aggregate enum member", .[DECL, SCOPE, ENUM, SCOPE, BLOCK]);
+}
+
+test_parser_statement_node_block_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	DECL :: size_of(Parser.Parser_Declaration);
+	SCOPE :: size_of(Parser.Parser_Lexical_Scope);
+	HEADER :: size_of(Parser.Parser_Procedure_Header);
+	BODY :: size_of(Parser.Parser_Procedure_Body);
+	BLOCK :: size_of(Parser.Parser_Block);
+	IF_NODE :: size_of(Parser.Parser_If);
+	LITERAL :: size_of(Parser.Parser_Literal);
+	RET :: size_of(Parser.Parser_Return);
+	FOR_NODE :: size_of(Parser.Parser_For);
+	IDENT :: size_of(Parser.Parser_Ident);
+	CASE_NODE :: size_of(Parser.Parser_Case);
+	RETURN_SOURCE :: "first :: 42;\nsecond :: () { if true then return; }\n";
+	FOR_SOURCE :: "first :: 42;\nsecond :: () { for value, index: 0..1 {} }\n";
+	SWITCH_SOURCE :: "first :: 42;\nsecond :: () { if 1 == { case 1; return; } }\n";
+	test_parser_later_declaration_node_block_failure(RETURN_SOURCE, .DECLARATION, "statement if", .[DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK]);
+	test_parser_later_declaration_node_block_failure(RETURN_SOURCE, .DECLARATION, "statement return", .[DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK, IF_NODE, LITERAL]);
+	test_parser_later_declaration_node_block_failure(RETURN_SOURCE, .DECLARATION, "statement singleton", .[DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK, IF_NODE, LITERAL, RET]);
+	test_parser_later_declaration_node_block_failure(FOR_SOURCE, .DECLARATION, "statement for", .[DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK]);
+	test_parser_later_declaration_node_block_failure(FOR_SOURCE, .DECLARATION, "statement for index", .[DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK, FOR_NODE, IDENT]);
+	test_parser_later_declaration_node_block_failure(SWITCH_SOURCE, .DECLARATION, "statement case", .[DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK, IF_NODE, LITERAL, SCOPE, BLOCK]);
+	test_parser_later_declaration_node_block_failure(
+		SWITCH_SOURCE,
+		.DECLARATION,
+		"statement case body",
+		.[DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK, IF_NODE, LITERAL, SCOPE, BLOCK, CASE_NODE, LITERAL, SCOPE]
+	);
+}
+
+test_parser_assembly_and_expression_node_block_failures :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	DECL :: size_of(Parser.Parser_Declaration);
+	SCOPE :: size_of(Parser.Parser_Lexical_Scope);
+	HEADER :: size_of(Parser.Parser_Procedure_Header);
+	BODY :: size_of(Parser.Parser_Procedure_Body);
+	BLOCK :: size_of(Parser.Parser_Block);
+	ASM :: size_of(Parser.Parser_Asm);
+	STATEMENT :: size_of(Parser.Parser_Asm_Statement);
+	INSTRUCTION :: size_of(Parser.Parser_Asm_Instruction);
+	IDENT :: size_of(Parser.Parser_Ident);
+	RUN :: size_of(Parser.Parser_Directive_Run);
+	ASM_SOURCE :: "first :: 42;\nsecond :: () { #asm { mov dst, 1; } }\n";
+	ARROW_SOURCE :: "first :: 42;\nsecond :: #run -> s64 { return 1; };\n";
+	test_parser_later_declaration_node_block_failure(
+		ASM_SOURCE,
+		.DECLARATION,
+		"assembly statement",
+		.[DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK, ASM]
+	);
+
+	test_parser_later_declaration_node_block_failure(
+		ASM_SOURCE,
+		.DECLARATION,
+		"assembly operand",
+		.[DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK, ASM, STATEMENT, INSTRUCTION, IDENT]
+	);
+
+	test_parser_later_declaration_node_block_failure(
+		ARROW_SOURCE,
+		.DECLARATION,
+		"arrow header",
+		.[DECL, RUN, SCOPE]
+	);
+
+	test_parser_later_declaration_node_block_failure(
+		"first :: 42;\n#procedure_of_call target(value = 1);\n",
+		.PROCEDURE_CALL,
+		"call argument expression",
+		.[IDENT, IDENT]
+	);
+}
+
+test_parser_owner_allocation_sweep :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	push_allocator(spy_allocate, *allocation_ledger);
+	DECLARATION :: "main :: () { if 1 == { case 1; return; } #asm { mov dst, 1; } }\n";
+	DECLARATION_COUNT :: 192;
+	FILENAME :: "parser_allocation_sweep.jai";
+	source_bytes: [DECLARATION.count * DECLARATION_COUNT]u8;
+	for 0..DECLARATION_COUNT - 1 {
+		memcpy(source_bytes.data + it * DECLARATION.count, DECLARATION.data, DECLARATION.count);
+	}
+
+	source: string = xx source_bytes;
+	before := allocation_ledger.allocation_attempts;
+	owner := Service.try_own_parse(source, FILENAME);
+	assert(owner && owner.parsed.status == .COMPLETE);
+	allocation_count := allocation_ledger.allocation_attempts - before;
+	assert(allocation_count > 5);
+	assert(owner.parsed.node_pool.current_memblock.next && owner.storage.current_memblock.next);
+	Service.release_owned_syntax(owner);
+	assert_no_owned_allocations();
+
+	for ordinal: 1..allocation_count {
+		allocation_ledger.fail_allocation_at = allocation_ledger.allocation_attempts + ordinal;
+		owner = Service.try_own_parse(source, FILENAME);
+		assert(!owner && allocation_ledger.allocation_attempts >= allocation_ledger.fail_allocation_at, "Allocation % of %", ordinal, allocation_count);
+		allocation_ledger.fail_allocation_at = 0;
+		assert_no_owned_allocations();
+	}
+
+	owner = Service.try_own_parse(source, FILENAME);
+	assert(owner && owner.parsed.status == .COMPLETE);
+	assert(owner.parsed.root.(*Parser.Parser_Block).statements.count == DECLARATION_COUNT);
+	assert(owner.source == source && owner.filename == FILENAME);
+	Service.release_owned_syntax(owner);
+	assert_no_owned_allocations();
+	print("X5 parser owner allocation sweep (% allocations) failure/cleanup/retry PASS\n", allocation_count);
+}
+
+test_worker_later_node_block_failure :: () {
+	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+	STATEMENT :: "#placeholder entry;\n";
+	COUNT :: POOL_BUCKET_SIZE_DEFAULT / size_of(Parser.Parser_Placeholder) + 1;
+	source := alloc_string(COUNT * STATEMENT.count);
+	defer free(source);
+
+	for 0..COUNT-1 {
+		memcpy(source.data + it * STATEMENT.count, STATEMENT.data, STATEMENT.count);
+	}
+
+	failure_ordinal: s64;
+	for bool.[false, true] {
+		reject := it;
+		fixture := open("X5-worker-later-node-block");
+		session := fixture.session;
+		probe: Node_Block_Probe;
+		before: s64;
+		Service.arm_pause(session, .SELECTED);
+		Service.arm_pause(session, .PUBLICATION);
+		ticket := submit(fixture, source);
+		assert(Service.await_pause(session, .SELECTED));
+		Service.with_lock(
+			*allocation_ledger.gate,
+			#code {
+				before = allocation_ledger.allocation_attempts;
+				if reject {
+					allocation_ledger.fail_allocation_at = before + failure_ordinal;
+				} else {
+					allocation_ledger.node_block_probe = *probe;
+				}
+			}
+		);
+
+		Service.resume_pause(session, .SELECTED);
+		assert(Service.await_pause(session, .PUBLICATION));
+		Service.with_lock(
+			*allocation_ledger.gate,
+			#code {
+				allocation_ledger.node_block_probe = null;
+				if reject {
+					assert(allocation_ledger.allocation_attempts == before + failure_ordinal);
+					allocation_ledger.fail_allocation_at = 0;
+				}
+			}
+		);
+
+		mailbox := Service.last_mailbox(session);
+		assert(mailbox.ok == !reject && mailbox.syntax.count == 1);
+		owner := mailbox.syntax[0].owner;
+		if reject {
+			assert(!owner);
+		} else {
+			assert(!!owner);
+			pool := *owner.parsed.node_pool;
+			later_block := pool.used_memblocks;
+			assert(later_block && later_block != pool.first_used_memblock && later_block.next == pool.first_used_memblock);
+			for 0..probe.count-1 {
+				entry := probe.entries[it];
+				if entry.memory.(*u8) + size_of(Service.Owned_Allocation) == later_block.(*u8) {
+					failure_ordinal = entry.ordinal - before;
+					break;
+				}
+			}
+
+			assert(failure_ordinal > 6);
+		}
+
+		Service.resume_pause(session, .PUBLICATION);
+		if reject {
+			observation := await(fixture, ticket);
+			assert(observation.update.kind == .FAILED && !observation.update.world_identity.count);
+			assert(observation.update.failure.stage == .PARSER && observation.update.failure.code == .RESOURCE_LIMIT);
+			Service.free_observation(*observation);
+			release(fixture, ticket);
+			ticket = submit(fixture, source);
+		}
+
+		world := world_of(fixture, ticket);
+		release(fixture, world);
+		release(fixture, ticket);
+		close(fixture);
+		assert_no_owned_allocations();
+	}
+
+	print("X5 worker later parser node block rejection/no publication/cleanup/retry PASS\n");
+}
+
 test_worker_syntax_backing_failure :: (failure_ordinal: s64) {
 	fixture := open(tprint("X5-worker-syntax-backing-%", failure_ordinal));
 	session := fixture.session;
@@ -22329,8 +22915,52 @@ main :: () {
 			test_worker_syntax_backing_failure(it);
 		}
 		test_parser_materialisation_failures();
+		test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: 43;\n");
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#placeholder second;\n", last_kind = .PLACEHOLDER);
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#scope_file\n", last_kind = .DIRECTIVE_SCOPE);
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#through;\n", last_kind = .DIRECTIVE_THROUGH);
+		test_parser_later_declaration_node_block_failure("first :: 42;\nusing alias;\n", last_kind = .USING);
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#add_context token: string;\n", last_kind = .DIRECTIVE_ADD_CONTEXT);
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#overlay (value) bits: u64;\n", last_kind = .DIRECTIVE_OVERLAY);
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#modify {}\n", last_kind = .DIRECTIVE_MODIFY);
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#module_parameters();\n", last_kind = .DIRECTIVE_MODULE_PARAMETERS);
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#assert true;\n", last_kind = .DIRECTIVE_RUN);
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#load \"local.jai\";\n", last_kind = .DIRECTIVE_LOAD);
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#bytes source;\n", last_kind = .DIRECTIVE_BYTES);
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#procedure_name(target);\n", last_kind = .DIRECTIVE_PROCEDURE_NAME);
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#wildcard;\n", last_kind = .DIRECTIVE_WILDCARD);
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#exists(value, ready);\n", last_kind = .DIRECTIVE_EXISTS);
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#import \"Basic\";\n", last_kind = .DIRECTIVE_IMPORT);
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#poke_name Module Renamed;\n", last_kind = .DIRECTIVE_POKE_NAME);
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#library \"User32\";\n", last_kind = .DIRECTIVE_LIBRARY);
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#Context;\n", .DIRECTIVE_CONTEXT_TYPE, "#Context");
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#char \"A\";\n", .LITERAL, "#char");
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#this;\n", .DIRECTIVE_THIS, "#this");
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#filepath;\n", .LITERAL, "#filepath");
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#caller_code;\n", .DIRECTIVE_CODE, "#caller_code");
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#caller_location;\n", .DIRECTIVE_LOCATION, "#caller_location");
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#code { local := 1; };\n", .DIRECTIVE_CODE, "#code");
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#run { local := 1; }\n", .DIRECTIVE_RUN, "#run");
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#insert body;\n", .DIRECTIVE_INSERT, "#insert");
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#bake_arguments specialize(value);\n", .DIRECTIVE_BAKE, "#bake_arguments");
+		test_worker_later_node_block_failure();
+		test_parser_compound_node_block_failures();
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#if true { inner :: 1; }\n", .IF, "#if");
+		test_parser_directive_child_node_block_failures();
+		test_parser_directive_block_entry_failures();
+		test_parser_directive_call_node_block_failures();
+		test_parser_initializer_node_block_failures();
+		test_parser_primary_postfix_node_block_failures();
+		test_parser_aggregate_literal_node_block_failures();
+		test_parser_type_node_block_failures();
+		test_parser_procedure_header_node_block_failures();
+		test_parser_aggregate_definition_node_block_failures();
+		test_parser_statement_node_block_failures();
+		test_parser_assembly_and_expression_node_block_failures();
+		test_parser_owner_allocation_sweep();
 		test_parser_interned_identifier_backing_failures();
 		test_parser_lexer_payload_failures();
+		test_parser_formatted_lexer_diagnostic_failure();
 		test_parser_recovery_backing_failures();
 		test_parser_file_metadata_backing_failures();
 		test_parser_lexical_backing_failures();

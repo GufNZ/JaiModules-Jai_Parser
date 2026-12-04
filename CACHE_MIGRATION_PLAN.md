@@ -532,8 +532,37 @@ Exit: user decision recorded.
 					- [x] Check initial intern table backing and later growth before rehashing.
 					Reject initial and later growth for both assembly lists and the intern table, plus the canonical spelling copy.
 					Verify cleanup and complete retries, including canonical pointer identity after rehashing.
-					- [ ] Make remaining lexer-side temporary allocations, other service pool growth, and later parser node-pool growth recoverable.
-					Qualify later node-pool failure after the parser has built a partial tree.
+						- [x] Remove temporary-allocator growth from prepared lexer diagnostic formatting.
+							Format into the inline builder buffer and fail the prepared parse rather than grow that buffer.
+							Reject the retained formatted message copy, verify cleanup, and retry with matching diagnostic text.
+						- [x] Qualify later block growth in both service-owned parse pools.
+							Sweep every allocation in a 192-declaration `try_own_parse` workload with nested switch and assembly statements.
+							Both pools grow beyond their first block.
+							Each of the 24 observed rejections returns no owner, clears the allocation ledger, and allows a complete same-source retry.
+					- [x] Check prepared root-scope, file-root, and plain top-level declaration node allocation.
+					- [x] Reject a later block at a plain top-level declaration, preserving the completed declaration prefix and permitting a same-configuration retry.
+					- [x] Check top-level `#placeholder` node allocation and verify later-block rejection, prefix preservation, and same-configuration retry.
+					- [x] Check prepared top-level scope, `#through`, `using`, `#add_context`, `#overlay`, `#modify`, `#module_parameters`, and `#assert` node allocation.
+					  Reject the second block at each builder, retain the first declaration and source text, and retry with the same block size.
+					- [x] Check prepared top-level `#load`, `#bytes`, `#procedure_name`, `#wildcard`, `#exists`, `#import`, `#poke_name`, and `#library` node allocation.
+					  Reject the second block at each builder, retain the first declaration and source text, and retry with the same block size.
+					Verify the `#wildcard` index remains `-1` on retry.
+					- [x] Check prepared top-level `#Context`, `#char`, `#this`, `#filepath`, `#caller_code`, location directives, `#code`, and `#run` node allocation.
+					  Reject the second block at each builder, retain the first declaration and source text, and retry with the same block size.
+					- [x] Check prepared top-level `#insert`, the shared `#bake` builder and static `#if` node allocation.
+					- [x] Check both identifier targets, the compound wrapper, comma-list wrapper, and declaration properties of a prepared top-level compound declaration.
+					Reject each allocation independently.
+					- [x] Propagate checked allocation into the immediate declaration children of `#add_context`, `#overlay`, and `#code`, and the `using` child of `#overlay`.
+					- [x] Propagate node-pool failure through nested and remaining special declaration builders and other direct node-pool users on the prepared path.
+						- [x] Check braced block and lexical-scope allocations reached from prepared top-level `#code`, `#run`, `#modify`, `#module_parameters`, and static `#if`.
+						Reject each allocation independently and verify that no child scope remains attached on failure.
+						- [x] Extend checked block and lexical-scope allocation to remaining nested routes, including singleton and case blocks.
+						- [x] Propagate allocation rejection through primary, postfix, and binary expressions, including recursive call arguments and `#procedure_of_call`.
+						- [x] Check procedure and arrow headers, aggregate definitions and literals, declaration metadata, statement owners, and assembly records.
+						Independently reject later rollover at nested builders, retain the earlier declaration and original source, and retry at the same block size.
+						Edit-reuse cloning and ordinary parser entrypoints remain outside the checked service path.
+					- [x] Qualify later node-pool rejection through service publication, including cleanup and retry.
+					The real-worker fixture identifies the second node-pool block by address, rejects that allocation, and verifies `PARSER` / `RESOURCE_LIMIT`, no publication, and a successful same-source retry.
 					- [x] Check node and helper record array allocation after discovery.
 					- [x] Check child-discovery queue growth and stop queueing during output emission.
 					A wide compound fixture rejects three distinct backing requests, returns `RESOURCE_LIMIT`, restores the live parser-owner allocation baseline and retries with the same owner.
@@ -592,7 +621,7 @@ Exit: user decision recorded.
 			- [x] Check the provider namespace key allocation.
 			- [x] Check the epoch-bound host authority key allocation.
 			- [x] Check the `Harness_Host` envelope allocation.
-			- [x] Check the `Service` envelope allocation before initializing its directory.
+			- [x] Check the `Service` envelope allocation before initialising its directory.
 			- [x] Check the service incarnation key allocation.
 			- [x] Check the service clock key allocation.
 			Each rejection returns `SESSION_REJECTED` / `RESOURCE_EXHAUSTED` and releases partial staging.
@@ -611,7 +640,9 @@ Exit: user decision recorded.
 			- [x] Stage both the binding record and retained path bytes before appending an event.
 			- [x] Check source revision keys, observation tokens, confirmation keys, and disk content backing.
 			- [x] Check backing for both UTF-16LE and POSIX-byte path encoders.
-			Registry faults issue no ticket or frontier change.  Event faults restore the prior event and context counts, release private payloads, and permit retry.  An existing file with rejected backing is not reported absent.
+			Registry faults issue no ticket or frontier change.
+			Event faults restore the prior event and context counts, release private payloads, and permit retry.
+			An existing file with rejected backing is not reported absent.
 		- [x] Make private `open_session` workspace and initial provider construction recoverable.
 			- [x] Check the session workspace copy.
 			- [x] Check the `Provider_Model` allocation.

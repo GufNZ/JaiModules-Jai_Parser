@@ -428,8 +428,10 @@ Hex_Digit_Type :: enum u8 {
 }
 
 copy_identifier_name :: (lexer: *Lexer, name: string, source_name: string) -> Table_String {
-	_, copied := try_copy_lexer_text(lexer.materialisation_backing, name);//QUESTION: why is this unchecked?
-	return copied.(Table_String);
+	ok, copied := try_copy_lexer_text(lexer.materialisation_backing, name);
+	return ifx ok
+		then copied.(Table_String)
+		else xx "";
 }
 
 intern_identifier :: (lexer: *Lexer, name: string, source_name: string) -> Table_String {
@@ -558,13 +560,28 @@ peek_next_character :: (lexer: *Lexer) -> s16 {
 }
 
 
+format_checked_lexer_message :: (backing: *Materialisation_Backing, builder: *String_Builder, format: string, arguments: []Any) -> string {
+	if backing.failed {
+		return "";
+	}
+
+
+	builder.allocator.proc = (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {
+		return null;
+	};
+	if !print_to_builder(builder, format, ..arguments) {
+		backing.failed = true;
+		return "";
+	}
+
+
+	buffer := get_base_buffer(builder);
+	return .{data = get_buffer_data(buffer), count = buffer.count};
+}
+
 report_parse_error :: (lexer: *Lexer, format: string, arguments: ..Any) {
 	if lexer.error_callback {
-		message := ifx arguments.count
-			then tprint(format, ..arguments)
-			else format;
-
-		lexer.error_callback(lexer, message, lexer.current_line_number, lexer.current_character_index);
+		deliver_lexer_error(lexer, lexer.current_line_number, lexer.current_character_index, format, arguments);
 	} else {
 		log(format, ..arguments);
 		log("...at line %, character %.\n", lexer.current_line_number, lexer.current_character_index);
@@ -575,11 +592,7 @@ report_parse_error :: (lexer: *Lexer, format: string, arguments: ..Any) {
 
 report_parse_error :: (lexer: *Lexer, token: *Token, format: string, arguments: ..Any) {
 	if lexer.error_callback {
-		message := ifx arguments.count
-			then tprint(format, ..arguments)
-			else format;
-
-		lexer.error_callback(lexer, message, token.l0, token.c0);
+		deliver_lexer_error(lexer, token.l0, token.c0, format, arguments);
 	} else {
 		log(format, ..arguments);
 		log("...at line %, character %.\n", token.l0, token.c0);
@@ -588,8 +601,37 @@ report_parse_error :: (lexer: *Lexer, token: *Token, format: string, arguments: 
 	lexer.reported_error = true;
 } @PrintLike
 
+deliver_lexer_error :: (lexer: *Lexer, line: s32, column: s32, format: string, arguments: []Any) {
+	backing := lexer.materialisation_backing;
+	if backing && arguments.count {
+		builder: String_Builder;
+		message := format_checked_lexer_message(backing, *builder, format, arguments);
+		if !backing.failed {
+			lexer.error_callback(lexer, message, line, column);
+		}
+	} else {
+		message := ifx arguments.count
+			then tprint(format, ..arguments)
+			else format;
+
+		lexer.error_callback(lexer, message, line, column);
+	}
+}
+
 report_detail :: (lexer: *Lexer, format: string, arguments: ..Any) {
 	if lexer.detail_callback {
+		backing := lexer.materialisation_backing;
+		if backing && arguments.count {
+			builder: String_Builder;
+			message := format_checked_lexer_message(backing, *builder, format, arguments);
+			if !backing.failed {
+				lexer.detail_callback(lexer, message);
+			}
+
+			return;
+		}
+
+
 		message := ifx arguments.count
 			then tprint(format, ..arguments)
 			else format;
