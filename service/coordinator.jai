@@ -290,11 +290,12 @@ World :: struct {
 }
 
 Query_Result :: struct {
-	identity:	Result_ID;
-	world:		*World;
-	member:		s64;
-	kind:		Query_Kind;
-	references:	s64;
+	next_retired:	*Query_Result;
+	identity:		Result_ID;
+	world:			*World;
+	member:			s64;
+	kind:			Query_Kind;
+	references:		s64;
 }
 
 Result_Description :: struct {
@@ -315,7 +316,8 @@ Result_Description :: struct {
 }
 
 Operation :: struct {
-	identity: Operation_ID;
+	next_retired:	*Operation;
+	identity:		Operation_ID;
 	using payload: union kind: enum u8 {
 		UPDATE;
 		QUERY;
@@ -413,6 +415,7 @@ Session :: struct {
 	// Owning service and allocator state for session-owned storage:
 	service:				*Service;
 	heap:					Owned_Heap;
+	source_quota:			Source_Byte_Quota;
 
 	// Session state lock, change notification, and native worker handles:
 	gate:					Mutex;
@@ -456,6 +459,8 @@ Session :: struct {
 	retired_output_tail:	*Retired_Output;
 	retired_source_head:	*Source_Backing;
 	retired_source_tail:	*Source_Backing;
+	retired_operations:		*Operation;
+	retired_results:		*Query_Result;
 	// References queued for completion delivery:
 	completions:			[..]Slot_Reference;
 
@@ -654,6 +659,12 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 	}
 
 
+	owned_limit := limits.values[Limit_Name.OWNED_BYTES];
+	if owned_limit < size_of(Session) {
+		return false, .{}, limit(.OWNED_BYTES);
+	}
+
+
 	storage_ok, storage := try_output_array(service.allocator, 1, Session);
 	if !storage_ok {
 		return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
@@ -664,6 +675,8 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 	session.* = .{};
 	session.heap.service = service;
 	session.heap.delegate = service.allocator;
+	session.heap.byte_limit = owned_limit;
+	session.heap.charged_bytes = size_of(Session);
 	init(*session.heap.gate);
 	identity_ok, identity := try_session_identity(owner_allocator(session), service.incarnation.namespace, owner_token);
 	if !identity_ok {
@@ -680,6 +693,8 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 	use_owner_memory(session);
 	init(*session.gate);
 	init(*session.changed);
+	init(*session.source_quota.gate);
+	session.source_quota.limit = limits.values[Limit_Name.RETAINED_SOURCE_BYTES];
 	#if TEST_HOOKS {
 		for * session.pauses {
 			init(*it.arrived);
@@ -810,20 +825,59 @@ describe_session :: (service: *Service, handle: Handle(.SESSION)) -> (ok: bool, 
 
 	use_owner_memory(session);
 
-	snapshot_ok, snapshot := try_describe(session, context.allocator);
-	if !snapshot_ok {
-		return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+	owner := context.allocator;
+	allocator := output_allocator();
+	storage: Description_Storage;
+	snapshot: Session_Description;
+	ok: bool;
+	output: Session_Description;
+	while true {
+		storage.used = 0;
+		measured := try_describe(session, .{}, *storage);
+		required := storage.used;
+		if measured && required <= storage.bytes.count {
+			storage.used = 0;
+			scratch := Allocator.{proc = description_storage_allocate, data = *storage};
+			ok, snapshot = try_describe(session, scratch);
+			assert(ok && storage.used == required);
+			break;
+		}
+
+
+		unlock(
+			*session.gate,
+			#code {
+				free(storage.bytes.data,, owner);
+				storage.bytes = .[];
+				ok = false;
+				if measured {
+					ok, storage.bytes = try_output_array(owner, required, u8);
+				}
+			}
+		);
+
+		if !validate_session(session, handle) || !ok {
+			unlock(
+				*session.gate,
+				#code {
+					free(storage.bytes.data,, owner);
+				}
+			);
+			if !validate_session(session, handle) {
+				return false, .{}, stale(.SESSION);
+			}
+
+
+			return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		}
 	}
 
 
-	allocator := output_allocator();
-	ok: bool;
-	output: Session_Description;
 	unlock(
 		*session.gate,
 		#code {
 			ok, output = try_output_description(allocator, snapshot);
-			free_description(*snapshot);
+			free(storage.bytes.data,, owner);
 		}
 	);
 
@@ -1368,7 +1422,8 @@ submit_source_batch_attempt :: (
 					path_allocator,
 					commit_allocator,
 					frontier_allocator,
-					metadata_allocator
+					metadata_allocator,
+					*session.source_quota
 				);
 
 				if ok && need_transfer {
@@ -2693,66 +2748,78 @@ drain_completions :: (service: *Service, handle: Handle(.SESSION), maximum: u64)
 	}
 
 
-	ready: s64;
-	for session.completions {
-		if ready == xx maximum {
-			break;
-		}
-
-		registration := live_registration(session, it);
-		if registration && !registration.delivered {
-			ready += 1;
-		}
-	}
-
 	owner := owner_allocator(session);
-	snapshot_ok, snapshots := try_output_array(owner, ready, Completion_Record);
-	if !snapshot_ok {
-		return false, .[], .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
-	}
-
+	storage: Description_Storage;
+	snapshots: []Completion_Record;
 	allocator := output_allocator();
 	records: []Completion_Record;
 	returned: s64;
 	defer {
-		release_drain_copies(session, snapshots, records, returned, allocator);
+		release_drain_copies(session, storage.bytes, records, returned, allocator);
 	}
 
-	filled: s64;
-	for session.completions {
-		if filled == ready {
-			break;
+	while true {
+		ready: s64;
+		for session.completions {
+			if ready == xx maximum {
+				break;
+			}
+
+
+			registration := live_registration(session, it);
+			if registration && !registration.delivered {
+				ready += 1;
+			}
 		}
 
-
-		registration := live_registration(session, it);
-		if !registration || registration.delivered {
-			continue;
-		}
-
-
-		snapshot := *snapshots[filled];
-		snapshot.registration = .{
-			session = session.identities.session,
-			slot = it.slot,
-			generation = it.generation,
-			owner_service = service,
-			owner_token = session.registry.owner_token,
-		};
-
-		snapshot_ok, snapshot.observation = try_output_observation(owner, registration.observation);
+		storage.used = 0;
+		snapshot_ok := fill_drain_snapshot(session, ready, *storage, measuring = true);
 		if !snapshot_ok {
 			return false, .[], .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
 		}
 
-		filled += 1;
+
+		required := storage.used;
+		if required <= storage.bytes.count {
+			storage.used = 0;
+			snapshot_ok, snapshots = fill_drain_snapshot(session, ready, *storage);
+			assert(snapshot_ok && storage.used == required);
+			break;
+		}
+
+
+		unlock(
+			*session.gate,
+			#code {
+				free(storage.bytes.data,, owner);
+				snapshot_ok, storage.bytes = try_output_array(owner, required, u8);
+			}
+		);
+
+		if !validate_session(session, handle) {
+			return false, .[], stale(.SESSION);
+		}
+
+
+		if !snapshot_ok {
+			return false, .[], .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		}
 	}
 
 	ok: bool;
+	keep_failed_snapshot := false;
+	#if TEST_HOOKS {
+		keep_failed_snapshot = session.faults.consume_failed_drain;
+	}
+
 	unlock(
 		*session.gate,
 		#code {
 			ok, records = try_output_records(allocator, snapshots);
+			if ok || !keep_failed_snapshot {
+				free(storage.bytes.data,, owner);
+				storage.bytes = .[];
+			}
 		}
 	);
 
@@ -2763,7 +2830,7 @@ drain_completions :: (service: *Service, handle: Handle(.SESSION), maximum: u64)
 
 	if !ok {
 		#if TEST_HOOKS {
-			if session.faults.consume_failed_drain {
+			if keep_failed_snapshot {
 				for snapshots {
 					registration := live_registration(session, .{slot = it.registration.slot, generation = it.registration.generation});
 					if registration && !registration.delivered {
@@ -2778,7 +2845,7 @@ drain_completions :: (service: *Service, handle: Handle(.SESSION), maximum: u64)
 	}
 
 	count := 0;
-	for snapshots {
+	for records {
 		reference := Slot_Reference.{slot = it.registration.slot, generation = it.registration.generation};
 		registration := live_registration(session, reference);
 		if !registration || registration.delivered {
@@ -2814,6 +2881,71 @@ drain_completions :: (service: *Service, handle: Handle(.SESSION), maximum: u64)
 
 	returned = count;
 	return true, .{data = records.data, count = count}, .{};
+}
+
+fill_drain_snapshot :: (
+	session: *Session,
+	ready: s64,
+	storage: *Description_Storage,
+	measuring := false
+) -> (ok: bool, snapshots: []Completion_Record) {
+	if !ready {
+		return true, .[];
+	}
+
+
+	scratch := Allocator.{proc = description_storage_allocate, data = storage};
+	snapshots: []Completion_Record;
+	if measuring {
+		if ready > S64_MAX / size_of(Completion_Record) || reserve_description_storage(storage, ready * size_of(Completion_Record)) < 0 {
+			return false, .[];
+		}
+	} else {
+		allocated: bool;
+		allocated, snapshots = try_output_array(scratch, ready, Completion_Record);
+		if !allocated {
+			return false, .[];
+		}
+	}
+
+
+	filled: s64;
+	for session.completions {
+		if filled == ready {
+			break;
+		}
+
+
+		registration := live_registration(session, it);
+		if !registration || registration.delivered {
+			continue;
+		}
+
+
+		ok, observation := try_output_observation(scratch, registration.observation, ifx measuring then storage);
+		if !ok {
+			return false, .[];
+		}
+
+
+		if !measuring {
+			snapshots[filled] = .{
+				registration = .{
+					session = session.identities.session,
+					slot = it.slot,
+					generation = it.generation,
+					owner_service = session.service,
+					owner_token = session.registry.owner_token,
+				},
+				observation = observation,
+			};
+		}
+
+		filled += 1;
+	}
+
+
+	return true, snapshots;
 }
 
 retain :: (service: *Service, handle: Handle($K)) -> (ok: bool, retained: Handle(K), error: Operation_Error) {
@@ -3897,9 +4029,11 @@ deliver_mailbox :: (session: *Session, mailbox: *Mailbox) -> Delivery {
 	}
 
 
+	operations: []*Operation = task.operations;
+	task.operations.count = 0;
 	if !mailbox.ok {
 		release_mailbox_output(mailbox);
-		for array_copy(task.operations,, temp) {
+		for operations {
 			finish_query(session, it, .{kind = .FAILED, failure = mailbox.failure});
 		}
 
@@ -3907,7 +4041,7 @@ deliver_mailbox :: (session: *Session, mailbox: *Mailbox) -> Delivery {
 	}
 
 
-	unconsumed := !task.operations.count;
+	unconsumed := !operations.count;
 	#if TEST_HOOKS {
 		unconsumed &&= !session.faults.keep_unconsumed_work;
 	}
@@ -3920,7 +4054,7 @@ deliver_mailbox :: (session: *Session, mailbox: *Mailbox) -> Delivery {
 
 	if !result_prepared || session.identities.result_counter.next == U64_MAX {
 		release_mailbox_output(mailbox);
-		for array_copy(task.operations,, temp) {
+		for operations {
 			finish_query(session, it, .{kind = .FAILED, failure = .{stage = .PUBLICATION, code = .RESOURCE_LIMIT}});
 		}
 
@@ -3931,7 +4065,7 @@ deliver_mailbox :: (session: *Session, mailbox: *Mailbox) -> Delivery {
 	result := new_result(session, world, task.member, .SYNTAX_DIAGNOSTICS, *result_backing);
 	world.syntax[task.member].diagnostics = mailbox.diagnostics;
 	mailbox.diagnostics = null;
-	for array_copy(task.operations,, temp) {
+	for operations {
 		if !it.terminal {
 			it.query_data.result = result;
 			result.references += 1;
@@ -4017,27 +4151,30 @@ capability :: (schema: string) -> Operation_Error {
 
 // One unit of each name, all or nothing; reports the first name without room.
 take :: (session: *Session, names: .. Limit_Name) -> bool, Limit_Name {
-	amounts := NewArray(names.count, Ledger_Amount,, temp);
+	ledger := *session.ledger;
+	pending: [LIMIT_COUNT]s64;
 	for names {
-		amounts[it_index] = .{name = it, amount = 1};
-	}
-
-	if !reserve(*session.ledger, ..amounts) {
-		for names {
-			if !reserve(*session.ledger, .{name = it, amount = 1}) {
-				return false, it;
-			}
-
-
-			release_reserved(*session.ledger, it, 1);
+		if ledger.live[it] + ledger.reserved[it] >= ledger.limits.values[it] {
+			return false, it;
 		}
 
-		return false, names[0];
+
+		pending[it] += 1;
 	}
 
 
-	for names {
-		commit_reserved(*session.ledger, it, 1);
+	for pending {
+		available := ledger.limits.values[it_index] - ledger.live[it_index] - ledger.reserved[it_index];
+		if it > available {
+			return false, names[0];
+		}
+
+
+	}
+
+
+	for pending {
+		ledger.live[it_index] += it;
 	}
 
 	return true, .VALUE_BYTES;
@@ -4104,7 +4241,7 @@ register :: (
 	return handle;
 }
 
-try_describe :: (session: *Session, allocator: Allocator) -> (bool, Session_Description) {
+try_describe :: (session: *Session, allocator: Allocator, measure: *Description_Storage = null) -> (bool, Session_Description) {
 	source := Session_Description.{
 		session_identity = session.identities.session,
 		workspace = session.workspace,
@@ -4116,7 +4253,7 @@ try_describe :: (session: *Session, allocator: Allocator) -> (bool, Session_Desc
 		store_mode = .DISABLED,
 	};
 
-	ok, description := try_output_description(allocator, source, session.provider.documents);
+	ok, description := try_output_description(allocator, source, session.provider.documents, measure);
 	return ok, description;
 }
 
@@ -4133,22 +4270,6 @@ sort_canonical :: (values: [][]u8) {
 			j -= 1;
 		}
 	}
-}
-
-new_update_operation :: (session: *Session, frontier: []u8, documents: [][]u8) -> *Operation {
-	ok, identity := issue_operation(*session.identities);
-	if !ok {
-		return null;
-	}
-
-
-	operation := New(Operation);
-	operation.identity = identity;
-	operation.kind = .UPDATE;
-	operation.update_data.frontier = frontier;
-	operation.update_data.documents = documents;
-	array_add(*session.operations, operation);
-	return operation;
 }
 
 find_candidate_world :: (session: *Session, key: []u8) -> *World {
@@ -4842,7 +4963,8 @@ release_result :: (session: *Session, result: *Query_Result) {
 	result.references -= 1;
 	if !result.references {
 		release_world(session, result.world);
-		free(result);
+		result.next_retired = session.retired_results;
+		session.retired_results = result;
 	}
 }
 
@@ -4945,8 +5067,8 @@ reap :: (session: *Session, operation: *Operation) {
 		release_world(session, operation.world);
 	}
 
-	array_free(operation.waiters);
-	free(operation);
+	operation.next_retired = session.retired_operations;
+	session.retired_operations = operation;
 }
 
 reap_all :: (session: *Session) {
@@ -4963,7 +5085,9 @@ check_stopped :: (session: *Session) {
 		|| session.cleanup_pins
 		|| session.retired_world_head
 		|| session.retired_output_head
-		|| session.retired_source_head
+        || session.retired_source_head
+		|| session.retired_operations
+		|| session.retired_results
 	) {
 		return;
 	}
@@ -5049,6 +5173,7 @@ destroy_session :: (session: *Session) {
 	}
 
 	release_owner_heap(*session.heap);
+	destroy(*session.source_quota.gate);
 	#if TEST_HOOKS {
 		atomic_add(*session.service.owned_allocations, -1);
 		atomic_add(*session.service.owned_bytes, -size_of(Session));

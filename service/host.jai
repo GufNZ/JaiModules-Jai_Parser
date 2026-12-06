@@ -30,6 +30,8 @@ Harness_Host :: struct {
 }
 
 Host_Batch :: struct {
+	open_error:     Operation_Error;
+	open_failed:    bool;
 	host:			*Harness_Host;
 	description:	Session_Description;
 	events:			[..]Document_Event;
@@ -74,13 +76,31 @@ open_harness_host :: (root: string, ceilings: Limits, minima: Limits, requested_
 		normalised.count -= 1;
 	}
 
-	directory, directory_ok := is_directory(normalised);
-	if !directory || !directory_ok {
+    if !normalised.count || find_index_from_left(normalised, 0) >= 0 {
 		return .INVALID_ROOT, null, .{};
 	}
 
 
-	authority := tprint("%1%2", HARNESS_AUTHORITY_PREFIX, normalised).([]u8);
+	root_status := host_root_status(normalised);
+	if root_status == .EXHAUSTED {
+		return .SESSION_REJECTED, null, exhausted;
+	}
+
+
+	if root_status == .INVALID {
+		return .INVALID_ROOT, null, .{};
+	}
+
+
+	authority_ok, authority_text := try_host_join(allocator, HARNESS_AUTHORITY_PREFIX, "", normalised);
+	if !authority_ok {
+		return .SESSION_REJECTED, null, exhausted;
+	}
+
+
+	defer free(authority_text.data,, allocator);
+
+	authority := authority_text.([]u8);
 	workspace_ok: bool;
 	workspace_ok, workspace = try_output_key(allocator, "harness-workspace", authority);
 	if !workspace_ok {
@@ -95,16 +115,21 @@ open_harness_host :: (root: string, ceilings: Limits, minima: Limits, requested_
 	}
 
 
-	epoch_ok, epoch := reserve_epoch(normalised, authority);
+	epoch_ok, epoch, epoch_failure := reserve_epoch(normalised, authority);
 	if !epoch_ok {
+		if epoch_failure == .RESOURCE_EXHAUSTED {
+			return .SESSION_REJECTED, null, exhausted;
+		}
+
+
 		return .EPOCH_UNAVAILABLE, null, .{};
 	}
 
 
 	epoch_bytes := epoch_bytes_le(epoch);
-	authority_ok: bool;
-	authority_ok, host_authority = try_output_key(allocator, "harness-host", authority, epoch_bytes);
-	if !authority_ok {
+	host_authority_ok: bool;
+	host_authority_ok, host_authority = try_output_key(allocator, "harness-host", authority, epoch_bytes);
+	if !host_authority_ok {
 		return .SESSION_REJECTED, null, exhausted;
 	}
 
@@ -194,10 +219,20 @@ valid_relative :: (relative: string) -> bool {
 	}
 
 
-	for split(relative, "/",, temp) {
-		if !it.count || it == "." || it == ".." {
+	start := 0;
+	for 0..relative.count {
+		if it < relative.count && relative[it] != #char "/" {
+			continue;
+		}
+
+
+		segment := slice(relative, start, it - start);
+		if !segment.count || segment == "." || segment == ".." {
 			return false;
 		}
+
+
+		start = it + 1;
 	}
 
 
@@ -206,7 +241,12 @@ valid_relative :: (relative: string) -> bool {
 
 // Snapshots the accepted frontier and tracked states the batch's expected bases come from:
 begin_batch :: (host: *Harness_Host) -> Host_Batch {
-	_, description := describe_session(host.service, host.session);
+	ok, description, error := describe_session(host.service, host.session);
+	if !ok {
+		return .{host = host, open_error = error, open_failed = true};
+	}
+
+
 	return .{host = host, description = description};
 }
 
@@ -372,6 +412,11 @@ restore_overlay :: (batch: *Host_Batch, relative: string, text: string, candidat
 }
 
 submit_batch :: (batch: *Host_Batch) -> bool, Accepted, Operation_Error {
+	if batch.open_failed {
+		return false, .{}, batch.open_error;
+	}
+
+
 	host := batch.host;
 	exhausted := Operation_Error.{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
 	ready, registered := try_stage_host_append(host.registered, batch.contexts.count);
@@ -470,19 +515,101 @@ try_host_path_value :: (spelling: string) -> (ok: bool, value: Path_Value) {
 	}
 }
 
+#scope_module
+
+try_host_join :: (allocator: Allocator, prefix: string, separator: string, suffix: string) -> (ok: bool, text: string) {
+	if separator.count > S64_MAX - prefix.count || suffix.count > S64_MAX - prefix.count - separator.count {
+		return false, "";
+	}
+
+
+	ok, bytes := try_output_array(allocator, prefix.count + separator.count + suffix.count, u8);
+	if !ok || !bytes.count {
+		return ok, "";
+	}
+
+
+	memcpy(bytes.data, prefix.data, prefix.count);
+	if separator.count {
+		memcpy(bytes.data + prefix.count, separator.data, separator.count);
+	}
+	memcpy(bytes.data + prefix.count + separator.count, suffix.data, suffix.count);
+	return true, bytes.(string);
+}
+
+#scope_file
+
+Host_Root_Status :: enum {
+	DIRECTORY;
+	INVALID;
+	EXHAUSTED;
+}
+
+host_root_status :: (path: string) -> Host_Root_Status {
+	#if EPOCH_ISSUER_SUPPORTED {
+		native := prepare_native_service_path(path);
+		if !native {
+			return .EXHAUSTED;
+		}
+
+
+		defer free(native);
+
+		#if OS == .WINDOWS {
+			attributes := GetFileAttributesW(native);
+			return ifx attributes != INVALID_FILE_ATTRIBUTES && attributes & FILE_ATTRIBUTE_DIRECTORY
+				then .DIRECTORY
+				else .INVALID;
+		} else {
+			info: stat_t;
+			return ifx stat(native, *info) == 0 && S_ISDIR(info.st_mode)
+				then .DIRECTORY
+				else .INVALID;
+		}
+	} else {
+		directory, ok := is_directory(path);
+		return ifx ok && directory
+			then .DIRECTORY
+			else .INVALID;
+	}
+}
+
 try_host_context_registration :: (host: *Harness_Host, relative: string) -> (ok: bool, registration: Context_Registration) {
+	allocator := context.allocator;
+	path_ok, absolute := try_host_join(allocator, host.root, "/", relative);
+	if !path_ok {
+		return false, .{};
+	}
+
+
+	defer free(absolute.data,, allocator);
+
     descriptor: []u8;
 	{
-		push_allocator(temp);
-		absolute := tprint("%/%", host.root, relative);
 		slash := find_index_from_right(absolute, #char "/");
 		filename_ok, filename := try_host_path_value(absolute);
-		directory_ok, directory := try_host_path_value(slice(absolute, 0, slash));
-		base_ok, base := try_host_path_value(host.root);
-		if !filename_ok || !directory_ok || !base_ok {
+		if !filename_ok {
 			return false, .{};
 		}
 
+
+		defer free(filename.code_units.data,, allocator);
+
+		directory_ok, directory := try_host_path_value(slice(absolute, 0, slash));
+		if !directory_ok {
+			return false, .{};
+		}
+
+
+		defer free(directory.code_units.data,, allocator);
+
+		base_ok, base := try_host_path_value(host.root);
+		if !base_ok {
+			return false, .{};
+		}
+
+
+		defer free(base.code_units.data,, allocator);
 
 		paths := Context_Paths.{
 			visible_filename = filename,
@@ -497,21 +624,14 @@ try_host_context_registration :: (host: *Harness_Host, relative: string) -> (ok:
 	}
 
 
-	allocator := context.allocator;
-	descriptor_ok, retained := try_output_bytes(allocator, descriptor);
-	if !descriptor_ok {
-		return false, .{};
-	}
-
-
-	identity_ok, identity := try_output_key(allocator, "context", xx SYNTAX_CONTEXT_SCHEMA, retained);
+	identity_ok, identity := try_output_key(allocator, "context", xx SYNTAX_CONTEXT_SCHEMA, descriptor);
 	if !identity_ok {
-		free(retained.data);
+		free(descriptor.data,, allocator);
 		return false, .{};
 	}
 
 
-	return true, .{identity = identity, descriptor = retained};
+	return true, .{identity = identity, descriptor = descriptor};
 }
 
 find_tracked :: (batch: *Host_Batch, relative: string) -> *Tracked_Document {
@@ -592,7 +712,7 @@ commit_host_append :: (items: *[..]$Item, staged: [..]Item) {
 // Fills the identity, base, context, binding and a fresh provider revision shared by every event kind:
 // Derive these from the batch's captured state so an event cannot silently adopt a later base.
 prepare :: (batch: *Host_Batch, relative: string) -> *Document_Event {
-	if !valid_relative(relative) {
+	if batch.open_failed || !valid_relative(relative) {
 		return null;
 	}
 
@@ -674,17 +794,15 @@ prepare :: (batch: *Host_Batch, relative: string) -> *Document_Event {
 	tracked := find_tracked_document(batch, document);
 	binding: *Document_Binding;
 	if !tracked {
-		path: Path_Value;
-		{
-			push_allocator(temp);
-			path_ok: bool;
-			path_ok, path = try_host_path_value(tprint("%/%", host.root, relative));
-			if !path_ok {
-				return null;
-			}
+		absolute_ok, absolute := try_host_join(allocator, host.root, "/", relative);
+		if !absolute_ok {
+			return null;
 		}
 
-		path_ok, units := try_output_bytes(allocator, path.code_units);
+
+		defer free(absolute.data,, allocator);
+
+		path_ok, path := try_host_path_value(absolute);
 		if !path_ok {
 			return null;
 		}
@@ -692,13 +810,12 @@ prepare :: (batch: *Host_Batch, relative: string) -> *Document_Event {
 
 		binding_ok, bindings := try_output_array(allocator, 1, Document_Binding);
 		if !binding_ok {
-			free(units.data);
+			free(path.code_units.data,, allocator);
 			return null;
 		}
 
 
 		binding = bindings.data;
-		path.code_units = units;
 		binding.* = .{document = document, absolute_path = path, provider_policy_version = HARNESS_POLICY_VERSION};
 	}
 
@@ -777,8 +894,23 @@ disk_observation :: (host: *Harness_Host, event: *Document_Event, relative: stri
 
 
 	provenance := Observation_Provenance.{provider_identity = host.provider_namespace, observation_token = observation_token};
-	path := tprint("%/%", host.root, relative);
-	file, opened := file_open(path, log_errors = false,, temp);
+	allocator := context.allocator;
+	path_ok, path := try_host_join(allocator, host.root, "/", relative);
+	if !path_ok {
+		free(observation_token.data);
+		return false, .{};
+	}
+
+
+	defer free(path.data,, allocator);
+
+    path_ready, file, opened, exists := open_host_disk_file(path);
+	if !path_ready {
+		free(observation_token.data);
+		return false, .{};
+	}
+
+
 	if opened {
 		defer file_close(*file);
 
@@ -806,13 +938,52 @@ disk_observation :: (host: *Harness_Host, event: *Document_Event, relative: stri
 	}
 
 
-	if file_exists(path) {
+	if exists {
 		free(observation_token.data);
 		return false, .{};
 	}
 
 
 	return true, disk_absent(event.source_context, provenance, event.resulting_provider_revision);
+}
+
+open_host_disk_file :: (path: string) -> (path_ready: bool, file: File, opened: bool, exists: bool) {
+	#if EPOCH_ISSUER_SUPPORTED {
+		native := prepare_native_service_path(path);
+		if !native {
+			return false, .{}, false, false;
+		}
+
+
+		defer free(native);
+
+		#if OS == .WINDOWS {
+			handle := CreateFileW(native, FILE_GENERIC_READ, FILE_SHARE_READ, null, OPEN_EXISTING, 0, null);
+			if handle != INVALID_HANDLE_VALUE {
+				return true, .{handle = handle}, true, true;
+			}
+
+
+			return true, .{}, false, GetFileAttributesW(native) != INVALID_FILE_ATTRIBUTES;
+		} else {
+			handle := fopen(native, "rb");
+			if handle {
+				return true, .{handle = handle}, true, true;
+			}
+
+
+			return true, .{}, false, access(native, 0) == 0;
+		}
+	} else {
+		file, opened := file_open(path, log_errors = false,, temp);
+		return true, file, opened, opened || file_exists(path);
+	}
+}
+
+#if OS == .WINDOWS {
+	#import "Windows";
+} else #if EPOCH_ISSUER_SUPPORTED {
+	#import "POSIX";
 }
 
 try_host_read_file :: (file: File) -> (ok: bool, bytes: []u8) {

@@ -279,12 +279,21 @@ start_workers :: (session: *Session) -> bool {
 	session.threaded = true;
 	session.compute.data = session;
 	session.reaper.data = session;
-	if !thread_init(*session.compute, compute_job, name = "Jai syntax worker") {
+	SCRATCH_BYTES :: 16384;
+	scratch_ok, scratch := try_output_array(owner_allocator(session), 2 * SCRATCH_BYTES, u8);
+	if !scratch_ok {
 		return false;
 	}
 
 
-	if !thread_init(*session.reaper, reaper_job, name = "Jai syntax reaper") {
+	compute_storage := Temporary_Storage.{data = scratch.data, size = SCRATCH_BYTES};
+	reaper_storage := Temporary_Storage.{data = scratch.data + SCRATCH_BYTES, size = SCRATCH_BYTES};
+	if !thread_init(*session.compute, compute_job, starting_storage = *compute_storage, name = "Jai syntax worker") {
+		return false;
+	}
+
+
+	if !thread_init(*session.reaper, reaper_job, starting_storage = *reaper_storage, name = "Jai syntax reaper") {
 		session.lifecycle = .DRAINING;
 		thread_start(*session.compute);
 		thread_is_done(*session.compute, -1);
@@ -338,6 +347,10 @@ compute_job :: (thread: *Thread) -> s64 {
 					*session.gate,
 					#code {
 						cleanup_owned(session);
+						#if TEST_HOOKS && CHECK_WORKER_SCRATCH {
+							assert(!context.temporary_storage.high_water_mark, "Compute delivery used SDK temporary storage.");
+						}
+
 						reset_temporary_storage();
 					}
 				);
@@ -401,23 +414,31 @@ reaper_job :: (thread: *Thread) -> s64 {
 		}
 	);
 
+	#if TEST_HOOKS && CHECK_WORKER_SCRATCH {
+		assert(!context.temporary_storage.high_water_mark, "Worker reaping used SDK temporary storage.");
+	}
+
 	return 0;
 }
 
 cleanup_owned :: (session: *Session) {
+	operations: *Operation;
+	results: *Query_Result;
 	// New retirements can queue while a detached batch is destroyed.
 	// Detach one batch under the gate and pin cleanup so shutdown cannot complete while detached objects are live:
 	push_allocator(owner_allocator(session));
-	worlds:		*World;
-	outputs:	*Retired_Output;
-	sources:	*Source_Backing;
+	worlds: *World;
+	outputs: *Retired_Output;
+	sources: *Source_Backing;
 	lock(
 		*session.gate,
 		#code {
 			worlds = session.retired_world_head;
 			outputs = session.retired_output_head;
 			sources = session.retired_source_head;
-			if !worlds && !outputs && !sources {
+			operations = session.retired_operations;
+			results = session.retired_results;
+			if !worlds && !outputs && !sources && !operations && !results {
 				check_stopped(session);
 				return;
 			}
@@ -429,6 +450,8 @@ cleanup_owned :: (session: *Session) {
 			session.retired_output_tail = null;
 			session.retired_source_head = null;
 			session.retired_source_tail = null;
+			session.retired_operations = null;
+			session.retired_results = null;
 			session.cleanup_pins += 1;
 		}
 	);
@@ -484,10 +507,23 @@ cleanup_owned :: (session: *Session) {
 		}
 	}
 
-	lock(
-		*session.gate,
-		#code {
-			session.cleanup_pins -= 1;
+	while operations {
+		operation := operations;
+		operations = operation.next_retired;
+		array_free(operation.waiters);
+		free(operation);
+	}
+
+	while results {
+		result := results;
+		results = result.next_retired;
+		free(result);
+	}
+
+    lock(
+        *session.gate,
+        #code {
+            session.cleanup_pins -= 1;
 			check_stopped(session);
 			wake_all(*session.changed);
 		}

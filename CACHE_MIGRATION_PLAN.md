@@ -394,11 +394,145 @@ Exit: user decision recorded.
 			This item depends on implementation and fault-injection qualification, not external approval or a test environment.
 				- [ ] Attain both orderings and discriminating negative controls for remaining provider construction/transfer, source/analysis admission, identity, result, candidate, task and queue allocation boundaries.
 				- [x] Qualify owner-snapshot allocation rejection and cleanup in `drain_completions`, preserving coherent copies and exact-handle revalidation.
+				Measure under the gate, reserve one checked owner buffer outside it, and copy the current queue under the gate without invoking the owner delegate.
+				Caller export frees the owner buffer before final session revalidation whether the copy succeeded or failed.
+				Failed export does not consume records.
+					- [x] A competing drain during owner allocation delivers the queued records once; the outer drain sees an empty queue before caller export.
+					- [x] A stopped session retired during owner allocation rejects with `INVALID_HANDLE` before caller export and reclaims the owner buffer.
+					- [x] A competing drain during final owner free delivers the records once; the outer drain drops its stale copies.
+					The `allow_stale_drain_output` control exposes duplicate delivery.
+					- [x] A stopped session retired during final owner free rejects with `INVALID_HANDLE` and reclaims the staged caller output.
+					All four cases exercise direct and synchronously blocking callbacks.
+					- [x] Reuse a waiter slot during owner allocation; the outer drain captures only the surviving waiter.
+					- [x] Reuse a waiter slot during final owner free; the outer drain drops the old generation.
+					`allow_stale_drain_output` makes the test detect its return.
+					- [x] Reject owner allocation after a competing drain delivers both records; the outer drain reports `RESOURCE_EXHAUSTED` without caller allocation or redelivery.
+					- [x] Reject owner allocation after a stopped session retires; `INVALID_HANDLE` takes precedence over resource exhaustion.
+					- [x] Reject owner allocation after waiter slot reuse; the surviving waiter remains queued and drains exactly once on retry.
+					- [x] Reject caller export and run a competing drain during owner cleanup; only the competing drain delivers records.
+					- [x] Reject caller export and retire a stopped session during owner cleanup; `INVALID_HANDLE` takes precedence over resource exhaustion.
+					- [x] Reject caller export and reuse a waiter slot during owner cleanup; the surviving waiter remains drainable and the retired generation is not returned.
+					Each case runs direct and synchronously blocking callbacks, checks caller cleanup, and reconciles the owner allocation ledger at teardown.
 				`export_bytes` and `export_observation` now copy from pinned backing without owner snapshots.
-				- [ ] Qualify terminal observation/completion and free-slot/retirement backing under cancellation, completion, shutdown and release winners, including exhausted-capacity cleanup.
-				- [ ] Qualify recoverable worker scratch failure and aggregate byte-limit admission at exact and one-over limits without publication or retained charges on rejection.
+				- [x] Qualify terminal observation/completion and free-slot/retirement backing under cancellation, completion, shutdown and release winners, including exhausted-capacity cleanup.
+				`test_waiter_completion_backing` rejects admission growth and exercises publication, caller cancellation, first shutdown and release with all logical completion capacity reserved, for both `TICKET` and `WORLD` waiters.
+				Terminal fan-out preserves the queued-plus-pending count and queues the target exactly once; pending release returns its reservation without queueing it.
+				None invokes the armed completion allocator.
+				`test_combined_retirement_at_capacity` independently rejects owner allocations through shutdown and session release with a full handle registry and checks reclamation.
+				- [x] Qualify aggregate byte-limit admission at exact and one-over limits without publication or retained charges on rejection.
+				Native worker tests check that runtime delivery and cleanup do not consume SDK temporary storage; allocation-failure fixtures cover checked work buffers separately.
 				- [ ] Attain the remaining owner allocator allocation/free callbacks in direct and blocking modes, proving gate progress, lifetime protection and trace-local negative-control detection.
-		- [ ] Implement recoverable worker scratch/allocation failure with the preallocated `FAILED`/`RESOURCE_LIMIT` outcome.
+					- [x] Run tracked heap allocation delegates outside the heap gate, with quota reserved before allocation and returned after failure or free.
+					An isolated heap fixture verifies direct and synchronously blocking callbacks can reenter for both allocation and free, cannot spend the reserved charge, and leave no tracked allocation.
+					- [ ] Qualify the remaining per-path session-gate and lifetime orderings with trace-local negative controls.
+					The isolated heap test does not qualify caller/session gates or owner retirement.
+						- [x] Replace the frontier during `describe_session` owner allocation in direct and blocking callbacks.
+						Measure and reserve owner storage outside the delegate boundary, then copy the current provider state under the gate without allocating from the owner heap.
+						- [x] Retire a stopped session during description owner allocation in both callback modes.
+						Reject with `INVALID_HANDLE` before caller export and discard the staged owner buffer.
+						- [x] Replace the frontier during the final description owner free in both callback modes.
+						Preserve the earlier coherent caller copy while a later read observes the replacement.
+						- [x] Retire a stopped session during the final description owner free in both callback modes.
+						Reject and reclaim the staged caller output; `allow_retired_description` exposes the forbidden stale success in both modes.
+						- [x] Exercise shutdown, competing drain and waiter slot reuse during both description owner allocation and final free.
+						Six new orderings verify current versus captured lifecycle, exact completion delivery and generation reuse.
+						- [x] Reject description owner allocation after frontier replacement, stopped-session retirement, shutdown, competing drain or waiter slot reuse.
+						Five orderings verify zero caller allocations and `INVALID_HANDLE` precedence over `RESOURCE_EXHAUSTED` when retirement wins.
+						- [x] Reject the third caller allocation, then run each of those five actions during owner cleanup.
+						Verify partial caller-copy reclamation, final handle revalidation and the callback's live state changes.
+						All sixteen new orderings run in direct and synchronously blocking callback modes with independent caller and owner accounting.
+						- [x] Detach terminal operations and zero-reference results under the session gate, then free them and the operations' waiter arrays in pinned cleanup outside the gate.
+						Shutdown accounts for queued and detached cleanup.
+						- [x] Qualify sixteen exact delegate frees: terminal update operation, terminal query operation, query waiter array and result record, each with direct and synchronously blocking callbacks and matching suppressed-callback controls.
+						Each ordinary callback checks stale-handle rejection, retained-world readability, owner allocation and world retain/release.
+						Controls still require exactly one physical free but observe no callback; final owner ledgers reconcile at teardown.
+						- [x] Qualify sixteen shutdown overlaps at those four exact delegate frees.
+						Start shutdown inside the free callback or start it first with a producer held at `PUBLICATION`, then resume the producer inside the callback.
+						Exercise both orders with direct and synchronously blocking callbacks.
+						After the compute worker joins, the single detached cleanup pin keeps the session `DRAINING`: a deadline-zero `wait` times out and session `release` reports `ACTIVE_SESSION`.
+						After the exact free returns, the reaper reaches `STOPPED` without host polling and the owner ledger balances at teardown.
+						- [x] Qualify sixteen stopped-session retirement cases at the same four exact frees: direct and synchronously blocking callbacks, with and without immediate reuse of the retired session slot by a retained world.
+						The old session rejects with `INVALID_HANDLE`; any replacement world is readable at a fresh generation.
+						The callback releases every remaining handle and verifies that the retiring directory entry has exactly one call pin and the exact allocation is still tracked.
+						Returning from the outer release removes the directory entry and reconciles the owner ledger to zero.
+						- [x] Qualify sixteen exact delegate frees during historical-world retirement: the `World` record, member array, syntax array and member filename, each with direct and synchronously blocking callbacks and matching suppressed-callback controls.
+						Each callback observes `INVALID_HANDLE` for the released world, reads and retains the replacement world, and allocates and frees owner storage.
+						Each control observes exactly one physical free without reentry; every case balances the owner ledger at teardown.
+						- [x] Qualify sixteen shutdown overlaps at the same four historical-world frees, with direct and synchronously blocking callbacks.
+						Start shutdown inside the callback, or start it with a producer paused at `PUBLICATION` and resume that producer inside the callback.
+						After the compute worker joins, the single detached cleanup pin keeps the session `DRAINING`; a deadline-zero `wait` times out and session `release` reports `ACTIVE_SESSION`.
+						Once the exact free returns, the reaper reaches `STOPPED` without host polling and teardown balances the owner ledger.
+						- [x] Qualify sixteen stopped-session retirement cases at the same four historical-world frees, with direct and synchronously blocking callbacks, with and without immediate reuse of the session slot by a retained world.
+						The old session rejects with `INVALID_HANDLE`; the surviving world remains readable, and any replacement handle uses a fresh generation.
+						After the callback drops the last world handle, the retiring directory entry has one call pin and the exact allocation is still tracked.
+						Returning from the outer release removes the directory entry and reconciles the owner ledger to zero.
+						- [x] Qualify sixteen exact frees of historical source backing: the source byte buffer and `Source_Backing` record, each with direct and synchronously blocking callbacks, matching suppression controls, and both shutdown orderings.
+						The callback sees the stale world reject, reads the surviving world, and observes the old source still charged to `RETAINED_SOURCE_BYTES`.
+						After the outer release returns, the charge has dropped by exactly the retired source length.
+						The shutdown cases also verify the cleanup pin delays `STOPPED`, and every case balances the owner ledger.
+						- [x] Qualify eight exact frees of the historical source revision key: direct and synchronously blocking callbacks, matching suppression controls, and both shutdown orderings.
+						The old source stays charged through callback reentry and its quota is returned after the free completes.
+						- [x] Qualify eight stopped-session retirement cases at the historical source byte buffer and `Source_Backing` record, with direct and synchronously blocking callbacks, with and without immediate reuse of the session slot.
+						The callback observes the old charge before retirement, then verifies that the exact allocation is still tracked with only the outer call pin remaining.
+						After the outer release returns, the directory entry is gone and the owner ledger is zero.
+						- [x] Qualify four stopped-session retirement cases at the historical source revision-key free: direct and synchronously blocking callbacks, with and without immediate reuse of the session slot.
+						The old quota charge remains visible during the callback, the exact allocation stays tracked under the outer call pin, and teardown balances the owner ledger.
+						- [x] Qualify twelve historical parser backing frees: the `Owned_Syntax` record, parser source copy and parser filename copy, each with direct and synchronously blocking callbacks and matching suppression controls.
+						The old world handle rejects while the replacement stays readable and retainable; each case observes one physical free and balances the owner ledger.
+						- [x] Qualify sixteen shutdown overlaps at the three historical parser backing frees and the `Syntax_Snapshot` envelope free, with direct and synchronously blocking callbacks.
+						Start shutdown in the callback or start it with a producer paused at `PUBLICATION` and resume that producer in the callback.
+						The detached cleanup pin keeps the session `DRAINING` after compute joins; returning from the exact free lets the reaper reach `STOPPED` without host polling.
+						Teardown balances the owner ledger.
+						- [x] Qualify sixteen stopped-session retirement cases at the four historical parser frees, with direct and synchronously blocking callbacks, with and without immediate reuse of the retired session slot.
+						The old session rejects with `INVALID_HANDLE`; the surviving world remains readable, and any replacement handle uses a fresh generation.
+						After the last world handle is released in the callback, the exact allocation is still tracked and only the outer call pin remains.
+						Returning from the release removes the directory entry and balances the owner ledger.
+						- [x] Qualify sixteen historical snapshot cleanup cases at the `Syntax_Snapshot` envelope, `Node_Projection` and `Token_Projection` records, and token record array, with direct and synchronously blocking callbacks and matching suppression controls.
+						Each callback sees the old world reject while the replacement remains readable and retainable, and can allocate and free owner storage.
+						Every case observes one exact physical free and balances the owner ledger.
+						- [x] Qualify sixteen shutdown overlaps at the `Node_Projection` and `Token_Projection` records, token record array, and a used node-projection pool block, with direct and synchronously blocking callbacks and both shutdown orderings.
+						After compute joins, the cleanup pin keeps the session `DRAINING`, a deadline-zero `wait` times out, and session `release` reports `ACTIVE_SESSION`.
+						Once the exact free returns, the reaper reaches `STOPPED` without host polling and teardown balances the owner ledger.
+						- [x] Qualify sixteen stopped-session retirement cases at the same four projection frees, with direct and synchronously blocking callbacks, with and without immediate reuse of the session slot.
+						The old session rejects with `INVALID_HANDLE` and the surviving world remains readable; a reused slot has a fresh generation.
+						After the callback releases the last handle, the exact allocation is still tracked and only the outer call pin remains.
+						Returning from the outer release removes the directory entry and balances the owner ledger.
+						- [x] Qualify sixteen historical auxiliary cleanup cases at a used node-projection pool block, the `Declaration_Index` record, a used declaration-index pool block, and the `Diagnostics_Projection` record, with direct and synchronously blocking callbacks and matching suppression controls.
+						The old world handle rejects while the replacement remains readable and retainable.
+						Each case observes one exact physical free and balances the owner ledger at teardown.
+						- [x] Qualify twenty-four overlaps at the `Declaration_Index` record, its used pool block, and the `Diagnostics_Projection` record: twelve shutdown cases and twelve stopped-session retirement cases.
+						Each target runs with direct and synchronously blocking callbacks, both shutdown orderings, and retirement with and without immediate slot reuse.
+						- [x] Qualify forty frees within `Diagnostics_Projection`: sixteen ordinary and suppressed callback cases at the diagnostic record array, nested `Token_Projection`, raw diagnostic array and nested token record array; twelve shutdown and twelve stopped-session retirement cases at the first three targets.
+						The fixture produces actual diagnostics and verifies each targeted array is nonempty.
+						The overlap cases verify the cleanup pin delays `STOPPED`, or the outer call pin preserves the retiring owner after the last handle is dropped.
+						All cases observe exactly one targeted physical free and balance the owner ledger.
+						- [x] Qualify sixty-four additional frees: eight shutdown and stopped-session overlaps at the nested diagnostic token record array; forty-eight cases across the inserted-token and recovery arrays in both the snapshot and diagnostics projections; and eight ordinary, suppressed and shutdown cases at a used `Owned_Syntax` storage pool block.
+						The recovery fixture verifies both arrays are nonempty.
+						Each target observes exactly one physical free; shutdown checks the detached cleanup pin, stopped-session retirement checks the outer call pin with and without slot reuse, and teardown reconciles the owner ledger.
+						- [x] Remove or check 32 production allocation and failure boundaries, counted by runtime operation rather than test variants:
+							- [x] Five ledger and canonical decoding boundaries: drop temporary ledger charges, document-key scratch, policy-version scratch and provider-revision scratch; check the public key decoder's field backing.
+							- [x] Six host boundaries: check startup authority and context, binding and disk path construction; eliminate relative-path splitting storage; preserve batch capture failure before event staging or submission.
+							- [x] Sixteen syntax-context descriptor allocations: three path keys, two marker keys, ten field wrappers and the descriptor envelope.
+							Free every completed component on failure and transfer the finished descriptor directly to the host context registration.
+							- [x] Five owned context copies: identity, descriptor and all three path values.
+							Return `RESOURCE_EXHAUSTED` without retaining partial copies or freeing borrowed inputs.
+						Also check schema-tuple and configuration encoding, use a fixed schema name and reject duplicate or unsupported tuple sets without allocating sort storage.
+						The context tests sweep descriptor, configuration and admission rejection positions and check key decoder failure.
+						Host coverage includes authority and batch capture rejection, every fresh overlay allocation and disk path rollback.
+						The allocation-free ledger regression checks atomic rejection with duplicate and reserved charges.
+						- [x] Remove or check another 32 production allocation boundaries:
+							- [x] Fourteen canonical encoding boundaries: `make_key`, `little_endian`, `interface_schema`, `v_ascii`, seven numeric value builders, and the record, variant and sequence builders.
+							- [x] Four identity builders: `document_id`, `source_revision_of`, `provider_frontier_id` and `make_service_incarnation` use fixed-width stack fields.
+							- [x] One provider scratch boundary: `tracked_documents` reports allocation denial separately from an empty selection.
+							- [x] Eleven epoch boundaries: standalone record encoding and decoding, three textual paths, four native paths (including the POSIX directory), read storage and commit encoding.
+							Read and commit reuse bounded stack storage, and no allocator callbacks run while the epoch lock is held.
+							- [x] Two host filesystem boundaries: checked native root validation and checked disk path preparation shared by open and the existence fallback.
+							Host startup reports native path and epoch allocation denial as `ADMISSION_DENIED` / `RESOURCE_EXHAUSTED`.
+						Windows tests check exact canonical bytes and representative single-allocation builders, epoch denial with unchanged persisted and staging files, unlocked allocation and free callbacks, next-epoch retry, host rejection and disk rollback, and tracked-document sort retry.
+						Static checks, foundations and context on x64 and optimised LLVM, and all twelve service configurations passed on Windows.
+						Native POSIX execution of the changed paths remains unverified.
+						- [ ] Audit and qualify other owner allocations and frees still reached from session-gated calls; the cases above do not qualify every path.
+		- [x] Implement recoverable worker scratch/allocation failure with the preallocated `FAILED`/`RESOURCE_LIMIT` outcome.
 		The current SDK `array_reserve` asserts on failed reallocation; returning null from the tracked allocator is not a safe service failure boundary.
 			- [x] Make the parse-index member syntax table allocation fallible; report `FAILED` with `PARSER`/`RESOURCE_LIMIT` without publishing a world.
 			A paused real worker rejects the exact allocation, then publishes a later update and passes the teardown leak checks.
@@ -652,9 +786,24 @@ Exit: user decision recorded.
 			- [x] Check the initial accepted frontier key.
 			Sweep these six requests plus the existing session envelope and identity allocations.
 			Rejection leaves no published session, caller allocation, or live owner backing, and issued session identities are not reused.
-		- [ ] Enforce aggregate `OWNED_BYTES` and `RETAINED_SOURCE_BYTES`, charge fixed worker/reaper/control backing and reserved scratch before admission, and qualify exact/one-over byte limits.
-		Current heap accounting and final sweeping are not quota enforcement.
-		- [ ] Complete caller-output staging outside the state gate and revalidation before returning copies or consuming registrations.
+		- [x] Enforce aggregate `OWNED_BYTES` and `RETAINED_SOURCE_BYTES`, charge fixed worker/reaper/control backing and reserved scratch before admission, and qualify exact/one-over byte limits.
+			- [x] Enforce retained-source quota while staging new `Source_Backing` and return the charge after its final release.
+			Shared references do not duplicate the charge.
+			Verify one-over rejection and an exact-limit retry while the prior world is pinned.
+			- [x] Enforce the owned-byte ceiling in the session heap, including the `Session` envelope, allocation headers and resize overlap.
+			Charge shutdown control and preallocate checked worker/reaper temporary buffers before starting either thread.
+			Verify exact/one-over allocation, rejected resize, and source admission rejection without provider commit.
+			- [x] Qualify the exact session-open budget with fixed real-worker scratch.
+			The native trace accepts the exact charge, rejects one byte less before the scratch allocation reaches the delegate, and verifies that rejected startup and exact-fit teardown return all session-owner allocations.
+			- [x] Remove temporary copies of `Task.operations` from terminal query delivery.
+			The terminal task's existing backing preserves fan-out order without consuming SDK temporary storage.
+			- [x] Audit the service runtime worker call paths for SDK temporary-storage use and unchecked allocations.
+			Compute, mailbox delivery and reaping use checked owner backing for fallible work buffers, not SDK temporary storage.
+			Native conformance traces assert zero scratch high-water usage before each compute reset and after reaping.
+			Reentry fixtures are separate: their callbacks can run host helpers that allocate from `temp` on the worker thread.
+			Existing native fault fixtures reject parser and projection backing with `FAILED`/`RESOURCE_LIMIT`, no publication and successful retry.
+			This does not claim exhaustive input or callback coverage, or qualify ordinary parser entrypoints.
+		- [x] Complete caller-output staging outside the state gate and revalidation before returning copies or consuming registrations.
 			- [x] `drain_completions` snapshots protected observations, allocates checked caller copies outside the gate, then revalidates session and registration generations before consuming only still-undelivered records.
 			`poll` and `wait` use the same protected snapshot and checked off-gate export boundary.
 			- [x] Qualify blocking, directly reentrant and failing caller allocators for those three operations, including partial-copy cleanup, competing drain and retired-owner pinning.
@@ -668,7 +817,9 @@ Exit: user decision recorded.
 			- [x] Query/update cancellation qualification: sweep every caller-allocation failure, including the completion-winner retry; test direct reentry and blocking concurrent retirement/reuse, completion, competing cancellation and shutdown.
 			Shared-work survivors remain available, completions are delivered once, and independent caller accounting reaches zero.
 			The test-only `cancel_before_output` control demonstrates detection of mutation before a failed copy.
-			- [x] `describe_session` builds an owner-allocated snapshot under the gate, copies its root and nested tracked-document fields with checked caller allocation outside the gate, then revalidates the session registration.
+			- [x] `describe_session` measures and fills an owner-backed snapshot under the gate without calling its allocator delegate.
+			Owner storage is reserved outside the gate and the exact session is revalidated before using it.
+			The caller copy and owner free run outside the gate, followed by final session revalidation.
 			Public `free_description` releases all copied fields; the internal snapshot and rejected/partial caller outputs are freed outside the gate.
 			- [x] Description qualification: sweep every caller-allocation failure over disk-only and overlay-over-disk documents, verify independent deep copies of all fields and mutation isolation, and test directly reentrant/blocking callbacks that replace the accepted frontier, request shutdown or release a stopped session.
 			Descriptions retain a coherent prior snapshot; retired sessions reject with `INVALID_HANDLE`.
@@ -690,7 +841,7 @@ Exit: user decision recorded.
 			- [x] Source-receipt qualification: fail every caller-allocation ordinal through the first successful copy, check unchanged frontier and all live/reserved charges after rejection, verify independent mutable receipt bytes and zero caller leaks, and detect commit despite failed output with test-only `allow_failed_submit_output`.
 			Directly reentrant and blocking caller allocators replace the frontier, request shutdown, attempt active-session release or drain competing completions, with both successful and failing copies.
 			Concurrent frontier/shutdown changes reject without a ticket and clean staged outputs; active-session release rejects with `ACTIVE_SESSION` while the source admission prevents shutdown completion.
-			- [ ] Move the remaining public output paths outside the gate and qualify their allocation failures and revalidation.
+			- [x] Move the remaining public output paths outside the gate and qualify their allocation failures and revalidation.
 				- [x] Stage the `request_analysis` acceptance receipt before operation/handle mutation and qualify copy failures and concurrent revalidation.
 					- [x] Snapshot the accepted frontier and validated document identities into owner backing, copy the caller receipt outside the gate, then revalidate the session registration, lifecycle and frontier before taking handle/operation charges or dispatching a candidate.
 					Rejected receipts and snapshots are freed outside the gate; successful admission transfers the snapshots to the operation and the receipt to the caller.
@@ -698,7 +849,7 @@ Exit: user decision recorded.
 					Successful receipt mutation leaves the operation and provider unchanged; test-only `allow_failed_analysis_output` demonstrates detection of admission despite a failed copy.
 					- [x] Directly reentrant and synchronously blocking allocators replace the frontier, request shutdown, stop/release the session, complete held work, drain competing completions, reject active-session release or consume the last handle slot with a competing analysis.
 					Successful/failing copies exercise stale-session, lifecycle, frontier and resource revalidation, with zero retained allocations after cleanup; test-only `skip_analysis_frontier_check` demonstrates detection of obsolete-frontier admission.
-				- [ ] Stage and qualify the other remaining descriptive outputs and provider receipts.
+				- [x] Stage and qualify the other remaining descriptive outputs and provider receipts.
 					- [x] Export `request_analysis` missing-document, unknown-document and duplicate-document diagnostics through checked off-gate `Path_Step` array allocation, then revalidate the session registration before returning the caller-owned path.
 					Failed copies return `ADMISSION_DENIED`/`RESOURCE_EXHAUSTED` without admitting an operation or ticket; retired generations return `INVALID_HANDLE` and discard the staged path outside the gate.
 					- [x] Sweep every diagnostic allocation ordinal through the first successful copy for all three errors, check unchanged operations/registration slots and live/reserved charges, and verify independent mutable path arrays and zero caller leaks.
@@ -800,12 +951,12 @@ Exit: user decision recorded.
 						The snapshot preserves canonical document order and coherent state, and exact session revalidation still follows the caller copy.
 						Worker tests sweep owner and caller allocation failures, verify partial cleanup, and retry successfully.
 						Private `open_session` constructs its caller description directly without an owner snapshot.
-						Public description owner allocation and partial cleanup still run under the state gate.
+						Public description uses one measured owner buffer, allocated and freed outside the state gate.
 						All twelve service configurations pass on x64 and optimised LLVM.
 						- [x] Make owner snapshots in `drain_completions` recoverably fallible and qualify their failure and cleanup paths.
 						Owner and caller allocation sweeps verify that failed drains preserve completion readiness and retry in order.
 						In-place compaction removes owner allocation during delivery; stale caller copies and completed snapshots are freed outside the state gate.
-						Snapshot allocation and partial cleanup within a failed record still run under the state gate.
+						Drain snapshot backing is allocated and freed outside the state gate, including when caller export fails.
 						All twelve service configurations pass on x64 and optimised LLVM.
 					- [x] Stage checked identity materialisation for `issue_session`, `issue_operation`, `issue_world` and `issue_result`.
 						- [x] Make `issue_session` key allocation checked.
@@ -827,7 +978,7 @@ Exit: user decision recorded.
 						The worker failure and retry tests pass on x64 and optimised LLVM.
 					First `request_shutdown` now checks token exhaustion before committing reservations or changing lifecycle.
 					Immediate-result `query` stages canonical result identity backing and commits operation/result tokens only after checked allocation and exact-world revalidation.
-					- [ ] Stage checked registration backing for `register_handle`, `register` and `new_waiter` before ledger/reference/generation mutation; qualify `observe_ticket`, successful world/result acquisition, `query`, `retain` and repeated shutdown requests.
+					- [x] Stage checked registration backing for `register_handle`, `register` and `new_waiter` before ledger/reference/generation mutation; qualify `observe_ticket`, successful world/result acquisition, `query`, `retain` and repeated shutdown requests.
 						- [x] Require prepared backing at normal service `register` calls.
 						Only test builds can explicitly opt into the unprepared path used by the allocating shutdown control and synthetic update fixture.
 						All twelve service configurations pass on x64 and optimised LLVM.
@@ -877,7 +1028,7 @@ Exit: user decision recorded.
 						`SELECTED` barriers force a newly admitted query to remain pending through inspection or become terminal before inspection, across direct/blocking callbacks at allocation ordinals one/four and rejection sweeps.
 						Terminal cases require `AVAILABLE`, no operation waiter links, one matching delivered completion, an empty second drain and exact charge restoration after release; pending cases require their charge until the barrier is released.
 						Both orderings pass on x64 and optimised LLVM without production changes; this resolves the observed test-oracle defect, not the remaining terminal-storage allocation-safety tasks.
-						- [ ] Apply checked registration admission to successful `acquire_world`, `acquire_result`, immediate result `query` and source/analysis ticket registration, coordinating with their remaining result/operation/provider commit boundaries.
+						- [x] Apply checked registration admission to successful `acquire_world`, `acquire_result`, immediate result `query` and source/analysis ticket registration, coordinating with their remaining result/operation/provider commit boundaries.
 							- [x] Apply checked registration admission to successful `acquire_world`, preserving source revalidation and world references.
 								- [x] Prepare shared checked registration backing before handle charges or generation mutation for head-session, published-ticket and published-update-waiter selectors.
 								`acquire_world_handle` holds the initially selected world with a temporary reference across off-gate preparation and cleanup, then revalidates the exact supplied `SESSION`, `TICKET` or `WAITER` generation.
@@ -927,7 +1078,7 @@ Exit: user decision recorded.
 								`allow_stale_immediate_result` detects retired-world delivery at all three callback stages in both modes; `retry_failed_immediate_result` detects admission after each actual rejected registration/object/identity allocation.
 								Pending and unsuccessful-terminal query paths are unchanged.
 								Diagnostic-worker `new_result`, non-immediate operation identities and pending operation/task/key/queue backing remain unqualified.
-							- [ ] Stage source-submission ticket registration before provider commit and coordinate operation/candidate backing.
+							- [x] Stage source-submission ticket registration before provider commit and coordinate operation/candidate backing.
 								- [x] Prepare checked source ticket registration before source-admission charges and provider staging; revalidate the exact `SESSION`, lifecycle and expected frontier after off-gate backing allocation/cleanup.
 								`prepare_source_ticket_registration` checks current handle/operation/acquisition quotas before preparing backing.
 								Closed sessions retain `SERVICE_CLOSED` precedence over full quota; retired sessions reject with `INVALID_HANDLE`/`SESSION` even after partial allocation failure.
@@ -945,7 +1096,7 @@ Exit: user decision recorded.
 								A retry failure does not publish the staged frontier; success produces a second independent receipt copy.
 								`retry_failed_source_registration` detects provider admission after each rejected backing allocation.
 								`allow_stale_source_registration` detects skipped session revalidation through incorrect `SERVICE_CLOSED` rather than `INVALID_HANDLE` precedence; lifecycle validation still prevents admission.
-								- [ ] Stage checked accepted-document/frontier and operation-identity/object/list backing before source provider commit; handle identity exhaustion without publishing the provider or issuing a ticket.
+								- [x] Stage checked accepted-document/frontier and operation-identity/object/list backing before source provider commit; handle identity exhaustion without publishing the provider or issuing a ticket.
 									- [x] Prepare checked `Source_Update_Backing` for the `Operation` object, accepted-document pointer array and canonical operation identity before source charges/provider staging.
 									`prepare_source_update_backing` performs checked allocations outside the state gate.
 									Partial/unused backing is freed outside it by `finish_source_update_backing`; allocation rejection revalidates the exact session, lifecycle and frontier after partial cleanup.
@@ -975,7 +1126,7 @@ Exit: user decision recorded.
 									Attain initial and receipt-retry list failures, require no active source admission or unpublished source charge at retry allocation, and verify a second independent receipt only on successful retry.
 									Consume list capacity during each object/document-array/identity allocation callback to qualify preserved backing across wrapper retries.
 									`retry_failed_source_operation` detects admission after actual rejected list allocation; `allow_stale_source_operation` detects skipped exact-session validation after allocation and cleanup in both callback modes.
-									- [ ] Prepare checked provider-owned accepted-frontier/document backing and qualify its construction/transfer failures before closing this backing parent; prepared operation pointers do not qualify provider storage.
+									- [x] Prepare checked provider-owned accepted-frontier/document backing and qualify its construction and transfer failures independently of the prepared operation pointers.
 										- [x] Prepare checked `Source_Provider_Backing` for the private staging `Provider_Model` object before source charges/provider cloning.
 										`prepare_source_provider_backing` performs the single checked owner allocation outside the state gate; revalidate the exact `SESSION`, lifecycle and expected frontier afterward and retry with current quotas/counters/registry/list capacity.
 										`stage_provider_copy` initialises the prepared object from the current validated provider rather than allocating it under the gate.
@@ -1044,7 +1195,7 @@ Exit: user decision recorded.
 												Caller-output snapshots observe one private-clone source reference and one active admission; retry preparation and API return observe the original source-reference count after discarded-provider cleanup or successful transfer.
 												Direct caller receipt-allocation rejection also restores source references, handle/in-flight/concurrency charges and frontier without retrying or returning a receipt.
 												Successful publication preserves the submitted source bytes, and the sentinel world remains readable after competing handles retire; release all temporary worlds through the normal retirement-aware handle path, with zero final caller/owner ledgers.
-										- [ ] Make batch pool/source/document/context/revision/frontier construction checked, preserving private ownership and rejection cleanup.
+										- [x] Make batch pool/source/document/context/revision/frontier construction checked, preserving private ownership and rejection cleanup.
 											- [x] Complete checked batch `Pool` object qualification before closing this construction item.
 												- [x] Replace unchecked batch `Pool` object allocation and verify declared defaults, root rejection cleanup and ordinary source atomicity.
 												`try_source_batch_pool` checks the single object allocation and initialises a default `Pool`, preserving nonzero bucket/oversized/alignment settings.
@@ -1099,7 +1250,7 @@ Exit: user decision recorded.
 														The test-only one-shot `retain_source_batch_reference` control deliberately preserves one extra source reference during cleanup.
 														The oracle detects it during retry and after return; balance it with `release_source` before normal sentinel/fixture teardown, with zero final caller/owner ledgers.
 												- [x] Obtain passing full worker gates on x64 and optimised LLVM after the existing description fixture's coloured disk paths versus plain written paths are reconciled.
-											- [ ] Make pool-block growth and remaining batch source/document/context/revision/frontier allocations checked, qualifying each rejection and ownership transfer.
+											- [x] Make pool-block growth and remaining batch source/document/context/revision/frontier allocations checked, qualifying each rejection and ownership transfer.
 												- [x] Check per-event `Document_State` object allocation before source acquisition, preserving default initialisation and rejection cleanup.
 												`stage_event` checks one object through `try_output_array` and registers it with private staging only after allocation succeeds.
 												First-event rejection and second-event rejection after a real source is staged return `ADMISSION_DENIED`/`RESOURCE_EXHAUSTED`, without a ticket, caller receipt, frontier/provider mutation, identity consumption or retained admission charges.
@@ -1163,7 +1314,7 @@ Exit: user decision recorded.
 												Retry allocation and caller-output snapshots observe one private-clone source retain and one active admission; normal API return restores the original reference count after rejection, discarded attempts or successful transfer.
 												The existing one-shot `retain_source_batch_reference` fault exposes exactly one extra reference during retry and after return; balance it with `release_source` before normal sentinel teardown.
 												Submitted and unchanged sentinel bytes remain readable after competitors retire, with zero final caller/owner ledgers.
-												- [ ] Check pool-block growth and pooled document/path/context/identity copies with rejection cleanup.
+												- [x] Check pool-block growth and pooled document/path/context/identity copies with rejection cleanup.
 													- [x] Check shared `own` metadata copies and their pool growth, preserving staged source ownership on rejection.
 													`try_source_batch_metadata_storage` checks allocation/header/alignment sizes and supplies ordinary blocks through checked allocation before the SDK pool cycles into them.
 													The current SDK ordinary-growth path dereferences a failed allocation; this local adapter avoids that path without changing the SDK.
@@ -1450,7 +1601,7 @@ Exit: user decision recorded.
 															Capture scratch allocation two; intercept its actual deferred free after final source construction and before caller-receipt allocation, leaving the replaced earlier scratch free untracked.
 															Twenty groups cover caller-receipt rejection, registry/operation-list capacity retries and duplicate-event discard, with direct/blocking allocating and retain/release reentry, suppressed-callback controls and held-heap-gate controls.
 															Exactly one captured free occurs; private admission charges, retained-world readability, exact successful edited bytes and final zero caller/owner ledgers remain checked.
-												- [ ] Check staging pointer/path/context/reference arrays and final provider document/context/frontier commit backing.
+												- [x] Check staging pointer/path/context/reference arrays and final provider document/context/frontier commit backing.
 													- [x] Stage initial provider context registrations with checked array and pooled payload backing.
 													Reject each of five initial backing requests without changing contexts, documents, or the accepted frontier.
 													Verify zero staged allocations on rejection and independent context bytes after retry with the same provider.
@@ -1967,7 +2118,9 @@ Exit: user decision recorded.
 						The test holds owner allocation rejection through `STOPPED` and session release, verifies `.SHUTDOWN` cancellation and discarded mailbox output cleanup, and requires zero allocation attempts during that interval.
 						All twelve service configurations pass on x64 and optimised LLVM.
 						This does not qualify repeated shutdown registration or all owner allocator callbacks.
-					- [ ] Stage checked result/operation/candidate/task/key/queue backing before admission or provider commit in `query`, `submit_source_batch`, `request_analysis`, `new_update_operation`, `new_result` and `start_candidate`; rollback charges/references and reject without publication on failure.
+					- [x] Stage checked result/operation/candidate/task/key/queue backing before admission or provider commit in `query`, `submit_source_batch`, `request_analysis`, `new_result` and `start_candidate`; rollback charges/references and reject without publication on failure.
+						- [x] Keep unchecked synthetic update construction in the candidate-join fixture rather than exposing it through the coordinator.
+						The fixture still rejects allocations during `start_candidate` and passes the focused batch-pool suite on x64 and optimised LLVM.
 						- [x] Write source and analysis operations into reserved `session.operations` slots with no array-growth fallback.
 						`submit_source_batch` checks capacity at commit; `request_analysis` rechecks it after off-gate preparation.
 						All twelve service configurations pass on x64 and optimised LLVM.
@@ -2147,6 +2300,7 @@ Exit: user decision recorded.
 	Public-output audit, internal owner/provider/snapshot/control/scratch allocation recovery, byte quotas and other X-ordering requirements remain open.
 	Broad parser and foreign-target regressions were not rerun for this increment.
 	- [ ] Close C3/C5 evidence only after the remaining allocation/admission and X-trace requirements above pass.
+		- [ ] Complete the remaining X1-X8 admission and callback-ordering qualifications above before claiming C3/C5 closure.
 	- [x] Complete source-batch pool-root qualification with allocating/mutating cleanup reentry and discriminating held-heap controls.
 	Checked root allocation/default initialisation and ticket-backing failure atomicity pass in focused worker `- batch-pool` mode on x64 and optimised LLVM (2026-11-10).
 	Standalone provider, coordinator, default-import host and deterministic/native T1-T8/V1-V8 pass on both backends.

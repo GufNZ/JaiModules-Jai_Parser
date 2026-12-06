@@ -181,7 +181,14 @@ Operation_Error :: struct {
 	handle_kind:	Handle_Kind;
 }
 
+Source_Byte_Quota :: struct {
+	gate:	Mutex;
+	limit:	s64;
+	bytes:	s64;
+}
+
 Source_Backing :: struct {
+	quota:				*Source_Byte_Quota;
 	revision:			[]u8;
 	bytes:				[]u8;
 	references:			s64;
@@ -306,13 +313,16 @@ validate_provider_descriptor :: (descriptor: Provider_Adapter_Descriptor) -> Pro
 
 // `K("document", [provider_namespace, document_policy_version:u32, provider_document_key])`:
 document_id :: (provider_namespace: []u8, policy_version: u32, document_key: []u8) -> []u8 {
-	return make_key("document", provider_namespace, little_endian(policy_version, 4), document_key);
+	encoded := epoch_bytes_le(policy_version);
+	return make_key("document", provider_namespace, ([]u8).{data = encoded.data, count = 4}, document_key);
 }
 
 // `K("source", [u32 1, u64 byte_count, DIGEST128(bytes)])`:
 source_revision_of :: (bytes: []u8) -> []u8 {
 	digest := digest_128(bytes);
-	return make_key("source", little_endian(1, 4), little_endian(xx bytes.count, 8), digest.bytes);
+	version: [4]u8 = .[1, 0, 0, 0];
+	count := epoch_bytes_le(xx bytes.count);
+	return make_key("source", version, count, digest.bytes);
 }
 
 provider_revision_id :: (provider_namespace: []u8, session: Session_ID, document: []u8, token: []u8) -> []u8 {
@@ -320,7 +330,8 @@ provider_revision_id :: (provider_namespace: []u8, session: Session_ID, document
 }
 
 provider_frontier_id :: (provider_namespace: []u8, session: Session_ID, token: u64) -> []u8 {
-	return make_key("provider-frontier", provider_namespace, xx session, little_endian(token, 8));
+	encoded := epoch_bytes_le(token);
+	return make_key("provider-frontier", provider_namespace, xx session, encoded);
 }
 
 Disk_Observation_Kind :: enum u8 {
@@ -415,9 +426,24 @@ release_source :: (backing: *Source_Backing) {
 	previous := atomic_add(*backing.references, -1);
 	assert(previous > 0);
 	if previous == 1 {
+		quota := backing.quota;
+		count := backing.bytes.count;
 		free(backing.revision.data);
 		free(backing.bytes.data);
 		free(backing);
+		return_source_bytes(quota, count);
+	}
+}
+
+return_source_bytes :: (quota: *Source_Byte_Quota, count: s64) {
+	if quota && count {
+		lock(
+			*quota.gate,
+			#code {
+				assert(quota.bytes >= count);
+				quota.bytes -= count;
+			}
+		);
 	}
 }
 
@@ -592,8 +618,14 @@ find_document :: (model: *Provider_Model, document: []u8) -> *Document_State {
 }
 
 // Tracked documents in canonical `DocumentID` order; the states stay owned by the model:
-tracked_documents :: (model: *Provider_Model) -> []*Document_State {
-	result := array_copy(model.documents,, temp);
+tracked_documents :: (model: *Provider_Model, scratch: Allocator = temp) -> (documents: []*Document_State, ok: bool) {
+	ok, result := try_output_array(scratch, model.documents.count, *Document_State);
+	if !ok || !result.count {
+		return .[], ok;
+	}
+
+
+	memcpy(result.data, model.documents.data, result.count * size_of(*Document_State));
 	for i: 1..result.count - 1 {
 		j := i;
 		while j > 0 && compare_canonical(result[j - 1].document, result[j].document) > 0 {
@@ -602,7 +634,7 @@ tracked_documents :: (model: *Provider_Model) -> []*Document_State {
 		}
 	}
 
-	return result;
+	return result, true;
 }
 
 has_context :: (model: *Provider_Model, identity: []u8) -> bool {
@@ -751,7 +783,8 @@ apply_source_batch_with_storage :: (
 	path_allocator:				Allocator = context.allocator,
 	commit_allocator:			Allocator = context.allocator,
 	frontier_allocator:			Allocator = context.allocator,
-	metadata_allocator:			Allocator = .{}
+	metadata_allocator:			Allocator = .{},
+	source_quota:				*Source_Byte_Quota = null
 ) -> (ok: bool, frontier: []u8, error: Operation_Error) {
 	staging := Batch_Staging.{
 		model	= model,
@@ -767,6 +800,7 @@ apply_source_batch_with_storage :: (
 		context_list_allocator		= context_list_allocator,
 		path_allocator				= path_allocator,
 		metadata_allocator			= metadata_allocator,
+		source_quota				= source_quota,
 	};
 
 	if !staging.metadata_allocator.proc {
@@ -914,6 +948,7 @@ Batch_Staging :: struct {
 	path_allocator:				Allocator;
 	metadata_allocator:			Allocator;
 	metadata_failed:		bool;
+	source_quota:			*Source_Byte_Quota;
 }
 
 release_document_sources :: (state: *Document_State) {
@@ -1027,6 +1062,30 @@ capability :: (staging: *Batch_Staging, schema: string) -> bool {
 }
 
 new_source :: (staging: *Batch_Staging, bytes: []u8) -> *Source_Backing {
+	quota := staging.source_quota;
+	count := bytes.count;
+	if quota && count {
+		lock(
+			*quota.gate,
+			#code {
+				if count > quota.limit - quota.bytes {
+					limit(staging, .RETAINED_SOURCE_BYTES);
+					return null;
+				}
+
+
+				quota.bytes += count;
+			}
+		);
+	}
+
+	transferred := false;
+	defer {
+		if !transferred {
+			return_source_bytes(quota, count);
+		}
+	}
+
 	ok, storage := try_output_array(staging.source_allocator, 1, Source_Backing);
 	if !ok {
 		staging.error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
@@ -1062,17 +1121,14 @@ new_source :: (staging: *Batch_Staging, bytes: []u8) -> *Source_Backing {
 	backing.bytes = copied;
 	backing.revision = identity;
 	backing.references = 1;
+	backing.quota = quota;
+	transferred = true;
 	return backing;
 }
 
-key_fields :: (key: []u8, tag: string, count: s64) -> bool, [][]u8 {
-	ok, view := parse_key(key, xx count,, temp);
-	if !ok || view.tag.(string) != tag || view.fields.count != count {
-		return false, .[];
-	}
-
-
-	return true, view.fields;
+key_fields :: (key: []u8, tag: string, fields: [][]u8) -> bool {
+	ok, view := parse_key_into(key, fields);
+	return ok && view.tag.(string) == tag && view.fields.count == fields.count;
 }
 
 stage_batch :: (staging: *Batch_Staging, batch: Source_Batch) -> bool {
@@ -1284,13 +1340,14 @@ require_staging_context :: (staging: *Batch_Staging, identity: []u8, names: ..st
 
 // A host-issued key under this provider's namespace and policy version:
 valid_document_key :: (model: *Provider_Model, document: []u8) -> bool {
-	ok, fields := key_fields(document, "document", 3);
-	if !ok || !bytes_equal(fields[0], model.provider_namespace) || !fields[2].count {
+	fields: [3][]u8;
+	if !key_fields(document, "document", fields) || !bytes_equal(fields[0], model.provider_namespace) || !fields[2].count {
 		return false;
 	}
 
 
-	return bytes_equal(fields[1], little_endian(model.descriptor.document_policy_version, 4,, temp));
+	encoded := epoch_bytes_le(model.descriptor.document_policy_version);
+	return bytes_equal(fields[1], ([]u8).{data = encoded.data, count = 4});
 }
 
 bindings_equal :: (a: Document_Binding, b: Document_Binding) -> bool {
@@ -1574,7 +1631,8 @@ stage_event :: (staging: *Batch_Staging, event: Document_Event, existing: *Docum
 	}
 
 
-	revision_ok, revision_fields := key_fields(event.resulting_provider_revision, "provider-revision", 4);
+	revision_fields: [4][]u8;
+	revision_ok := key_fields(event.resulting_provider_revision, "provider-revision", revision_fields);
 	if (!revision_ok || !bytes_equal(revision_fields[0], model.provider_namespace) || !bytes_equal(revision_fields[1], xx model.session)
 		|| !bytes_equal(revision_fields[2], event.document) || !revision_fields[3].count
 	) {

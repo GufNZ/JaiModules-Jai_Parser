@@ -21,6 +21,8 @@ main :: () {
 
 	test_key_encoding();
 	test_value_encodings();
+	test_canonical_allocation_denial();
+	test_canonical_single_allocation();
 	test_canonical_order();
 	test_parse_key();
 	test_digest();
@@ -382,6 +384,109 @@ test_ledger :: () {
 	assert(!ledger.reserved[Service.Limit_Name.OWNED_BYTES]);
 }
 
+test_canonical_allocation_denial :: () {
+	field := ([]u8).{data = "field".data, count = 5};
+	push_allocator(Allocator.{proc = reject_identity_allocation});
+	assert(!Service.make_key("test", field).count);
+	assert(!Service.little_endian(0xFEDCBA9876543210, 8).count);
+	assert(!Service.interface_schema("Test").count);
+	ascii_ok, ascii := Service.v_ascii("test");
+	assert(!ascii_ok && !ascii.count);
+	assert(!Service.v_bytes(field).count && !Service.v_bool(true).count);
+	assert(!Service.v_u8(0xFE).count && !Service.v_u16(0xFEDC).count && !Service.v_u32(0xFEDCBA98).count);
+	assert(!Service.v_u64(0xFEDCBA9876543210).count && !Service.v_s32(-23).count && !Service.v_s64(-23).count);
+	assert(!Service.v_float64_bits(-1.5).count && !Service.v_enum(field, "test").count && !Service.v_null().count);
+	assert(!Service.v_record(field, field).count && !Service.v_variant(field, "test", field).count);
+	assert(!Service.v_sequence(field, field).count);
+	assert(!Service.document_id(field, 0xFEDCBA98, field).count && !Service.source_revision_of(field).count);
+	assert(!Service.provider_frontier_id(field, xx field, 0xFEDCBA9876543210).count);
+	assert(!Service.provider_revision_id(field, xx field, field, field).count);
+	assert(!Service.make_service_incarnation(field, 0xFEDCBA9876543210).namespace.count);
+	assert(!Service.clock_identity(.{namespace = field}).count && !Service.context_id(field).count);
+	assert(!Service.encode_epoch_file(field, 23).count);
+}
+
+Epoch_Allocation_Probe :: struct {
+	delegate: Allocator;
+	lock_directory: string;
+	reject_at: s64;
+	attempts: s64;
+	live: s64;
+}
+
+probe_epoch_allocation :: (mode: Allocator_Mode, size: s64, old_size: s64, memory: *void, data: *void) -> *void {
+	probe := data.(*Epoch_Allocation_Probe);
+	if probe.lock_directory.count && (mode == .ALLOCATE || mode == .FREE && memory) {
+		locked, lock := Service.hold_epoch_lock(probe.lock_directory);
+		assert(locked, "Allocator callback ran under the epoch lock.");
+		Service.drop_epoch_lock(lock);
+	}
+
+	if mode == .ALLOCATE {
+		probe.attempts += 1;
+		if probe.attempts == probe.reject_at {
+			return null;
+		}
+	}
+
+	result := probe.delegate.proc(mode, size, old_size, memory, probe.delegate.data);
+	if mode == .ALLOCATE && result {
+		probe.live += 1;
+	} else if mode == .FREE && memory {
+		probe.live -= 1;
+	}
+	return result;
+}
+
+test_epoch_allocation_failures :: (directory: string, epoch_path: string, authority: []u8) {
+	staging_path := tprint("%.staging", epoch_path);
+	STAGING_BASELINE :: "previous unfinished write";
+	assert(write_entire_file(staging_path, STAGING_BASELINE));
+	baseline := Service.encode_epoch_file(authority, 13);
+	defer free(baseline.data);
+	POSITIONS :: #ifx OS == .WINDOWS then 6 else 7;
+	for reject_at: 1..POSITIONS {
+		probe := Epoch_Allocation_Probe.{
+			delegate = context.allocator,
+			lock_directory = directory,
+			reject_at = reject_at,
+		};
+		allocator := Allocator.{proc = probe_epoch_allocation, data = *probe};
+		ok, epoch, failure := Service.reserve_epoch(directory, authority,, allocator);
+		assert(!ok && !epoch && failure == .RESOURCE_EXHAUSTED);
+		assert(probe.attempts == reject_at && !probe.live);
+		text, read_ok := read_entire_file(epoch_path,, temp);
+		assert(read_ok && text == baseline);
+		staging, staging_ok := read_entire_file(staging_path,, temp);
+		assert(staging_ok && staging == STAGING_BASELINE);
+	}
+
+	probe := Epoch_Allocation_Probe.{delegate = context.allocator, lock_directory = directory};
+	allocator := Allocator.{proc = probe_epoch_allocation, data = *probe};
+	ok, epoch := Service.reserve_epoch(directory, authority,, allocator);
+	assert(ok && epoch == 14 && probe.attempts == POSITIONS && !probe.live);
+	assert(!file_exists(staging_path));
+	print("Epoch allocation rejection, unchanged files, unlocked callbacks and retry PASS\n");
+}
+
+test_canonical_single_allocation :: () {
+	number := expected_key("u64", "\x10\x32\x54\x76\x98\xBA\xDC\xFE");
+	variant := expected_key("variant", "schema", "FIELD", "name");
+	document := expected_key("document", "provider", "\x98\xBA\xDC\xFE", "file");
+	probe := Epoch_Allocation_Probe.{delegate = context.allocator};
+	push_allocator(Allocator.{proc = probe_epoch_allocation, data = *probe});
+	actual_number := Service.v_u64(0xFEDCBA9876543210);
+	assert(Service.bytes_equal(actual_number, number) && probe.attempts == 1);
+	free(actual_number.data);
+	actual_variant := Service.v_variant(xx "schema", "FIELD", xx "name");
+	assert(Service.bytes_equal(actual_variant, variant) && probe.attempts == 2);
+	free(actual_variant.data);
+	actual_document := Service.document_id(xx "provider", 0xFEDCBA98, xx "file");
+	assert(Service.bytes_equal(actual_document, document) && probe.attempts == 3);
+	free(actual_document.data);
+	assert(!probe.live);
+}
+
 test_epoch_issuer :: (executable: string) {
 	directory := tprint("%/.build/epoch_test", #filepath);
 	make_directory_if_it_does_not_exist(directory, recursive = true);
@@ -405,6 +510,7 @@ test_epoch_issuer :: (executable: string) {
 	assert(!ok_other && other_failure == .AUTHORITY_MISMATCH);
 	ok_after_mismatch, after_mismatch := Service.reserve_epoch(directory, authority);
 	assert(ok_after_mismatch && after_mismatch == 13, "\e[91mA rejected reservation must not consume or reset the epoch.\e[0m");
+	test_epoch_allocation_failures(directory, epoch_path, authority);
 
 	NAMESPACE_HEX :: "70726F6A6563743A443A2F6578616D706C65";
 	malformed_files := string.[

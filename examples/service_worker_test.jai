@@ -238,7 +238,7 @@ release_job :: (thread: *Thread) -> s64 {
 	return 0;
 }
 
-open :: (name: string, max_handles: s64 = 1 << 20) -> Fixture {
+open :: (name: string, max_handles: s64 = 1 << 20, retained_source_bytes: s64 = 1 << 20) -> Fixture {
 	root := tprint("%.build/worker/%", #filepath, name);
 	make_directory_if_it_does_not_exist(root, recursive = true);
 	ceilings: Service.Limits;
@@ -247,6 +247,8 @@ open :: (name: string, max_handles: s64 = 1 << 20) -> Fixture {
 	}
 
 	ceilings.values[Service.Limit_Name.LIVE_HANDLES] = max_handles;
+	ceilings.values[Service.Limit_Name.RETAINED_SOURCE_BYTES] = retained_source_bytes;
+	ceilings.values[Service.Limit_Name.OWNED_BYTES] = 64 << 20;
 
 	minima: Service.Limits;
 	minima.values[Service.Limit_Name.LIVE_HANDLES] = 2;
@@ -1935,7 +1937,8 @@ test_drain_allocation_failures :: (owner_snapshot := false) {
 		}
 
 		if ok {
-			assert(records.count == 2 && probe.allocations == fail_at - 1);
+			assert(records.count == 2);
+			assert(ifx owner_snapshot then fail_at == 2 && !!probe.allocations else probe.allocations == fail_at - 1);
 			assert(records[0].registration.slot == drain.first.slot && records[1].registration.slot == drain.second.slot);
 			free_records(records, allocator);
 			break;
@@ -2636,7 +2639,7 @@ test_description_output_failures :: () {
 		);
 
 		if ok {
-			assert(owner_fail_at > 15 && !!probe.allocations);
+			assert(owner_fail_at == 2 && !!probe.allocations);
 			assert_description_copy(description, expected);
 			Service.free_description(*description,, allocator);
 			break;
@@ -2724,6 +2727,250 @@ test_description_output_interleavings :: (direct := false) {
 	}
 
 	print("X3/X5 description snapshot/frontier/shutdown/retirement (direct = %) \e[92mPASS\e[0m\n", direct);
+}
+
+Description_Delegate_Probe :: struct {
+	delegate: Allocator;
+	caller: Allocator;
+	job: Output_Interleaving;
+	direct: bool;
+	on_free: bool;
+	reject_owner: bool;
+	armed: bool;
+	exporting: bool;
+	fired: bool;
+}
+
+description_delegate_probe :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {
+	probe := data.(*Description_Delegate_Probe);
+	if compare_and_swap(*probe.armed, true, true) {
+		target := ifx probe.on_free
+			then mode == .FREE && old_memory && compare_and_swap(*probe.exporting, true, true)
+			else mode == .ALLOCATE;
+
+		if target && compare_and_swap(*probe.fired, false, true) {
+			push_allocator(context.default_allocator);
+			thread := Thread.{data = *probe.job};
+			if probe.direct {
+				output_interleaving_job(*thread);
+			} else {
+				assert(thread_init(*thread, output_interleaving_job));
+				thread_start(*thread);
+				assert(thread_is_done(*thread, 10_000), "Snapshot owner callback held the session gate.");
+				thread_deinit(*thread);
+			}
+
+			if probe.reject_owner {
+				assert(mode == .ALLOCATE);
+				return null;
+			}
+		}
+	}
+
+
+	return probe.delegate.proc(mode, size, old_size, old_memory, probe.delegate.data);
+}
+
+description_caller_probe :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {
+	probe := data.(*Description_Delegate_Probe);
+	if mode == .ALLOCATE {
+		compare_and_swap(*probe.exporting, false, true);
+	}
+
+	return probe.caller.proc(mode, size, old_size, old_memory, probe.caller.data);
+}
+
+test_description_owner_interleavings :: (negative_control := false, reject := false) {
+	for bool.[false, true] {
+		on_free := it;
+		for Output_Action.[.REPLACE_SOURCE, .RELEASE_SESSION, .REQUEST_SHUTDOWN, .OTHER_DRAIN, .RELEASE_WAITER] {
+			action := it;
+			retired := action == .RELEASE_SESSION;
+			reused := action == .RELEASE_WAITER;
+			if negative_control && (!on_free || !retired) {
+				continue;
+			}
+
+
+			for bool.[false, true] {
+				direct := it;
+				saved_allocator := Service.service_test_allocator;
+				probe := Description_Delegate_Probe.{
+					delegate = saved_allocator,
+					direct = direct,
+					on_free = on_free,
+					reject_owner = reject && !on_free,
+				};
+				Service.service_test_allocator = .{proc = description_delegate_probe, data = *probe};
+				drain := prepared_description();
+				Service.service_test_allocator = saved_allocator;
+				fixture := drain.fixture;
+				service := fixture.host.service;
+				handle := fixture.host.session;
+				if retired {
+					_, shutdown := Service.request_shutdown(service, handle);
+					observation := await(fixture, shutdown);
+					Service.free_observation(*observation);
+					release(fixture, shutdown);
+				}
+
+				described, before := Service.describe_session(service, handle);
+				assert(described);
+				caller_probe := Output_Probe.{fail_at = ifx reject && on_free then 3};
+				probe.caller = open_output_probe(*caller_probe);
+				probe.job = .{drain = drain, action = action, await_shutdown = true};
+				fixture.session.faults.allow_retired_description = negative_control;
+				assert(compare_and_swap(*probe.armed, false, true));
+				caller := Allocator.{proc = description_caller_probe, data = *probe};
+				ok, description, error := Service.describe_session(service, handle,, caller);
+				assert(compare_and_swap(*probe.armed, true, false));
+				assert(probe.fired && probe.job.ok && ok == ((!retired && !reject) || negative_control));
+				assert(probe.exporting == (on_free || (!retired && !reject)));
+				if reject {
+					assert(!description.session_identity.count && !description.tracked_document_states.count);
+					assert(caller_probe.allocations == (ifx on_free then 3 else 0));
+				}
+
+				if negative_control {
+					assert(!Service.session_of(service, handle));
+					assert_description_copy(description, before);
+				} else if retired {
+					assert(error.code == .INVALID_HANDLE && !description.session_identity.count);
+				} else {
+					current_ok, current := Service.describe_session(service, handle);
+					assert(current_ok);
+					same_frontier := Service.bytes_equal(current.accepted_frontier, before.accepted_frontier);
+					assert(same_frontier == (action != .REPLACE_SOURCE));
+					assert(current.lifecycle == (ifx action == .REQUEST_SHUTDOWN then .STOPPED else .OPEN));
+					if reject {
+						assert(error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED);
+					} else {
+						assert_description_copy(description, ifx on_free then before else current);
+					}
+
+					Service.free_description(*current);
+				}
+
+				if action == .OTHER_DRAIN || reused {
+					drained, remaining := Service.drain_completions(service, handle, 8);
+					assert(drained);
+					if reused {
+						assert(probe.job.replacement.slot == drain.first.slot && probe.job.replacement.generation != drain.first.generation);
+						assert(remaining.count == 1 && remaining[0].registration.slot == drain.second.slot);
+						assert(remaining[0].registration.generation == drain.second.generation);
+						release(fixture, probe.job.replacement);
+					} else {
+						assert(!remaining.count && probe.job.records.count == 2);
+						assert(probe.job.records[0].registration.slot == drain.first.slot);
+						assert(probe.job.records[1].registration.slot == drain.second.slot);
+						free_records(probe.job.records);
+					}
+
+					free_records(remaining);
+				}
+
+				Service.free_description(*description,, caller);
+				Service.free_description(*before);
+				close_output_probe(*caller_probe);
+				finish_drain(drain, first_released = reused, session_released = retired);
+			}
+		}
+	}
+
+	print("X3/X5 description owner allocation/free reentry (control = %, reject = %) PASS\n", negative_control, reject);
+}
+
+test_drain_owner_interleavings :: (negative_control := false, reject := false) {
+	for bool.[false, true] {
+		on_free := it;
+		for Output_Action.[.OTHER_DRAIN, .RELEASE_SESSION, .RELEASE_WAITER] {
+			action := it;
+			retired := action == .RELEASE_SESSION;
+			reused := action == .RELEASE_WAITER;
+			if negative_control && (!on_free || retired) {
+				continue;
+			}
+
+
+			for bool.[false, true] {
+				direct := it;
+				saved_allocator := Service.service_test_allocator;
+				probe := Description_Delegate_Probe.{
+					delegate = saved_allocator,
+					direct = direct,
+					on_free = on_free,
+					reject_owner = reject && !on_free,
+				};
+				Service.service_test_allocator = .{proc = description_delegate_probe, data = *probe};
+				drain := prepared_drain("X3-X5-drain-owner");
+				Service.service_test_allocator = saved_allocator;
+				fixture := drain.fixture;
+				service := fixture.host.service;
+				handle := fixture.host.session;
+				if retired {
+					_, shutdown := Service.request_shutdown(service, handle);
+					observation := await(fixture, shutdown);
+					Service.free_observation(*observation);
+					release(fixture, shutdown);
+				}
+
+				caller_probe := Output_Probe.{fail_at = ifx reject && on_free then 1};
+				probe.caller = open_output_probe(*caller_probe);
+				probe.job = .{drain = drain, action = action};
+				fixture.session.faults.allow_stale_drain_output = negative_control;
+				assert(compare_and_swap(*probe.armed, false, true));
+				caller := Allocator.{proc = description_caller_probe, data = *probe};
+				ok, records, error := Service.drain_completions(service, handle, 8,, caller);
+				assert(compare_and_swap(*probe.armed, true, false));
+				assert(probe.fired && probe.job.ok && probe.exporting == (on_free || reused && !reject));
+				if retired {
+					assert(!ok && !records.count && error.code == .INVALID_HANDLE);
+				} else {
+					assert(ok == !reject);
+					if reject {
+						assert(!records.count && error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED);
+					}
+
+					if reused {
+						assert(probe.job.replacement.slot == drain.first.slot && probe.job.replacement.generation != drain.first.generation);
+						assert(records.count == (ifx reject then 0 else ifx negative_control then 2 else 1));
+					} else {
+						assert(probe.job.records.count == 2);
+						assert(probe.job.records[0].registration.slot == drain.first.slot);
+						assert(probe.job.records[1].registration.slot == drain.second.slot);
+						assert(records.count == (ifx negative_control then 2 else 0));
+					}
+
+					again_ok, again := Service.drain_completions(service, handle, 8);
+					assert(again_ok && again.count == (ifx reused && reject then 1 else 0));
+					for records {
+						if it.registration.slot == drain.first.slot {
+							assert(negative_control && it.registration.generation == drain.first.generation);
+						} else {
+							assert(it.registration.slot == drain.second.slot && it.registration.generation == drain.second.generation);
+						}
+					}
+
+					if again.count {
+						assert(again[0].registration.slot == drain.second.slot && again[0].registration.generation == drain.second.generation);
+					}
+
+					free_records(again);
+					free_records(probe.job.records);
+				}
+
+				free_records(records, caller);
+				close_output_probe(*caller_probe);
+				if reused {
+					release(fixture, probe.job.replacement);
+				}
+
+				finish_drain(drain, first_released = reused, session_released = retired);
+			}
+		}
+	}
+
+	print("X3/X5 drain owner allocation/free callback interleavings (control = %, reject = %) PASS\n", negative_control, reject);
 }
 
 test_description_retirement_negative_control :: () {
@@ -4086,8 +4333,13 @@ test_source_candidate_join_admission :: (
 						}
 
 						assert(Service.take(session, .LIVE_HANDLES, .IN_FLIGHT_OPERATIONS));
-						operation := Service.new_update_operation(session, world.frontier, array_copy(original.update_data.documents));
-						assert(!!operation);
+						issued, identity := Service.issue_operation(*session.identities);
+						assert(issued);
+						operation := New(Service.Operation);
+						operation.* = .{identity = identity, kind = .UPDATE};
+						operation.update_data.frontier = world.frontier;
+						operation.update_data.documents = array_copy(original.update_data.documents);
+						array_add(*session.operations, operation);
 						joined = Service.register(session, .TICKET, .{operation = operation}, allow_unprepared = true);
 						operation.registrations += 1;
 						Service.with_lock(
@@ -6967,12 +7219,22 @@ test_source_batch_construction_callbacks :: (
 }
 
 Pool_Cleanup_Probe :: struct {
+	released_world: Service.Handle(.WORLD);
+	retained_source_bytes_at_free: s64;
 	// Borrowed service/session fixture whose owner allocation is being freed.
 	fixture: Fixture;
 	// Fixture-retained world used to verify reentrant reads and handle mutations.
 	world: Service.Handle(.WORLD);
 	// Optional released waiter whose stale handle must be observable before its backing delegate free.
 	released_waiter: Service.Handle(.WAITER);
+	released_ticket: Service.Handle(.TICKET);
+	released_result: Service.Handle(.RESULT);
+	terminal_retirement: *Drain_Fixture;
+	historical_world_retirement: bool;
+	reuse_retired_session_slot: bool;
+	shutdown_during_free: bool;
+	shutdown_before_free: bool;
+	shutdown: Service.Handle(.SHUTDOWN);
 	// Whether the cleanup callback confirmed `released_waiter` was already invalidated.
 	waiter_invalidated: bool;
 	// Optional protected source whose bytes and reference count are inspected by the callback.
@@ -7296,6 +7558,21 @@ pool_cleanup_job :: (thread: *Thread) -> s64 {
 	);
 
 	probe.readable = Service.read_world(probe.fixture.host.service, probe.world);
+	if probe.released_world.owner_token {
+		ok, _, error := Service.read_world(probe.fixture.host.service, probe.released_world);
+		assert(!ok && error.code == .INVALID_HANDLE && error.handle_kind == .WORLD);
+	}
+
+	if probe.released_ticket.owner_token {
+		ok, observation, error := Service.poll(probe.fixture.host.service, probe.released_ticket);
+		assert(!ok && error.code == .INVALID_HANDLE && error.handle_kind == .TICKET);
+	}
+
+	if probe.released_result.owner_token {
+		ok, description, error := Service.read_result(probe.fixture.host.service, probe.released_result);
+		assert(!ok && error.code == .INVALID_HANDLE && error.handle_kind == .RESULT);
+	}
+
 	if probe.released_waiter.owner_token {
 		ok, observation, error := Service.poll(probe.fixture.host.service, probe.released_waiter);
 		probe.waiter_invalidated = !ok && error.code == .INVALID_HANDLE && error.handle_kind == .WAITER;
@@ -7331,8 +7608,596 @@ pool_cleanup_job :: (thread: *Thread) -> s64 {
 		output_interleaving_job(*job_thread);
 	}
 
+	if probe.retained_source_bytes_at_free {
+		assert(read_source_quota(probe.fixture) == probe.retained_source_bytes_at_free);
+	}
+
+    if probe.shutdown_during_free {
+		check_shutdown_at_terminal_free(probe);
+	}
+
+	if probe.terminal_retirement {
+		retire_session_at_terminal_free(probe);
+	}
+
+	if probe.historical_world_retirement {
+		retire_session_with_surviving_world(probe);
+		release(probe.fixture, probe.world);
+		assert_retirement_call_pin(probe);
+	}
+
 	probe.callbacks += 1;
 	return 0;
+}
+
+Terminal_Free_Target :: enum {
+	UPDATE_OPERATION;
+	QUERY_OPERATION;
+	QUERY_WAITERS;
+	RESULT;
+}
+
+Historical_World_Free_Target :: enum {
+	WORLD;
+	MEMBERS;
+	SYNTAX;
+	FILENAME;
+	SOURCE_BYTES;
+	SOURCE_RECORD;
+	SOURCE_REVISION;
+	PARSED_SOURCE;
+	PARSED_FILENAME;
+	PARSED_OWNER;
+	PARSED_SNAPSHOT;
+	NODE_PROJECTION;
+	TOKEN_PROJECTION;
+	TOKEN_RECORDS;
+	NODE_PROJECTION_BLOCK;
+	INDEX_RECORD;
+	INDEX_BLOCK;
+	DIAGNOSTICS_PROJECTION;
+	DIAGNOSTIC_RECORDS;
+	DIAGNOSTIC_TOKEN_PROJECTION;
+	RAW_DIAGNOSTIC_RECORDS;
+	DIAGNOSTIC_TOKEN_RECORDS;
+	DIAGNOSTIC_INSERTED_TOKENS;
+	DIAGNOSTIC_RECOVERIES;
+	SNAPSHOT_INSERTED_TOKENS;
+	SNAPSHOT_RECOVERIES;
+	PARSER_STORAGE_BLOCK;
+}
+
+read_source_quota :: (fixture: Fixture) -> s64 {
+	quota := *fixture.session.source_quota;
+	bytes: s64;
+	Service.with_lock(*quota.gate, #code { bytes = quota.bytes; });
+	return bytes;
+}
+
+test_historical_world_owner_frees :: (
+	$shutdown_overlap := false,
+	$retirement_overlap := false,
+	$source_backing := false,
+	$source_revision := false,
+	$parsed_backing := false,
+	$snapshot_backing := false,
+	$auxiliary_backing := false,
+	$diagnostic_backing := false,
+	$recovery_backing := false
+) {
+	#assert !shutdown_overlap || !retirement_overlap;
+	#assert !source_revision || source_backing;
+	#assert !parsed_backing || !source_backing;
+	#assert !snapshot_backing || (!source_backing && !parsed_backing);
+	targets := Historical_World_Free_Target.[
+		.WORLD, .MEMBERS, .SYNTAX, .FILENAME,
+		.SOURCE_BYTES, .SOURCE_RECORD, .SOURCE_REVISION,
+		.PARSED_SOURCE, .PARSED_FILENAME, .PARSED_OWNER, .PARSED_SNAPSHOT,
+		.NODE_PROJECTION, .TOKEN_PROJECTION, .TOKEN_RECORDS, .NODE_PROJECTION_BLOCK,
+		.INDEX_RECORD, .INDEX_BLOCK, .DIAGNOSTICS_PROJECTION,
+		.DIAGNOSTIC_RECORDS, .DIAGNOSTIC_TOKEN_PROJECTION, .RAW_DIAGNOSTIC_RECORDS, .DIAGNOSTIC_TOKEN_RECORDS,
+		.DIAGNOSTIC_INSERTED_TOKENS, .DIAGNOSTIC_RECOVERIES, .SNAPSHOT_INSERTED_TOKENS, .SNAPSHOT_RECOVERIES, .PARSER_STORAGE_BLOCK,
+	];
+	cases := 0;
+	for targets {
+		target := it;
+		diagnostic_target := target == .DIAGNOSTIC_RECORDS || target == .DIAGNOSTIC_TOKEN_PROJECTION
+			|| target == .RAW_DIAGNOSTIC_RECORDS || target == .DIAGNOSTIC_TOKEN_RECORDS;
+        if diagnostic_target != diagnostic_backing {
+			continue;
+		}
+
+
+		diagnostic_recovery := target == .DIAGNOSTIC_INSERTED_TOKENS || target == .DIAGNOSTIC_RECOVERIES;
+		snapshot_recovery := target == .SNAPSHOT_INSERTED_TOKENS || target == .SNAPSHOT_RECOVERIES;
+		if (
+			(diagnostic_recovery || snapshot_recovery || target == .PARSER_STORAGE_BLOCK) != recovery_backing
+			|| target == .PARSER_STORAGE_BLOCK && retirement_overlap
+		) {
+			continue;
+		}
+
+
+		parser_target := target == .PARSED_SOURCE || target == .PARSED_FILENAME || target == .PARSED_OWNER;
+		snapshot_target := target == .NODE_PROJECTION || target == .TOKEN_PROJECTION || target == .TOKEN_RECORDS;
+		auxiliary_target := target == .INDEX_RECORD || target == .INDEX_BLOCK || target == .DIAGNOSTICS_PROJECTION;
+		if target == .NODE_PROJECTION_BLOCK {
+			snapshot_target = shutdown_overlap || retirement_overlap;
+			auxiliary_target = !snapshot_target;
+		}
+
+
+		if target == .PARSED_SNAPSHOT {
+			parser_target = shutdown_overlap || retirement_overlap;
+			snapshot_target = !parser_target;
+		}
+
+		if parser_target != parsed_backing || snapshot_target != snapshot_backing || auxiliary_target != auxiliary_backing {
+			continue;
+		}
+
+
+		if (target == .SOURCE_BYTES || target == .SOURCE_RECORD || target == .SOURCE_REVISION) != source_backing {
+			continue;
+		}
+
+
+		if (target == .SOURCE_REVISION) != source_revision {
+			continue;
+		}
+
+
+		for bool.[false, true] {
+			direct := it;
+			for bool.[false, true] {
+				suppressed := !shutdown_overlap && !retirement_overlap && it;
+				shutdown_first := shutdown_overlap && it;
+				fixture := open("historical-world-owner-free");
+				OLD_SOURCE :: "answer :: 42;";
+				old_source := ifx diagnostic_recovery || snapshot_recovery
+					then "value :: ("
+					else ifx diagnostic_backing
+						then "answer :: ;"
+						else OLD_SOURCE;
+				old_ticket := submit(fixture, old_source);
+				old_world := world_of(fixture, old_ticket);
+				release(fixture, old_ticket);
+				if parsed_backing || snapshot_backing || auxiliary_backing || snapshot_recovery {
+					started := query(fixture, old_world, .SYNTAX_SNAPSHOT);
+					assert(started.kind == .AVAILABLE);
+					release(fixture, started.result);
+				}
+
+				if target == .DIAGNOSTICS_PROJECTION || diagnostic_backing || diagnostic_recovery {
+					started := query(fixture, old_world, .SYNTAX_DIAGNOSTICS);
+					assert(started.kind == .PENDING);
+					observation := await(fixture, started.waiter);
+					assert(observation.query.kind == .AVAILABLE);
+					Service.free_observation(*observation);
+					release(fixture, started.waiter);
+				}
+
+				new_ticket := submit(fixture, "next :: 99;");
+				new_world := world_of(fixture, new_ticket);
+				probe := Pool_Cleanup_Probe.{
+					fixture = fixture,
+					world = new_world,
+					released_world = old_world,
+					direct = direct,
+					suppress_callback = suppressed,
+					allocate = true,
+					mutate = true,
+					shutdown_during_free = shutdown_overlap,
+					shutdown_before_free = shutdown_first,
+					historical_world_retirement = retirement_overlap,
+					reuse_retired_session_slot = retirement_overlap && it,
+				};
+				if retirement_overlap {
+					ok, shutdown := Service.request_shutdown(fixture.host.service, fixture.host.session);
+					assert(ok);
+					observation := await(fixture, shutdown);
+					assert(observation.kind == .SHUTDOWN && fixture.session.lifecycle == .STOPPED);
+					Service.free_observation(*observation);
+					release(fixture, shutdown);
+					release(fixture, new_ticket);
+				}
+
+				held_ticket: Service.Handle(.TICKET);
+				if shutdown_first {
+					Service.arm_pause(fixture.session, .PUBLICATION);
+					held_ticket = submit(fixture, "held :: 100;");
+					assert(Service.await_pause(fixture.session, .PUBLICATION));
+					ok, shutdown := Service.request_shutdown(fixture.host.service, fixture.host.session);
+					assert(ok);
+					probe.shutdown = shutdown;
+				}
+
+				payload: *void;
+				Service.with_lock(
+					*fixture.session.gate,
+					#code {
+						world := fixture.session.registrations[old_world.slot].world;
+						if target == {
+							case .WORLD;
+								payload = world;
+							case .MEMBERS;
+								payload = world.members.data;
+							case .SYNTAX;
+								payload = world.syntax.data;
+							case .FILENAME;
+								assert(world.members.count == 1);
+								payload = world.members[0].filename.data;
+							case .PARSED_SNAPSHOT;
+								assert(world.syntax.count == 1 && !!world.syntax[0].snapshot);
+								payload = world.syntax[0].snapshot;
+							case .INDEX_RECORD; #through;
+							case .INDEX_BLOCK;
+								assert(world.syntax.count == 1 && !!world.syntax[0].index);
+								index := world.syntax[0].index;
+								payload = ifx target == .INDEX_RECORD
+									then index.(*void)
+									else index.storage.used_memblocks.(*void);
+							case .DIAGNOSTIC_RECORDS;			#through;
+							case .DIAGNOSTIC_TOKEN_PROJECTION;	#through;
+							case .RAW_DIAGNOSTIC_RECORDS;		#through;
+							case .DIAGNOSTIC_TOKEN_RECORDS;		#through;
+							case .DIAGNOSTICS_PROJECTION;
+								assert(world.syntax.count == 1 && !!world.syntax[0].diagnostics);
+								projection := world.syntax[0].diagnostics;
+								if target == {
+									case .DIAGNOSTICS_PROJECTION;
+										payload = projection;
+									case .DIAGNOSTIC_RECORDS;
+										assert(!!projection.records.count);
+										payload = projection.records.data;
+									case .DIAGNOSTIC_TOKEN_PROJECTION;
+										payload = projection.tokens;
+									case .RAW_DIAGNOSTIC_RECORDS;
+										assert(!!projection.tokens.diagnostics.count);
+										payload = projection.tokens.diagnostics.data;
+									case .DIAGNOSTIC_TOKEN_RECORDS;
+										assert(!!projection.tokens.tokens.count);
+										payload = projection.tokens.tokens.data;
+								}
+							case .DIAGNOSTIC_INSERTED_TOKENS;	#through;
+							case .DIAGNOSTIC_RECOVERIES;		#through;
+							case .SNAPSHOT_INSERTED_TOKENS;		#through;
+							case .SNAPSHOT_RECOVERIES;
+								assert(world.syntax.count == 1);
+								syntax := *world.syntax[0];
+								tokens := ifx diagnostic_recovery
+									then syntax.diagnostics.tokens
+									else syntax.snapshot.token_projection;
+
+								assert(!!tokens.synthetic_tokens.count && !!tokens.recoveries.count);
+								payload = ifx target == .DIAGNOSTIC_INSERTED_TOKENS || target == .SNAPSHOT_INSERTED_TOKENS
+									then tokens.synthetic_tokens.data.(*void)
+									else tokens.recoveries.data.(*void);
+							case .PARSER_STORAGE_BLOCK;
+								assert(world.syntax.count == 1 && !!world.syntax[0].owner);
+								payload = world.syntax[0].owner.storage.used_memblocks;
+							case .NODE_PROJECTION;			#through;
+							case .TOKEN_PROJECTION;			#through;
+							case .NODE_PROJECTION_BLOCK;	#through;
+							case .TOKEN_RECORDS;
+								assert(world.syntax.count == 1 && !!world.syntax[0].snapshot);
+								snapshot := world.syntax[0].snapshot;
+								assert(!!snapshot.node_projection && !!snapshot.token_projection && !!snapshot.token_projection.tokens.count);
+								if target == {
+									case .NODE_PROJECTION;
+										payload = snapshot.node_projection;
+									case .TOKEN_PROJECTION;
+										payload = snapshot.token_projection;
+									case .TOKEN_RECORDS;
+										payload = snapshot.token_projection.tokens.data;
+									case .NODE_PROJECTION_BLOCK;
+										payload = snapshot.node_projection.storage.used_memblocks;
+								}
+							case .PARSED_SOURCE;	#through;
+							case .PARSED_FILENAME;	#through;
+							case .PARSED_OWNER;
+								assert(world.syntax.count == 1 && !!world.syntax[0].owner);
+								owner := world.syntax[0].owner;
+								if target == {
+									case .PARSED_SOURCE;
+										payload = owner.source.data;
+									case .PARSED_FILENAME;
+										payload = owner.filename.data;
+									case .PARSED_OWNER;
+										payload = owner;
+								}
+							case .SOURCE_BYTES;		#through;
+							case .SOURCE_REVISION;	#through;
+							case .SOURCE_RECORD;
+								assert(world.members.count == 1);
+								backing := world.members[0].source;
+								assert(backing.quota == *fixture.session.source_quota && backing.bytes.count == OLD_SOURCE.count);
+								if target == {
+									case .SOURCE_BYTES;
+										payload = backing.bytes.data;
+									case .SOURCE_REVISION;
+										payload = backing.revision.data;
+									case .SOURCE_RECORD;
+										payload = backing;
+								}
+						}
+					}
+				);
+
+				assert(!!payload);
+				if source_backing {
+					probe.retained_source_bytes_at_free = read_source_quota(fixture);
+					assert(probe.retained_source_bytes_at_free > OLD_SOURCE.count);
+				}
+
+				probe.memory = payload.(*u8) - size_of(Service.Owned_Allocation);
+				Service.with_lock(
+					*allocation_ledger.gate,
+					#code {
+						assert(!allocation_ledger.pool_cleanup && table_contains(*allocation_ledger.sizes, probe.memory));
+						allocation_ledger.pool_cleanup = *probe;
+					}
+				);
+
+				release(fixture, old_world);
+				assert(probe.frees == 1 && probe.callbacks == (ifx suppressed then 0 else 1));
+				assert(probe.gate_progress == !suppressed && probe.readable == !suppressed);
+				assert(probe.allocated == !suppressed && probe.mutated == !suppressed);
+				if source_backing && !retirement_overlap {
+					assert(read_source_quota(fixture) == probe.retained_source_bytes_at_free - OLD_SOURCE.count);
+				}
+
+				if shutdown_overlap {
+					assert(thread_is_done(*fixture.session.reaper, 10_000));
+					observation := await(fixture, probe.shutdown);
+					assert(observation.kind == .SHUTDOWN && fixture.session.lifecycle == .STOPPED);
+					Service.free_observation(*observation);
+					release(fixture, probe.shutdown);
+					if shutdown_first {
+						release(fixture, held_ticket);
+					}
+				}
+
+				if retirement_overlap {
+					assert(!fixture.host.service.sessions.count);
+					assert(!fixture.host.service.owned_allocations && !fixture.host.service.owned_bytes);
+					assert_no_owned_allocations();
+				} else {
+					release(fixture, new_world);
+					release(fixture, new_ticket);
+					close(fixture);
+				}
+
+				cases += 1;
+			}
+		}
+	}
+
+	print(
+		"X3/X5/X8 historical exact frees (source %, revision %, parsed %, snapshot %, auxiliary %, diagnostic %, recovery %, shutdown %, retirement %, % cases) PASS\n",
+		source_backing,
+		source_revision,
+		parsed_backing,
+		snapshot_backing,
+		auxiliary_backing,
+		diagnostic_backing,
+		recovery_backing,
+		shutdown_overlap,
+		retirement_overlap,
+		cases
+	);
+}
+
+check_shutdown_at_terminal_free :: (probe: *Pool_Cleanup_Probe) {
+	fixture := probe.fixture;
+	service := fixture.host.service;
+	if probe.shutdown_before_free {
+		Service.resume_pause(fixture.session, .PUBLICATION);
+	} else {
+		ok, shutdown := Service.request_shutdown(service, fixture.host.session);
+		assert(ok);
+		probe.shutdown = shutdown;
+	}
+
+	Service.with_lock(
+		*fixture.session.gate,
+		#code {
+			session := fixture.session;
+			for 1..100 {
+				if session.worker_joined {
+					break;
+				}
+
+				Service.wait_changed(session, 100_000_000);
+			}
+
+			assert(session.worker_joined && session.cleanup_pins == 1 && session.lifecycle == .DRAINING);
+		}
+	);
+
+	ok, waited := Service.wait(
+		service,
+		probe.shutdown,
+		.{clock_identity = service.clock_identity, nanoseconds = 0}
+	);
+
+	assert(ok && waited.timed_out && waited.observation.phase == .DRAINING);
+	Service.free_observation(*waited.observation);
+	released, error := Service.release(service, fixture.host.session);
+	assert(!released && error.code == .ACTIVE_SESSION);
+}
+
+retire_session_with_surviving_world :: (probe: *Pool_Cleanup_Probe) {
+	fixture := probe.fixture;
+	service := fixture.host.service;
+	handle := fixture.host.session;
+	release(fixture, handle);
+	if probe.reuse_retired_session_slot {
+		retained, replacement := Service.retain(service, probe.world);
+		assert(retained && replacement.slot == handle.slot && replacement.generation != handle.generation);
+		assert(Service.read_world(service, replacement));
+		release(fixture, replacement);
+	}
+
+	ok, description, error := Service.describe_session(service, handle);
+	assert(!ok && error.code == .INVALID_HANDLE && !description.session_identity.count);
+	assert(Service.read_world(service, probe.world));
+}
+
+retire_session_at_terminal_free :: (probe: *Pool_Cleanup_Probe) {
+	drain := probe.terminal_retirement.*;
+	fixture := drain.fixture;
+	retire_session_with_surviving_world(probe);
+	if !probe.released_ticket.owner_token {
+		release(fixture, drain.ticket);
+	}
+
+	if !probe.released_waiter.owner_token {
+		release(fixture, drain.first);
+	}
+
+	release(fixture, drain.second);
+	release(fixture, drain.world);
+	assert_retirement_call_pin(probe);
+}
+
+assert_retirement_call_pin :: (probe: *Pool_Cleanup_Probe) {
+	fixture := probe.fixture;
+	service := fixture.host.service;
+	Service.with_lock(
+		*service.directory,
+		#code {
+			assert(service.sessions.count == 1 && service.sessions[0] == fixture.session);
+			assert(fixture.session.directory_retiring && fixture.session.call_pins == 1);
+		}
+	);
+
+	Service.with_lock(
+		*allocation_ledger.gate,
+		#code {
+			assert(table_contains(*allocation_ledger.sizes, probe.memory));
+		}
+	);
+}
+
+test_terminal_owner_frees :: ($shutdown_overlap := false, $retirement_overlap := false) {
+	#assert !shutdown_overlap || !retirement_overlap;
+	for Terminal_Free_Target.[.UPDATE_OPERATION, .QUERY_OPERATION, .QUERY_WAITERS, .RESULT] {
+		target := it;
+		for bool.[false, true] {
+			direct := it;
+			for bool.[false, true] {
+				shutdown_first := shutdown_overlap && it;
+				suppressed := !shutdown_overlap && !retirement_overlap && it;
+				reuse_slot := retirement_overlap && it;
+				drain := prepared_drain("terminal-owner-free");
+				fixture := drain.fixture;
+				result: Service.Handle(.RESULT);
+				if target == .RESULT {
+					started := query(fixture, drain.world, .SYNTAX_SNAPSHOT);
+					assert(started.kind == .AVAILABLE);
+					result = started.result;
+				}
+
+				probe := Pool_Cleanup_Probe.{
+					fixture = fixture,
+					world = drain.world,
+					direct = direct,
+					suppress_callback = suppressed,
+					allocate = true,
+					mutate = true,
+					shutdown_during_free = shutdown_overlap,
+					shutdown_before_free = shutdown_first,
+					terminal_retirement = ifx retirement_overlap then *drain,
+					reuse_retired_session_slot = reuse_slot,
+				};
+
+				if retirement_overlap {
+					ok, shutdown := Service.request_shutdown(fixture.host.service, fixture.host.session);
+					assert(ok);
+					observation := await(fixture, shutdown);
+					assert(observation.kind == .SHUTDOWN);
+					Service.free_observation(*observation);
+					release(fixture, shutdown);
+				}
+
+				held_ticket: Service.Handle(.TICKET);
+				if shutdown_first {
+					Service.arm_pause(fixture.session, .PUBLICATION);
+					held_ticket = submit(fixture, "next :: 99;");
+					assert(Service.await_pause(fixture.session, .PUBLICATION));
+					ok, shutdown := Service.request_shutdown(fixture.host.service, fixture.host.session);
+					assert(ok);
+					probe.shutdown = shutdown;
+				}
+
+				payload: *void;
+				Service.with_lock(
+					*fixture.session.gate,
+					#code {
+						if target == {
+							case .UPDATE_OPERATION;
+								probe.released_ticket = drain.ticket;
+								payload = fixture.session.registrations[drain.ticket.slot].operation;
+							case .RESULT;
+								probe.released_result = result;
+								payload = fixture.session.registrations[result.slot].result;
+							case .QUERY_OPERATION; #through;
+							case .QUERY_WAITERS;
+								probe.released_waiter = drain.first;
+								operation := fixture.session.registrations[drain.first.slot].operation;
+								assert(operation.terminal && operation.registrations == 1 && !operation.waiters.count);
+								payload = ifx target == .QUERY_WAITERS then operation.waiters.data.(*void) else operation.(*void);
+						}
+					}
+				);
+
+				assert(!!payload);
+				probe.memory = payload.(*u8) - size_of(Service.Owned_Allocation);
+				Service.with_lock(
+					*allocation_ledger.gate,
+					#code {
+						assert(!allocation_ledger.pool_cleanup && table_contains(*allocation_ledger.sizes, probe.memory));
+						allocation_ledger.pool_cleanup = *probe;
+					}
+				);
+
+				if target == {
+					case .UPDATE_OPERATION;
+						release(fixture, drain.ticket);
+					case .RESULT;
+						release(fixture, result);
+					case .QUERY_OPERATION; #through;
+					case .QUERY_WAITERS;
+						release(fixture, drain.first);
+				}
+
+				assert(probe.frees == 1 && probe.callbacks == (ifx suppressed then 0 else 1));
+				assert(probe.gate_progress == !suppressed && probe.readable == !suppressed);
+				assert(probe.allocated == !suppressed && probe.mutated == !suppressed);
+				if shutdown_overlap {
+					assert(thread_is_done(*fixture.session.reaper, 10_000));
+					observation := await(fixture, probe.shutdown);
+					assert(observation.kind == .SHUTDOWN && fixture.session.lifecycle == .STOPPED);
+					Service.free_observation(*observation);
+					release(fixture, probe.shutdown);
+					if shutdown_first {
+						release(fixture, held_ticket);
+					}
+				}
+
+				if retirement_overlap {
+					assert(!fixture.host.service.sessions.count);
+					assert(!fixture.host.service.owned_allocations && !fixture.host.service.owned_bytes);
+					assert_no_owned_allocations();
+				} else {
+					finish_drain(drain, first_released = !!probe.released_waiter.owner_token, ticket_released = target == .UPDATE_OPERATION);
+				}
+			}
+		}
+	}
+
+	print("X3/X5/X8 terminal exact frees (shutdown = %, retirement = %, 16 cases) PASS\n", shutdown_overlap, retirement_overlap);
 }
 
 test_source_batch_pool_cleanup :: (
@@ -15810,8 +16675,15 @@ test_waiter_completion_interleavings :: (
 }
 
 test_waiter_completion_backing :: ($K: Service.Handle_Kind) {
-	for bool.[false, true] {
-		fail := it;
+	Winner :: enum {
+		PUBLICATION;
+		CANCELLATION;
+		SHUTDOWN;
+		RELEASE;
+		REJECTION;
+	}
+	for winner: Winner.[.PUBLICATION, .CANCELLATION, .SHUTDOWN, .RELEASE, .REJECTION] {
+		fail := winner == .REJECTION;
 		test := prepared_waiter_admission(K, .REUSE);
 		fixture := test.retained.drain.fixture;
 		probe := Registration_Probe.{fail_at = (ifx fail then 1), job_at = 0};
@@ -15847,8 +16719,10 @@ test_waiter_completion_backing :: ($K: Service.Handle_Kind) {
 						assert(fixture.session.ledger.live[it_index] == it && fixture.session.ledger.reserved[it_index] == before.reserved[it_index]);
 					}
 				} else {
-					assert(fixture.session.ledger.live[Service.Limit_Name.PENDING_REGISTRATIONS] == before.live[Service.Limit_Name.PENDING_REGISTRATIONS] + 1);
-					assert(fixture.session.completions.allocated - queued >= fixture.session.ledger.live[Service.Limit_Name.PENDING_REGISTRATIONS]);
+					pending := fixture.session.ledger.live[Service.Limit_Name.PENDING_REGISTRATIONS];
+					assert(pending == before.live[Service.Limit_Name.PENDING_REGISTRATIONS] + 1);
+					assert(fixture.session.completions.allocated - queued >= pending);
+					fixture.session.completions.allocated = queued + pending;
 				}
 
 				probe.allocations = 0;
@@ -15856,7 +16730,7 @@ test_waiter_completion_backing :: ($K: Service.Handle_Kind) {
 			}
 		);
 
-		if ok {
+		if winner == .PUBLICATION {
 			Service.resume_pause(fixture.session, .PUBLICATION);
 			observation := await(fixture, waiter);
 			#if K == .TICKET {
@@ -15866,7 +16740,55 @@ test_waiter_completion_backing :: ($K: Service.Handle_Kind) {
 			}
 
 			Service.free_observation(*observation);
-			release(fixture, waiter);
+		} else if winner == .CANCELLATION {
+			cancelled, outcome := Service.cancel_waiter(fixture.host.service, waiter);
+			assert(cancelled && !outcome.already_terminal);
+			#if K == .TICKET {
+				assert(outcome.observation.update.kind == .CANCELLED && outcome.observation.update.cancellation == .CALLER);
+			} else {
+				assert(outcome.observation.query.kind == .CANCELLED && outcome.observation.query.cancellation == .CALLER);
+			}
+
+			Service.free_observation(*outcome.observation);
+		} else if winner == .SHUTDOWN {
+			requested, shutdown := Service.request_shutdown(fixture.host.service, fixture.host.session);
+			assert(requested);
+			observation := await(fixture, waiter);
+			#if K == .TICKET {
+				assert(observation.update.kind == .CANCELLED && observation.update.cancellation == .SHUTDOWN);
+			} else {
+				assert(observation.query.kind == .CANCELLED && observation.query.cancellation == .SHUTDOWN);
+			}
+
+			Service.free_observation(*observation);
+			release(fixture, shutdown);
+		}
+
+		if ok {
+			if winner == .RELEASE {
+				release(fixture, waiter);
+			}
+
+			Service.with_lock(
+				*fixture.session.gate,
+				#code {
+					pending := fixture.session.ledger.live[Service.Limit_Name.PENDING_REGISTRATIONS];
+					expected := queued + before.live[Service.Limit_Name.PENDING_REGISTRATIONS] + (winner != .RELEASE).(s64);
+					assert(fixture.session.completions.count + pending == expected);
+					matching: s64;
+					for fixture.session.completions {
+						if it.slot == waiter.slot {
+							matching += 1;
+						}
+					}
+
+					assert(matching == (winner != .RELEASE).(s64));
+				}
+			);
+
+			if winner != .RELEASE {
+				release(fixture, waiter);
+			}
 			assert(!probe.allocations);
 		}
 
@@ -15880,7 +16802,7 @@ test_waiter_completion_backing :: ($K: Service.Handle_Kind) {
 		finish_waiter_admission(test);
 	}
 
-	print("X5 waiter completion backing failure/fanout (%) \e[92mPASS\e[0m\n", K);
+	print("X5 waiter completion backing rejection/publication/cancellation/shutdown/release at capacity (%) \e[92mPASS\e[0m\n", K);
 }
 
 test_waiter_observation_cleanup :: ($K: Service.Handle_Kind, scenario: string = "partial", direct := false, cleanup_control: s64 = 0) {
@@ -19312,7 +20234,128 @@ test_world_output_revalidation_control :: () {
 	print("X3 stale world byte-export negative controls \e[92mPASS\e[0m\n");
 }
 
+test_retained_source_byte_limit :: () {
+	FIRST :: "first :: 1;";
+	SECOND :: "second :: 2;";
+	fixture := open("retained-source-byte-limit", retained_source_bytes = FIRST.count + SECOND.count);
+	first := submit(fixture, FIRST);
+	world := world_of(fixture, first);
+	{
+		batch := Service.begin_batch(fixture.host);
+		assert(Service.set_overlay(*batch, "a.jai", "second :: 22;"));
+		ok, accepted, error := Service.submit_batch(*batch);
+		assert(!ok && !accepted.ticket.owner_token && !accepted.frontier.count);
+		assert(error.code == .ADMISSION_DENIED && error.admission.kind == .LIMIT && error.admission.limit == .RETAINED_SOURCE_BYTES);
+		free(error.path.data);
+	}
+
+	second := submit(fixture, SECOND);
+	current := world_of(fixture, second);
+	release(fixture, world);
+	release(fixture, current);
+	release(fixture, first);
+	release(fixture, second);
+	close(fixture);
+	assert_no_owned_allocations();
+	print("X5 aggregate retained source byte limit exact/one-over/retry PASS\n");
+}
+
+test_owned_byte_limit :: () {
+	fixture := open("owned-byte-limit");
+	heap := *fixture.session.heap;
+	allocator := Service.owner_allocator(fixture.session);
+	baseline := heap.charged_bytes;
+	limit := heap.byte_limit;
+	EXTRA :: 64;
+	heap.byte_limit = baseline + EXTRA + size_of(Service.Owned_Allocation);
+	before := allocation_ledger.allocation_attempts;
+	assert(!allocator.proc(.ALLOCATE, EXTRA + 1, 0, null, allocator.data));
+	assert(allocation_ledger.allocation_attempts == before && heap.charged_bytes == baseline);
+	storage := allocator.proc(.ALLOCATE, EXTRA, 0, null, allocator.data).(*u8);
+	assert(storage && heap.charged_bytes == heap.byte_limit);
+	storage.* = 42;
+	assert(!allocator.proc(.RESIZE, EXTRA, EXTRA, storage, allocator.data));
+	assert(storage.* == 42 && heap.charged_bytes == heap.byte_limit);
+	free(storage,, allocator);
+	assert(heap.charged_bytes == baseline);
+	heap.byte_limit = limit;
+	{
+		frontier := fixture.session.provider.accepted_frontier;
+		batch := Service.begin_batch(fixture.host);
+		assert(Service.bytes_equal(batch.description.accepted_frontier, frontier));
+		assert(Service.set_overlay(*batch, "a.jai", "answer :: 42;"));
+		heap.byte_limit = baseline;
+		ok, accepted, error := Service.submit_batch(*batch);
+		assert(!ok && !accepted.ticket.owner_token && !accepted.frontier.count);
+		assert(error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED, "Owned byte admission: %", error);
+		assert(Service.bytes_equal(fixture.session.provider.accepted_frontier, frontier) && !fixture.session.provider.documents.count);
+		assert(heap.charged_bytes == baseline);
+		free(error.path.data);
+	}
+
+	heap.byte_limit = limit;
+	ticket := submit(fixture, "answer :: 42;");
+	world := world_of(fixture, ticket);
+	release(fixture, world);
+	release(fixture, ticket);
+	close(fixture);
+	print("X5 aggregate owned byte limit exact/one-over/resize rollback PASS\n");
+}
+
+Owner_Delegate_Probe :: struct {
+	delegate: Allocator;
+	owner: Allocator;
+	direct: bool;
+	entered: s64;
+}
+
+owner_delegate_probe_job :: (thread: *Thread) -> s64 {
+	probe := thread.data.(*Owner_Delegate_Probe);
+	assert(!probe.owner.proc(.ALLOCATE, 1, 0, null, probe.owner.data));
+	return 0;
+}
+
+owner_delegate_probe :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {
+	probe := data.(*Owner_Delegate_Probe);
+	probe.entered += 1;
+	thread := Thread.{data = probe};
+	if probe.direct {
+		owner_delegate_probe_job(*thread);
+	} else {
+		assert(thread_init(*thread, owner_delegate_probe_job));
+		thread_start(*thread);
+		assert(thread_is_done(*thread, 10_000), "Owner delegate held the heap gate across a callback.");
+		thread_deinit(*thread);
+	}
+
+	return probe.delegate.proc(mode, size, old_size, old_memory, probe.delegate.data);
+}
+
+test_owner_delegate_gate :: () {
+	service: Service.Service;
+	heap := Service.Owned_Heap.{service = *service};
+	init(*heap.gate);
+	defer Service.release_owner_heap(*heap);
+
+	owner := Allocator.{proc = Service.owned_allocate, data = *heap};
+	SMALL :: 8;
+	for bool.[true, false] {
+		probe := Owner_Delegate_Probe.{delegate = context.default_allocator, owner = owner, direct = it};
+		heap.byte_limit = SMALL + size_of(Service.Owned_Allocation);
+		heap.delegate = .{proc = owner_delegate_probe, data = *probe};
+		storage := owner.proc(.ALLOCATE, SMALL, 0, null, owner.data);
+		assert(storage && probe.entered == 1 && heap.charged_bytes == heap.byte_limit, "Owner charge %, callbacks %.", heap.charged_bytes, probe.entered);
+		owner.proc(.FREE, 0, SMALL, storage, owner.data);
+		assert(probe.entered == 2 && !heap.charged_bytes && !service.owned_allocations);
+	}
+
+	print("X5 tracked heap delegate gate progress and pending quota PASS\n");
+}
+
 test_source_batch_pool_checks :: () {
+	test_retained_source_byte_limit();
+	test_owned_byte_limit();
+	test_owner_delegate_gate();
 	test_source_batch_pool_defaults();
 	test_source_registration_failures(batch_sources = true);
 	test_source_registration_failures(batch_sources = true, batch_pair = true);
@@ -22684,10 +23727,40 @@ main :: () {
 		test_reentrant_dispatch();
 		test_pressure_and_reserved_shutdown();
 		test_combined_retirement_at_capacity();
+		test_terminal_owner_frees();
+		test_terminal_owner_frees(shutdown_overlap = true);
+		test_terminal_owner_frees(retirement_overlap = true);
+		test_historical_world_owner_frees();
+		test_historical_world_owner_frees(shutdown_overlap = true);
+		test_historical_world_owner_frees(retirement_overlap = true);
+		test_historical_world_owner_frees(source_backing = true);
+		test_historical_world_owner_frees(shutdown_overlap = true, source_backing = true);
+		test_historical_world_owner_frees(retirement_overlap = true, source_backing = true);
+		test_historical_world_owner_frees(source_backing = true, source_revision = true);
+		test_historical_world_owner_frees(shutdown_overlap = true, source_backing = true, source_revision = true);
+		test_historical_world_owner_frees(retirement_overlap = true, source_backing = true, source_revision = true);
+		test_historical_world_owner_frees(parsed_backing = true);
+		test_historical_world_owner_frees(shutdown_overlap = true, parsed_backing = true);
+		test_historical_world_owner_frees(retirement_overlap = true, parsed_backing = true);
+		test_historical_world_owner_frees(snapshot_backing = true);
+		test_historical_world_owner_frees(shutdown_overlap = true, snapshot_backing = true);
+		test_historical_world_owner_frees(retirement_overlap = true, snapshot_backing = true);
+		test_historical_world_owner_frees(auxiliary_backing = true);
+		test_historical_world_owner_frees(shutdown_overlap = true, auxiliary_backing = true);
+		test_historical_world_owner_frees(retirement_overlap = true, auxiliary_backing = true);
+		test_historical_world_owner_frees(diagnostic_backing = true);
+		test_historical_world_owner_frees(shutdown_overlap = true, diagnostic_backing = true);
+		test_historical_world_owner_frees(retirement_overlap = true, diagnostic_backing = true);
+		test_historical_world_owner_frees(recovery_backing = true);
+		test_historical_world_owner_frees(shutdown_overlap = true, recovery_backing = true);
+		test_historical_world_owner_frees(retirement_overlap = true, recovery_backing = true);
 		test_drain_allocation_failures();
 		test_drain_allocation_failures(owner_snapshot = true);
 		test_drain_output_interleavings();
 		test_drain_output_interleavings(direct = true);
+		test_drain_owner_interleavings();
+		test_drain_owner_interleavings(negative_control = true);
+		test_drain_owner_interleavings(reject = true);
 		test_observer_output_failures();
 		test_ticket_observation_without_owner_copy();
 		test_observer_output_retirement();
@@ -22705,6 +23778,9 @@ main :: () {
 		test_description_output_failures();
 		test_description_output_interleavings();
 		test_description_output_interleavings(direct = true);
+		test_description_owner_interleavings();
+		test_description_owner_interleavings(negative_control = true);
+		test_description_owner_interleavings(reject = true);
 		test_description_retirement_negative_control();
 		test_directory_backing();
 		test_directory_retirement_reentry();

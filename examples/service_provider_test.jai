@@ -284,7 +284,12 @@ test_atomic_batch :: () {
 
 	ok, error = submit(model, .[], valid, set_overlay(first, revision_state(rev(model, first, "1")), context_a.identity, "uno", rev(model, first, "2")));
 	assert(ok);
-	documents := Service.tracked_documents(model);
+	probe := Initial_Context_Probe.{allocator = context.allocator, reject = 1};
+	scratch := Allocator.{proc = probe_initial_context, data = *probe};
+	rejected, sorted := Service.tracked_documents(model, scratch);
+	assert(!sorted && !rejected.count && probe.allocations == 1 && !probe.live);
+	documents, sorted_ok := Service.tracked_documents(model);
+	assert(sorted_ok);
 	assert(documents.count == 2 && Service.compare_canonical(documents[0].document, documents[1].document) < 0);
 
 	// The model owns copies of every accepted byte string; the caller's buffers may be reused.

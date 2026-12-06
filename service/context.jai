@@ -99,7 +99,22 @@ schema_tuple_value :: (tuple: Schema_Tuple) -> bool, []u8 {
 		tuple.diagnostic_profile
 	];
 
-	fields: [11][]u8;
+	allocator := context.allocator;
+	fields: [12][]u8;
+	fields[0] = tuple_schema();
+	defer {
+		for fields {
+			if it.data {
+				free(it.data,, allocator);
+			}
+		}
+	}
+
+	if !fields[0].count {
+		return false, .[];
+	}
+
+
 	for identifiers {
 		ok, value := v_ascii(it);
 		if !ok {
@@ -107,59 +122,54 @@ schema_tuple_value :: (tuple: Schema_Tuple) -> bool, []u8 {
 		}
 
 
-		fields[it_index] = value;
+		fields[it_index + 1] = value;
 	}
 
 
-	return true, v_record(tuple_schema(), ..fields);
+	ok, record := try_output_key(allocator, "record", ..fields);
+	return ok, record;
 }
 
 tuple_schema :: () -> []u8 {
-	ok, schema := v_ascii(interface_schema("SchemaTuple"));
-	assert(ok);
-	return schema;
+	SCHEMA_NAME :: #run interface_schema("SchemaTuple");
+	ok, schema := v_ascii(SCHEMA_NAME);
+	return ifx ok then schema;
 }
 
 // `K("syntax-configuration", [V(Sequence(SchemaTuple), set)])` over a duplicate-free set of implemented tuples, in canonical byte order:
 configuration_id :: (tuples: []Schema_Tuple) -> bool, []u8 {
-	if !tuples.count {
+	if tuples.count != 1 || tuples[0] != IMPLEMENTED_SCHEMA_TUPLE {
 		return false, .[];
 	}
 
 
-	values := NewArray(tuples.count, []u8,, temp);
-	for tuples {
-		if it != IMPLEMENTED_SCHEMA_TUPLE {
-			return false, .[];
-		}
-
-
-		ok, value := schema_tuple_value(it);
-		if !ok {
-			return false, .[];
-		}
-
-
-		values[it_index] = value;
+	allocator := context.allocator;
+	tuple_ok, tuple := schema_tuple_value(tuples[0]);
+	if !tuple_ok {
+		return false, .[];
 	}
 
 
-	for i: 1..values.count - 1 {
-		j := i;
-		while j > 0 && compare_canonical(values[j - 1], values[j]) > 0 {
-			values[j - 1], values[j] = values[j], values[j - 1];
-			j -= 1;
-		}
-	}
+	defer free(tuple.data,, allocator);
 
-	for 1..values.count - 1 {
-		if bytes_equal(values[it - 1], values[it]) {
-			return false, .[];
-		}
+	schema := tuple_schema();
+	if !schema.count {
+		return false, .[];
 	}
 
 
-	return true, make_key("syntax-configuration", v_sequence(tuple_schema(), ..values));
+	defer free(schema.data,, allocator);
+
+	sequence_ok, sequence := try_output_key(allocator, "sequence", schema, tuple);
+	if !sequence_ok {
+		return false, .[];
+	}
+
+
+	defer free(sequence.data,, allocator);
+
+	ok, configuration := try_output_key(allocator, "syntax-configuration", sequence);
+	return ok, configuration;
 }
 
 // Exact UTF-16LE code units of a UTF-8 spelling; rejects invalid UTF-8, NUL and empty input:
@@ -248,7 +258,8 @@ path_key :: (path: Path_Value) -> []u8 {
 	tag := ifx path.encoding == .WINDOWS_UTF16LE
 		then WINDOWS_UTF16LE
 		else POSIX_BYTES;
-	return make_key("path", xx tag, path.code_units);
+	ok, key := try_output_key(context.allocator, "path", xx tag, path.code_units);
+	return ifx ok then key;
 }
 
 // The ten descriptor fields in schema order:
@@ -277,18 +288,69 @@ syntax_context_descriptor :: (paths: Context_Paths) -> bool, []u8 {
 	expected := expected_field_values();
 	using Syntax_Context_Field;
 	fields: [SYNTAX_CONTEXT_FIELDS.count][]u8;
-	fields[xx producer]				= make_key(SYNTAX_CONTEXT_FIELDS[xx producer],				..expected.producer);
-	fields[xx syntax_schemas]		= make_key(SYNTAX_CONTEXT_FIELDS[xx syntax_schemas],		..expected.syntax_schemas);
-	fields[xx parser_parameters]	= make_key(SYNTAX_CONTEXT_FIELDS[xx parser_parameters],		..expected.parser_parameters);
-	fields[xx parse_profile]		= make_key(SYNTAX_CONTEXT_FIELDS[xx parse_profile],			..expected.parse_profile);
-	fields[xx diagnostic_profile]	= make_key(SYNTAX_CONTEXT_FIELDS[xx diagnostic_profile],	..expected.diagnostic_profile);
-	fields[xx visible_filename]		= make_key(SYNTAX_CONTEXT_FIELDS[xx visible_filename],		path_key(paths.visible_filename));
-	fields[xx visible_directory]	= make_key(SYNTAX_CONTEXT_FIELDS[xx visible_directory],		path_key(paths.visible_directory));
-	fields[xx relative_base]		= make_key(SYNTAX_CONTEXT_FIELDS[xx relative_base],			path_key(paths.relative_base));
-	fields[xx resolver_binding]		= make_key(SYNTAX_CONTEXT_FIELDS[xx resolver_binding],		make_key("NO_RESOLUTION"));
-	fields[xx semantic_extension]	= make_key(SYNTAX_CONTEXT_FIELDS[xx semantic_extension],	make_key("UNSUPPORTED"));
+	allocator := context.allocator;
+	defer {
+		for fields {
+			if it.data {
+				free(it.data,, allocator);
+			}
+		}
+	}
 
-	return true, make_key(SYNTAX_CONTEXT_DESCRIPTOR, ..fields);
+	values: [SYNTAX_CONTEXT_FIELDS.count][][]u8;
+	values[xx producer] = expected.producer;
+	values[xx syntax_schemas] = expected.syntax_schemas;
+	values[xx parser_parameters] = expected.parser_parameters;
+	values[xx parse_profile] = expected.parse_profile;
+	values[xx diagnostic_profile] = expected.diagnostic_profile;
+	path_fields := Path_Value.[paths.visible_filename, paths.visible_directory, paths.relative_base];
+	encoded: [5][]u8;
+	defer {
+		for encoded {
+			if it.data {
+				free(it.data,, allocator);
+			}
+		}
+	}
+
+	for path_fields {
+		encoded[it_index] = path_key(it);
+		if !encoded[it_index].count {
+			return false, .[];
+		}
+
+
+		slot := *values[visible_filename.(s64) + it_index];
+		slot.data = *encoded[it_index];
+		slot.count = 1;
+	}
+
+	for string.["NO_RESOLUTION", "UNSUPPORTED"] {
+		ok, marker := try_output_key(allocator, it);
+		if !ok {
+			return false, .[];
+		}
+
+
+		encoded[3 + it_index] = marker;
+		slot := *values[resolver_binding.(s64) + it_index];
+		slot.data = *encoded[3 + it_index];
+		slot.count = 1;
+	}
+
+	for SYNTAX_CONTEXT_FIELDS {
+		ok, field := try_output_key(allocator, it, ..values[it_index]);
+		if !ok {
+			return false, .[];
+		}
+
+
+		fields[it_index] = field;
+	}
+
+
+	ok, descriptor := try_output_key(allocator, SYNTAX_CONTEXT_DESCRIPTOR, ..fields);
+	return ok, descriptor;
 }
 
 // `ContextID = K("context", [context_schema_identifier, canonical_context_descriptor])`:
@@ -309,6 +371,7 @@ Context_Failure :: enum u8 {
 	UNSUPPORTED_RESOLVER;
 	UNSUPPORTED_SEMANTICS;
 	IDENTITY_MISMATCH;
+	RESOURCE_EXHAUSTED;
 }
 
 // Parses and validates a `ContextRegistration` against this build, then recomputes its identity; the result owns copies of both byte strings:
@@ -319,12 +382,28 @@ admit_context :: (identity: []u8, descriptor: []u8) -> Context_Failure, Admitted
 	}
 
 
-	result.identity = array_copy(result.identity);
-	result.descriptor = array_copy(result.descriptor);
-	path_slots := (*Path_Value).[*result.paths.visible_filename, *result.paths.visible_directory, *result.paths.relative_base];
-	for path_slots {
-		it.code_units = array_copy(it.code_units);
+	allocator := context.allocator;
+	slots := (*[]u8).[
+		*result.identity,
+		*result.descriptor,
+		*result.paths.visible_filename.code_units,
+		*result.paths.visible_directory.code_units,
+		*result.paths.relative_base.code_units,
+	];
+	for slots {
+		ok, copied := try_output_bytes(allocator, it.*);
+		if !ok {
+			for 0..it_index - 1 {
+				free(slots[it].*.data,, allocator);
+			}
+
+			return .RESOURCE_EXHAUSTED, .{};
+		}
+
+
+		it.* = copied;
 	}
+
 
 	return .NONE, result;
 }

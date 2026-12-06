@@ -68,7 +68,8 @@ issue_token :: (counter: *Identity_Counter) -> bool, u64 {
 
 // One per service bootstrap; `epoch` must come from the trusted issuer and never repeat for this authority.
 make_service_incarnation :: (authority_namespace: []u8, epoch: u64) -> Service_Incarnation {
-	return .{namespace = make_key("service-incarnation", authority_namespace, little_endian(epoch, 8))};
+	encoded := epoch_bytes_le(epoch);
+	return .{namespace = make_key("service-incarnation", authority_namespace, encoded)};
 }
 
 clock_identity :: (incarnation: Service_Incarnation) -> []u8 {

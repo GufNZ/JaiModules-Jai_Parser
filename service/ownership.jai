@@ -18,6 +18,8 @@ Owned_Heap :: struct {
 	first:			*Owned_Allocation;
 	allocations:	s64;
 	bytes:			s64;
+	byte_limit:		s64 = S64_MAX;
+	charged_bytes:	s64;
 }
 
 #if TEST_HOOKS {
@@ -168,14 +170,27 @@ try_output_array :: (allocator: Allocator, count: s64, $T: Type) -> (ok: bool, a
 }
 
 try_output_key :: (allocator: Allocator, tag: string, fields: ..[]u8) -> (ok: bool, key: []u8) {
-	count := 8 + KEY_MAGIC.count + 4 + 8 + tag.count + 8;
-	for fields {
-		if it.count < 0 || count > S64_MAX - 8 || it.count > S64_MAX - count - 8 {
-			return false, .[];
+	ok, key := try_output_key_parts(allocator, tag, .[], fields);
+	return ok, key;
+}
+
+try_output_key_parts :: (allocator: Allocator, tag: string, leading: [][]u8, fields: [][]u8) -> (ok: bool, key: []u8) {
+	HEADER_BYTES :: 8 + KEY_MAGIC.count + 4 + 8 + 8;
+	if tag.count < 0 || tag.count > S64_MAX - HEADER_BYTES || leading.count > S64_MAX - fields.count {
+		return false, .[];
+	}
+
+
+	count := HEADER_BYTES + tag.count;
+	for ([][]u8).[leading, fields] {
+		for field: it {
+			if field.count < 0 || count > S64_MAX - 8 || field.count > S64_MAX - count - 8 {
+				return false, .[];
+			}
+
+
+			count += 8 + field.count;
 		}
-
-
-		count += 8 + it.count;
 	}
 
 
@@ -191,7 +206,11 @@ try_output_key :: (allocator: Allocator, tag: string, fields: ..[]u8) -> (ok: bo
 	append_framed(*encoded, xx KEY_MAGIC);
 	append_u32_le(*encoded, KEY_SCHEMA_VERSION);
 	append_framed(*encoded, xx tag);
-	append_u64_le(*encoded, xx fields.count);
+	append_u64_le(*encoded, xx (leading.count + fields.count));
+	for leading {
+		append_framed(*encoded, it);
+	}
+
 	for fields {
 		append_framed(*encoded, it);
 	}
@@ -2526,7 +2545,11 @@ export_world_observation :: (
 	return true, .{kind = .PENDING, operation_identity = xx identity}, .{};
 }
 
-try_output_tracked_document :: (allocator: Allocator, source: Tracked_Document) -> (ok: bool, document: Tracked_Document) {
+try_output_tracked_document :: (
+	allocator: Allocator,
+	source: Tracked_Document,
+	measure: *Description_Storage = null
+) -> (ok: bool, document: Tracked_Document) {
 	result := source;
 	result.document = .[];
 	result.provider_revision = .[];
@@ -2562,6 +2585,16 @@ try_output_tracked_document :: (allocator: Allocator, source: Tracked_Document) 
 	];
 
 	for sources {
+		if measure {
+			if it.count && reserve_description_storage(measure, it.count) < 0 {
+				return false, .{};
+			}
+
+
+			continue;
+		}
+
+
 		ok, bytes := try_output_bytes(allocator, it);
 		if !ok {
 			for destinations {
@@ -2579,10 +2612,43 @@ try_output_tracked_document :: (allocator: Allocator, source: Tracked_Document) 
 	return true, result;
 }
 
+Description_Storage :: struct {
+	bytes: []u8;
+	used: s64;
+}
+
+reserve_description_storage :: (storage: *Description_Storage, size: s64) -> s64 {
+	alignment :: size_of(*void);
+	if storage.used > S64_MAX - (alignment - 1) {
+		return -1;
+	}
+
+
+	offset := (storage.used + alignment - 1) & ~(alignment - 1);
+	if size < 0 || size > S64_MAX - offset {
+		return -1;
+	}
+
+
+	storage.used = offset + size;
+	return offset;
+}
+
+description_storage_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {
+	if mode != .ALLOCATE {
+		return null;
+	}
+
+	storage := data.(*Description_Storage);
+	offset := reserve_description_storage(storage, size);
+	return ifx offset >= 0 && storage.used <= storage.bytes.count then storage.bytes.data + offset;
+}
+
 try_output_description :: (
 	allocator: Allocator,
 	source: Session_Description,
-	documents: []*Document_State = .[]
+	documents: []*Document_State = .[],
+	measure: *Description_Storage = null
 ) -> (ok: bool, description: Session_Description) {
 	result := source;
 	result.session_identity = .[];
@@ -2608,6 +2674,16 @@ try_output_description :: (
 	];
 
 	for sources {
+		if measure {
+			if it.count && reserve_description_storage(measure, it.count) < 0 {
+				return false, .{};
+			}
+
+
+			continue;
+		}
+
+
 		ok, bytes := try_output_bytes(allocator, it);
 		if !ok {
 			free_description(*result,, allocator);
@@ -2622,18 +2698,24 @@ try_output_description :: (
 	count := ifx documents.count
 		then documents.count
 		else source.tracked_document_states.count;
-	ok:, result.tracked_document_states = try_output_array(allocator, count, Tracked_Document);
-	if !ok {
-		free_description(*result,, allocator);
-		return false, .{};
-	}
-
-
-	for source.tracked_document_states {
-		ok, result.tracked_document_states[it_index] = try_output_tracked_document(allocator, it);
+	if measure {
+		if count > S64_MAX / size_of(Tracked_Document) || (count && reserve_description_storage(measure, count * size_of(Tracked_Document)) < 0) {
+			return false, .{};
+		}
+	} else {
+		ok:, result.tracked_document_states = try_output_array(allocator, count, Tracked_Document);
 		if !ok {
 			free_description(*result,, allocator);
 			return false, .{};
+		}
+
+
+		for source.tracked_document_states {
+			ok, result.tracked_document_states[it_index] = try_output_tracked_document(allocator, it);
+			if !ok {
+				free_description(*result,, allocator);
+				return false, .{};
+			}
 		}
 	}
 
@@ -2654,11 +2736,24 @@ try_output_description :: (
 			selection = selected_document(it).selection,
 		};
 
-		ok, result.tracked_document_states[it_index] = try_output_tracked_document(allocator, tracked);
+		ok, copy := try_output_tracked_document(allocator, tracked, measure);
 		if !ok {
-			free_description(*result,, allocator);
+			if !measure {
+				free_description(*result,, allocator);
+			}
 			return false, .{};
 		}
+
+
+		if !measure {
+			result.tracked_document_states[it_index] = copy;
+		}
+	}
+
+
+	if measure {
+		assert(!source.tracked_document_states.count);
+		return true, .{};
 	}
 
 
@@ -2677,7 +2772,11 @@ try_output_description :: (
 	return true, result;
 }
 
-try_output_observation :: (allocator: Allocator, source: Observation) -> (ok: bool, observation: Observation) {
+try_output_observation :: (
+	allocator: Allocator,
+	source: Observation,
+	measure: *Description_Storage = null
+) -> (ok: bool, observation: Observation) {
 	result := source;
 	result.operation_identity = .[];
 	result.provider_frontier = .[];
@@ -2709,6 +2808,31 @@ try_output_observation :: (allocator: Allocator, source: Observation) -> (ok: bo
 		*result.context_identity,
 		xx (*result.query.result_identity),
 	];
+
+	if measure {
+		for sources {
+			if it.count && reserve_description_storage(measure, it.count) < 0 {
+				return false, .{};
+			}
+		}
+
+
+		count := source.documents.count;
+		if count > S64_MAX / size_of([]u8) || (count && reserve_description_storage(measure, count * size_of([]u8)) < 0) {
+			return false, .{};
+		}
+
+
+		for source.documents {
+			if it.count && reserve_description_storage(measure, it.count) < 0 {
+				return false, .{};
+			}
+		}
+
+
+		return true, .{};
+	}
+
 
 	for sources {
 		ok, bytes := try_output_bytes(allocator, it);
@@ -2771,7 +2895,7 @@ try_output_records :: (allocator: Allocator, snapshots: []Completion_Record) -> 
 
 release_drain_copies :: (
 	session: *Session,
-	snapshots: []Completion_Record,
+	storage: []u8,
 	records: []Completion_Record,
 	returned: s64,
 	allocator: Allocator
@@ -2780,7 +2904,7 @@ release_drain_copies :: (
 	unlock(
 		*session.gate,
 		#code {
-			free_output_records(owner, snapshots);
+			free(storage.data,, owner);
 			if returned {
 				for returned..records.count - 1 {
 					free_observation(*records[it].observation,, allocator);
@@ -2903,6 +3027,34 @@ owned_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *
 
 	result: *Owned_Allocation;
 	old: *Owned_Allocation;
+	if mode != .FREE {
+		charged := size + size_of(Owned_Allocation);
+		lock(
+			*heap.gate,
+			#code {
+				if charged > heap.byte_limit - heap.charged_bytes {
+					return null;
+				}
+
+
+				heap.charged_bytes += charged;
+			}
+		);
+
+		result = heap.delegate.proc(.ALLOCATE, charged, 0, null, heap.delegate.data).(*Owned_Allocation);
+		if !result {
+			lock(
+				*heap.gate,
+				#code {
+					heap.charged_bytes -= charged;
+				}
+			);
+
+			return null;
+		}
+	}
+
+
 	lock(
 		*heap.gate,
 		#code {
@@ -2911,13 +3063,7 @@ owned_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *
 				assert(old.heap == heap, "\e[91Released an allocation through the wrong owner.\e[0m");
 			}
 
-			if mode != .FREE {
-				result = heap.delegate.proc(.ALLOCATE, size + size_of(Owned_Allocation), 0, null, heap.delegate.data).(*Owned_Allocation);
-				if !result {
-					return null;
-				}
-
-
+			if result {
 				result.* = .{size = size, next = heap.first, heap = heap};
 				if heap.first {
 					heap.first.previous = result;
@@ -2958,7 +3104,14 @@ owned_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *
 	);
 
 	if old {
-		heap.delegate.proc(.FREE, 0, old.size + size_of(Owned_Allocation), old, heap.delegate.data);
+		charged := old.size + size_of(Owned_Allocation);
+		heap.delegate.proc(.FREE, 0, charged, old, heap.delegate.data);
+		lock(
+			*heap.gate,
+			#code {
+				heap.charged_bytes -= charged;
+			}
+		);
 	}
 
 	return ifx result then result.(*u8) + size_of(Owned_Allocation);
@@ -2977,5 +3130,6 @@ release_owner_heap :: (heap: *Owned_Heap) {
 
 	heap.allocations = 0;
 	heap.bytes = 0;
+	heap.charged_bytes = 0;
 	destroy(*heap.gate);
 }

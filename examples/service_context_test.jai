@@ -22,6 +22,7 @@ FIELDS :: string.[
 
 main :: () {
 	test_schema_tuples();
+	test_canonical_backing_failures();
 	test_paths();
 	test_borrowed_key_views();
 	test_expected_context_scratch();
@@ -29,6 +30,95 @@ main :: () {
 	test_descriptor_layout();
 	test_admission_controls();
 	print("Service context \e[92mPASS\e[0m.\n");
+}
+
+Canonical_Backing_Probe :: struct {
+	allocator: Allocator;
+	reject_at: s64;
+	attempts: s64;
+	live: s64;
+}
+
+probe_canonical_backing :: (mode: Allocator_Mode, size: s64, old_size: s64, memory: *void, data: *void) -> *void {
+	probe := data.(*Canonical_Backing_Probe);
+	if mode == .ALLOCATE {
+		probe.attempts += 1;
+		if probe.attempts == probe.reject_at {
+			return null;
+		}
+	}
+
+
+	result := probe.allocator.proc(mode, size, old_size, memory, probe.allocator.data);
+	if mode == .ALLOCATE && result {
+		probe.live += 1;
+	} else if mode == .FREE && memory {
+		probe.live -= 1;
+	}
+
+	return result;
+}
+
+test_canonical_backing_failures :: () {
+	path := Service.Path_Value.{encoding = .POSIX_BYTES, code_units = xx "/project/source.jai"};
+	paths := Service.Context_Paths.{visible_filename = path, visible_directory = path, relative_base = path};
+	tuples := Service.Schema_Tuple.[Service.IMPLEMENTED_SCHEMA_TUPLE];
+	for bool.[false, true] {
+		configuration := it;
+		baseline: []u8;
+		for reject_at: 0..16 {
+			probe := Canonical_Backing_Probe.{allocator = context.allocator, reject_at = reject_at};
+			allocator := Allocator.{proc = probe_canonical_backing, data = *probe};
+			ok: bool;
+			output: []u8;
+			if configuration {
+				ok, output = Service.configuration_id(tuples,, allocator);
+			} else {
+				ok, output = Service.syntax_context_descriptor(paths,, allocator);
+			}
+
+			assert(probe.attempts == (ifx reject_at then reject_at else 16));
+			if reject_at {
+				assert(!ok && !output.count && !probe.live);
+			} else {
+				assert(ok && probe.live == 1);
+				baseline = output;
+			}
+		}
+
+		allocator := context.allocator;
+		defer free(baseline.data,, allocator);
+
+		attempts: s64;
+		denied := Allocator.{proc = reject_view_allocation, data = *attempts};
+		ok, rejected := Service.parse_key(baseline, 16,, denied);
+		assert(!ok && !rejected.fields.count && attempts == 1);
+		decoded, view := Service.parse_key(baseline, 16);
+		assert(decoded && view.fields.count == (ifx configuration then 1 else FIELDS.count));
+		array_free(view.fields);
+		if !configuration {
+			identity := Service.context_id(baseline);
+			defer free(identity.data);
+
+			for reject_at: 1..5 {
+				probe := Canonical_Backing_Probe.{allocator = context.allocator, reject_at = reject_at};
+				allocator := Allocator.{proc = probe_canonical_backing, data = *probe};
+				failure, admitted := Service.admit_context(identity, baseline,, allocator);
+				assert(failure == .RESOURCE_EXHAUSTED && probe.attempts == reject_at && !probe.live);
+				assert(!admitted.identity.count && !admitted.descriptor.count);
+			}
+
+			failure, admitted := Service.admit_context(identity, baseline);
+			assert(failure == .NONE && Service.bytes_equal(admitted.descriptor, baseline));
+			free(admitted.identity.data);
+			free(admitted.descriptor.data);
+			free(admitted.paths.visible_filename.code_units.data);
+			free(admitted.paths.visible_directory.code_units.data);
+			free(admitted.paths.relative_base.code_units.data);
+		}
+	}
+
+	print("Canonical backing allocation sweep PASS\n");
 }
 
 reject_view_allocation :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {

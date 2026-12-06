@@ -38,7 +38,7 @@ Handles, pins, and retirement queues separate public visibility from storage lif
 */
 
 // `TEST_HOOKS` exposes deterministic execution and barriers; `REAL_WORKER` retains native execution in a hooks build.  Neither changes payload semantics.
-#module_parameters(TEST_HOOKS := false, REAL_WORKER := false);
+#module_parameters(TEST_HOOKS := false, REAL_WORKER := false, CHECK_WORKER_SCRATCH := false);
 
 #add_context cache_service_output_allocator: Allocator;
 

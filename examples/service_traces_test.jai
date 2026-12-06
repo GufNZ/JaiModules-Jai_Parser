@@ -16,7 +16,7 @@ REAL_WORKER :: #run -> bool {
 	return !!arguments.count;
 };
 
-Service :: #import "Jai_Parser/service"(TEST_HOOKS = true, REAL_WORKER = REAL_WORKER);
+Service :: #import "Jai_Parser/service"(TEST_HOOKS = true, REAL_WORKER = REAL_WORKER, CHECK_WORKER_SCRATCH = REAL_WORKER);
 Parser :: Service.Parser;
 VERIFY_ONLY :: false;
 #load "snapshot_oracle.jai";
@@ -24,6 +24,10 @@ VERIFY_ONLY :: false;
 FOREVER :: 0xFFFF_FFFF_FFFF_FFFF;
 
 main :: () {
+	#if REAL_WORKER {
+		trace_owned_startup_budget();
+	}
+
 	trace_t1();
 	trace_t2();
 	trace_t3();
@@ -63,19 +67,77 @@ start :: (name: string) -> Trace {
 	return trace;
 }
 
-reopen :: (trace: *Trace) {
+open_trace_host :: (root: string, owned_bytes: s64) -> (failure: Service.Host_Failure, host: *Service.Harness_Host, error: Service.Operation_Error) {
 	ceilings: Service.Limits;
 	for * ceilings.values {
 		it.* = 1 << 20;
 	}
+	ceilings.values[Service.Limit_Name.OWNED_BYTES] = owned_bytes;
 
 	minima: Service.Limits;
 	minima.values[Service.Limit_Name.LIVE_HANDLES] = 2;
 	minima.values[Service.Limit_Name.IN_FLIGHT_OPERATIONS] = 1;
-	failure, host, error := Service.open_harness_host(trace.root, ceilings, minima);
+	failure, host, error := Service.open_harness_host(root, ceilings, minima);
+	return failure, host, error;
+}
+
+reopen :: (trace: *Trace, owned_bytes: s64 = 64 << 20) {
+	failure, host, error := open_trace_host(trace.root, owned_bytes);
 	assert(failure == .NONE, "\e[91m%: host failed to open: % %.\e[0m", trace.name, failure, error);
 	trace.host = host;
 	trace.session = Service.session_of(host.service, host.session);
+}
+
+Startup_Allocation_Probe :: struct {
+	delegate: Allocator;
+	live: s64;
+	scratch_allocations: s64;
+}
+
+count_startup_allocation :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {
+	probe := data.(*Startup_Allocation_Probe);
+	result := probe.delegate.proc(mode, size, old_size, old_memory, probe.delegate.data);
+	if mode == .ALLOCATE && result {
+		probe.live += 1;
+		if size == 2 * 16384 + size_of(Service.Owned_Allocation) {
+			probe.scratch_allocations += 1;
+		}
+	}
+
+	if mode == .FREE && old_memory {
+		probe.live -= 1;
+	}
+
+	return result;
+}
+
+trace_owned_startup_budget :: () {
+	probe := Startup_Allocation_Probe.{delegate = context.default_allocator};
+	Service.service_test_allocator = .{proc = count_startup_allocation, data = *probe};
+	defer Service.service_test_allocator = .{};
+
+	trace := start("X5-owned-startup-budget");
+	startup_bytes := trace.session.heap.charged_bytes;
+	compute := trace.session.compute.starting_temporary_storage;
+	reaper := trace.session.reaper.starting_temporary_storage;
+	assert(trace.session.threaded && compute.data && reaper.data && compute.size == 16384 && reaper.size == 16384);
+	assert(compute.data + compute.size == reaper.data);
+	scratch_header := (compute.data - size_of(Service.Owned_Allocation)).(*Service.Owned_Allocation);
+	assert(scratch_header.heap == *trace.session.heap && scratch_header.size == compute.size + reaper.size);
+	closed := Service.close_harness_host(trace.host);
+	assert(closed && !trace.host.service.owned_allocations && !trace.host.service.owned_bytes);
+	assert(!probe.live && probe.scratch_allocations == 1);
+
+	failure, rejected, error := open_trace_host(trace.root, startup_bytes - 1);
+	assert(failure == .SESSION_REJECTED && !rejected);
+	assert(error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED);
+	assert(!probe.live && probe.scratch_allocations == 1);
+
+	reopen(*trace, startup_bytes);
+	assert(trace.session.heap.charged_bytes == startup_bytes && trace.session.heap.byte_limit == startup_bytes);
+	finish(*trace);
+	assert(!trace.host.service.owned_allocations && !trace.host.service.owned_bytes);
+	assert(!probe.live && probe.scratch_allocations == 2);
 }
 
 // Every child registration has been released: only the `.SESSION` handle and, before shutdown, the shutdown reservation remain charged.

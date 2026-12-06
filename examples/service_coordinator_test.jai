@@ -15,11 +15,31 @@ main :: () {
 	test_supersession();
 	test_analysis_requests();
 	test_shutdown_and_limits();
+	test_take_without_allocation();
 	test_world_retirement_without_allocation();
 	test_output_retirement_without_allocation();
 	test_source_retirement_without_allocation();
 	test_negative_controls();
 	print("Service coordinator \e[92mPASS\e[0m.\n");
+}
+
+test_take_without_allocation :: () {
+	session: Service.Session;
+	session.ledger.limits.values[Service.Limit_Name.LIVE_HANDLES] = 1;
+	session.ledger.limits.values[Service.Limit_Name.IN_FLIGHT_OPERATIONS] = 1;
+	push_allocator(Allocator.{proc = reject_retirement_allocation});
+	watermark := context.temporary_storage.high_water_mark;
+	ok, _ := Service.take(*session, .LIVE_HANDLES, .IN_FLIGHT_OPERATIONS);
+	assert(ok);
+	Service.give(*session, .LIVE_HANDLES, .IN_FLIGHT_OPERATIONS);
+	duplicate_ok, duplicate_limit := Service.take(*session, .LIVE_HANDLES, .LIVE_HANDLES);
+	assert(!duplicate_ok && duplicate_limit == .LIVE_HANDLES);
+	assert(Service.reserve(*session.ledger, .{name = .IN_FLIGHT_OPERATIONS, amount = 1}));
+	reserved_ok, reserved_limit := Service.take(*session, .LIVE_HANDLES, .IN_FLIGHT_OPERATIONS);
+	assert(!reserved_ok && reserved_limit == .IN_FLIGHT_OPERATIONS);
+	assert(!session.ledger.live[Service.Limit_Name.LIVE_HANDLES]);
+	assert(session.ledger.reserved[Service.Limit_Name.IN_FLIGHT_OPERATIONS] == 1);
+	assert(context.temporary_storage.high_water_mark == watermark);
 }
 
 reject_retirement_allocation :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {

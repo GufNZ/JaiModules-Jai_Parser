@@ -42,26 +42,15 @@ epoch_bytes_le :: (value: u64) -> [8]u8 {
 
 little_endian :: (value: u64, width: s64) -> []u8 {
 	assert(width >= 1 && width <= 8);
-	result := NewArray(width, u8, initialize = false);
-	for 0..width - 1 {
-		result[it] = xx ((value >> (8 * it)) & 0xFF);
-	}
-
-	return result;
+	encoded := epoch_bytes_le(value);
+	ok, result := try_output_bytes(context.allocator, ([]u8).{data = encoded.data, count = width});
+	return ifx ok then result;
 }
 
 // K(tag, fields): B("jai-cache-key"), u32 LE key-schema version, B(tag), u64 LE field count, then B(field) for each field.
 make_key :: (tag: string, fields: .. []u8) -> []u8 {
-	result: [..]u8;
-	append_framed(*result, xx KEY_MAGIC);
-	append_u32_le(*result, KEY_SCHEMA_VERSION);
-	append_framed(*result, xx tag);
-	append_u64_le(*result, xx fields.count);
-	for fields {
-		append_framed(*result, it);
-	}
-
-	return result;
+	ok, key := try_output_key(context.allocator, tag, ..fields);
+	return ifx ok then key;
 }
 
 UPPERCASE_HEX_DIGITS :: "0123456789ABCDEF";
@@ -90,7 +79,8 @@ is_canonical_ascii :: (text: string) -> bool {
 }
 
 interface_schema :: (type_name: string) -> string {
-	return join(INTERFACE_SCHEMA_PREFIX, type_name);
+	ok, name := try_host_join(context.allocator, INTERFACE_SCHEMA_PREFIX, "", type_name);
+	return ifx ok then name;
 }
 
 v_bytes :: (value: []u8) -> []u8 {
@@ -103,7 +93,8 @@ v_ascii :: (text: string) -> bool, []u8 {
 	}
 
 
-	return true, make_key("ascii", text.([]u8));
+	ok, value := try_output_key(context.allocator, "ascii", text.([]u8));
+	return ok, value;
 }
 
 v_bool :: (value: bool) -> []u8 {
@@ -112,34 +103,34 @@ v_bool :: (value: bool) -> []u8 {
 }
 
 v_u8 :: (value: u8) -> []u8 {
-	return make_key("u8", little_endian(value, 1));
+	return numeric_value("u8", value, 1);
 }
 
 v_u16 :: (value: u16) -> []u8 {
-	return make_key("u16", little_endian(value, 2));
+	return numeric_value("u16", value, 2);
 }
 
 v_u32 :: (value: u32) -> []u8 {
-	return make_key("u32", little_endian(value, 4));
+	return numeric_value("u32", value, 4);
 }
 
 v_u64 :: (value: u64) -> []u8 {
-	return make_key("u64", little_endian(value, 8));
+	return numeric_value("u64", value, 8);
 }
 
 v_s32 :: (value: s32) -> []u8 {
 	bits := (*value).(*u32).*;
-	return make_key("s32", little_endian(bits, 4));
+	return numeric_value("s32", bits, 4);
 }
 
 v_s64 :: (value: s64) -> []u8 {
 	bits := (*value).(*u64).*;
-	return make_key("s64", little_endian(bits, 8));
+	return numeric_value("s64", bits, 8);
 }
 
 v_float64_bits :: (value: float64) -> []u8 {
 	bits := (*value).(*u64).*;
-	return make_key("float64-bits", little_endian(bits, 8));
+	return numeric_value("float64-bits", bits, 8);
 }
 
 v_enum :: (schema: []u8, tag: string) -> []u8 {
@@ -147,17 +138,9 @@ v_enum :: (schema: []u8, tag: string) -> []u8 {
 }
 
 #scope_file
-with_leading :: (leading: [][]u8, rest: [][]u8) -> [][]u8 {
-	all := NewArray(leading.count + rest.count, []u8, initialize = false,, temp);
-	for leading {
-		all[it_index] = it;
-	}
-
-	for rest {
-		all[leading.count + it_index] = it;
-	}
-
-	return all;
+numeric_value :: (tag: string, bits: u64, width: s64) -> []u8 {
+	encoded := epoch_bytes_le(bits);
+	return make_key(tag, ([]u8).{data = encoded.data, count = width});
 }
 #scope_export
 
@@ -167,11 +150,13 @@ Key_View :: struct {
 }
 
 v_record :: (schema: []u8, fields: .. []u8) -> []u8 {
-	return make_key("record", ..with_leading(.[schema], fields));
+	ok, key := try_output_key_parts(context.allocator, "record", .[schema], fields);
+	return ifx ok then key;
 }
 
 v_variant :: (schema: []u8, arm: string, fields: .. []u8) -> []u8 {
-	return make_key("variant", ..with_leading(.[schema, xx arm], fields));
+	ok, key := try_output_key_parts(context.allocator, "variant", .[schema, xx arm], fields);
+	return ifx ok then key;
 }
 
 v_null :: () -> []u8 {
@@ -179,7 +164,8 @@ v_null :: () -> []u8 {
 }
 
 v_sequence :: (element_schema: []u8, elements: .. []u8) -> []u8 {
-	return make_key("sequence", ..with_leading(.[element_schema], elements));
+	ok, key := try_output_key_parts(context.allocator, "sequence", .[element_schema], elements);
+	return ifx ok then key;
 }
 
 // Canonical set order: unsigned byte comparison, shorter prefix first.
@@ -284,7 +270,16 @@ parse_key :: (bytes: []u8, maximum_fields: u64) -> bool, Key_View {
 
 
 	result.tag = tag;
-	array_reserve(*result.fields, xx field_count);
+	allocator := context.allocator;
+	ok, fields := try_output_array(allocator, xx field_count, []u8);
+	if !ok {
+		return false, .{};
+	}
+
+
+	result.fields.data = fields.data;
+	result.fields.allocated = fields.count;
+	result.fields.allocator = allocator;
 	for 1..field_count {
 		field_ok, field := read_key_framed(bytes, *cursor);
 		if !field_ok {

@@ -17,6 +17,8 @@ main :: () {
 
 	test_open(root);
 	test_open_backing_failures(root);
+	test_batch_capture_failure(root);
+	test_host_event_allocation_sweep(root);
 	test_batch_backing_failures(root);
 	test_host_retained_backing_failures(root);
 	test_disk_and_overlay(root);
@@ -28,15 +30,20 @@ main :: () {
 Host_Open_Probe :: struct {
 	allocator: Allocator;
 	reject_size: s64;
+	reject_at: s64;
+	attempts: s64;
 	rejected: bool;
 	live: s64;
 }
 
 probe_host_open :: (mode: Allocator_Mode, size: s64, old_size: s64, memory: *void, data: *void) -> *void {
 	probe := data.(*Host_Open_Probe);
-	if mode == .ALLOCATE && size == probe.reject_size && !probe.rejected {
-		probe.rejected = true;
-		return null;
+    if mode == .ALLOCATE {
+		probe.attempts += 1;
+		if !probe.rejected && (size == probe.reject_size || probe.attempts == probe.reject_at) {
+			probe.rejected = true;
+			return null;
+		}
 	}
 
 
@@ -68,8 +75,32 @@ test_open_backing_failures :: (root: string) {
 	defer free(clock.data);
 
 	ceilings, minima := limits();
+	#if OS == .WINDOWS {
+		LAST_EPOCH_ALLOCATION :: 11;
+	} else {
+		LAST_EPOCH_ALLOCATION :: 12;
+	}
+
+	for reject_at: 2..LAST_EPOCH_ALLOCATION {
+		if reject_at != 2 && reject_at < 6 {
+			continue;
+		}
+
+		probe := Host_Open_Probe.{allocator = context.allocator, reject_at = reject_at};
+		{
+			push_allocator(probe_host_open, *probe);
+			failure, host, error := Service.open_harness_host(project, ceilings, minima);
+			assert(failure == .SESSION_REJECTED && !host, "allocation % returned %", reject_at, failure);
+			assert(error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED);
+		}
+
+		assert(probe.rejected && probe.attempts == reject_at && !probe.live);
+		assert(!file_exists(epoch_path));
+	}
+
 	requests := s64.[
 		project.count,
+		authority.count,
 		workspace.count,
 		provider.count,
 		host_key.count,
@@ -88,12 +119,84 @@ test_open_backing_failures :: (root: string) {
 		}
 
 		assert(probe.rejected && !probe.live, "request % retained % allocations", reject_size, probe.live);
-		assert(file_exists(epoch_path) == (it_index >= 3));
+		assert(file_exists(epoch_path) == (it_index >= 4));
 	}
 
 	host := open(project);
 	assert(host.epoch == 6 && Service.close_harness_host(host));
 	print("Host and service startup allocation failure/cleanup/retry PASS\n");
+}
+
+test_batch_capture_failure :: (root: string) {
+	host := open(root);
+	defer assert(Service.close_harness_host(host));
+
+	probe := Host_Open_Probe.{allocator = context.allocator, reject_size = host.session_identity.count};
+	token := host.revisions.next;
+	{
+		push_allocator(probe_host_open, *probe);
+		batch := Service.begin_batch(host);
+		assert(!Service.set_overlay(*batch, "retry.jai", "value :: 1;"));
+		ok, accepted, error := Service.submit_batch(*batch);
+		assert(!ok && !accepted.ticket.owner_token && !accepted.frontier.count);
+		assert(error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED);
+	}
+
+	assert(probe.rejected && !probe.live && host.revisions.next == token);
+	retry := Service.begin_batch(host);
+	assert(Service.set_overlay(*retry, "retry.jai", "value :: 1;"));
+}
+
+test_host_event_allocation_sweep :: (root: string) {
+	host := open(root);
+	defer assert(Service.close_harness_host(host));
+
+	valid_before := context.temporary_storage.high_water_mark;
+	assert(Service.valid_relative("nested/sub/file.jai"));
+	assert(!Service.valid_relative("nested/") && !Service.valid_relative("nested//file.jai"));
+	assert(context.temporary_storage.high_water_mark == valid_before);
+	captured := Service.begin_batch(host);
+	defer Service.free_description(*captured.description);
+
+	for reject_at: 1..64 {
+		batch := captured;
+		probe := Host_Open_Probe.{allocator = context.allocator, reject_at = reject_at};
+		{
+			push_allocator(probe_host_open, *probe);
+			ok := Service.set_overlay(*batch, "nested/swept.jai", "value :: 1;");
+			if probe.rejected {
+				assert(!ok && !batch.events.data && !batch.contexts.data && !probe.live);
+				continue;
+			}
+
+
+			assert(ok && probe.attempts == reject_at - 1 && probe.attempts >= 20);
+			assert(batch.events.count == 1 && batch.contexts.count == 1);
+			event := batch.events[0];
+			free(event.document.data);
+			free(event.resulting_provider_revision.data);
+			free(event.binding.absolute_path.code_units.data);
+			free(event.binding);
+			free(batch.contexts[0].identity.data);
+			free(batch.contexts[0].descriptor.data);
+			array_free(batch.events);
+			array_free(batch.contexts);
+			assert(!probe.live);
+			print("Host event allocation sweep (% rejection positions) PASS\n", probe.attempts);
+			allocation_count := probe.attempts;
+			probe = .{allocator = probe.allocator, reject_at = allocation_count + 2};
+			batch = captured;
+			assert(!Service.observe_disk(*batch, "nested/swept.jai"));
+			assert(probe.rejected && probe.attempts == allocation_count + 2);
+			assert(!batch.events.count && !batch.contexts.count);
+			array_free(batch.events);
+			array_free(batch.contexts);
+			assert(!probe.live);
+			return;
+		}
+	}
+
+	assert(false, "Host event allocation sweep did not reach success.");
 }
 
 test_batch_backing_failures :: (root: string) {
@@ -199,7 +302,9 @@ test_host_retained_backing_failures :: (root: string) {
 	revision := Service.source_revision_of(xx BODY,, temp);
 	encoded: [8]u8;
 	confirmation_key := Service.make_key("harness-confirmation", host.host_authority, encoded,, temp);
-	for reject_size: s64.[encoded.count, BODY.count, revision.count, confirmation_key.count] {
+	path_count := root.count + 1 + RELATIVE.count;
+	native_bytes := (path_count + 1) * (ifx OS == .WINDOWS then 2 else 1);
+	for reject_size: s64.[encoded.count, native_bytes, BODY.count, revision.count, confirmation_key.count] {
 		probe := Host_Open_Probe.{allocator = context.allocator, reject_size = reject_size};
 		{
 			push_allocator(probe_host_open, *probe);
@@ -254,6 +359,7 @@ limits :: () -> Service.Limits, Service.Limits {
 	for * ceilings.values {
 		it.* = 1 << 20;
 	}
+	ceilings.values[Service.Limit_Name.OWNED_BYTES] = 64 << 20;
 
 	minima: Service.Limits;
 	minima.values[Service.Limit_Name.LIVE_HANDLES] = 2;
