@@ -72,6 +72,7 @@ main :: () {
 	test_here_string_bounds();
 	test_here_string_percent_modifier();
 	test_directive_trivia_round_trip();
+	test_scope_tokenisation();
 	test_raw_string_tokens();
 	test_keyword_table_completeness();
 	test_simd_identifier_masks(16);
@@ -556,6 +557,52 @@ test_directive_trivia_round_trip :: () {
 
 	assert(source_cursor == source.count);
 	assert(!lexer.reported_error);
+}
+
+test_scope_tokenisation :: () {
+	Expected :: struct {
+		type: Extended.Token_Type;
+		text: string;
+	}
+
+	for separator: string.["", " /* scope trivia */ \t"] {
+		expected := Expected.[
+			.{.IDENT, "Scope"}, .{#char ";", ";"},
+			.{#char "#", "#"}, .{.IDENT, "scope_caller"}, .{#char ";", ";"},
+			.{#char "#", "#"}, .{.IDENT, "scope_bind"}, .{#char "(", "("}, .{.IDENT, "target"}, .{#char ")", ")"},
+			.{#char "(", "("}, .{.IDENT, "value"}, .{#char ",", ","}, .{.IDENT, "`legacy"}, .{#char ")", ")"}, .{#char ";", ";"},
+			.{#char "#", "#"}, .{.IDENT, "insert"}, .{#char ",", ","}, .{.IDENT, "scope"},
+			.{#char "(", "("}, .{.IDENT, "target"}, .{#char ".", "."}, .{.IDENT, "member"}, .{#char ")", ")"}, .{#char ";", ";"},
+			.{.KEYWORD_DEFER, "defer"}, .{#char ",", ","}, .{.IDENT, "scope"}, .{#char ";", ";"},
+			.{.KEYWORD_PUSH_CONTEXT, "push_context"}, .{#char ",", ","}, .{.IDENT, "defer_pop"}, .{#char ";", ";"},
+			.{.KEYWORD_RETURN, "return"}, .{#char ",", ","}, .{.IDENT, "invoker"}, .{#char ";", ";"},
+		];
+		builder: String_Builder;
+		for expected {
+			print(*builder, "%%", separator, it.text);
+		}
+		append(*builder, separator);
+		source := builder_to_string(*builder);
+		defer free(source);
+		defer reset(*builder);
+
+		lexer: Extended.Lexer;
+		Extended.set_input_from_string(*lexer, source);
+		cursor: s64;
+		for expected {
+			token := eat_expected_source_token(*lexer, source, *cursor, it.type, it.text, separator);
+			if it.type == .IDENT {
+				backticked := it.text == "`legacy";
+				assert(token.ident_is_backticked == backticked);
+				assert(token.ident_value.name == (ifx backticked then "legacy" else it.text));
+			}
+		}
+		eof := Extended.peek_next_token(*lexer);
+		assert(eof.type == .END_OF_INPUT && eof.preceding_trivia == separator);
+		assert_source_span(source, *cursor, eof.preceding_trivia);
+		assert(cursor == source.count && !lexer.reported_error);
+		assert(assert_simd_lexer_parity(source) == 0);
+	}
 }
 
 eat_expected_token :: (lexer: *Extended.Lexer, type: Extended.Token_Type) -> Extended.Token {

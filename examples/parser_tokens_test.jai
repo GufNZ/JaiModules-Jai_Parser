@@ -42,6 +42,22 @@ compiler_node_for_source :: ($source: string) -> *Code_Node #expand {
 }
 
 main :: () {
+	arguments := get_command_line_arguments();
+	if arguments.count == 2 && arguments[1] == "--scope-operands" {
+		test_scope_operands();
+		test_scope_binding();
+		test_scoped_insert();
+		test_scoped_defer();
+		test_scoped_context_push();
+		test_invoker_return();
+		test_macro_constant_return_recovery();
+		test_for_expansion_tutorial_source();
+		test_scope_expansion_forms();
+		print("Scope operands and scoped statements PASS.\n");
+		return;
+	}
+
+
 	// Lexer contracts and complete tutorial sources.
 	test_default_tokens();
 	test_lexer_only_recovery();
@@ -49,6 +65,7 @@ main :: () {
 	test_asm_token_contract();
 	test_asm_tutorial_source();
 	test_for_expansion_tutorial_source();
+	test_scope_expansion_forms();
 	test_asm_tutorial_forms();
 
 	// Tokens, node ownership, and edit snapshot lifetimes.
@@ -175,6 +192,13 @@ main :: () {
 	test_static_if_directives();
 	test_preserved_directive_forms();
 	test_expression_directives();
+	test_scope_operands();
+	test_scope_binding();
+	test_scoped_insert();
+	test_scoped_defer();
+	test_scoped_context_push();
+	test_invoker_return();
+	test_macro_constant_return_recovery();
 	test_binary_expressions();
 	test_basic_declarations();
 	test_compound_declarations();
@@ -220,6 +244,130 @@ test_for_expansion_tutorial_source :: () {
 	assert(parsed.status == .COMPLETE);
 	assert(parsed.diagnostics.count == 0);
 	assert(Extended.reconstruct_source(*parsed) == source);
+}
+
+test_scope_expansion_forms :: () {
+	SOURCE :: #string JAI
+for_expansion :: (values: []int, body: Code, flags: For_Flags, iterators: Scope, body_scope: Scope) #expand {
+	visited_index := 0;
+	for it, it_index: values {
+		#scope_bind(iterators)(it, it_index, visited_index);
+		defer,scope(body_scope) finish_iteration(it);
+		#insert,scope(body_scope) (remove={ erase(it_index); }) body;
+	}
+}
+legacy :: (body: Code) #expand {
+	`it := 1;
+	copy := `value;
+	#insert body;
+}
+main :: () {
+	for value, index: values { visit(value, index, visited_index); }
+	for :utf8_iter codepoint, offset: text { visit(codepoint, offset); }
+}
+JAI
+
+	parsed := Extended.parse_file(SOURCE);
+	defer Extended.release_parser_tree(*parsed);
+
+	assert(parsed.status == .COMPLETE && !parsed.diagnostics.count);
+	assert(Extended.reconstruct_source(*parsed) == SOURCE);
+	declarations := parsed.root.(*Extended.Parser_Block).statements;
+	assert(declarations.count == 3);
+	expansion := declarations[0].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header);
+	assert(expansion.arguments.count == 5);
+	loop := expansion.body_or_null.block.statements[1].(*Extended.Parser_For);
+	binding := loop.block.statements[0].(*Extended.Parser_Directive_Bind_Scope);
+	assert(binding.scope_argument.(*Extended.Parser_Ident).name == "iterators");
+	assert(binding.idents.count == 3);
+	for string.["it", "it_index", "visited_index"] {
+		assert(binding.idents[it_index].name == it);
+	}
+
+	assert(loop.block.statements.count == 3 && loop.block.statements[1].kind == .DEFER);
+	deferred := loop.block.statements[1].(*Extended.Parser_Defer);
+	assert(deferred.scope_argument.kind == .IDENT && deferred.scope_argument.(*Extended.Parser_Ident).name == "body_scope");
+	assert(!!deferred.block);
+	insertion := loop.block.statements[2].(*Extended.Parser_Directive_Insert);
+	assert(insertion.scope_redirection.(*Extended.Parser_Ident).name == "body_scope");
+	assert(insertion.remove_replacement.kind == .BLOCK && insertion.expression.(*Extended.Parser_Ident).name == "body");
+
+	legacy := declarations[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header).body_or_null.block;
+	assert(!!(legacy.statements[0].(*Extended.Parser_Declaration).flags & .HAS_SCOPE_MODIFIER));
+	assert(parsed.tokens[legacy.statements[0].first_token].ident_is_backticked);
+	read := legacy.statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident);
+	assert(read.kind == .IDENT && read.name == "value");
+	assert(parsed.tokens[read.first_token].ident_is_backticked);
+
+	caller := declarations[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header).body_or_null.block;
+	ordinary := caller.statements[0].(*Extended.Parser_For);
+	assert(ordinary.ident_it.name == "value" && ordinary.ident_it_index.name == "index");
+	unicode := caller.statements[1].(*Extended.Parser_For);
+	assert(unicode.want_replacement_for_expansion.(*Extended.Parser_Ident).name == "utf8_iter");
+	assert(unicode.ident_it.name == "codepoint" && unicode.ident_it_index.name == "offset");
+}
+
+#run test_scope_using_ast();
+test_scope_using_ast :: () {
+	SOURCE :: #string JAI
+{
+	using Macro();
+	using named_scope;
+	using ordinary_record;
+	if #scope_current.outer.inner { visit(); }
+	if named_scope { visit(); }
+}
+JAI
+	compiler_root := compiler_node_for_source(SOURCE).(*Code_Block);
+	parsed := Extended.parse_block(SOURCE);
+	defer Extended.release_parser_tree(*parsed);
+
+	assert(parsed.status == .COMPLETE && !parsed.diagnostics.count);
+	assert(Extended.reconstruct_source(*parsed) == SOURCE);
+	statements := parsed.root.(*Extended.Parser_Block).statements;
+	assert(compiler_root.statements.count == 5 && statements.count == 5);
+	for string.["Macro", "named_scope", "ordinary_record"] {
+		compiler_statement := compiler_root.statements[it_index];
+		parser_statement := statements[it_index];
+		assert(compiler_statement.kind == .USING && parser_statement.kind == .USING);
+		compiler_using := compiler_statement.(*Code_Using);
+		parser_using := parser_statement.(*Extended.Parser_Using);
+		assert(compiler_using.filter_type == .NONE && parser_using.filter_type == .NONE);
+		compiler_expression := compiler_using.expression;
+		parser_expression := parser_using.expression;
+		if it_index == 0 {
+			assert(compiler_expression.kind == .PROCEDURE_CALL && parser_expression.kind == .PROCEDURE_CALL);
+			compiler_call := compiler_expression.(*Code_Procedure_Call);
+			parser_call := parser_expression.(*Extended.Parser_Procedure_Call);
+			assert(!compiler_call.arguments_unsorted.count && !parser_call.arguments_unsorted.count);
+			compiler_expression = compiler_call.procedure_expression;
+			parser_expression = parser_call.procedure_expression;
+		}
+
+		assert(compiler_expression.kind == .IDENT && parser_expression.kind == .IDENT);
+		assert(compiler_expression.(*Code_Ident).name == it && parser_expression.(*Extended.Parser_Ident).name == it);
+	}
+
+	assert(compiler_root.statements[3].kind == .IF && statements[3].kind == .IF);
+	compiler_chain := compiler_root.statements[3].(*Code_If).condition;
+	parser_chain := statements[3].(*Extended.Parser_If).condition;
+	for string.["inner", "outer"] {
+		assert(compiler_chain.kind == .BINARY_OPERATOR && parser_chain.kind == .BINARY_OPERATOR);
+		compiler_member := compiler_chain.(*Code_Binary_Operator);
+		parser_member := parser_chain.(*Extended.Parser_Binary_Operator);
+		assert(compiler_member.right.kind == .IDENT && parser_member.right.kind == .IDENT);
+		assert(compiler_member.right.(*Code_Ident).name == it && parser_member.right.(*Extended.Parser_Ident).name == it);
+		compiler_chain = compiler_member.left;
+		parser_chain = parser_member.left;
+	}
+
+	assert(compiler_chain.kind == .DIRECTIVE_GET_SCOPE && parser_chain.kind == .DIRECTIVE_GET_SCOPE);
+	assert(compiler_chain.(*Code_Directive_Get_Scope).get_scope_type == parser_chain.(*Extended.Parser_Directive_Get_Scope).get_scope_type);
+	assert(compiler_root.statements[4].kind == .IF && statements[4].kind == .IF);
+	compiler_condition := compiler_root.statements[4].(*Code_If).condition;
+	parser_condition := statements[4].(*Extended.Parser_If).condition;
+	assert(compiler_condition.kind == .IDENT && parser_condition.kind == .IDENT);
+	assert(compiler_condition.(*Code_Ident).name == "named_scope" && parser_condition.(*Extended.Parser_Ident).name == "named_scope");
 }
 
 test_asm_tutorial_forms :: () {
@@ -5104,7 +5252,7 @@ test_excluded_expression_nodes :: () {
 }
 
 test_excluded_file_nodes :: () {
-	check_excluded_file_node("#scope_file", .DIRECTIVE_SCOPE);
+	check_excluded_file_node("#scope_file", .DIRECTIVE_SET_SCOPE);
 	check_excluded_file_node("#add_context token: string;", .DIRECTIVE_ADD_CONTEXT);
 	check_excluded_file_node("#through;", .DIRECTIVE_THROUGH);
 	check_excluded_file_node("#overlay (value) bits: u64;", .DIRECTIVE_OVERLAY);
@@ -8345,7 +8493,7 @@ test_aggregate_literals :: () {
 	assert((inline_literal.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_If).if_flags & .IS_SWITCH_STATEMENT) == 0);
 	assert(Extended.reconstruct_source(*inline_literal) == INLINE_LITERAL_SOURCE);
 
-	LEADING_LITERAL_CONDITION_SOURCE :: "{ if {1} == {1} { return; } }";
+	LEADING_LITERAL_CONDITION_SOURCE :: "{ if {1} == .{1} { return; } }";
 	leading_literal_condition := Extended.parse_block(LEADING_LITERAL_CONDITION_SOURCE);
 	assert(leading_literal_condition.status == .COMPLETE);
 	assert(leading_literal_condition.diagnostics.count == 0);
@@ -8353,8 +8501,47 @@ test_aggregate_literals :: () {
 
 	missing_condition_body := Extended.parse_block("{ if value == {} }");
 	assert(missing_condition_body.status == .RECOVERED);
-	assert((missing_condition_body.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_If).if_flags & .IS_SWITCH_STATEMENT) == 0);
+	assert(!(missing_condition_body.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_If).if_flags & .IS_SWITCH_STATEMENT));
 	assert(Extended.reconstruct_source(*missing_condition_body) == "{ if value == {} }");
+
+	DIRECT_LITERAL_SOURCE :: "{ if value == {1, 2} after := 3; }";
+	direct_literal := Extended.parse_block(DIRECT_LITERAL_SOURCE);
+	assert(direct_literal.status == .RECOVERED);
+	direct_statements := direct_literal.root.(*Extended.Parser_Block).statements;
+	assert(direct_statements.count == 2);
+	assert(!!(direct_statements[0].(*Extended.Parser_If).if_flags & .IS_SWITCH_STATEMENT));
+	assert(direct_statements[1].kind == .DECLARATION);
+	assert(Extended.reconstruct_source(*direct_literal) == DIRECT_LITERAL_SOURCE);
+
+	LITERAL_SUBJECTS_SOURCE :: "{ if {{1}} == { case item; } if Thing.{1} == { case item; } }";
+	literal_subjects := Extended.parse_block(LITERAL_SUBJECTS_SOURCE);
+	assert(literal_subjects.status == .COMPLETE);
+	for literal_subjects.root.(*Extended.Parser_Block).statements {
+		literal_switch := it.(*Extended.Parser_If);
+		assert(!!(literal_switch.if_flags & .IS_SWITCH_STATEMENT));
+		assert(literal_switch.condition.(*Extended.Parser_Literal).value_type == .STRUCT);
+		assert(literal_switch.then_block.statements.count == 1);
+		assert(literal_switch.then_block.statements[0].kind == .CASE);
+	}
+
+	assert(Extended.reconstruct_source(*literal_subjects) == LITERAL_SUBJECTS_SOURCE);
+
+	equality := Extended.parse_expression("value + offset == {1, 2} == expected");
+	assert(equality.status == .COMPLETE);
+	comparison_chain := equality.root.(*Extended.Parser_Binary_Operator);
+	assert(comparison_chain.operator_type == .IS_EQUAL);
+	first_comparison := comparison_chain.left.(*Extended.Parser_Binary_Operator);
+	assert(first_comparison.operator_type == .IS_EQUAL);
+	assert(first_comparison.left.(*Extended.Parser_Binary_Operator).operator_type == #char "+");
+	assert(first_comparison.right.(*Extended.Parser_Literal).value_type == .STRUCT);
+
+	PARENTHESISED_EQUALITY_SOURCE :: "{ if (value == {1, 2}) { return; } }";
+	parenthesised_equality := Extended.parse_block(PARENTHESISED_EQUALITY_SOURCE);
+	assert(parenthesised_equality.status == .COMPLETE);
+	condition := parenthesised_equality.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_If);
+	assert(!(condition.if_flags & .IS_SWITCH_STATEMENT));
+	assert(condition.condition.(*Extended.Parser_Binary_Operator).right.(*Extended.Parser_Literal).value_type == .STRUCT);
+	assert(Extended.reconstruct_source(*parenthesised_equality) == PARENTHESISED_EQUALITY_SOURCE);
 
 	typed_struct := Extended.parse_expression("Thing.{1, 2}");
 	typed_struct_literal := typed_struct.root.(*Extended.Parser_Literal);
@@ -12813,6 +13000,451 @@ test_parameter_default_delimiters :: () {
 	multi_value := Extended.parse_declaration("values := 1, 2;");
 	assert(multi_value.status == .COMPLETE);
 	assert(multi_value.root.(*Extended.Parser_Declaration).expression.(*Extended.Parser_Comma_Separated_Arguments).arguments.count == 2);
+}
+
+test_scope_operands :: () {
+	Fixture :: struct {
+		source: string;
+		tag: type_of(Extended.Parser_Directive_Get_Scope.get_scope_type);
+		has_argument: bool;
+	}
+
+	for Fixture.[
+		.{"#scope_current", .CURRENT, false},
+		.{"#scope_caller", .CALLER, false},
+		.{"#scope_ident(value)", .IDENT, true},
+		.{"#scope_arguments(proc)", .ARGUMENTS, true},
+		.{"#scope_returns(proc)", .RETURNS, true},
+		.{"#scope_constants(Thing)", .CONSTANTS, true},
+		.{"#scope_body(proc)", .BODY, true},
+		.{"#scope_parent()", .PARENT, false},
+		.{"#scope_parent(body)", .PARENT, true},
+		.{"#scope_make(#scope_parent(body))", .MAKE, true},
+	] {
+		parsed := Extended.parse_expression(it.source);
+		defer Extended.release_parser_tree(*parsed);
+
+		assert(parsed.status == .COMPLETE && parsed.diagnostics.count == 0);
+		assert(parsed.root.kind == .DIRECTIVE_GET_SCOPE);
+		directive := parsed.root.(*Extended.Parser_Directive_Get_Scope);
+		assert(directive.get_scope_type == it.tag && !!directive.argument == it.has_argument);
+		assert(!directive.result);
+		if directive.get_scope_type == .MAKE {
+			assert(directive.argument.kind == .DIRECTIVE_GET_SCOPE);
+			parent := directive.argument.(*Extended.Parser_Directive_Get_Scope);
+			assert(parent.get_scope_type == .PARENT && parent.argument.kind == .IDENT);
+		}
+
+		assert(Extended.reconstruct_source(*parsed) == it.source);
+	}
+
+	for string.[
+		"macro :: (caller := #scope_caller) #expand { value := caller.member; }",
+		"same :: #scope_current == null; #if #scope_parent() { value :: 1; }",
+	] {
+		parsed := Extended.parse_file(it);
+		defer Extended.release_parser_tree(*parsed);
+
+		assert(parsed.status == .COMPLETE && parsed.diagnostics.count == 0);
+		assert(Extended.reconstruct_source(*parsed) == it);
+	}
+
+	for string.[
+		"bad :: #scope_parent; good :: 1;",
+		"bad :: #scope_ident(); good :: 1;",
+		"bad :: #scope_make(value; good :: 1;",
+	] {
+		parsed := Extended.parse_file(it);
+		defer Extended.release_parser_tree(*parsed);
+
+		assert(!!parsed.diagnostics.count);
+		block := parsed.root.(*Extended.Parser_Block);
+		assert(block.statements.count == 2 && block.statements[1].kind == .DECLARATION);
+		assert(Extended.reconstruct_source(*parsed) == it);
+	}
+}
+
+test_scope_binding :: () {
+	for string.["#scope_bind(#scope_current.target)(first, second);", "bound :: #scope_bind(#scope_current.target)(first, second);"] {
+		parsed := Extended.parse_file(it);
+		defer Extended.release_parser_tree(*parsed);
+
+		assert(parsed.status == .COMPLETE && !parsed.diagnostics.count);
+		node := parsed.root.(*Extended.Parser_Block).statements[0];
+		if node.kind == .DECLARATION {
+			node = node.(*Extended.Parser_Declaration).expression;
+		}
+
+		assert(node.kind == .DIRECTIVE_BIND_SCOPE);
+		binding := node.(*Extended.Parser_Directive_Bind_Scope);
+		assert(binding.scope_argument.kind == .BINARY_OPERATOR);
+		assert(binding.idents.count == 2 && binding.idents[0].name == "first" && binding.idents[1].name == "second");
+		assert(Extended.reconstruct_source(*parsed) == it);
+	}
+
+	for string.[
+		"#scope_bind(target); after :: 1;",
+		"#scope_bind()(name); after :: 1;",
+		"#scope_bind(target)(); after :: 1;",
+		"#scope_bind(target)(name,); after :: 1;",
+		"#scope_bind(target)(name; after :: 1;",
+		"#scope_bind(target)(name.member); after :: 1;",
+	] {
+		parsed := Extended.parse_file(it);
+		defer Extended.release_parser_tree(*parsed);
+
+		assert(!!parsed.diagnostics.count);
+		statements := parsed.root.(*Extended.Parser_Block).statements;
+		assert(!!statements.count && statements[statements.count - 1].kind == .DECLARATION, "Binding recovery did not preserve the following declaration: %", it);
+		assert(Extended.reconstruct_source(*parsed) == it);
+	}
+}
+
+#run test_scope_compiler_ast();
+test_scope_compiler_ast :: () {
+	SOURCE :: "{ target :: #scope_make(#scope_parent()); first :: 1; second :: 2; #scope_bind(target)(second, first); }";
+	compiler_root := compiler_node_for_source(SOURCE);
+	parsed := Extended.parse_block(SOURCE);
+	defer Extended.release_parser_tree(*parsed);
+
+	assert(parsed.status == .COMPLETE && !parsed.diagnostics.count);
+	assert(compiler_root.kind == .BLOCK && parsed.root.kind == .BLOCK);
+	compiler_statements := compiler_root.(*Code_Block).statements;
+	parser_statements := parsed.root.(*Extended.Parser_Block).statements;
+	assert(compiler_statements.count == 4 && parser_statements.count == 4);
+	compiler_expression := compiler_statements[0].(*Code_Declaration).expression;
+	parser_expression := parser_statements[0].(*Extended.Parser_Declaration).expression;
+	for 0..1 {
+		assert(compiler_expression.kind == .DIRECTIVE_GET_SCOPE && parser_expression.kind == .DIRECTIVE_GET_SCOPE);
+		compiler_scope := compiler_expression.(*Code_Directive_Get_Scope);
+		parser_scope := parser_expression.(*Extended.Parser_Directive_Get_Scope);
+		assert(compiler_scope.get_scope_type == parser_scope.get_scope_type);
+		assert(!parser_scope.result);
+		compiler_expression = compiler_scope.argument;
+		parser_expression = parser_scope.argument;
+	}
+	assert(!compiler_expression && !parser_expression);
+
+	assert(compiler_statements[3].kind == .DIRECTIVE_BIND_SCOPE && parser_statements[3].kind == .DIRECTIVE_BIND_SCOPE);
+	compiler_binding := compiler_statements[3].(*Code_Directive_Bind_Scope);
+	parser_binding := parser_statements[3].(*Extended.Parser_Directive_Bind_Scope);
+	assert(compiler_binding.scope_argument.kind == .IDENT && parser_binding.scope_argument.kind == .IDENT);
+	assert(compiler_binding.scope_argument.(*Code_Ident).name == parser_binding.scope_argument.(*Extended.Parser_Ident).name);
+	assert(compiler_binding.idents.count == 2 && parser_binding.idents.count == 2);
+	for compiler_binding.idents {
+		assert(it.name == parser_binding.idents[it_index].name);
+	}
+}
+
+SCOPED_INSERT_SOURCE :: #string JAI
+{
+	target :: #scope_make(#scope_parent());
+	body :: #code { work(); };
+	#insert,scope(#scope_parent(target)) (remove={ removed(); }) body;
+	#insert,scope(#scope_parent(target)) body;
+	#insert body;
+}
+JAI
+
+#run test_scoped_insert_compiler_ast();
+test_scoped_insert_compiler_ast :: () {
+	compiler_root := compiler_node_for_source(SCOPED_INSERT_SOURCE);
+	assert(compiler_root.kind == .BLOCK);
+	statements := compiler_root.(*Code_Block).statements;
+	assert(statements.count == 5);
+	assert(statements[2].kind == .DIRECTIVE_INSERT);
+	insertion := statements[2].(*Code_Directive_Insert);
+	assert(insertion.scope_redirection.kind == .DIRECTIVE_GET_SCOPE);
+	assert(insertion.scope_redirection.(*Code_Directive_Get_Scope).get_scope_type == .PARENT);
+	assert(insertion.remove_replacement.kind == .BLOCK);
+	assert(insertion.expression.kind == .IDENT && insertion.expression.(*Code_Ident).name == "body");
+}
+
+test_scoped_insert :: () {
+	for string.[
+		"{ #insert,unknown body; after(); }",
+		"{ #insert,scope body; after(); }",
+		"{ #insert,scope(target body; after(); }",
+		"{ #insert,scope(target); after(); }",
+	] {
+		recovered := Extended.parse_block(it);
+		defer Extended.release_parser_tree(*recovered);
+
+		assert(!!recovered.diagnostics.count && Extended.reconstruct_source(*recovered) == it, "%", it);
+		statements := recovered.root.(*Extended.Parser_Block).statements;
+		assert(statements.count == 2 && statements[0].kind == .DIRECTIVE_INSERT && statements[1].kind == .PROCEDURE_CALL, "%", it);
+		insertion := statements[0].(*Extended.Parser_Directive_Insert);
+		if it_index < 3 {
+			assert(insertion.expression && insertion.expression.kind == .IDENT && insertion.expression.(*Extended.Parser_Ident).name == "body", "%", it);
+		} else {
+			assert(!insertion.expression);
+		}
+
+		assert(!!insertion.scope_redirection == (it_index >= 2));
+	}
+
+	parsed := Extended.parse_block(SCOPED_INSERT_SOURCE);
+	defer Extended.release_parser_tree(*parsed);
+
+	assert(parsed.status == .COMPLETE && !parsed.diagnostics.count);
+	assert(Extended.reconstruct_source(*parsed) == SCOPED_INSERT_SOURCE);
+	statements := parsed.root.(*Extended.Parser_Block).statements;
+	assert(statements.count == 5);
+	for 2..4 {
+		assert(statements[it].kind == .DIRECTIVE_INSERT);
+		insertion := statements[it].(*Extended.Parser_Directive_Insert);
+		assert(insertion.expression.kind == .IDENT && insertion.expression.(*Extended.Parser_Ident).name == "body");
+		assert(!insertion.break_replacement && !insertion.continue_replacement && !insertion.expansion);
+		if it < 4 {
+			assert(insertion.scope_redirection.kind == .DIRECTIVE_GET_SCOPE);
+			target := insertion.scope_redirection.(*Extended.Parser_Directive_Get_Scope);
+			assert(target.get_scope_type == .PARENT && target.argument.kind == .IDENT);
+			assert(target.argument.(*Extended.Parser_Ident).name == "target");
+		} else {
+			assert(!insertion.scope_redirection);
+		}
+
+		if it == 2 {
+			assert(insertion.remove_replacement.kind == .BLOCK);
+			assert(insertion.remove_replacement.(*Extended.Parser_Block).statements[0].kind == .PROCEDURE_CALL);
+		} else {
+			assert(!insertion.remove_replacement);
+		}
+	}
+}
+
+SCOPED_DEFER_SOURCE :: "{ defer,scope(#scope_ident(value)) work(); defer,scope(target) { work(); } defer work(); `defer work(); }";
+
+#run {
+	root := compiler_node_for_source(SCOPED_DEFER_SOURCE).(*Code_Block);
+	assert(root.statements.count == 4);
+	for root.statements {
+		assert(it.kind == .DEFER);
+		statement := it.(*Code_Defer);
+		assert(statement.block.statements.count == 1 && statement.block.statements[0].kind == .PROCEDURE_CALL);
+		assert(statement.is_backticked == (it_index == 3));
+		if it_index == {
+			case 0;
+				assert(statement.scope_argument.kind == .DIRECTIVE_GET_SCOPE);
+				target := statement.scope_argument.(*Code_Directive_Get_Scope);
+				assert(target.get_scope_type == .IDENT && target.argument.(*Code_Ident).name == "value");
+			case 1;
+				assert(statement.scope_argument.kind == .IDENT && statement.scope_argument.(*Code_Ident).name == "target");
+			case;
+				assert(!statement.scope_argument);
+		}
+	}
+}
+
+test_scoped_defer :: () {
+	parsed := Extended.parse_block(SCOPED_DEFER_SOURCE);
+	defer Extended.release_parser_tree(*parsed);
+
+	assert(parsed.status == .COMPLETE && !parsed.diagnostics.count);
+	assert(Extended.reconstruct_source(*parsed) == SCOPED_DEFER_SOURCE);
+	statements := parsed.root.(*Extended.Parser_Block).statements;
+	assert(statements.count == 4);
+	for statements {
+		assert(it.kind == .DEFER);
+		statement := it.(*Extended.Parser_Defer);
+		assert(statement.block.owning_statement == it);
+		assert(statement.block.statements.count == 1 && statement.block.statements[0].kind == .PROCEDURE_CALL);
+		assert(statement.is_backticked == (it_index == 3));
+		if it_index == {
+			case 0;
+				assert(statement.scope_argument.kind == .DIRECTIVE_GET_SCOPE);
+				target := statement.scope_argument.(*Extended.Parser_Directive_Get_Scope);
+				assert(target.get_scope_type == .IDENT && target.argument.(*Extended.Parser_Ident).name == "value");
+			case 1;
+				assert(statement.scope_argument.kind == .IDENT && statement.scope_argument.(*Extended.Parser_Ident).name == "target");
+			case;
+				assert(!statement.scope_argument);
+		}
+	}
+
+	for string.[
+		"{ defer,unknown work(); after(); }",
+		"{ defer, { work(); } after(); }",
+		"{ defer,scope work(); after(); }",
+		"{ defer,scope() work(); after(); }",
+		"{ defer,scope(target { work(); } after(); }",
+	] {
+		recovered := Extended.parse_block(it);
+		defer Extended.release_parser_tree(*recovered);
+
+		assert(!!recovered.diagnostics.count, "Expected a defer modifier diagnostic: %", it);
+		statements := recovered.root.(*Extended.Parser_Block).statements;
+		assert(statements.count == 2 && statements[0].kind == .DEFER && statements[1].kind == .PROCEDURE_CALL, "%", it);
+		body := statements[0].(*Extended.Parser_Defer).block;
+		assert(body && body.statements.count == 1 && body.statements[0].kind == .PROCEDURE_CALL, "Deferred body was not preserved: %", it);
+		assert(Extended.reconstruct_source(*recovered) == it);
+	}
+}
+
+SCOPED_PUSH_SOURCE :: "{ push_context,defer_pop(#scope_current) context; push_context,defer_pop(#scope_parent()); push_context,defer_pop context; `push_context,defer_pop context; push_context context {} }";
+
+#run {
+	root := compiler_node_for_source(SCOPED_PUSH_SOURCE).(*Code_Block);
+	assert(root.statements.count == 5);
+	for root.statements {
+		assert(it.kind == .PUSH_CONTEXT);
+		push := it.(*Code_Push_Context);
+		assert(!!(push.push_context_flags & .DEFER_POP) == (it_index < 4));
+		assert(!!(push.push_context_flags & .IS_BACKTICKED) == (it_index == 3));
+		assert(!!push.block == (it_index == 4) && !!push.to_push == (it_index != 1));
+		assert(!!push.defer_pop_scope_argument == (it_index < 2));
+		if push.defer_pop_scope_argument {
+			assert(push.defer_pop_scope_argument.kind == .DIRECTIVE_GET_SCOPE);
+			scope := push.defer_pop_scope_argument.(*Code_Directive_Get_Scope);
+			assert(scope.get_scope_type == (ifx it_index == 0 then .CURRENT else .PARENT));
+		}
+	}
+}
+
+test_scoped_context_push :: () {
+	parsed := Extended.parse_block(SCOPED_PUSH_SOURCE);
+	defer Extended.release_parser_tree(*parsed);
+
+	assert(parsed.status == .COMPLETE && !parsed.diagnostics.count);
+	assert(Extended.reconstruct_source(*parsed) == SCOPED_PUSH_SOURCE);
+	statements := parsed.root.(*Extended.Parser_Block).statements;
+	assert(statements.count == 5);
+	for statements {
+		assert(it.kind == .PUSH_CONTEXT);
+		push := it.(*Extended.Parser_Push_Context);
+		assert(!!(push.push_context_flags & .DEFER_POP) == (it_index < 4));
+		assert(!!(push.push_context_flags & .IS_BACKTICKED) == (it_index == 3));
+		assert(!!push.block == (it_index == 4) && !!push.to_push == (it_index != 1));
+		assert(!!push.defer_pop_scope_argument == (it_index < 2));
+		if push.defer_pop_scope_argument {
+			assert(push.defer_pop_scope_argument.kind == .DIRECTIVE_GET_SCOPE);
+			scope := push.defer_pop_scope_argument.(*Extended.Parser_Directive_Get_Scope);
+			assert(scope.get_scope_type == (ifx it_index == 0 then .CURRENT else .PARENT));
+		}
+	}
+
+	for string.[
+		"{ push_context,defer_pop() context; after(); }",
+		"{ push_context,defer_pop(#scope_current; after(); }",
+		"{ push_context,unknown context {} after(); }",
+		"{ push_context, {} after(); }",
+	] {
+		recovered := Extended.parse_block(it);
+		defer Extended.release_parser_tree(*recovered);
+
+		assert(!!recovered.diagnostics.count, "%", it);
+		statements := recovered.root.(*Extended.Parser_Block).statements;
+		assert(statements.count == 2 && statements[0].kind == .PUSH_CONTEXT && statements[1].kind == .PROCEDURE_CALL, "%", it);
+		assert(Extended.reconstruct_source(*recovered) == it);
+	}
+}
+
+INVOKER_RETURN_SOURCE :: "{ return,invoker; return,invoker 1; return,invoker 1, 2; return 3; `return 4; }";
+
+#run {
+	root := compiler_node_for_source(INVOKER_RETURN_SOURCE).(*Code_Block);
+	assert(root.statements.count == 5);
+	for root.statements {
+		assert(it.kind == .RETURN);
+		statement := it.(*Code_Return);
+		assert(!!(statement.return_flags & .INVOKER) == (it_index < 3));
+		assert(!!(statement.return_flags & .IS_BACKTICKED) == (it_index == 4));
+		assert(statement.arguments_unsorted.count == (ifx it_index < 3 then it_index else 1));
+	}
+}
+
+test_invoker_return :: () {
+	parsed := Extended.parse_block(INVOKER_RETURN_SOURCE);
+	defer Extended.release_parser_tree(*parsed);
+
+	assert(parsed.status == .COMPLETE && !parsed.diagnostics.count);
+	assert(Extended.reconstruct_source(*parsed) == INVOKER_RETURN_SOURCE);
+	statements := parsed.root.(*Extended.Parser_Block).statements;
+	assert(statements.count == 5);
+	for statements {
+		assert(it.kind == .RETURN);
+		statement := it.(*Extended.Parser_Return);
+		assert(!!(statement.return_flags & .INVOKER) == (it_index < 3));
+		assert(!!(statement.return_flags & .IS_BACKTICKED) == (it_index == 4));
+		assert(statement.arguments_unsorted.count == (ifx it_index < 3 then it_index else 1));
+	}
+
+	for string.["{ return,unknown 1, 2; after(); }", "{ return, 1, 2; after(); }"] {
+		recovered := Extended.parse_block(it);
+		defer Extended.release_parser_tree(*recovered);
+
+		assert(!!recovered.diagnostics.count && Extended.reconstruct_source(*recovered) == it);
+		statements := recovered.root.(*Extended.Parser_Block).statements;
+		assert(statements.count == 2 && statements[0].kind == .RETURN && statements[1].kind == .PROCEDURE_CALL);
+		assert(statements[0].(*Extended.Parser_Return).arguments_unsorted.count == 2);
+	}
+}
+
+#run test_macro_constant_return_ast();
+test_macro_constant_return_ast :: () {
+	SOURCE :: "{ return,macro_constant 5; return,macro_constant #scope_make(#scope_parent()); return,macro_constant; `return,macro_constant 7; }";
+	compiler_root := compiler_node_for_source(SOURCE).(*Code_Block);
+	parsed := Extended.parse_block(SOURCE);
+	defer Extended.release_parser_tree(*parsed);
+
+	assert(parsed.status == .COMPLETE && !parsed.diagnostics.count);
+	assert(Extended.reconstruct_source(*parsed) == SOURCE);
+	assert(parsed.tokens[2].type == #char ",");
+	assert(parsed.tokens[3].type == .IDENT && parsed.tokens[3].ident_value.name == "macro_constant");
+	statements := parsed.root.(*Extended.Parser_Block).statements;
+	assert(compiler_root.statements.count == 4 && statements.count == 4);
+	for compiler_root.statements {
+		assert(it.kind == .RETURN && statements[it_index].kind == .RETURN);
+		compiler_return := it.(*Code_Return);
+		parser_return := statements[it_index].(*Extended.Parser_Return);
+		expected_flags := Code_Return.Flags.MACRO_CONSTANT;
+		if it_index == 3 {
+			expected_flags |= .IS_BACKTICKED;
+		}
+
+		assert(compiler_return.return_flags == expected_flags && parser_return.return_flags == expected_flags);
+		expected_count := ifx it_index == 2 then 0 else 1;
+		assert(compiler_return.arguments_unsorted.count == expected_count && parser_return.arguments_unsorted.count == expected_count);
+		if !expected_count {
+			continue;
+		}
+
+
+		compiler_value := compiler_return.arguments_unsorted[0].expression;
+		parser_value := parser_return.arguments_unsorted[0].expression;
+		if it_index == 1 {
+			assert(compiler_value.kind == .DIRECTIVE_GET_SCOPE && parser_value.kind == .DIRECTIVE_GET_SCOPE);
+			compiler_scope := compiler_value.(*Code_Directive_Get_Scope);
+			parser_scope := parser_value.(*Extended.Parser_Directive_Get_Scope);
+			assert(compiler_scope.get_scope_type == parser_scope.get_scope_type);
+			assert(compiler_scope.argument.kind == .DIRECTIVE_GET_SCOPE && parser_scope.argument.kind == .DIRECTIVE_GET_SCOPE);
+		} else {
+			assert(compiler_value.kind == .LITERAL && parser_value.kind == .LITERAL);
+			assert(compiler_value.(*Code_Literal)._u64 == parser_value.(*Extended.Parser_Literal)._u64);
+		}
+	}
+}
+
+test_macro_constant_return_recovery :: () {
+	for string.[
+		"{ return,unknown 11, 22; after(); }",
+		"{ return,macro_constant,invoker 11, 22; after(); }",
+		"{ return,invoker,macro_constant 11, 22; after(); }",
+		"{ return,macro_constant,macro_constant 11, 22; after(); }",
+	] {
+		parsed := Extended.parse_block(it);
+		defer Extended.release_parser_tree(*parsed);
+
+		assert(parsed.diagnostics.count == 1 && Extended.reconstruct_source(*parsed) == it, "%", it);
+		statements := parsed.root.(*Extended.Parser_Block).statements;
+		assert(statements.count == 2 && statements[0].kind == .RETURN && statements[1].kind == .PROCEDURE_CALL, "%", it);
+		statement := statements[0].(*Extended.Parser_Return);
+		assert(!!(statement.return_flags & .MACRO_CONSTANT) == (it_index == 1 || it_index == 3));
+		assert(!!(statement.return_flags & .INVOKER) == (it_index == 2));
+		assert(statement.arguments_unsorted.count == 2);
+		assert(statement.arguments_unsorted[0].expression.(*Extended.Parser_Literal)._u64 == 11);
+		assert(statement.arguments_unsorted[1].expression.(*Extended.Parser_Literal)._u64 == 22);
+	}
 }
 
 test_expression_directives :: () {

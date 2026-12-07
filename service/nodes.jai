@@ -339,7 +339,9 @@ FOR_FLAGS :: Flag_Name.[
 
 RETURN_FLAGS :: Flag_Name.[
 	.{"AUTO_INSERTED_FOR_QUICK_LAMBDA",	0x2},
-	.{"IS_BACKTICKED",					0x1}
+	.{"INVOKER",						0x4},
+	.{"IS_BACKTICKED",					0x1},
+	.{"MACRO_CONSTANT",					0x8}
 ];
 
 PUSH_CONTEXT_FLAGS :: Flag_Name.[
@@ -945,7 +947,9 @@ REGISTERED_NODE_KINDS :: Node_Kind.[
 	.DIRECTIVE_POKE_NAME,
 	.DIRECTIVE_PROCEDURE_NAME,
 	.DIRECTIVE_RUN,
-	.DIRECTIVE_SCOPE,
+	.DIRECTIVE_SET_SCOPE,
+	.DIRECTIVE_GET_SCOPE,
+	.DIRECTIVE_BIND_SCOPE,
 	.DIRECTIVE_THIS,
 	.DIRECTIVE_THROUGH,
 	.DIRECTIVE_WILDCARD,
@@ -972,6 +976,11 @@ REGISTERED_NODE_KINDS :: Node_Kind.[
 ];
 
 node_kind_name :: (kind: Node_Kind) -> bool, string {
+	if kind == .DIRECTIVE_SET_SCOPE {
+		return true, "DIRECTIVE_SCOPE";
+	}
+
+
 	info := type_info(Node_Kind);
 	for info.values {
 		if it == kind.(s64) {
@@ -1358,12 +1367,18 @@ describe_node :: (p: *Node_Projector, pointer: *void) {
 			defer_node := node.(*Parser.Parser_Defer);
 			field(p, node_value(p, defer_node.block), "block");
 			field(p, bool_value(defer_node.is_backticked), "is_backticked");
+			if defer_node.scope_argument {
+				field(p, node_value(p, defer_node.scope_argument), "scope_argument");
+			}
 
 		case .PUSH_CONTEXT;
 			push := node.(*Parser.Parser_Push_Context);
 			flags := push.push_context_flags.(u64);
 			field(p, flags_value(p, "PUSH_CONTEXT", flags, PUSH_CONTEXT_FLAGS), "push_context_flags");
 			field(p, node_value(p, push.to_push), "to_push");
+			if push.defer_pop_scope_argument {
+				field(p, node_value(p, push.defer_pop_scope_argument), "defer_pop_scope_argument");
+			}
 			// The `.DEFER_POP` route has no body:
 			if push.push_context_flags & .DEFER_POP {
 				if push.block {
@@ -1518,9 +1533,19 @@ describe_directive :: (p: *Node_Projector, node: *Parser.Parser_Node) {
 			field(p, enum_value(p, "Code_Directive_Bake.bake_type", bake.bake_type), "bake_type");
 			field(p, node_value(p, bake.procedure_call), "procedure_call");
 
-		case .DIRECTIVE_SCOPE;
+		case .DIRECTIVE_SET_SCOPE;
 			scope := node.(*Parser.Parser_Directive_Scope);
 			field(p, enum_value(p, "Code_Directive_Scope.scope_type", scope.scope_type), "scope_type");
+
+		case .DIRECTIVE_GET_SCOPE;
+			directive := node.(*Parser.Parser_Directive_Get_Scope);
+			field(p, enum_value(p, "Code_Directive_Get_Scope.get_scope_type", directive.get_scope_type), "get_scope_type");
+			field(p, node_value(p, directive.argument), "argument");
+
+		case .DIRECTIVE_BIND_SCOPE;
+			binding := node.(*Parser.Parser_Directive_Bind_Scope);
+			field(p, node_value(p, binding.scope_argument), "scope_argument");
+			field(p, node_list(p, binding.idents), "idents");
 
 		case .DIRECTIVE_WILDCARD;
 			field(p, signed_value(node.(*Parser.Parser_Directive_Wildcard).index), "index");

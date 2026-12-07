@@ -2877,7 +2877,7 @@ test_description_owner_interleavings :: (negative_control := false, reject := fa
 		}
 	}
 
-	print("X3/X5 description owner allocation/free reentry (control = %, reject = %) PASS\n", negative_control, reject);
+	print("X3/X5 description owner allocation/free reentry (control = %, reject = %) \e[92mPASS\e[0m\n", negative_control, reject);
 }
 
 test_drain_owner_interleavings :: (negative_control := false, reject := false) {
@@ -2970,7 +2970,7 @@ test_drain_owner_interleavings :: (negative_control := false, reject := false) {
 		}
 	}
 
-	print("X3/X5 drain owner allocation/free callback interleavings (control = %, reject = %) PASS\n", negative_control, reject);
+	print("X3/X5 drain owner allocation/free callback interleavings (control = %, reject = %) \e[92mPASS\e[0m\n", negative_control, reject);
 }
 
 test_description_retirement_negative_control :: () {
@@ -7974,7 +7974,7 @@ test_historical_world_owner_frees :: (
 	}
 
 	print(
-		"X3/X5/X8 historical exact frees (source %, revision %, parsed %, snapshot %, auxiliary %, diagnostic %, recovery %, shutdown %, retirement %, % cases) PASS\n",
+		"X3/X5/X8 historical exact frees (source %, revision %, parsed %, snapshot %, auxiliary %, diagnostic %, recovery %, shutdown %, retirement %, % cases) \e[92mPASS\e[0m\n",
 		source_backing,
 		source_revision,
 		parsed_backing,
@@ -8197,7 +8197,7 @@ test_terminal_owner_frees :: ($shutdown_overlap := false, $retirement_overlap :=
 		}
 	}
 
-	print("X3/X5/X8 terminal exact frees (shutdown = %, retirement = %, 16 cases) PASS\n", shutdown_overlap, retirement_overlap);
+	print("X3/X5/X8 terminal exact frees (shutdown = %, retirement = %, 16 cases) \e[92mPASS\e[0m\n", shutdown_overlap, retirement_overlap);
 }
 
 test_source_batch_pool_cleanup :: (
@@ -19863,7 +19863,7 @@ test_open_output_failures :: () {
 		assert_no_owned_allocations();
 	}
 
-	print("X5 private session workspace and provider construction allocation failure/cleanup PASS\n");
+	print("X5 private session workspace and provider construction allocation failure/cleanup \e[92mPASS\e[0m\n");
 
 	service.fail_worker_startup = true;
 	started, failed_start, start_error := Service.open_session(service, options,, allocator);
@@ -20257,7 +20257,7 @@ test_retained_source_byte_limit :: () {
 	release(fixture, second);
 	close(fixture);
 	assert_no_owned_allocations();
-	print("X5 aggregate retained source byte limit exact/one-over/retry PASS\n");
+	print("X5 aggregate retained source byte limit exact/one-over/retry \e[92mPASS\e[0m\n");
 }
 
 test_owned_byte_limit :: () {
@@ -20299,7 +20299,7 @@ test_owned_byte_limit :: () {
 	release(fixture, world);
 	release(fixture, ticket);
 	close(fixture);
-	print("X5 aggregate owned byte limit exact/one-over/resize rollback PASS\n");
+	print("X5 aggregate owned byte limit exact/one-over/resize rollback \e[92mPASS\e[0m\n");
 }
 
 Owner_Delegate_Probe :: struct {
@@ -20349,7 +20349,7 @@ test_owner_delegate_gate :: () {
 		assert(probe.entered == 2 && !heap.charged_bytes && !service.owned_allocations);
 	}
 
-	print("X5 tracked heap delegate gate progress and pending quota PASS\n");
+	print("X5 tracked heap delegate gate progress and pending quota \e[92mPASS\e[0m\n");
 }
 
 test_source_batch_pool_checks :: () {
@@ -21051,12 +21051,12 @@ test_token_buffer_backing_failures :: () {
 
 	Service.release_diagnostics_projection(projected);
 	assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
-	print("X5 diagnostics projection buffer failures/cleanup/retry PASS\n");
+	print("X5 diagnostics projection buffer failures/cleanup/retry \e[92mPASS\e[0m\n");
 
 	owner.parsed.diagnostics = producer_diagnostics;
 	Service.release_owned_syntax(owner);
 	assert_no_owned_allocations();
-	print("X5 token projection buffer failures/cleanup/retry PASS\n");
+	print("X5 token projection buffer failures/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_node_projection_growth_failures :: () {
@@ -21116,9 +21116,9 @@ test_node_projection_growth_failures :: () {
 	assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
 	Service.release_owned_syntax(owner);
 	assert_no_owned_allocations();
-	print("X5 node projection child and record allocation failure/cleanup/retry PASS\n");
-	print("X5 node projection ID table and field scratch failure/cleanup/retry PASS\n");
-	print("X5 node projection nested value allocation failure/cleanup/retry PASS\n");
+	print("X5 node projection child and record allocation failure/cleanup/retry \e[92mPASS\e[0m\n");
+	print("X5 node projection ID table and field scratch failure/cleanup/retry \e[92mPASS\e[0m\n");
+	print("X5 node projection nested value allocation failure/cleanup/retry \e[92mPASS\e[0m\n");
 
 	path_sizes := s64.[size_of(Service.Path_Step), "second".count, 2 * size_of(Service.Field_Observation), size_of(string)];
 	for string.[
@@ -21137,9 +21137,9 @@ test_node_projection_growth_failures :: () {
 	path_fault := Service.project_field_paths_for_test();
 	assert(path_fault.failure == .NONE);
 	assert_no_owned_allocations();
-	print("X5 node projection field path allocation failure/cleanup/retry PASS\n");
-	print("X5 node projection sorted field allocation failure/cleanup/retry PASS\n");
-	print("X5 node projection flag selection failure/cleanup/retry PASS\n");
+	print("X5 node projection field path allocation failure/cleanup/retry \e[92mPASS\e[0m\n");
+	print("X5 node projection sorted field allocation failure/cleanup/retry \e[92mPASS\e[0m\n");
+	print("X5 node projection flag selection failure/cleanup/retry \e[92mPASS\e[0m\n");
 
 	owner = Service.own_parse("f :: (using a: A, b: B) {}", "header_targets.jai");
 	baseline_bytes = allocation_ledger.live_bytes;
@@ -21183,8 +21183,8 @@ test_node_projection_growth_failures :: () {
 	assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
 	Service.release_owned_syntax(owner);
 	assert_no_owned_allocations();
-	print("X5 node projection header target scratch failure/cleanup/retry PASS\n");
-	print("X5 node projection cleanup after earlier records failure/retry PASS\n");
+	print("X5 node projection header target scratch failure/cleanup/retry \e[92mPASS\e[0m\n");
+	print("X5 node projection cleanup after earlier records failure/retry \e[92mPASS\e[0m\n");
 }
 
 test_node_projection_alias_growth_failures :: () {
@@ -21245,7 +21245,7 @@ test_node_projection_alias_growth_failures :: () {
 	}
 
 	assert_no_owned_allocations();
-	print("X5 node projection alias table growth failure/cleanup/retry PASS\n");
+	print("X5 node projection alias table growth failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_snapshot_backing_failures :: () {
@@ -21271,7 +21271,7 @@ test_snapshot_backing_failures :: () {
 	assert(diagnostic_fault.failure == .NONE && diagnostics && diagnostics.owner == owner);
 	Service.release_diagnostics_projection(diagnostics);
 	assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
-	print("X5 diagnostics projection backing failure/cleanup/retry PASS\n");
+	print("X5 diagnostics projection backing failure/cleanup/retry \e[92mPASS\e[0m\n");
 
 	failure_at = allocation_ledger.allocation_attempts + 2;
 	allocation_ledger.fail_allocation_at = failure_at;
@@ -21285,7 +21285,7 @@ test_snapshot_backing_failures :: () {
 	assert(node_fault.failure == .NONE && nodes && nodes.root == 0 && nodes.nodes.count > 1);
 	Service.release_node_projection(nodes);
 	assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
-	print("X5 node projection traversal scratch failure/cleanup/retry PASS\n");
+	print("X5 node projection traversal scratch failure/cleanup/retry \e[92mPASS\e[0m\n");
 
 	before_attempts := allocation_ledger.allocation_attempts;
 	fault, snapshot := Service.project_snapshot(owner);
@@ -21332,7 +21332,7 @@ test_snapshot_backing_failures :: () {
 	assert(index_fault.failure == .NONE && index && index.snapshot == snapshot && index.entries.count);
 	Service.release_declaration_index(index);
 	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
-	print("X5 declaration index record and per-node table failures/cleanup/retry PASS\n");
+	print("X5 declaration index record and per-node table failures/cleanup/retry \e[92mPASS\e[0m\n");
 
 	for snapshot.nodes {
 		if it.kind == "DECLARATION" {
@@ -21358,7 +21358,7 @@ test_snapshot_backing_failures :: () {
 	assert(path.count == 2 && path[0].name == "entry" && path[1].name == "name");
 	Service.release_declaration_index(index);
 	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
-	print("X5 declaration index coverage path failure/cleanup/retry PASS\n");
+	print("X5 declaration index coverage path failure/cleanup/retry \e[92mPASS\e[0m\n");
 
 	Service.release_snapshot(snapshot);
 	Service.release_owned_syntax(owner);
@@ -21387,7 +21387,7 @@ test_snapshot_backing_failures :: () {
 	Service.release_snapshot(snapshot);
 	Service.release_owned_syntax(owner);
 	assert_no_owned_allocations();
-	print("X5 declaration index visibility allocation failure/cleanup/retry PASS\n");
+	print("X5 declaration index visibility allocation failure/cleanup/retry \e[92mPASS\e[0m\n");
 
 	owner = Service.own_parse("#program_export \"name\" f :: () {}", "program_export.jai");
 	fault, snapshot = Service.project_snapshot(owner);
@@ -21408,7 +21408,7 @@ test_snapshot_backing_failures :: () {
 	assert(export && export.name_argument && export.name_argument.value_bytes.(string) == "name");
 	Service.release_declaration_index(index);
 	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
-	print("X5 declaration index program export allocation failure/cleanup/retry PASS\n");
+	print("X5 declaration index program export allocation failure/cleanup/retry \e[92mPASS\e[0m\n");
 
 	failure_at = allocation_ledger.allocation_attempts + 14;
 	allocation_ledger.fail_allocation_at = failure_at;
@@ -21428,7 +21428,7 @@ test_snapshot_backing_failures :: () {
 	Service.release_snapshot(snapshot);
 	Service.release_owned_syntax(owner);
 	assert_no_owned_allocations();
-	print("X5 declaration index program export name failure/cleanup/retry PASS\n");
+	print("X5 declaration index program export name failure/cleanup/retry \e[92mPASS\e[0m\n");
 
 	DECLARATION :: "entry :: 1;\n";
 	ENTRY_COUNT :: 256;
@@ -21458,7 +21458,7 @@ test_snapshot_backing_failures :: () {
 
 	Service.release_declaration_index(index);
 	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
-	print("X5 declaration index entry growth failure/cleanup/retry PASS\n");
+	print("X5 declaration index entry growth failure/cleanup/retry \e[92mPASS\e[0m\n");
 
 	for snapshot.nodes {
 		if it.kind == "DECLARATION" {
@@ -21497,7 +21497,7 @@ test_snapshot_backing_failures :: () {
 	Service.release_snapshot(snapshot);
 	Service.release_owned_syntax(owner);
 	assert_no_owned_allocations();
-	print("X5 declaration index reason growth failure/cleanup/retry PASS\n");
+	print("X5 declaration index reason growth failure/cleanup/retry \e[92mPASS\e[0m\n");
 
 	COMPOUND :: "a, b: int;\n";
 	REGION_COUNT :: 256;
@@ -21531,7 +21531,7 @@ test_snapshot_backing_failures :: () {
 	Service.release_snapshot(snapshot);
 	Service.release_owned_syntax(owner);
 	assert_no_owned_allocations();
-	print("X5 declaration index region growth failure/cleanup/retry PASS\n");
+	print("X5 declaration index region growth failure/cleanup/retry \e[92mPASS\e[0m\n");
 
 	BINDING_COUNT :: 1024;
 	BINDING_PREFIX :: "a, ";
@@ -21576,8 +21576,8 @@ test_snapshot_backing_failures :: () {
 	Service.release_snapshot(snapshot);
 	Service.release_owned_syntax(owner);
 	assert_no_owned_allocations();
-	print("X5 declaration index binding growth failure/cleanup/retry PASS\n");
-	print("X5 snapshot backing failures/cleanup/retry PASS\n");
+	print("X5 declaration index binding growth failure/cleanup/retry \e[92mPASS\e[0m\n");
+	print("X5 snapshot backing failures/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 Materialisation_Probe :: struct {
@@ -21676,7 +21676,7 @@ END
 		assert_no_owned_allocations();
 	}
 
-	print("X5 parser interned identifier copy and table backing failure/cleanup/retry PASS\n");
+	print("X5 parser interned identifier copy and table backing failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_parser_materialisation_failures :: () {
@@ -21701,7 +21701,7 @@ test_parser_materialisation_failures :: () {
 	assert(owner.parsed.root.(*Parser.Parser_Block).statements.count == DECLARATION_COUNT);
 	Service.release_owned_syntax(owner);
 	assert_no_owned_allocations();
-	print("X5 parser retained-token growth failure/cleanup/retry PASS\n");
+	print("X5 parser retained-token growth failure/cleanup/retry \e[92mPASS\e[0m\n");
 
 	BAD_SOURCE :: "value :: \"\\d?\";";
 	scratch_requests := s64.[
@@ -21758,8 +21758,8 @@ test_parser_materialisation_failures :: () {
 	}
 
 	assert_no_owned_allocations();
-	print("X5 parser lexer diagnostic scratch failure/cleanup/retry PASS\n");
-	print("X5 parser retained lexer diagnostic failure/cleanup/retry PASS\n");
+	print("X5 parser lexer diagnostic scratch failure/cleanup/retry \e[92mPASS\e[0m\n");
+	print("X5 parser retained lexer diagnostic failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_parser_formatted_lexer_diagnostic_failure :: () {
@@ -21806,7 +21806,7 @@ test_parser_formatted_lexer_diagnostic_failure :: () {
 		assert_no_owned_allocations();
 	}
 
-	print("X5 formatted lexer diagnostic failure/cleanup/retry PASS\n");
+	print("X5 formatted lexer diagnostic failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_parser_lexer_payload_failures :: () {
@@ -21887,8 +21887,8 @@ test_parser_lexer_payload_failures :: () {
 		assert_no_owned_allocations();
 	}
 
-	print("X5 parser quoted-string and here-string backing failure/cleanup/retry PASS\n");
-	print("X5 parser lexer name backing failure/cleanup/retry PASS\n");
+	print("X5 parser quoted-string and here-string backing failure/cleanup/retry \e[92mPASS\e[0m\n");
+	print("X5 parser lexer name backing failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_parser_recovery_backing_failures :: () {
@@ -21945,7 +21945,7 @@ test_parser_recovery_backing_failures :: () {
 		assert_no_owned_allocations();
 	}
 
-	print("X5 parser diagnostic and recovery backing failure/cleanup/retry PASS\n");
+	print("X5 parser diagnostic and recovery backing failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_parser_file_metadata_backing_failures :: () {
@@ -22016,7 +22016,7 @@ test_parser_file_metadata_backing_failures :: () {
 		assert_no_owned_allocations();
 	}
 
-	print("X5 parser file statements and restart points failure/cleanup/retry PASS\n");
+	print("X5 parser file statements and restart points failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_parser_lexical_backing_failures :: () {
@@ -22089,7 +22089,7 @@ test_parser_lexical_backing_failures :: () {
 		}
 	}
 
-	print("X5 parser lexical children and bindings failure/cleanup/retry PASS\n");
+	print("X5 parser lexical children and bindings failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_parser_lexical_expression_backing_failures :: () {
@@ -22168,7 +22168,7 @@ test_parser_lexical_expression_backing_failures :: () {
 		}
 	}
 
-	print("X5 parser lexical references and member accesses failure/cleanup/retry PASS\n");
+	print("X5 parser lexical references and member accesses failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_parser_nested_statement_backing_failures :: () {
@@ -22238,7 +22238,7 @@ test_parser_nested_statement_backing_failures :: () {
 		assert_no_owned_allocations();
 	}
 
-	print("X5 parser lexical usings and nested statements failure/cleanup/retry PASS\n");
+	print("X5 parser lexical usings and nested statements failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_parser_singleton_block_backing_failures :: () {
@@ -22307,7 +22307,7 @@ test_parser_singleton_block_backing_failures :: () {
 		}
 	}
 
-	print("X5 parser unbraced statement and ifx block backing failure/cleanup/retry PASS\n");
+	print("X5 parser unbraced statement and ifx block backing failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_parser_switch_backing_failures :: () {
@@ -22394,7 +22394,7 @@ test_parser_switch_backing_failures :: () {
 		}
 	}
 
-	print("X5 parser switch cases and case bodies failure/cleanup/retry PASS\n");
+	print("X5 parser switch cases and case bodies failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_parser_aggregate_backing_failures :: () {
@@ -22470,7 +22470,7 @@ test_parser_aggregate_backing_failures :: () {
 		}
 	}
 
-	print("X5 parser aggregate parameters and members failure/cleanup/retry PASS\n");
+	print("X5 parser aggregate parameters and members failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_parser_asm_and_quick_lambda_backing_failures :: () {
@@ -22560,7 +22560,7 @@ test_parser_asm_and_quick_lambda_backing_failures :: () {
 		assert_no_owned_allocations();
 	}
 
-	print("X5 parser assembly and quick lambda backing failure/cleanup/retry PASS\n");
+	print("X5 parser assembly and quick lambda backing failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_parser_asm_operand_and_modifier_backing_failures :: () {
@@ -22633,7 +22633,7 @@ test_parser_asm_operand_and_modifier_backing_failures :: () {
 		}
 	}
 
-	print("X5 parser assembly operands and modifiers backing failure/cleanup/retry PASS\n");
+	print("X5 parser assembly operands and modifiers backing failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_parser_argument_and_asm_feature_backing_failures :: () {
@@ -22730,7 +22730,7 @@ test_parser_argument_and_asm_feature_backing_failures :: () {
 		}
 	}
 
-	print("X5 parser call, return, quick-lambda arguments and asm feature backing failure/cleanup/retry PASS\n");
+	print("X5 parser call, return, quick-lambda arguments and asm feature backing failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_parser_signature_and_call_context_backing_failures :: () {
@@ -22835,7 +22835,7 @@ test_parser_signature_and_call_context_backing_failures :: () {
 		}
 	}
 
-	print("X5 parser signature and call context backing failure/cleanup/retry PASS\n");
+	print("X5 parser signature and call context backing failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_parser_directive_note_and_literal_backing_failures :: () {
@@ -22926,7 +22926,7 @@ test_parser_directive_note_and_literal_backing_failures :: () {
 		}
 	}
 
-	print("X5 parser modify directives, notes and literal backing failure/cleanup/retry PASS\n");
+	print("X5 parser modify directives, notes and literal backing failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_parser_filter_comma_and_shorthand_backing_failures :: () {
@@ -23023,7 +23023,7 @@ test_parser_filter_comma_and_shorthand_backing_failures :: () {
 		}
 	}
 
-	print("X5 parser using filter, comma lists and shorthand parameter failure/cleanup/retry PASS\n");
+	print("X5 parser using filter, comma lists and shorthand parameter failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_parser_later_declaration_node_block_failure :: (
@@ -23110,7 +23110,7 @@ test_parser_later_declaration_node_block_failure :: (
 	}
 
 	assert_no_owned_allocations();
-	print("X5 later parser declaration node block failure/cleanup/retry (%) PASS\n", ifx label.count then label else tprint("%", last_kind));
+	print("X5 later parser declaration node block failure/cleanup/retry (%) \e[92mPASS\e[0m\n", ifx label.count then label else tprint("%", last_kind));
 }
 
 test_parser_compound_node_block_failures :: () {
@@ -23458,7 +23458,7 @@ test_parser_owner_allocation_sweep :: () {
 	assert(owner.source == source && owner.filename == FILENAME);
 	Service.release_owned_syntax(owner);
 	assert_no_owned_allocations();
-	print("X5 parser owner allocation sweep (% allocations) failure/cleanup/retry PASS\n", allocation_count);
+	print("X5 parser owner allocation sweep (% allocations) failure/cleanup/retry \e[92mPASS\e[0m\n", allocation_count);
 }
 
 test_worker_later_node_block_failure :: () {
@@ -23546,7 +23546,7 @@ test_worker_later_node_block_failure :: () {
 		assert_no_owned_allocations();
 	}
 
-	print("X5 worker later parser node block rejection/no publication/cleanup/retry PASS\n");
+	print("X5 worker later parser node block rejection/no publication/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_worker_syntax_backing_failure :: (failure_ordinal: s64) {
@@ -23594,7 +23594,7 @@ test_worker_syntax_backing_failure :: (failure_ordinal: s64) {
 	release(fixture, world);
 	release(fixture, retry);
 	close(fixture);
-	print("X5 worker syntax backing failure/recovery (allocation = %) PASS\n", failure_ordinal);
+	print("X5 worker syntax backing failure/recovery (allocation = %) \e[92mPASS\e[0m\n", failure_ordinal);
 }
 
 test_analysis_ticket_checks :: () {
@@ -23993,7 +23993,7 @@ main :: () {
 		test_parser_materialisation_failures();
 		test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: 43;\n");
 		test_parser_later_declaration_node_block_failure("first :: 42;\n#placeholder second;\n", last_kind = .PLACEHOLDER);
-		test_parser_later_declaration_node_block_failure("first :: 42;\n#scope_file\n", last_kind = .DIRECTIVE_SCOPE);
+		test_parser_later_declaration_node_block_failure("first :: 42;\n#scope_file\n", last_kind = .DIRECTIVE_SET_SCOPE);
 		test_parser_later_declaration_node_block_failure("first :: 42;\n#through;\n", last_kind = .DIRECTIVE_THROUGH);
 		test_parser_later_declaration_node_block_failure("first :: 42;\nusing alias;\n", last_kind = .USING);
 		test_parser_later_declaration_node_block_failure("first :: 42;\n#add_context token: string;\n", last_kind = .DIRECTIVE_ADD_CONTEXT);

@@ -517,8 +517,7 @@ Exit: user decision recorded.
 							- [x] Five owned context copies: identity, descriptor and all three path values.
 							Return `RESOURCE_EXHAUSTED` without retaining partial copies or freeing borrowed inputs.
 						Also check schema-tuple and configuration encoding, use a fixed schema name and reject duplicate or unsupported tuple sets without allocating sort storage.
-						The context tests sweep descriptor, configuration and admission rejection positions and check key decoder failure.
-						Host coverage includes authority and batch capture rejection, every fresh overlay allocation and disk path rollback.
+						The context tests sweep descriptor, configuration and admission rejection positions and check key decoder failure.  Host coverage includes authority and batch capture rejection, every fresh overlay allocation and disk path rollback.
 						The allocation-free ledger regression checks atomic rejection with duplicate and reserved charges.
 						- [x] Remove or check another 32 production allocation boundaries:
 							- [x] Fourteen canonical encoding boundaries: `make_key`, `little_endian`, `interface_schema`, `v_ascii`, seven numeric value builders, and the record, variant and sequence builders.
@@ -526,11 +525,9 @@ Exit: user decision recorded.
 							- [x] One provider scratch boundary: `tracked_documents` reports allocation denial separately from an empty selection.
 							- [x] Eleven epoch boundaries: standalone record encoding and decoding, three textual paths, four native paths (including the POSIX directory), read storage and commit encoding.
 							Read and commit reuse bounded stack storage, and no allocator callbacks run while the epoch lock is held.
-							- [x] Two host filesystem boundaries: checked native root validation and checked disk path preparation shared by open and the existence fallback.
-							Host startup reports native path and epoch allocation denial as `ADMISSION_DENIED` / `RESOURCE_EXHAUSTED`.
+							- [x] Two host filesystem boundaries: checked native root validation and checked disk path preparation shared by open and the existence fallback.  Host startup reports native path and epoch allocation denial as `ADMISSION_DENIED` / `RESOURCE_EXHAUSTED`.
 						Windows tests check exact canonical bytes and representative single-allocation builders, epoch denial with unchanged persisted and staging files, unlocked allocation and free callbacks, next-epoch retry, host rejection and disk rollback, and tracked-document sort retry.
-						Static checks, foundations and context on x64 and optimised LLVM, and all twelve service configurations passed on Windows.
-						Native POSIX execution of the changed paths remains unverified.
+						Static checks, foundations and context on x64 and optimised LLVM, and all twelve service configurations passed on Windows.  Native POSIX execution of the changed paths remains unverified.
 						- [ ] Audit and qualify other owner allocations and frees still reached from session-gated calls; the cases above do not qualify every path.
 		- [x] Implement recoverable worker scratch/allocation failure with the preallocated `FAILED`/`RESOURCE_LIMIT` outcome.
 		The current SDK `array_reserve` asserts on failed reallocation; returning null from the tracked allocator is not a safe service failure boundary.

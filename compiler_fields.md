@@ -1,6 +1,6 @@
 # Public Compiler AST Field Inventory
 
-Scope: the installed Jai compiler's public `Code_*` records reachable from the parser's 50 concrete node types, `Code_Node`, their public child records, the literal-value unions, and the public records for compiler-only node kinds.
+Scope: the installed Jai compiler's public `Code_*` records reachable from the parser's 52 concrete node types, `Code_Node`, their public child records, the literal-value unions, and the public records for compiler-only node kinds.
 Run `examples/code_field_inventory.jai` from `examples` to repeat the reflection dump after a compiler upgrade.
 Fields are declared fields only: embedded `base`/`entry` fields are listed on each owner, but their members are classified on their defining record, not duplicated for every descendant.
 Anonymous union arms are listed under their containing field.
@@ -53,6 +53,8 @@ Numeric/string arm values are decoded syntax for source literals, while pointer/
 | `Code_Context` | `base` | | | |
 
 `Code_Procedure_Call.arguments_unsorted` and `Code_Return.arguments_unsorted` preserve source order; their sorted counterparts are post-resolution arrangements.
+`Code_Return.return_flags` retains `.IS_BACKTICKED` (`0x01`), `.AUTO_INSERTED_FOR_QUICK_LAMBDA` (`0x02`), and `.INVOKER` (`0x04`); Jai `0.3.002` adds `.MACRO_CONSTANT` (`0x08`).
+`Code_Using.expression` has the same authored call or identifier shape for scope-valued targets as for other `using` expressions.
 `Code_Type_Instantiation.result` and the common `Code_Node.type` are not parser syntax even when a source type annotation exists.
 
 ## Declarations And Blocks
@@ -84,8 +86,8 @@ A syntactic `arguments_block` can be a wrapper around source aggregate parameter
 | `Code_For` | `base`, `iteration_expression`, `iteration_expression_right`, `block`, `ident_it`, `ident_it_index`, `want_replacement_for_expansion`, `want_pointer_expression`, `want_reverse_expression`, `for_flags` (source bits) | `for_flags` (evaluated bits) | `ident_decl`, `index_decl`, `macro_expansion_procedure_call` | |
 | `Code_Loop_Control` | `base`, `control_type`, `target_ident` | | | |
 | `Code_Return` | `base`, `arguments_unsorted`, `return_flags` (source bits) | `arguments_sorted`, `return_flags` (resolved bits) | | |
-| `Code_Defer` | `base`, `block`, `is_backticked` | | | |
-| `Code_Push_Context` | `base`, `to_push`, `block`, `push_context_flags` (source bits) | `push_context_flags` (resolved bits) | | |
+| `Code_Defer` | `base`, `block`, `is_backticked`, `scope_argument` | | | |
+| `Code_Push_Context` | `base`, `to_push`, `block`, `defer_pop_scope_argument`, `push_context_flags` (source bits) | `push_context_flags` (resolved bits) | | |
 | `Code_Using` | `base`, `expression`, `filter_type`, `filter_expression`, `no_parameters` | | | |
 | `Code_Asm` | `base` | | | `b1`, `b2`, `b3` |
 
@@ -114,7 +116,9 @@ The parser keeps assembly features, statements, operands, and spans in its own n
 | `Code_Directive_Poke_Name` | `base`, `name` | `module_struct` | | |
 | `Code_Directive_Procedure_Name` | `base`, `argument` | | | |
 | `Code_Directive_Run` | `base`, `flags` (source bits), `assertion_string` | `flags` (resolved bits) | `procedure` | |
-| `Code_Directive_Scope` | `base`, `scope_type` | | | |
+| `Code_Directive_Set_Scope` | `base`, `scope_type` | | | |
+| `Code_Directive_Get_Scope` | `base`, `get_scope_type`, `argument` | `result` (compiler output) | | |
+| `Code_Directive_Bind_Scope` | `base`, `scope_argument`, `idents` | | | |
 | `Code_Directive_Through` | `base` | | | |
 | `Code_Directive_Wildcard` | `base`, `index` | | | |
 

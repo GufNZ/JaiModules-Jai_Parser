@@ -1,6 +1,7 @@
 # Jai_Parser
 
 ## VSCode AI note about using the right integrated terminal:
+### Fix: Select Local session target.
 I use VS Code's run_in_terminal tool to send shell commands to an integrated terminal. Here that's a Cygwin Bash session. The shell can retain its working directory and environment between calls, so I specify the directory explicitly when it matters.
 
 For one-shot commands, I wait for the output and exit status. I don't type into the terminal UI or read its scrollback directly; I see what the tool returns. File reads and edits normally use separate workspace tools.
@@ -378,6 +379,13 @@ The standalone syntax parser does not have that compiler context, so comparing t
 Explicit braces carry the compiler-compatible `IS_PARENTHESIZED` node flag; single-statement control-flow bodies are represented by unparenthesised parser-owned blocks.
 
 Supported statements include expressions, declarations, multi-value returns, `while`, collection and range `for`, `if`, expression-form `ifx`, switch-style `case` (including a terminal bare `case;`), `defer`, `using`, `push_context`, `break`, `continue`, and `remove`.
+Jai `0.3.001` forms include `return,invoker`, `defer,scope(target)`, and `push_context,defer_pop(target)`.
+The parser retains the invoker flag and authored scope operands without applying them, and still accepts legacy backticked statements.
+Jai `0.3.002` adds `return,macro_constant` and allows scope expressions such as `using Macro();` and `using named_scope;`.
+The parser retains the `.MACRO_CONSTANT` flag and ordinary `using` expression child.
+Only the compiler enforces that the marked return is the macro's sole return, evaluates its constant expression, or applies the bindings a `using` introduces.
+Bare struct literals can follow `==` in expression contexts, including parenthesised `if` conditions.
+A direct `if lhs == { ... }` uses switch syntax for non-empty braces; inline empty `{}` remains a literal, while multiline empty braces form a switch.
 Value-form `ifx` may omit its `else` branch; its parsed node retains a null `else_block`, so the compiler can supply the result type's default value.
 It may also omit the `then` branch when `else` follows the condition immediately; the parsed node then retains a null `then_block`.
 Both value branches may be omitted when the condition ends at an expression boundary; the parsed `ifx` retains null `then_block` and `else_block` nodes.
@@ -431,7 +439,7 @@ Direct differential comparisons omit asynchronous procedure body pointers and se
 
 ## Directive Parsing
 
-The parser has a parser-owned counterpart for each of the 20 public `Code_Directive_*` structures: through, overlay, procedure name, load, bytes, code, poke name, add context, context type, location, library, wildcard, exists, insert, run, import, modify, scope, module parameters, and bake.
+The parser has parser-owned counterparts for 22 public `Code_Directive_*` structures, including the separate set-scope, get-scope and bind-scope layouts in Jai `0.3.001`.
 
 Source parsing covers:
 
@@ -468,7 +476,12 @@ Block-bodied short-form inserts terminate at the closing brace without a require
 - `#library` with `system`, `no_static_library`, and `link_always`.
 - `#load`, `#bytes`, `#procedure_name`, `#exists`, location and caller-location queries, and poke-name forms.
 - `#procedure_of_call target(arguments)` as a `Parser_Procedure_Call` marked `RETURNS_PROCEDURE_POINTER_ONLY`, matching the compiler for ordinary and type-valued arguments.
-- `#through`, `#overlay`, `#add_context`, `#modify`, `#scope_export`, `#scope_file`, and `#module_parameters`.
+- `#scope_export`, `#scope_module` and `#scope_file` record visibility syntax.
+Snapshots keep the `DIRECTIVE_SCOPE` tag for these directives only.
+- `#scope_current`, `#scope_caller`, `#scope_ident(...)`, `#scope_arguments(...)`, `#scope_returns(...)`, `#scope_constants(...)`, `#scope_body(...)`, `#scope_parent(...)` and `#scope_make(...)` retain the query tag and any operand.
+`#scope_bind(target)(names...)` retains the target and ordered identifiers.
+Neither form changes the visibility summary.
+- `#through`, `#overlay`, `#add_context`, `#modify`, and `#module_parameters`.
 - `#bake_constants` and `#bake_arguments` call forms.
 
 The raw compiler AST exposes a few distinctions that are not named source flags.

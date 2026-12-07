@@ -320,6 +320,7 @@ TYPES :: Type.[
 	Code_Directive_Add_Context,
 	Code_Directive_Bake,
 	Code_Directive_Bytes,
+	Code_Directive_Bind_Scope,
 	Code_Directive_Code,
 	Code_Directive_Context_Type,
 	Code_Directive_Exists,
@@ -334,7 +335,8 @@ TYPES :: Type.[
 	Code_Directive_Poke_Name,
 	Code_Directive_Procedure_Name,
 	Code_Directive_Run,
-	Code_Directive_Scope,
+	Code_Directive_Get_Scope,
+	Code_Directive_Set_Scope,
 	Code_Directive_Through,
 	Code_Directive_Wildcard,
 	Code_Enum,
@@ -480,6 +482,8 @@ TYPES :: Type.[
 
 	return builder_to_string(*b);
 }
+
+Parser_Directive_Scope :: Parser_Directive_Set_Scope;
 
 Parser_Struct_Literal_Info :: struct {
 	type_expression: *Parser_Type_Instantiation;
@@ -2056,7 +2060,7 @@ statement_requires_semicolon :: (statement: *Parser_Node) -> bool {
 	}
 
 
-	return statement.kind != .DIRECTIVE_SCOPE
+	return statement.kind != .DIRECTIVE_SET_SCOPE
 		&& statement.kind != .DIRECTIVE_MODULE_PARAMETERS
 		&& statement.kind != .DIRECTIVE_MODIFY
 		&& statement.kind != .WHILE
@@ -3008,7 +3012,7 @@ parse_if_statement :: (parser: *Parser, parent: *Parser_Block, is_ifx: bool, blo
 	}
 
 	if !is_ifx && has_switch_case_block(parser) {
-		result.condition = parse_binary(parser, 5, check_node_allocation);
+		result.condition = parse_value_expression(parser, 5, check_node_allocation);
 
 		parser_expect(parser, .ISEQUAL);
 
@@ -3111,8 +3115,21 @@ has_switch_case_block :: (parser: *Parser) -> bool {
 	lookahead: s64;
 	parenthesis_depth: s64;
 	bracket_depth: s64;
+	literal_depth: s64;
 	while true {
 		token := parser_peek(parser, lookahead);
+		if literal_depth && token.type != .END_OF_INPUT {
+			if token.type == #char "{" {
+				literal_depth += 1;
+			} else if token.type == #char "}" {
+				literal_depth -= 1;
+			}
+
+			lookahead += 1;
+			continue;
+		}
+
+
 		if token.type == {
 			case .END_OF_INPUT; #through;
 			case .KEYWORD_THEN;
@@ -3147,13 +3164,17 @@ has_switch_case_block :: (parser: *Parser) -> bool {
 
 
 					first_member := parser_peek(parser, lookahead + 2);
-					return first_member.type == .KEYWORD_CASE
-						|| (first_member.type == #char "}" && first_member.l0 > opening.l0);
+					return first_member.type != #char "}" || first_member.l0 > opening.l0;
 				}
 
 			case #char "{";
 				if !parenthesis_depth && !bracket_depth {
-					return false;
+					if lookahead && parser_peek(parser, lookahead - 1).type != #char "." {
+						return false;
+					}
+
+
+					literal_depth = 1;
 				}
 		}
 
@@ -3543,6 +3564,25 @@ parse_defer_statement :: (parser: *Parser, parent: *Parser_Block, check_node_all
 	result.kind = .DEFER;
 	result.is_backticked = keyword.ident_is_backticked;
 
+	if parser_eat_if(parser, #char ",") {
+		modifier := parser_peek(parser);
+		if modifier.type == .IDENT && modifier.ident_value.name == "scope" {
+			parser_eat(parser);
+			if parser_expect(parser, #char "(") {
+				result.scope_argument = parse_binary(parser, check_node_allocation = check_node_allocation);
+				if !result.scope_argument {
+					add_expected_expression(parser);
+				}
+
+				parser_expect(parser, #char ")");
+			}
+		} else if modifier.type == .IDENT {
+			add_unexpected_token(parser, synchronise = false);
+		} else {
+			parser_expect(parser, .IDENT);
+		}
+	}
+
 	result.block = parse_statement_block(parser, parent, check_node_allocation = check_node_allocation);
 	if result.block {
 		result.block.owning_statement = result;
@@ -3720,8 +3760,18 @@ parse_push_context_statement :: (parser: *Parser, parent: *Parser_Block, check_n
 		if modifier.type == .IDENT && modifier.ident_value.name == "defer_pop" {
 			parser_eat(parser);
 			result.push_context_flags |= .DEFER_POP;
+			if parser_eat_if(parser, #char "(") {
+				result.defer_pop_scope_argument = parse_binary(parser, check_node_allocation = check_node_allocation);
+				if !result.defer_pop_scope_argument {
+					add_expected_expression(parser);
+				}
+
+				parser_expect(parser, #char ")");
+			}
+		} else if modifier.type == .IDENT {
+			add_unexpected_token(parser, synchronise = false);
 		} else {
-			add_unexpected_token(parser);
+			parser_expect(parser, .IDENT);
 		}
 	}
 
@@ -3823,6 +3873,38 @@ parse_return_statement :: (parser: *Parser, check_node_allocation := false) -> *
 	}
 
 
+	return_flags: Code_Return.Flags;
+	if parser_eat_if(parser, #char ",") {
+		modifier := parser_peek(parser);
+		if modifier.type == .IDENT {
+			if modifier.ident_value.name == "invoker" {
+				parser_eat(parser);
+				return_flags |= .INVOKER;
+			} else if modifier.ident_value.name == "macro_constant" {
+				parser_eat(parser);
+				return_flags |= .MACRO_CONSTANT;
+			} else {
+				add_unexpected_token(parser, synchronise = false);
+			}
+		} else {
+			parser_expect(parser, .IDENT);
+		}
+
+		while parser_peek(parser).type == #char "," {
+			extra_modifier := parser_peek(parser, 1);
+			if (
+				extra_modifier.type != .IDENT
+				|| (extra_modifier.ident_value.name != "invoker" && extra_modifier.ident_value.name != "macro_constant")
+			) {
+				break;
+			}
+
+
+			parser_eat(parser);
+			add_unexpected_token(parser, synchronise = false);
+		}
+	}
+
 	arguments: [..]Parser_Argument;
 	backing := parser.checked_backing;
 	if !backing {
@@ -3855,6 +3937,7 @@ parse_return_statement :: (parser: *Parser, check_node_allocation := false) -> *
 
 	result.kind = .RETURN;
 	result.arguments_unsorted = arguments;
+	result.return_flags = return_flags;
 	if keyword.ident_is_backticked {
 		result.return_flags |= .IS_BACKTICKED;
 	}
@@ -5759,7 +5842,7 @@ parse_declaration_directive :: (parser: *Parser, check_node_allocation := false)
 			}
 
 
-			result.kind = .DIRECTIVE_SCOPE;
+			result.kind = .DIRECTIVE_SET_SCOPE;
 			if name == {
 				case "scope_module";	result.scope_type = .INTERNAL;
 				case "scope_export";	result.scope_type = .EXPORT;
@@ -7293,6 +7376,108 @@ parse_primary :: (parser: *Parser, check_node_allocation := false) -> *Parser_No
 
 parse_expression_directive :: (parser: *Parser, first: s64, name: string, check_node_allocation := false) -> *Parser_Node {
 	if name == {
+		case "scope_bind";
+			parser_eat(parser, 2);
+			result := new_parser_node(parser, Parser_Directive_Bind_Scope, check_node_allocation);
+			if !result {
+				return null;
+			}
+
+
+			result.kind = .DIRECTIVE_BIND_SCOPE;
+			if parser_expect(parser, #char "(") {
+				result.scope_argument = parse_binary(parser, check_node_allocation = check_node_allocation);
+				if !result.scope_argument {
+					add_expected_expression(parser);
+				}
+
+				if parser_expect(parser, #char ")", #char "(") {
+					idents: [..]*Parser_Ident;
+					backing := parser.checked_backing;
+					if !backing {
+						idents.allocator = parser_node_allocator(parser.parsed);
+					}
+
+					while true {
+						if !parser_peek_if(parser, .IDENT) {
+							parser_expect(parser, .IDENT);
+							break;
+						}
+
+
+						if backing && !try_reserve_materialised_item(backing, *idents) {
+							break;
+						}
+
+
+						ident := parse_primary(parser, check_node_allocation).(*Parser_Ident);
+						if !ident {
+							break;
+						}
+
+
+						array_add(*idents, ident);
+						if !parser_eat_if(parser, #char ",") {
+							break;
+						}
+					}
+
+					result.idents = idents;
+					if !parser_expect(parser, #char ")") && !(backing && backing.failed) {
+						while parser_peek(parser).type != .END_OF_INPUT
+							&& !parser_peek_if(parser, #char ";")
+							&& !parser_peek_if(parser, #char "}")
+							&& !parser_eat_if(parser, #char ")") {
+							parser_eat(parser);
+						}
+					}
+				}
+			}
+
+			return finish_node(parser, result, first);
+
+		case "scope_current";	#through;
+		case "scope_caller";	#through;
+		case "scope_ident";		#through;
+		case "scope_arguments";	#through;
+		case "scope_returns";	#through;
+		case "scope_constants";	#through;
+		case "scope_body";		#through;
+		case "scope_parent";	#through;
+		case "scope_make";
+			parser_eat(parser, 2);
+			result := new_parser_node(parser, Parser_Directive_Get_Scope, check_node_allocation);
+			if !result {
+				return null;
+			}
+
+
+			result.kind = .DIRECTIVE_GET_SCOPE;
+			if name == {
+				case "scope_current";	result.get_scope_type = .CURRENT;
+				case "scope_caller";	result.get_scope_type = .CALLER;
+				case "scope_ident";		result.get_scope_type = .IDENT;
+				case "scope_arguments";	result.get_scope_type = .ARGUMENTS;
+				case "scope_returns";	result.get_scope_type = .RETURNS;
+				case "scope_constants";	result.get_scope_type = .CONSTANTS;
+				case "scope_body";		result.get_scope_type = .BODY;
+				case "scope_parent";	result.get_scope_type = .PARENT;
+				case "scope_make";		result.get_scope_type = .MAKE;
+			}
+
+			if result.get_scope_type != .CURRENT && result.get_scope_type != .CALLER && parser_expect(parser, #char "(") {
+				if result.get_scope_type != .PARENT || !parser_peek_if(parser, #char ")") {
+					result.argument = parse_binary(parser, check_node_allocation = check_node_allocation);
+					if !result.argument {
+						add_expected_expression(parser);
+					}
+				}
+
+				parser_expect(parser, #char ")");
+			}
+
+			return finish_node(parser, result, first);
+
 		case "assert";
 			parser_eat(parser, 2);
 
@@ -7795,16 +7980,18 @@ parse_expression_directive :: (parser: *Parser, first: s64, name: string, check_
 						modifier := parser_peek(parser);
 						if modifier.type == .IDENT && modifier.ident_value.name == "scope" {
 							parser_eat(parser);
-							parser_expect(parser, #char "(");
-
-							if parser_peek(parser).type != #char ")" {
-								result.scope_redirection = parse_binary(parser, check_node_allocation = check_node_allocation);
-								if !result.scope_redirection {
-									add_expected_expression(parser);
+							if parser_expect(parser, #char "(") {
+								if !parser_peek_if(parser, #char ")") {
+									result.scope_redirection = parse_binary(parser, check_node_allocation = check_node_allocation);
+									if !result.scope_redirection {
+										add_expected_expression(parser);
+									}
 								}
-							}
 
-							parser_expect(parser, #char ")");
+								parser_expect(parser, #char ")");
+							}
+						} else if modifier.type == .IDENT {
+							add_unexpected_token(parser, synchronise = false);
 						} else {
 							parser_expect(parser, .IDENT);
 						}
@@ -7998,7 +8185,7 @@ add_expected_expression_at :: (parser: *Parser, span: Token_Span, message: strin
 	mark_parse_error(parser, actual_token == .END_OF_INPUT);
 }
 
-add_unexpected_token :: (parser: *Parser) {
+add_unexpected_token :: (parser: *Parser, synchronise := true) {
 	actual := parser_peek(parser);
 	// End of input cannot be skipped; eating it would move the cursor past the token array.
 	if actual.type == .END_OF_INPUT {
@@ -8010,7 +8197,9 @@ add_unexpected_token :: (parser: *Parser) {
 	first := parser.cursor;
 
 	parser_eat(parser);
-	parser_synchronise(parser, .EXPRESSION, false);
+	if synchronise {
+		parser_synchronise(parser, .EXPRESSION, false);
+	}
 
 	if !try_reserve_parse_diagnostic(parser) {
 		return;

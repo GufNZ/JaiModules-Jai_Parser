@@ -2562,11 +2562,11 @@ make_numeric_rank_cases :: () -> [..]Numeric_Rank_Case {
 			}
 
 			for value: string.[narrow.below, narrow.above, wide.lower, wide.upper] {
-				array_add(*cases, make_numeric_rank_case(first, second, value, 1, compiler_boundary_skip = value == narrow.below || value == wide.lower));
+				array_add(*cases, make_numeric_rank_case(first, second, value, 1));
 			}
 
 			for value: string.[wide.below, wide.above] {
-				array_add(*cases, make_numeric_rank_case(first, second, value, -1, compiler_boundary_skip = value == wide.below));
+				array_add(*cases, make_numeric_rank_case(first, second, value, -1));
 			}
 		}
 	}
@@ -2629,10 +2629,10 @@ make_numeric_rank_cases :: () -> [..]Numeric_Rank_Case {
 
 			if signed_is_narrower {
 				for value: string.[signed.above, unsigned.upper] {
-					array_add(*cases, make_numeric_rank_case(first, second, value, 1, compiler_boundary_skip = unsigned.parameter_type == "u64" && value == unsigned.upper));
+					array_add(*cases, make_numeric_rank_case(first, second, value, 1));
 				}
 
-				array_add(*cases, make_numeric_rank_case(first, second, signed.below, -1, compiler_boundary_skip = true));
+				array_add(*cases, make_numeric_rank_case(first, second, signed.below, -1));
 				if unsigned.above_is_representable {
 					array_add(*cases, make_numeric_rank_case(first, second, unsigned.above, -1));
 				}
@@ -2642,7 +2642,7 @@ make_numeric_rank_cases :: () -> [..]Numeric_Rank_Case {
 				}
 
 				for value: string.[signed.below, signed.above] {
-					array_add(*cases, make_numeric_rank_case(first, second, value, -1, compiler_boundary_skip = value == signed.below));
+					array_add(*cases, make_numeric_rank_case(first, second, value, -1));
 				}
 			}
 		}
@@ -2658,7 +2658,7 @@ make_numeric_rank_cases :: () -> [..]Numeric_Rank_Case {
 			signed64.lower, signed64.upper, signed64.above,
 			unsigned.upper, unsigned64.upper
 		] {
-			array_add(*cases, make_numeric_rank_case(first, second, value, 0, compiler_boundary_skip = value == signed64.above || (value == signed64.lower && unsigned.parameter_type != "u64")));
+			array_add(*cases, make_numeric_rank_case(first, second, value, 0));
 		}
 
 		if unsigned.above_is_representable {

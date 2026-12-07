@@ -1382,6 +1382,69 @@ END
 	}
 
 	{
+		owned, projection := project_source_nodes("macro :: () #expand { `return; }");
+		defer Service.release_owned_syntax(owned);
+		defer Service.release_node_projection(projection);
+
+		return_record := find_node(projection, "RETURN");
+		assert(has_flag(get_field(return_record.fields, "return_flags"), "IS_BACKTICKED"));
+	}
+
+	{
+		owned, projection := project_source_nodes("outer :: () #expand { inner :: () #expand { return,invoker 1, 2; } inner(); return; }");
+		defer Service.release_owned_syntax(owned);
+		defer Service.release_node_projection(projection);
+
+		inner_return := find_node(projection, "RETURN", 0);
+		outer_return := find_node(projection, "RETURN", 1);
+		assert(has_flag(get_field(inner_return.fields, "return_flags"), "INVOKER"));
+		assert(get_field(inner_return.fields, "arguments_unsorted").elements.count == 2);
+		assert(!get_field(outer_return.fields, "return_flags").flags.names.count);
+	}
+
+	{
+		SOURCE :: #string JAI
+scalar :: () -> int #expand { `return,macro_constant 5; }
+make_scope :: () -> Scope #expand { return,macro_constant #scope_make(#scope_parent()); }
+JAI
+		owned, projection := project_source_nodes(SOURCE);
+		defer Service.release_owned_syntax(owned);
+		defer Service.release_node_projection(projection);
+
+		scalar_return := find_node(projection, "RETURN", 0);
+		scalar_flags := get_field(scalar_return.fields, "return_flags");
+		assert(scalar_flags.flags.names.count == 2);
+		assert(has_flag(scalar_flags, "MACRO_CONSTANT") && has_flag(scalar_flags, "IS_BACKTICKED"));
+		assert(get_field(scalar_return.fields, "arguments_unsorted").elements.count == 1);
+
+		scope_return := find_node(projection, "RETURN", 1);
+		scope_flags := get_field(scope_return.fields, "return_flags");
+		assert(scope_flags.flags.names.count == 1 && has_flag(scope_flags, "MACRO_CONSTANT"));
+		assert(get_field(scope_return.fields, "arguments_unsorted").elements.count == 1);
+	}
+
+	{
+		owned, projection := project_source_nodes("macro :: () #expand { defer,scope(#scope_parent()) work(); }");
+		defer Service.release_owned_syntax(owned);
+		defer Service.release_node_projection(projection);
+
+		statement := find_node(projection, "DEFER");
+		assert(get_field(statement.fields, "scope_argument").node.id == node_id(find_node(projection, "DIRECTIVE_GET_SCOPE")));
+		assert(get_field(statement.fields, "block").node.id > 0);
+	}
+
+	{
+		owned, projection := project_source_nodes("f :: () { push_context,defer_pop(#scope_current) context; }");
+		defer Service.release_owned_syntax(owned);
+		defer Service.release_node_projection(projection);
+
+		statement := find_node(projection, "PUSH_CONTEXT");
+		assert(has_flag(get_field(statement.fields, "push_context_flags"), "DEFER_POP"));
+		assert(get_field(statement.fields, "defer_pop_scope_argument").node.id == node_id(find_node(projection, "DIRECTIVE_GET_SCOPE")));
+		assert(get_field(statement.fields, "to_push").node.id == node_id(find_node(projection, "CONTEXT")));
+	}
+
+	{
 		owned, projection := project_source_nodes("f :: x => x + 1;");
 		defer Service.release_owned_syntax(owned);
 		defer Service.release_node_projection(projection);
@@ -2172,6 +2235,41 @@ f :: (p: int, $T: Type) -> (r: int, float) {
 END
 	check(NESTED, "D A R F; D Outer R F; D x D1 -; D y D1 E; D f R E; D p D4 E; D T D4 E; D r D4 E; D #anon D4 E; D inner D4 -");
 
+	SCOPE_OPERANDS :: #string END
+#scope_file
+target :: #scope_make(#scope_parent());
+first :: 1;
+#scope_bind(target)(first);
+using target;
+using Macro();
+last :: #scope_ident(first);
+#scope_export
+exported :: 2;
+END
+	check(SCOPE_OPERANDS, "D target R F; D first R F; D last R F; D exported R E");
+
+	RETURN_PREFIX :: "macro :: () -> int #expand { defer,scope(#scope_parent()) work(); push_context,defer_pop(#scope_parent()) context; #insert,scope(#scope_parent()) body; return,";
+	source := sprint("%%invoker 5; }", SCOPE_OPERANDS, RETURN_PREFIX);
+	check_owned_parse(source, "scope_operands.jai");
+
+	old := Parser.parse_file(source);
+	defer Parser.release_parser_names(*old);
+	defer Parser.release_parser_tree(*old);
+
+	edited_source := sprint("%%macro_constant 5; }", SCOPE_OPERANDS, RETURN_PREFIX);
+	modifier_start := SCOPE_OPERANDS.count + RETURN_PREFIX.count;
+	ok, updated := Parser.parse_file_edit(*old, modifier_start, modifier_start + "invoker".count, edited_source);
+	assert(ok && old.status == .COMPLETE && updated.status == .COMPLETE);
+	defer Parser.release_parser_names(*updated);
+	defer Parser.release_parser_tree(*updated);
+
+	fresh := Parser.parse_file(edited_source);
+	defer Parser.release_parser_names(*fresh);
+	defer Parser.release_parser_tree(*fresh);
+
+	check_snapshot(*updated, *fresh);
+	assert(Parser.reconstruct_source(*updated) == edited_source);
+
 	// Bindings precede their shared payload; targets are uses unless declared, and a nested compound's region keeps the outer one as parent.
 	check(
 		"a, b := 1, 2; c, d = 3, 4; e:, g = h(); m, n := () -> int { k := 1; return k; }, 2; o, w := () { i, j := 1, 2; }, 0;",
@@ -2608,8 +2706,9 @@ report_route_coverage :: () {
 	missing: [..]string;
 	kinds := type_info(type_of(Parser.Parser_Node.kind)).(*Type_Info_Enum);
 	for kinds.names {
-		if !table_find_pointer(*route_counts, tprint("kind:%", it)) {
-			array_add(*missing, tprint("kind:%", it));
+		name := ifx it == "DIRECTIVE_SET_SCOPE" then "DIRECTIVE_SCOPE" else it;
+		if !table_find_pointer(*route_counts, tprint("kind:%", name)) {
+			array_add(*missing, tprint("kind:%", name));
 		}
 	}
 
@@ -2643,6 +2742,7 @@ report_route_coverage :: () {
 		"kind:DIRECTIVE_PLACE",
 		"kind:DIRECTIVE_COMPILE_TIME",
 		"kind:RESOLVED_OVERLOAD",
+		"kind:TAGGED_UNION_BINDING",
 		"enum:Code_Block.block_type=UNINITIALIZED",
 		"enum:Code_Block.block_type=ARGUMENTS",
 		"enum:Code_Block.block_type=RETURNS",
@@ -2675,6 +2775,7 @@ report_route_coverage :: () {
 		"IDENT.GENERATED_BY_OPERATOR_OVERLOAD",
 		"IDENT.DO_NOT_RESOLVE_DUE_TO_PARSER",
 		"IDENT.CAN_RESOLVE_TO_REG",
+		"IDENT.HAS_SCOPE_MODIFIER",
 		"DECLARATION.IS_ITERATOR",
 		"DECLARATION.COMES_FROM_ASM",
 		"DECLARATION.IS_IMPORTED",

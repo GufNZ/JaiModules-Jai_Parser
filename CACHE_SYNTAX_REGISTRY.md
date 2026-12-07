@@ -15,7 +15,7 @@ Proposed mapping review 2026-10-21; this is a producer-adapter contract, not an 
 | `add_missing_token`. | Correlate the diagnostic's recovery record with `synthetic_tokens` and `insertion_index`; map the insertion position to a checked zero-width source anchor.  At end of input use the exact source length when the token/source mapping validates it.  No synthetic token bytes are inserted into the authoritative source.  Missing/ambiguous correlation remains `.UNLOCATED`, not a guessed inserted origin. |
 | `Parser_Declaration`/`.DECLARATION`. | Emit the authored declaration with its actual name and origin, retaining recovery state and containing syntax ownership.  A synthetic helper `declaration_properties` inside a compound node is not an additional standalone declaration entry. |
 | `Parser_Compound_Declaration`/`.COMPOUND_DECLARATION`. | Read `comma_separated_assignment.arguments` in authored order and shared `declaration_properties`.  One builder function, `parse_compound_declaration`, produces every compound, recording the shared `operator_token` and each argument's `modifier_token` and `separator_token`.  A target is declared when it carries `.DECLARE`, or carries no modifier under a shared `:`; every other target is a use.  Declared targets must be identifiers; the builder diagnoses any other declared target.  Do not collapse names or duplicate the shared properties node as an entry. |
-| `Parser_Directive_Scope`/`.DIRECTIVE_SCOPE`. | Map `scope_type` `.EXPORT`, `.INTERNAL`, `.FILE` to `.SCOPE_EXPORT`, `.SCOPE_MODULE`, `.SCOPE_FILE` respectively, preserving the directive origin.  Track direct same-list provenance under the rules below; conditional branches retain branch-local observations without evaluation or a guessed merged visibility state. |
+| `Parser_Directive_Set_Scope`/`.DIRECTIVE_SET_SCOPE`. | The snapshot retains the `DIRECTIVE_SCOPE` tag and `Code_Directive_Scope.scope_type` enum domain.  Map `scope_type` `.EXPORT`, `.INTERNAL`, `.FILE` to `.SCOPE_EXPORT`, `.SCOPE_MODULE`, `.SCOPE_FILE` respectively, preserving direct same-list provenance.  Scope queries and bindings never change that provenance; conditional branches retain branch-local observations without evaluation. |
 | Declaration `#program_export` prefix. | `parse_declaration_node` accepts `#program_export`, optionally followed by a string name, before the declaration it exports, sets `.PROGRAM_EXPORT` and stores the string's value in `program_export_name`.  This requests a program/linker export, not module visibility.  Preserve it as specified below; the stored string is scalar data, not an AST child. |
 
 The index traversal follows authored syntax ownership/child edges only; it must not follow resolved declarations, lexical binding/reference tables or inferred semantic backreferences.
@@ -33,11 +33,12 @@ The initial fifteen-operation interface and all pending policy/implementation ga
 ## Same-List Scope Provenance and Conditional Boundaries
 
 Proposed declaration-index/1 refinement grounded in the scope-directive builder function and `parse_static_if_statement`/`parse_statement_block`.
-The builder function publishes a standalone `.DIRECTIVE_SCOPE` with a `scope_type`; it does not attach effective visibility to each declaration.
+The builder function publishes a standalone `.DIRECTIVE_SET_SCOPE` with a `scope_type`; it does not attach effective visibility to each declaration.
 Static conditionals retain their branches, including parser-created single-statement blocks, rather than selecting one during parsing.
 Consequently, `scope_directive` is strictly a source-provenance summary, not an effective lexical/module visibility state.
 
-`scope_basis` is `{statement_list_node_id:s64, preceding_directive_node_id:s64}`; `-1` means an ID is not set, while each nonnegative ID refers to a node of this result's protected syntax snapshot.  Values below `-1` reject before lookup.
+`scope_basis` is `{statement_list_node_id:s64, preceding_directive_node_id:s64}`; `-1` means an ID is not set, while each nonnegative ID refers to a node of this result's protected syntax snapshot.
+Values below `-1` reject before lookup.
 The first identifies the nearest owning registered statement-list node on the declaration occurrence's authored ownership path; the second identifies the last qualified direct scope-directive element before the statement containing that occurrence in that same list.
 Resolve this path through registered owning edges only, not block-parent/resolution pointers, token-span containment or whichever alias was visited first.
 A shared compound payload uses its shared-region ownership path, not a binding selected arbitrarily as an owner.
@@ -158,13 +159,14 @@ Names without a prefix refer to `Parser_*` records; grouped rows do not waive pe
 | `Literal`. | Follow the literal-arm and construction-route guards below: struct `type_expression`, `arguments[]`; array `element_type`, `array_members[]` on reviewed routes.  Scalar/null literals have no authored children; array alignment is not populated by these reviewed builder functions. |
 | `If`, `Case`, `While`. | Follow the control-flow guards below: condition before branches/body, both authored branches without evaluation, context-qualified absent default-case conditions and normalised single-statement blocks. |
 | `For`. | Source-ordered `want_reverse_expression`/`want_pointer_expression`, then `want_replacement_for_expansion`, `ident_it`, `ident_it_index`, `iteration_expression`, optional `iteration_expression_right`, `block`; use the control-flow guards below and exclude implicit declarations/generated expansion. |
-| `Loop_Control`, `Defer`, `Push_Context`, `Using`. | `target_ident`; `block`; `to_push`, `block`; optional `filter_expression` before `expression`, respectively.  Parameter-using expression aliases follow the header-specific rule instead of a second descent. |
+| `Loop_Control`, `Defer`, `Push_Context`, `Using`. | `target_ident`; optional `scope_argument` then `block`; optional `defer_pop_scope_argument`, `to_push`, then `block` as applicable; optional `filter_expression` before `expression`, respectively.  Parameter-using expression aliases follow the header-specific rule instead of a second descent. |
 | `Directive_Add_Context`, `Directive_Bytes`, `Directive_Code`, `Directive_Location`, `Directive_Run`. | Guarded payload descent as specified below; arrow-run source headers are a reviewed exception to excluding compiler-lowered procedure fields. |
 | `Directive_Bake`, `Directive_Exists`, `Directive_Import`. | `procedure_call`; `query_expression`, optional `sync_expression`; optional module/program parameter calls with import-callee backreference guards.  Import `name` is scalar string data. |
 | `Directive_Insert`. | Optional `scope_redirection`, published replacement statements in qualified clause order, then `expression`; not generated `expansion`. |
 | `Directive_Library`, `Directive_Load`, `Directive_Modify`. | Library/load names are scalar strings with no child; modify owns `block`.  Do not follow imported/loaded files. |
 | `Directive_Module_Parameters`, `Directive_Overlay`, `Directive_Poke_Name`, `Directive_Procedure_Name`. | `module_parameters`, `program_parameters`, `common_code`; `target_expression`, `declaration_or_using`; parser `module_expression` only (poke `name` is scalar); optional `argument`, respectively. |
-| `Ident`, `Context`, `Note`, `Placeholder`, `Directive_Context_Type`, `Directive_Scope`, `Directive_Through`, `Directive_Wildcard`. | No authored node children in the candidate mapping; retain source scalar observations separately. |
+| `Directive_Get_Scope`, `Directive_Bind_Scope`. | Optional `argument`; `scope_argument` then ordered `idents`, respectively.  These identifiers are authored operands, not declarations. |
+| `Ident`, `Context`, `Note`, `Placeholder`, `Directive_Context_Type`, `Directive_Set_Scope`, `Directive_Through`, `Directive_Wildcard`. | No authored node children in the candidate mapping; retain source scalar observations separately. |
 | Base `Parser_Node` with `.DIRECTIVE_THIS`. | No authored child in the reviewed `#this` builder function; this reachable kind is not represented by a concrete entry in `TYPES`.  Preserve its source/kind observations without interpreting a nonexistent derived payload. |
 | `Asm`. | Parser-owned `features[]`, `statements[]` helpers, not opaque compiler `b1`/`b2`/`b3` storage.  Use the explicit assembly-helper guards and order below; `.UNPARSED` base operands can still own parsed modifiers. |
 
@@ -481,7 +483,8 @@ An event at a descendant declaration's first token that covers no earlier token 
 An owner that is not reachable from the root makes every entry `.UNCLASSIFIED` under one `.DOCUMENT` reason; events with no owner lie outside every published node and affect no entry.
 On W1 and W2 every kept event has a published owner and no index is partial.
 - Unnamed type-only parameter and return slots are `.DECLARATION` entries with `.ANONYMOUS` names; the current producer has no `.MISSING` route, since `parse_declaration_node` publishes nothing without a name.
-- Identifier spellings keep the lexer's dropped characters: a leading backtick, and a backslash with the spaces after it (`shot\_countdown` and `SHIP\  _INVINCIBILITY_TIME` in Invaders).
+- Identifier spellings keep the lexer's dropped characters: a leading backtick, and a backslash with the spaces after it (`shot\_countdown` and `SHIP\
+_INVINCIBILITY_TIME` in Invaders).
 - Unparsed assembly regions add no reason: assembly bodies cannot hold index declarations, and assembly symbols are outside this index.
 - Recovered operator names (a missing `]`) are `.UNMAPPED`; name-specific recovery origins are therefore always empty.
 
@@ -551,10 +554,11 @@ Their `Parser_` counterparts follow the existing generator; neither a payload ta
 | Procedure storage. | 2 | `Code_Procedure_Body`, `Code_Procedure_Header` |
 | Scalar/value forms. | 5 | `Code_Context`, `Code_Ident`, `Code_Literal`, `Code_Note`, `Code_Placeholder` |
 | Directives A-L. | 10 | `Code_Directive_Add_Context`, `Code_Directive_Bake`, `Code_Directive_Bytes`, `Code_Directive_Code`, `Code_Directive_Context_Type`, `Code_Directive_Exists`, `Code_Directive_Import`, `Code_Directive_Insert`, `Code_Directive_Library`, `Code_Directive_Load` |
-| Directives M-W and location. | 10 | `Code_Directive_Location`, `Code_Directive_Modify`, `Code_Directive_Module_Parameters`, `Code_Directive_Overlay`, `Code_Directive_Poke_Name`, `Code_Directive_Procedure_Name`, `Code_Directive_Run`, `Code_Directive_Scope`, `Code_Directive_Through`, `Code_Directive_Wildcard` |
+| Directives M-W and location. | 10 | `Code_Directive_Location`, `Code_Directive_Modify`, `Code_Directive_Module_Parameters`, `Code_Directive_Overlay`, `Code_Directive_Poke_Name`, `Code_Directive_Procedure_Name`, `Code_Directive_Run`, `Code_Directive_Set_Scope`, `Code_Directive_Through`, `Code_Directive_Wildcard` |
+| Scope queries and bindings. | 2 | `Code_Directive_Get_Scope`, `Code_Directive_Bind_Scope` |
 
 The direct `Parser_Node` builder function for `.DIRECTIVE_THIS` is an additional known kind route outside this list; do not invent a derived compiler-layout payload for it.
-A total of 50 generated layouts plus this route is not proof that all supported parse roots/builder functions have been inventoried.
+A total of 52 generated layouts plus this route is not proof that all supported parse roots/builder functions have been inventoried.
 Non-node helper records also require separate field/variant coverage: struct/array literal info, call arguments/context modifications, compound arguments and assembly helpers are not extra entries in `TYPES` or automatically extra node IDs.
 Generated overlays can expose compiler-only or inactive fields.
 For each input, the remaining registry must bind actual constructed kind/source routes, every field's traversal role, active-form guards, null/recovery semantics, ordering and any alias owner; use the existing detailed route sections as evidence, not a substitute for that enumeration.
@@ -633,7 +637,9 @@ In particular, one layout can have multiple source forms, and a declaration allo
 | `Code_Directive_Poke_Name`. | `parse_expression_directive`. | `NONE`. |
 | `Code_Directive_Procedure_Name`. | `parse_expression_directive`. | `NONE`. |
 | `Code_Directive_Run`. | `parse_expression_directive`. | `NONE`. |
-| `Code_Directive_Scope`. | `parse_declaration_directive`. | `NONE`. |
+| `Code_Directive_Set_Scope`. | `parse_declaration_directive`. | `NONE`. |
+| `Code_Directive_Get_Scope`. | `parse_expression_directive`. | `NONE`. |
+| `Code_Directive_Bind_Scope`. | `parse_expression_directive`. | `NONE`. |
 | `Code_Directive_Through`. | `parse_declaration_directive`. | `NONE`. |
 | `Code_Directive_Wildcard`. | `parse_expression_directive`. | `NONE`. |
 | `Code_Enum`. | `parse_aggregate_definition`. | `NONE`. |
@@ -1083,7 +1089,7 @@ Registry review has the following concrete closure gate.
 Items 1-4 govern draft specification closure and are discharged by the milestone-1 crosswalk and explicit limits above; item 5 remains the separate implementation qualification gate:
 
 1. Inventory every node kind and auxiliary variant actually reachable from each supported parse root/route, including direct base-node allocations such as `.DIRECTIVE_THIS`.
-Comparing only the 50 generated `TYPES` entries inventoried above is insufficient.
+Comparing only the 52 generated `TYPES` entries inventoried above is insufficient.
 2. Classify every bound producer field as a guarded child/list/helper, a non-owning association/backreference or scalar/inactive data; retain the source observations needed to distinguish absence, recovery and discarded syntax.
 Unknown fields/variants and ambiguous routes remain explicit partial reasons.
 3. Review each alias with its exact owner/target guard and one downward traversal owner.
@@ -1115,7 +1121,9 @@ For exhaustive field-role coverage, the directive layouts below use the shared b
 | `Parser_Directive_Poke_Name`/parser overlay view. | `module_expression`: `.CHILD`, required postfix-expression payload with qualified recovery handling.  This overlays the compiler slot, not an additional allocation or second owning edge; never read the same storage as a resolved struct. |
 | `Code_Directive_Module_Parameters`/parser layout input. | `module_parameters`: `.CHILD`, optional first source procedure-type header.  `program_parameters`: `.CHILD`, optional second header on the consumed first-header route.  `common_code`: `.CHILD`, optional trailing or block-only source block.  Visit in that order; empty/block-only forms are legitimate, while consumed-but-recovered headers retain their distinct evidence. |
 | `Code_Directive_Context_Type`/parser layout input. | No layout-specific fields; shared `base` only.  This is the authored `#Context` occurrence, not the completed context type or a member list. |
-| `Code_Directive_Scope`/parser layout input. | `scope_type`: `.NON_CHILD`, source distinction among module/internal, export and file directives.  Apply the existing same-statement-list syntax rules, not inferred effective visibility or semantic scope links. |
+| `Code_Directive_Set_Scope`/parser layout input. | `scope_type`: `.NON_CHILD`, source distinction among module/internal, export and file directives.  Apply the existing same-statement-list syntax rules, not inferred effective visibility or semantic scope links. |
+| `Code_Directive_Get_Scope`/parser layout input. | `get_scope_type`: `.NON_CHILD`, authored query tag.  `argument`: `.CHILD` when present.  `result`: `.NON_CHILD`, compiler output excluded from source snapshots. |
+| `Code_Directive_Bind_Scope`/parser layout input. | `scope_argument`: `.CHILD`, target scope expression.  `idents`: ordered `.CHILD_LIST`, preserving only published identifier nodes.  Checked parsing reserves list storage before appending.  Neither this directive nor a scope query participates in `copy_reusable_expression`; affected declarations fall back to fresh construction. |
 | `Code_Directive_Through`/parser layout input. | No layout-specific fields; shared `base` only.  Preserve a published standalone directive occurrence; case-parser consumption into a fallthrough marker does not manufacture another node. |
 | `Code_Directive_Wildcard`/parser layout input. | `index`: `.NON_CHILD`, unassigned/default on the reviewed source builder function, not an inferred source ordinal or resolved binding index.  The published wildcard has no authored child. |
 | `Code_Directive_Import`/parser layout input. | `name`: `.NON_CHILD`, owned decoded source bytes, including a qualified transient `#string` value.  `flags`: `.NON_CHILD`, registered source bits only.  `module_parameters_call`: `.CHILD`, optional first parameter call.  `program_parameters_call`: `.CHILD`, optional second parameter call.  `import_type`: `.NON_CHILD`, qualified source modifier observation where assigned by this parser, not permission to import or infer a resolved kind. |
@@ -1176,7 +1184,7 @@ Register the route-specific exceptions below before applying generic call/header
 | `Directive_Run`, qualified arrow-header route. | Source `procedure` header, then its ordinary header/body/block ownership; `expression` is a non-owning alias to `procedure.body_or_null.block` when that body exists.  Do not visit that block twice or omit source return/header syntax. |
 | `Directive_Insert`. | Optional `scope_redirection`, then published break/continue/remove replacement statements in authored clause order, then `expression`.  Arrow payloads use the parser-created implicit-run wrapper and its arrow-header rule; never follow generated `expansion`. |
 | `Directive_Bake`. | Published `procedure_call` only, retaining `bake_type`.  A parsed non-call rejected by this builder function is not an attached child to rediscover. |
-| `Directive_Scope`, `Directive_Through`, `Directive_Wildcard`, `Directive_Context_Type`. | No authored node children on these routes; retain scalar/source observations.  Source forms lowered to literals follow the literal registry instead of fabricated directive children. |
+| `Directive_Set_Scope`, `Directive_Through`, `Directive_Wildcard`, `Directive_Context_Type`. | No authored node children on these routes; retain scalar/source observations.  Source forms lowered to literals follow the literal registry instead of fabricated directive children. |
 
 For an import-owned parameter call, `parse_procedure_call(parser, result, first)` sets `procedure_expression` to the owning import node itself.
 Register that field as a non-owning association only when this exact call is attached as the import's module/program parameter call and its callee is pointer-identical to that import while the producer is owned.
@@ -1275,14 +1283,15 @@ The remaining statement-layout slice makes return/defer/push-context/using field
 
 | Record/storage domain. | Exact field roles. |
 | --- | --- |
-| `Code_Return`/parser layout input. | `arguments_unsorted`: `.HELPER`, ordered `Parser_Argument` records using the earlier helper mapping.  `return_flags`: `.NON_CHILD`, registered source/parser bits including qualified quick-body normalisation.  `arguments_sorted`: `.BACKREFERENCE`, post-resolution arrangement excluded from authored descent. |
-| `Code_Defer`/parser layout input. | `block`: `.CHILD`, published deferred statement block with required-child recovery handling.  `is_backticked`: `.NON_CHILD`, source keyword observation. |
-| `Code_Push_Context`/parser layout input. | `to_push`: `.CHILD`, qualified optional source expression.  `block`: `.CHILD`, non-`.DEFER_POP` body route only.  `push_context_flags`: `.NON_CHILD`, registered source bits; do not apply the requested context change. |
+| `Code_Return`/parser layout input. | `arguments_unsorted`: `.HELPER`, ordered `Parser_Argument` records using the earlier helper mapping.  `return_flags`: `.NON_CHILD`, registered source/parser bits `.IS_BACKTICKED`, `.INVOKER`, `.MACRO_CONSTANT`, and `.AUTO_INSERTED_FOR_QUICK_LAMBDA` for qualified quick-body normalisation.  `arguments_sorted`: `.BACKREFERENCE`, post-resolution arrangement excluded from authored descent. |
+| `Code_Defer`/parser layout input. | `scope_argument`: `.CHILD`, authored target when present.  `block`: `.CHILD`, published deferred statement block with required-child recovery handling.  `is_backticked`: `.NON_CHILD`, source keyword observation. |
+| `Code_Push_Context`/parser layout input. | `defer_pop_scope_argument`: `.CHILD`, authored `.DEFER_POP` target when present.  `to_push`: `.CHILD`, qualified optional source expression.  `block`: `.CHILD`, non-`.DEFER_POP` body route only.  `push_context_flags`: `.NON_CHILD`, registered source bits; do not apply the requested context change. |
 | `Code_Using`/parser layout input. | `expression`: `.CHILD` on the ordinary using route, but a non-owning argument association on the qualified parameter-using route.  `filter_type`: `.NON_CHILD`, registered source filter observation.  `filter_expression`: `.CHILD`, qualified optional or recovered filter, visited before the ordinary target.  `no_parameters`: `.NON_CHILD`, producer scalar observation under its qualified route, not evidence of resolved membership. |
 
 The reviewed return builder function appends only completed expression records, with no argument-name nodes; a populated name requires a qualified additional route rather than inference from shared helper storage.
 Empty returns and the existing quick-body recovered return-argument list remain distinct source/normalisation observations.
 For using parameters, the header's owning argument list supplies the target's sole descent; ordinary `Using.expression` remains owning.
+Scope-valued `using` retains this ordinary expression edge and is not a visibility directive; the index does not infer introduced names.
 The lexical scope's using registry is not a second traversal path.
 The static check covers all 12 layout-specific fields in these four rows.
 Optionality, `.DEFER_POP`, consumed-but-missing filters/targets and helper lifetime checks follow the existing route contracts, not tests of whether any pointer happens to be nonnull.
@@ -1608,7 +1617,7 @@ Its list elements and their auxiliary records do not acquire node IDs, while the
 On a missing opening brace, the builder function still publishes the node, feature list and empty statement list; preserve that recovery without treating the default `body_span` as an authored empty body.
 A consumed body's empty interval and a recovered missing closing brace retain their distinct boundary/diagnostic observations.
 Visit only published helper records, never discarded allocations or opaque compiler storage.
-This completes draft field-role enumeration for all 50 generated layouts, including these three compiler fields and four parser-added fields.
+This completes the assembly field-role enumeration, including these three compiler fields and four parser-added fields.
 It does not close direct base-node kinds, exhaustive auxiliary-field/variant coverage, scalar/tag schemas, builder function and reuse reachability or independent behavioural qualification.
 
 The exact auxiliary-field rows below cover the shared span value and reviewed assembly helper slices.

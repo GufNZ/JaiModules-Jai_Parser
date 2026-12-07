@@ -282,7 +282,8 @@ Unknown remains unknown; absence has no source reference, and a present empty so
 - `StoredRecoverySlot` is `.EMPTY {stamp:StoreEventStamp}` or `.CANDIDATE {stamp:StoreEventStamp, candidate:StoreRef}`; the candidate must be a matching `.RECOVERY` record.
 An empty stamped slot is the committed reset/discard/save-removal tombstone.
 Do not infer it from a missing/corrupt candidate file or drop its ordering stamp while required roots remain.
-- `StoredHistory` is `{document:DocumentID, source:StoreRef, context:StoreRef, origin:.DISK|.OVERLAY, created_unix_seconds:s64}`; `-1` means the time is not set, nonnegative times are set, and values below `-1` reject.  History is not an active recovery slot or permission to restore a buffer.
+- `StoredHistory` is `{document:DocumentID, source:StoreRef, context:StoreRef, origin:.DISK|.OVERLAY, created_unix_seconds:s64}`; `-1` means the time is not set, nonnegative times are set, and values below `-1` reject.
+History is not an active recovery slot or permission to restore a buffer.
 
 The initial persistent catalogue intentionally contains no syntax-graph, declaration, semantic or evaluator record kind.
 Source/context/metadata/recovery persistence is required; optional AST persistence may remain disabled without failing that requirement.
@@ -2410,7 +2411,8 @@ Changing those tables changes this schema and must revise its binding.
 
 Guard-inactive fields use `.INACTIVE` without reading their backing memory; a missing active pointer is `.NODE` with `local_node_id == -1` or `.HELPER` with `local_helper_id == -1`, not `.INACTIVE`.
 
-Set node/helper references are nonnegative, range-checked IDs in the correct protected backing; values below `-1` reject before lookup.  Producers must reject unrepresentable references rather than wrapping/truncating an unsigned ID into `s64`.
+Set node/helper references are nonnegative, range-checked IDs in the correct protected backing; values below `-1` reject before lookup.
+Producers must reject unrepresentable references rather than wrapping/truncating an unsigned ID into `s64`.
 
 These signed not-set fields use the canonical signed scalar encoding, including `-1`, not a wrapper type; unset-capable record/identity fields are null `*T` pointers.
 A recovered required-child hole retains its actual absence/recovery observations.
@@ -2427,9 +2429,9 @@ Flags use the following closed source-only domains, never generic enum ordinal/m
 
 | Flag domain/owning field. | Canonical source flag names. |
 | --- | --- |
-| `.NODE`/common `node_flags`. | `.EXPRESSION_IS_SPREAD`, `.NO_ARRAY_BOUNDS_CHECK`, `.ALLOWED_BY_CONTEXT`, `.STATEMENT_IS_DEFERRED`, `.IS_PARENTHESIZED`. |
+| `.NODE`/common `node_flags`. | `.EXPRESSION_IS_SPREAD`, `.NO_ARRAY_BOUNDS_CHECK`, `.ALLOWED_BY_CONTEXT`, `.STATEMENT_IS_DEFERRED` (legacy bit `0x8`, reserved in the projection and no longer emitted by the `0.3.001` SDK), `.IS_PARENTHESIZED`. |
 | `.CALL`/`Code_Procedure_Call.flags`. | `.INLINE_YES`, `.INLINE_NO`, `.RETURNS_PROCEDURE_POINTER_ONLY`, `.NO_DEBUG`, `.IS_MODULE_PARAMETERS`. |
-| `.RETURN`/`Code_Return.return_flags`. | `.IS_BACKTICKED`, `.AUTO_INSERTED_FOR_QUICK_LAMBDA`. |
+| `.RETURN`/`Code_Return.return_flags`. | `.IS_BACKTICKED`, `.AUTO_INSERTED_FOR_QUICK_LAMBDA`, `.INVOKER`, `.MACRO_CONSTANT`. |
 | `.FOR`/`Code_For.for_flags`. | `.REVERSE`, `.POINTER`. |
 | `.DECLARATION`/`Code_Declaration.flags`. | `.IS_CONSTANT`, `.IS_MARKED_AS_AS`, `.IS_MARKED_AS_DISCARD`, `.NO_RESET`, `.IS_UNINITIALIZED`, `.AUTO_VALUE_BAKE`, `.AUTO_VALUE_BAKE_IS_REQUIRED`, `.PROGRAM_EXPORT`, `.ELSEWHERE`, `.HAS_SCOPE_MODIFIER`. |
 | `.BLOCK`/`Code_Block.block_flags`. | `.NO_ARRAY_BOUNDS_CHECK`, `.NO_ARITHMETIC_OVERFLOW_CHECK`. |

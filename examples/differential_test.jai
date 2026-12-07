@@ -363,7 +363,7 @@ skip_compiler_integer_boundary :: (target: string, value: string) {
 	if begin_differential_test() {
 		finish_differential_test();
 		print(
-			"SKIP % %/%: beta 0.2.031 integer range check (%: %).\n",
+			"SKIP % %/%: compiler integer range discrepancy (%: %).\n",
 			differential_progress.section_name,
 			differential_progress.test_index,
 			differential_progress.test_total,
@@ -1246,7 +1246,7 @@ normalise_parser_node :: (node: *Parser.Parser_Node, path: string, layer: Compar
 
 		case .DIRECTIVE_CONTEXT_TYPE;
 
-		case .DIRECTIVE_SCOPE;
+		case .DIRECTIVE_SET_SCOPE;
 			add_normalised_field(result, path, "scope_type", tprint("%", node.(*Parser.Parser_Directive_Scope).scope_type));
 
 		case .DIRECTIVE_MODULE_PARAMETERS;
@@ -1687,8 +1687,8 @@ normalise_node :: (node: *Code_Node, path: string, layer: Comparison_Layer, resu
 
 		case .DIRECTIVE_CONTEXT_TYPE;
 
-		case .DIRECTIVE_SCOPE;
-			add_normalised_field(result, path, "scope_type", tprint("%", node.(*Code_Directive_Scope).scope_type));
+		case .DIRECTIVE_SET_SCOPE;
+			add_normalised_field(result, path, "scope_type", tprint("%", node.(*Code_Directive_Set_Scope).scope_type));
 
 		case .DIRECTIVE_MODULE_PARAMETERS;
 			directive := node.(*Code_Directive_Module_Parameters);
@@ -2381,11 +2381,6 @@ test_typed_integer_fixtures :: () {
 			second := ifx order == 0
 				then fixture.rival_type
 				else fixture.parameter_type;
-			if fixture.parameter_type == "s8" && fixture.setup == "value :: -129;" {
-				skip_compiler_integer_boundary(fixture.parameter_type, "-129");
-				continue;
-			}
-
 			if fixture.compiler_accepts {
 				assert_overload_workspace_fixture(
 					tprint("value: %", first),
@@ -2747,6 +2742,7 @@ test_numeric_rank_fixtures :: () {
 				continue;
 			}
 
+
 			if fixture.selected_index < 0 {
 				source := make_numeric_rank_source(fixture, first, second);
 				ambiguous := capture_compiler_error(source);
@@ -2884,8 +2880,8 @@ JAI;
 
 		assert_file_workspace_fixture(tprint(SIGNED_BOUNDS_SOURCE, fixture.parameter_type, fixture.lower, fixture.upper), "fixture_signed_bounds");
 		for value, index: string.[fixture.below, fixture.above] {
-			if (index == 0 && fixture.below_is_negatable) || (index == 1 && fixture.above_matches) {
-				skip_compiler_integer_boundary(fixture.parameter_type, value);
+			if index == 1 && fixture.above_matches {
+				assert_overload_workspace_fixture(tprint("value: %", fixture.parameter_type), "value: string", tprint("make(%).Clear", value), 0, "fixture_signed_outside");
 			} else {
 				overflow := capture_compiler_error(tprint(UNARY_OVERLOAD_SOURCE, fixture.parameter_type, "string", value));
 				defer release_compiler_diagnostic_result(*overflow);
@@ -2895,10 +2891,10 @@ JAI;
 		}
 
 		if fixture.parameter_type == "s64" {
-			skip_compiler_integer_boundary("s64 / u64", fixture.above);
+			assert_overload_workspace_fixture("value: s64", "value: u64", tprint("make(%).Clear", fixture.above), 0, "fixture_unsigned_boundary");
 			assert_overload_workspace_fixture("value: u64", "value: string", tprint("make(%).Clear", fixture.above), 0, "fixture_unsigned_only");
 			assert_overload_workspace_fixture("value: u64", "value: string", "make(1).Clear", 0, "fixture_unsigned_small");
-			skip_compiler_integer_boundary("u64 / s64", fixture.above);
+			assert_overload_workspace_fixture("value: u64", "value: s64", tprint("make(%).Clear + make(1).Clear", fixture.above), 1, "fixture_unsigned_small_rank");
 		} else {
 			assert_file_workspace_fixture(tprint(SIGNED_RANK_SOURCE, fixture.parameter_type), "fixture_signed_rank");
 		}
