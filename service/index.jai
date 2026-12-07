@@ -219,11 +219,27 @@ project_declaration_index :: (snapshot: *Syntax_Snapshot) -> Projection_Fault, *
 }
 
 release_declaration_index :: (index: *Declaration_Index) {
+	push_allocator(index.storage.block_allocator);
+	free_index_lists(index.entries, index.shared_regions, index.coverage.reasons, context.allocator);
 	release(*index.storage);
 	free(index);
 }
 
 #scope_file
+
+free_index_lists :: (entries: []Index_Entry, regions: []Shared_Region, reasons: []Coverage_Reason, allocator: Allocator) {
+	for regions {
+		if it.binding_entries.data {
+			free(it.binding_entries.data,, allocator);
+		}
+	}
+
+	for (*void).[entries.data, regions.data, reasons.data] {
+		if it {
+			free(it,, allocator);
+		}
+	}
+}
 
 project_declaration_index_impl :: (snapshot: *Syntax_Snapshot, $small_pool := false) -> Projection_Fault, *Declaration_Index {
 	ok, indices := try_output_array(context.allocator, 1, Declaration_Index);
@@ -348,39 +364,32 @@ AMBIGUOUS_RECOVERY_DETAIL	:: "A recovery event at this declaration's first token
 // all depend on the same owner chain; following aliases as owners could duplicate declarations.
 fill_declaration_index :: (index: *Declaration_Index) -> Projection_Fault {
 	b := Index_Builder.{snapshot = index.snapshot, storage = *index.storage};
-	nodes := b.snapshot.nodes;
-	count := nodes.count;
+	transferred := false;
 	defer {
-		free(b.parents.data);
-		free(b.edges.data);
-		free(b.edge_elements.data);
-		free(b.outer.data);
-		free(b.inner.data);
-		free(b.region_ids.data);
-		free(b.anchor_lists.data);
-		free(b.anchor_positions.data);
-		free(b.enum_mode.data);
-		free(b.last_directive.data);
-		free(b.entry_of_node.data);
+		if !transferred {
+			free_index_lists(b.entries, b.regions, b.reasons, b.storage.block_allocator);
+		}
 	}
 
-	if (
-		!try_index_table(*b.parents, count)
-		|| !try_index_table(*b.edges, count)
-		|| !try_index_table(*b.edge_elements, count)
-		|| !try_index_table(*b.outer, count)
-		|| !try_index_table(*b.inner, count)
-		|| !try_index_table(*b.region_ids, count)
-		|| !try_index_table(*b.anchor_lists, count)
-		|| !try_index_table(*b.anchor_positions, count)
-		|| !try_index_table(*b.enum_mode, count)
-		|| !try_index_table(*b.last_directive, count)
-		|| !try_index_table(*b.entry_of_node, count)
-	) {
+	nodes := b.snapshot.nodes;
+	count := nodes.count;
+	layout: Description_Storage;
+	if !layout_index_scratch(*b, *layout, count) {
 		return .{failure = .RESOURCE_LIMIT, record = "declaration_index_scratch"};
 	}
 
 
+	allocator := context.allocator;
+	ok, scratch := try_output_array(allocator, layout.used, u8);
+	if !ok {
+		return .{failure = .RESOURCE_LIMIT, record = "declaration_index_scratch"};
+	}
+
+
+	defer free(scratch.data,, allocator);
+
+	layout = .{bytes = scratch};
+	assert(layout_index_scratch(*b, *layout, count));
 	for 0..count - 1 {
 		b.parents[it] = -1;
 		b.last_directive[it] = -1;
@@ -486,13 +495,47 @@ fill_declaration_index :: (index: *Declaration_Index) -> Projection_Fault {
 			else .COMPLETE_SYNTAX_TRAVERSAL,
 		reasons = b.reasons
 	};
+	transferred = true;
 	return .{};
 }
 
-try_index_table :: (table: *[]$T, count: s64) -> bool {
-	ok, storage := try_output_array(context.allocator, count, T);
-	table.* = storage;
-	return ok;
+layout_index_scratch :: (builder: *Index_Builder, layout: *Description_Storage, count: s64) -> bool {
+	return layout_index_table(layout, *builder.parents, count)
+		&& layout_index_table(layout, *builder.edges, count)
+		&& layout_index_table(layout, *builder.edge_elements, count)
+		&& layout_index_table(layout, *builder.outer, count)
+		&& layout_index_table(layout, *builder.inner, count)
+		&& layout_index_table(layout, *builder.region_ids, count)
+		&& layout_index_table(layout, *builder.anchor_lists, count)
+		&& layout_index_table(layout, *builder.anchor_positions, count)
+		&& layout_index_table(layout, *builder.enum_mode, count)
+		&& layout_index_table(layout, *builder.last_directive, count)
+		&& layout_index_table(layout, *builder.entry_of_node, count);
+}
+
+layout_index_table :: (layout: *Description_Storage, table: *[]$T, count: s64) -> bool {
+	if !count {
+		return true;
+	}
+
+
+	if count < 0 || count > S64_MAX / size_of(T) {
+		return false;
+	}
+
+
+	offset := reserve_description_storage(layout, count * size_of(T));
+	if offset < 0 {
+		return false;
+	}
+
+
+	if layout.bytes.data {
+		assert(layout.used <= layout.bytes.count);
+		table.* = .{count = count, data = (layout.bytes.data + offset).(*T)};
+	}
+
+	return true;
 }
 
 index_edge_prefix :: (prefix: Index_Edge_Prefix, steps: []Path_Step) -> Index_Edge_Prefix {
@@ -605,11 +648,8 @@ try_index_append_capacity :: (b: *Index_Builder, values: *[..]$T) -> bool {
 
 
 	capacity := max(4, values.allocated * 2);
-	ok, storage := try_output_array(
-		.{proc = source_batch_metadata_pool_allocate, data = b.storage},
-		capacity,
-		T
-	);
+	allocator := b.storage.block_allocator;
+	ok, storage := try_output_array(allocator, capacity, T);
 
 	if !ok {
 		return false;
@@ -620,8 +660,13 @@ try_index_append_capacity :: (b: *Index_Builder, values: *[..]$T) -> bool {
 		memcpy(storage.data, values.data, values.count * size_of(T));
 	}
 
+	previous := values.data;
 	values.data = storage.data;
 	values.allocated = storage.count;
+	if previous {
+		free(previous,, allocator);
+	}
+
 	return true;
 }
 
@@ -916,6 +961,12 @@ attribute_recoveries :: (b: *Index_Builder) {
 			// Without a published owner no entry can be shown free of this event:
 			if b.entries.count {
 				reason := Coverage_Reason.{code = .UNCLASSIFIED_ROUTE, impacts = .RECOVERY, detail_utf8 = RECOVERY_ATTRIBUTION_DETAIL};
+				if !try_index_append_capacity(b, *b.reasons) {
+					fail(b, .RESOURCE_LIMIT, "declaration_index_reasons", -1);
+					return;
+				}
+
+
 				array_insert_at(*b.reasons, reason, 0);
 				for * b.entries {
 					it.recovery_status = .{kind = .UNCLASSIFIED, reason = reason};
@@ -1131,6 +1182,13 @@ emit_compound :: (b: *Index_Builder, id: s64) {
 
 	region_id := b.regions.count;
 	bindings: [..]u64;
+	bindings_transferred := false;
+	defer {
+		if !bindings_transferred && bindings.data {
+			free(bindings.data,, b.storage.block_allocator);
+		}
+	}
+
 	arguments_field := field_of(nodes[comma].fields, "arguments");
 	arguments := ifx arguments_field.kind == .LIST then arguments_field.elements;
 	for value: arguments {
@@ -1236,6 +1294,7 @@ emit_compound :: (b: *Index_Builder, id: s64) {
 			binding_entries = bindings
 		}
 	);
+	bindings_transferred = true;
 	b.region_ids[id] = region_id;
 }
 

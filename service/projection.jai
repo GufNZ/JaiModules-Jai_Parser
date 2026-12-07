@@ -208,6 +208,7 @@ Projection_Fault :: struct {
 }
 
 Token_Projection :: struct {
+	allocator:			Allocator;
 	owner:				*Owned_Syntax;
 	tokens:				[]Token_Record;
 	synthetic_tokens:	[]Synthetic_Token_Record;
@@ -244,6 +245,7 @@ project_tokens :: (owner: *Owned_Syntax) -> Projection_Fault, *Token_Projection 
 	projection := projections.data;
 	projection.* = .{};
 	projection.owner = owner;
+	projection.allocator = context.allocator;
 
 	fault := fill_token_projection(projection);
 	if fault.failure != .NONE {
@@ -256,6 +258,7 @@ project_tokens :: (owner: *Owned_Syntax) -> Projection_Fault, *Token_Projection 
 }
 
 release_token_projection :: (projection: *Token_Projection) {
+	push_allocator(projection.allocator);
 	for projection.diagnostics {
 		free(it.related.data);
 	}

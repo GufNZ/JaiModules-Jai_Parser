@@ -175,22 +175,9 @@ try_output_key :: (allocator: Allocator, tag: string, fields: ..[]u8) -> (ok: bo
 }
 
 try_output_key_parts :: (allocator: Allocator, tag: string, leading: [][]u8, fields: [][]u8) -> (ok: bool, key: []u8) {
-	HEADER_BYTES :: 8 + KEY_MAGIC.count + 4 + 8 + 8;
-	if tag.count < 0 || tag.count > S64_MAX - HEADER_BYTES || leading.count > S64_MAX - fields.count {
+	count := measure_key(tag, leading, fields);
+	if count < 0 || leading.count > S64_MAX - fields.count {
 		return false, .[];
-	}
-
-
-	count := HEADER_BYTES + tag.count;
-	for ([][]u8).[leading, fields] {
-		for field: it {
-			if field.count < 0 || count > S64_MAX - 8 || field.count > S64_MAX - count - 8 {
-				return false, .[];
-			}
-
-
-			count += 8 + field.count;
-		}
 	}
 
 
@@ -203,10 +190,7 @@ try_output_key_parts :: (allocator: Allocator, tag: string, leading: [][]u8, fie
 	encoded: [..]u8;
 	encoded.data = storage.data;
 	encoded.allocated = storage.count;
-	append_framed(*encoded, xx KEY_MAGIC);
-	append_u32_le(*encoded, KEY_SCHEMA_VERSION);
-	append_framed(*encoded, xx tag);
-	append_u64_le(*encoded, xx (leading.count + fields.count));
+	append_key_header(*encoded, tag, leading.count + fields.count);
 	for leading {
 		append_framed(*encoded, it);
 	}
@@ -219,6 +203,43 @@ try_output_key_parts :: (allocator: Allocator, tag: string, leading: [][]u8, fie
 	return true, storage;
 }
 
+measure_key :: (tag: string, leading: [][]u8, fields: [][]u8 = .[]) -> s64 {
+	HEADER_BYTES :: 8 + KEY_MAGIC.count + 4 + 8 + 8;
+	if tag.count < 0 || tag.count > S64_MAX - HEADER_BYTES {
+		return -1;
+	}
+
+
+	count := HEADER_BYTES + tag.count;
+	for ([][]u8).[leading, fields] {
+		for field: it {
+			if !measure_key_field(*count, field.count) {
+				return -1;
+			}
+		}
+	}
+
+
+	return count;
+}
+
+measure_key_field :: (count: *s64, size: s64) -> bool {
+	if count.* < 0 || size < 0 || count.* > S64_MAX - 8 || size > S64_MAX - count.* - 8 {
+		return false;
+	}
+
+
+	count.* += 8 + size;
+	return true;
+}
+
+append_key_header :: (encoded: *[..]u8, tag: string, field_count: s64) {
+	append_framed(encoded, xx KEY_MAGIC);
+	append_u32_le(encoded, KEY_SCHEMA_VERSION);
+	append_framed(encoded, xx tag);
+	append_u64_le(encoded, xx field_count);
+}
+
 #if TEST_HOOKS {
 	shutdown_reserve_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {
 		session := data.(*Session);
@@ -228,6 +249,7 @@ try_output_key_parts :: (allocator: Allocator, tag: string, leading: [][]u8, fie
 				return null;
 			}
 		}
+
 
 		allocator := owner_allocator(session);
 		return allocator.proc(mode, size, old_size, old_memory, allocator.data);

@@ -66,7 +66,7 @@ test_canonical_backing_failures :: () {
 	for bool.[false, true] {
 		configuration := it;
 		baseline: []u8;
-		for reject_at: 0..16 {
+		for reject_at: 0..1 {
 			probe := Canonical_Backing_Probe.{allocator = context.allocator, reject_at = reject_at};
 			allocator := Allocator.{proc = probe_canonical_backing, data = *probe};
 			ok: bool;
@@ -77,7 +77,7 @@ test_canonical_backing_failures :: () {
 				ok, output = Service.syntax_context_descriptor(paths,, allocator);
 			}
 
-			assert(probe.attempts == (ifx reject_at then reject_at else 16));
+			assert(probe.attempts == 1);
 			if reject_at {
 				assert(!ok && !output.count && !probe.live);
 			} else {
@@ -88,6 +88,10 @@ test_canonical_backing_failures :: () {
 
 		allocator := context.allocator;
 		defer free(baseline.data,, allocator);
+
+		if !configuration {
+			verify_descriptor_bytes(paths, baseline);
+		}
 
 		attempts: s64;
 		denied := Allocator.{proc = reject_view_allocation, data = *attempts};
@@ -318,10 +322,36 @@ paths :: (filename := "D:/project/main.jai", directory := "D:/project", base := 
 	return result;
 }
 
+verify_descriptor_bytes :: (input: Service.Context_Paths, descriptor: []u8) {
+	storage: [FIELDS.count][]u8;
+	ok, view := Service.parse_key_into(descriptor, storage);
+	assert(ok && view.fields.count == FIELDS.count);
+	filename := Service.path_key(input.visible_filename,, temp);
+	directory := Service.path_key(input.visible_directory,, temp);
+	base := Service.path_key(input.relative_base,, temp);
+	resolver := Service.make_key("NO_RESOLUTION",, temp);
+	semantics := Service.make_key("UNSUPPORTED",, temp);
+	fields := ([]u8).[
+		view.fields[0],
+		view.fields[1],
+		view.fields[2],
+		view.fields[3],
+		view.fields[4],
+		Service.make_key("visible_filename", filename,, temp),
+		Service.make_key("visible_directory", directory,, temp),
+		Service.make_key("relative_base", base,, temp),
+		Service.make_key("resolver_binding", resolver,, temp),
+		Service.make_key("semantic_extension", semantics,, temp),
+	];
+	assert(Service.bytes_equal(descriptor, Service.make_key("syntax-context-descriptor", ..fields,, temp)));
+}
+
 // Independent decoding of the descriptor: ten named fields in order, with the producer, schema and parameter values this build uses.
 test_descriptor_layout :: () {
-	ok, descriptor := Service.syntax_context_descriptor(paths());
+	input := paths();
+	ok, descriptor := Service.syntax_context_descriptor(input);
 	assert(ok);
+	verify_descriptor_bytes(input, descriptor);
 	root_ok, root := Service.parse_key(descriptor, 16);
 	assert(root_ok && root.tag.(string) == "syntax-context-descriptor" && root.fields.count == FIELDS.count);
 	values: [FIELDS.count][..][]u8;

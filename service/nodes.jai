@@ -133,6 +133,11 @@ project_nodes :: (owner: *Owned_Syntax) -> Projection_Fault, *Node_Projection {
 }
 
 release_node_projection :: (projection: *Node_Projection) {
+	push_allocator(projection.storage.block_allocator);
+	if projection.node_ids.entries.data {
+		free(projection.node_ids.entries.data);
+	}
+
 	release(*projection.storage);
 	free(projection);
 }
@@ -219,6 +224,7 @@ Walk_Item :: struct {
 }
 
 Node_Projector :: struct {
+	scratch:		Allocator;
 	storage:		*Pool;
 	parsed:			*Parser.Parsed_Source;
 	recording:		bool;
@@ -410,7 +416,7 @@ PROCEDURE_FLAGS :: Flag_Name.[
 	.{"TYPE_ONLY",								0x40}
 ];
 
-try_push_node_walk_item :: (pool: *Pool, items: *[..]Walk_Item, item: Walk_Item) -> bool {
+try_push_node_walk_item :: (allocator: Allocator, items: *[..]Walk_Item, item: Walk_Item) -> bool {
 	if items.count == items.allocated {
 		if items.allocated > S64_MAX / 2 {
 			return false;
@@ -418,7 +424,7 @@ try_push_node_walk_item :: (pool: *Pool, items: *[..]Walk_Item, item: Walk_Item)
 
 
 		ok, storage := try_output_array(
-			.{proc = source_batch_metadata_pool_allocate, data = pool},
+			allocator,
 			max(4, items.allocated * 2),
 			Walk_Item
 		);
@@ -431,15 +437,19 @@ try_push_node_walk_item :: (pool: *Pool, items: *[..]Walk_Item, item: Walk_Item)
 			memcpy(storage.data, items.data, items.count * size_of(Walk_Item));
 		}
 
+		previous := items.data;
 		items.data = storage.data;
 		items.allocated = storage.count;
+		if previous {
+			free(previous,, allocator);
+		}
 	}
 
 	array_add(items, item);
 	return true;
 }
 
-try_add_projection_entry :: (pool: *Pool, ids: *Table(*void, $Value), pointer: *void, value: Value) -> bool {
+try_add_projection_entry :: (allocator: Allocator, ids: *Table(*void, $Value), pointer: *void, value: Value) -> bool {
 	if (ids.slots_filled + 1) * 100 >= ids.allocated * ids.LOAD_FACTOR_PERCENT {
 		if ids.allocated >= 0x100000000 {
 			return false;
@@ -448,7 +458,7 @@ try_add_projection_entry :: (pool: *Pool, ids: *Table(*void, $Value), pointer: *
 
 		capacity := max(16, ids.allocated * 2);
 		ok, buckets := try_output_array(
-			.{proc = source_batch_metadata_pool_allocate, data = pool},
+			allocator,
 			capacity,
 			ids.Entry
 		);
@@ -464,14 +474,18 @@ try_add_projection_entry :: (pool: *Pool, ids: *Table(*void, $Value), pointer: *
 			table_add(*replacement, it_index, it);
 		}
 
+		previous := ids.entries.data;
 		ids.* = replacement;
+		if previous {
+			free(previous,, allocator);
+		}
 	}
 
 	table_add(ids, pointer, value);
 	return true;
 }
 
-try_set_projection_alias :: (pool: *Pool, aliases: *Table(*void, *void), pointer: *void, target: *void) -> bool {
+try_set_projection_alias :: (allocator: Allocator, aliases: *Table(*void, *void), pointer: *void, target: *void) -> bool {
 	existing := table_find_pointer(aliases, pointer);
 	if existing {
 		existing.* = target;
@@ -479,7 +493,7 @@ try_set_projection_alias :: (pool: *Pool, aliases: *Table(*void, *void), pointer
 	}
 
 
-	return try_add_projection_entry(pool, aliases, pointer, target);
+	return try_add_projection_entry(allocator, aliases, pointer, target);
 }
 
 free_projection_field_scratch :: (allocator: Allocator, fields: [..]Field_Observation) {
@@ -489,7 +503,9 @@ free_projection_field_scratch :: (allocator: Allocator, fields: [..]Field_Observ
 }
 
 fill_node_projection :: (projection: *Node_Projection) -> Projection_Fault {
+	scratch := projection.storage.block_allocator;
 	projector: Node_Projector;
+	projector.scratch = scratch;
 	projector.storage = *projection.storage;
 	defer free_projection_field_scratch(projector.storage.block_allocator, projector.fields);
 
@@ -505,7 +521,23 @@ fill_node_projection :: (projection: *Node_Projection) -> Projection_Fault {
 	// refer to a later node without changing its ID or treating the alias as another owner.
 	order: [..]Walk_Item;
 	stack: [..]Walk_Item;
-	if !try_push_node_walk_item(*projection.storage, *stack, .{pointer = root}) {
+	defer {
+		for (*void).[
+			stack.data,
+			order.data,
+			projector.children.data,
+			projector.node_ids.entries.data,
+			projector.helper_ids.entries.data,
+			projector.import_calls.entries.data,
+			projector.parameter_using_targets.entries.data,
+		] {
+			if it {
+				free(it,, scratch);
+			}
+		}
+	}
+
+	if !try_push_node_walk_item(scratch, *stack, .{pointer = root}) {
 		return .{.RESOURCE_LIMIT, "node_projection_walk_stack", -1};
 	}
 
@@ -523,14 +555,14 @@ fill_node_projection :: (projection: *Node_Projection) -> Projection_Fault {
 
 
 		if item.layout == .NONE {
-			if !try_add_projection_entry(projector.storage, ids, item.pointer, node_count) {
+			if !try_add_projection_entry(scratch, ids, item.pointer, node_count) {
 				return .{.RESOURCE_LIMIT, "node_projection_node_ids", -1};
 			}
 
 
 			node_count += 1;
 		} else {
-			if !try_add_projection_entry(projector.storage, ids, item.pointer, helper_count) {
+			if !try_add_projection_entry(scratch, ids, item.pointer, helper_count) {
 				return .{.RESOURCE_LIMIT, "node_projection_helper_ids", -1};
 			}
 
@@ -538,7 +570,7 @@ fill_node_projection :: (projection: *Node_Projection) -> Projection_Fault {
 			helper_count += 1;
 		}
 
-		if !try_push_node_walk_item(*projection.storage, *order, item) {
+		if !try_push_node_walk_item(scratch, *order, item) {
 			return .{.RESOURCE_LIMIT, "node_projection_walk_order", -1};
 		}
 
@@ -551,7 +583,7 @@ fill_node_projection :: (projection: *Node_Projection) -> Projection_Fault {
 
 
 		for < projector.children {
-			if !try_push_node_walk_item(*projection.storage, *stack, it) {
+			if !try_push_node_walk_item(scratch, *stack, it) {
 				return .{.RESOURCE_LIMIT, "node_projection_walk_stack", -1};
 			}
 		}
@@ -635,6 +667,7 @@ fill_node_projection :: (projection: *Node_Projection) -> Projection_Fault {
 
 
 	projection.node_ids = projector.node_ids;
+	projector.node_ids = .{};
 	return .{};
 }
 
@@ -683,14 +716,7 @@ field :: (p: *Node_Projector, value: Field_Value, names: .. string) {
 
 
 	for names {
-		name_ok, name := try_source_batch_metadata(p.storage, xx it);
-		if !name_ok {
-			fail(p, .RESOURCE_LIMIT, "node_projection_field_path_name");
-			return;
-		}
-
-
-		path[it_index] = .{kind = .FIELD, name = xx name};
+		path[it_index] = .{kind = .FIELD, name = it};
 	}
 
 	array_add(*p.fields, .{path, value});
@@ -702,7 +728,7 @@ queue_projection_child :: (p: *Node_Projector, item: Walk_Item) {
 	}
 
 
-	if !try_push_node_walk_item(p.storage, *p.children, item) {
+	if !try_push_node_walk_item(p.scratch, *p.children, item) {
 		p.fault = .{.RESOURCE_LIMIT, "node_projection_walk_children", -1};
 	}
 }
@@ -1472,7 +1498,7 @@ describe_directive :: (p: *Node_Projector, node: *Parser.Parser_Node) {
 
 
 			for call: (*Parser.Parser_Procedure_Call).[import_node.module_parameters_call, import_node.program_parameters_call] {
-				if call && !try_set_projection_alias(p.storage, *p.import_calls, call, import_node) {
+				if call && !try_set_projection_alias(p.scratch, *p.import_calls, call, import_node) {
 					fail(p, .RESOURCE_LIMIT, "node_projection_import_calls");
 					return;
 				}
@@ -1643,22 +1669,8 @@ describe_procedure_header :: (p: *Node_Projector, header: *Parser.Parser_Procedu
 
 
 	usings := header.parameter_usings;
-	allocator := p.storage.block_allocator;
-	targets_ok, targets := try_output_array(allocator, usings.count, s64);
-	if !targets_ok {
-		fail(p, .RESOURCE_LIMIT, "node_projection_header_targets");
-		return;
-	}
-
-
-	defer {
-		if targets.data {
-			allocator.proc(.FREE, 0, targets.count * size_of(s64), targets.data, allocator.data);
-		}
-	}
-
 	previous := -1;
-	for using_node, using_index: usings {
+	for using_node: usings {
 		target := -1;
 		matches := 0;
 		if using_node {
@@ -1677,8 +1689,7 @@ describe_procedure_header :: (p: *Node_Projector, header: *Parser.Parser_Procedu
 
 
 		previous = target;
-		targets[using_index] = target;
-		if !try_set_projection_alias(p.storage, *p.parameter_using_targets, using_node, using_node.expression) {
+		if !try_set_projection_alias(p.scratch, *p.parameter_using_targets, using_node, using_node.expression) {
 			fail(p, .RESOURCE_LIMIT, "node_projection_parameter_using_targets");
 			return;
 		}
@@ -1699,7 +1710,7 @@ describe_procedure_header :: (p: *Node_Projector, header: *Parser.Parser_Procedu
 
 	cursor := 0;
 	for argument, argument_index: header.arguments {
-		while cursor < usings.count && targets[cursor] == argument_index {
+		if cursor < usings.count && usings[cursor].expression.(*void) == argument.(*void) {
 			value := node_value(p, usings[cursor]);
 			if p.recording {
 				using_values[cursor] = value;

@@ -7654,7 +7654,7 @@ Historical_World_Free_Target :: enum {
 	TOKEN_RECORDS;
 	NODE_PROJECTION_BLOCK;
 	INDEX_RECORD;
-	INDEX_BLOCK;
+	INDEX_ENTRIES;
 	DIAGNOSTICS_PROJECTION;
 	DIAGNOSTIC_RECORDS;
 	DIAGNOSTIC_TOKEN_PROJECTION;
@@ -7694,7 +7694,7 @@ test_historical_world_owner_frees :: (
 		.SOURCE_BYTES, .SOURCE_RECORD, .SOURCE_REVISION,
 		.PARSED_SOURCE, .PARSED_FILENAME, .PARSED_OWNER, .PARSED_SNAPSHOT,
 		.NODE_PROJECTION, .TOKEN_PROJECTION, .TOKEN_RECORDS, .NODE_PROJECTION_BLOCK,
-		.INDEX_RECORD, .INDEX_BLOCK, .DIAGNOSTICS_PROJECTION,
+		.INDEX_RECORD, .INDEX_ENTRIES, .DIAGNOSTICS_PROJECTION,
 		.DIAGNOSTIC_RECORDS, .DIAGNOSTIC_TOKEN_PROJECTION, .RAW_DIAGNOSTIC_RECORDS, .DIAGNOSTIC_TOKEN_RECORDS,
 		.DIAGNOSTIC_INSERTED_TOKENS, .DIAGNOSTIC_RECOVERIES, .SNAPSHOT_INSERTED_TOKENS, .SNAPSHOT_RECOVERIES, .PARSER_STORAGE_BLOCK,
 	];
@@ -7720,7 +7720,7 @@ test_historical_world_owner_frees :: (
 
 		parser_target := target == .PARSED_SOURCE || target == .PARSED_FILENAME || target == .PARSED_OWNER;
 		snapshot_target := target == .NODE_PROJECTION || target == .TOKEN_PROJECTION || target == .TOKEN_RECORDS;
-		auxiliary_target := target == .INDEX_RECORD || target == .INDEX_BLOCK || target == .DIAGNOSTICS_PROJECTION;
+		auxiliary_target := target == .INDEX_RECORD || target == .INDEX_ENTRIES || target == .DIAGNOSTICS_PROJECTION;
 		if target == .NODE_PROJECTION_BLOCK {
 			snapshot_target = shutdown_overlap || retirement_overlap;
 			auxiliary_target = !snapshot_target;
@@ -7831,12 +7831,12 @@ test_historical_world_owner_frees :: (
 								assert(world.syntax.count == 1 && !!world.syntax[0].snapshot);
 								payload = world.syntax[0].snapshot;
 							case .INDEX_RECORD; #through;
-							case .INDEX_BLOCK;
+							case .INDEX_ENTRIES;
 								assert(world.syntax.count == 1 && !!world.syntax[0].index);
 								index := world.syntax[0].index;
 								payload = ifx target == .INDEX_RECORD
 									then index.(*void)
-									else index.storage.used_memblocks.(*void);
+									else index.entries.data.(*void);
 							case .DIAGNOSTIC_RECORDS;			#through;
 							case .DIAGNOSTIC_TOKEN_PROJECTION;	#through;
 							case .RAW_DIAGNOSTIC_RECORDS;		#through;
@@ -21088,7 +21088,9 @@ test_node_projection_growth_failures :: () {
 	for string.["node_projection_walk_children", "node_projection_records", "node_projection_helper_records", "node_projection_nested_values"] {
 		payload_size := request_sizes[it_index];
 		assert(payload_size >= pool.oversized_size);
-		allocation_ledger.fail_allocation_size = payload_size + HEADER_SIZE + pool.alignment - 1;
+		allocation_ledger.fail_allocation_size = ifx it_index == 0
+			then payload_size
+			else payload_size + HEADER_SIZE + pool.alignment - 1;
 		fault, projection = Service.project_nodes(owner);
 		allocation_ledger.fail_allocation_size = 0;
 		assert(fault.failure == .RESOURCE_LIMIT && fault.record == it && !projection, "%: %", it, fault);
@@ -21096,17 +21098,12 @@ test_node_projection_growth_failures :: () {
 	}
 
 	id_table: Table(*void, s64);
-	id_bucket_request := 512 * size_of(id_table.Entry) + HEADER_SIZE + pool.alignment - 1;
+	id_bucket_request := 512 * size_of(id_table.Entry);
 	for string.["node_projection_node_ids", "node_projection_helper_ids", "node_projection_field_scratch"] {
-		allocation_ledger.fail_allocation_size = ifx it_index == 2
+		request_size := ifx it_index == 2
 			then 8 * size_of(Service.Field_Observation)
 			else id_bucket_request;
-		allocation_ledger.skip_allocation_size_matches = ifx it_index == 1 then 1;
-		fault, projection = Service.project_nodes(owner);
-		allocation_ledger.fail_allocation_size = 0;
-		allocation_ledger.skip_allocation_size_matches = 0;
-		assert(fault.failure == .RESOURCE_LIMIT && fault.record == it && !projection, "%: %", it, fault);
-		assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
+		verify_node_projection_size_fault(owner, request_size, it);
 	}
 
 	fault, projection = Service.project_nodes(owner);
@@ -21120,10 +21117,9 @@ test_node_projection_growth_failures :: () {
 	print("X5 node projection ID table and field scratch failure/cleanup/retry \e[92mPASS\e[0m\n");
 	print("X5 node projection nested value allocation failure/cleanup/retry \e[92mPASS\e[0m\n");
 
-	path_sizes := s64.[size_of(Service.Path_Step), "second".count, 2 * size_of(Service.Field_Observation), size_of(string)];
+	path_sizes := s64.[size_of(Service.Path_Step), 2 * size_of(Service.Field_Observation), size_of(string)];
 	for string.[
 		"node_projection_field_path",
-		"node_projection_field_path_name",
 		"node_projection_sorted_fields",
 		"node_projection_flag_selection"
 	] {
@@ -21134,7 +21130,9 @@ test_node_projection_growth_failures :: () {
 		assert_no_owned_allocations();
 	}
 
+	allocation_ledger.fail_allocation_size = "second".count + HEADER_SIZE + pool.alignment - 1;
 	path_fault := Service.project_field_paths_for_test();
+	allocation_ledger.fail_allocation_size = 0;
 	assert(path_fault.failure == .NONE);
 	assert_no_owned_allocations();
 	print("X5 node projection field path allocation failure/cleanup/retry \e[92mPASS\e[0m\n");
@@ -21144,17 +21142,9 @@ test_node_projection_growth_failures :: () {
 	owner = Service.own_parse("f :: (using a: A, b: B) {}", "header_targets.jai");
 	baseline_bytes = allocation_ledger.live_bytes;
 	baseline_count = allocation_ledger.sizes.count;
-	for 0..1 {
-		allocation_ledger.fail_allocation_size = size_of(s64);
-		allocation_ledger.skip_allocation_size_matches = it;
-		fault, projection = Service.project_nodes(owner);
-		allocation_ledger.fail_allocation_size = 0;
-		allocation_ledger.skip_allocation_size_matches = 0;
-		assert(fault.failure == .RESOURCE_LIMIT && fault.record == "node_projection_header_targets" && !projection, "%", fault);
-		assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
-	}
-
+	allocation_ledger.fail_allocation_size = size_of(s64);
 	fault, projection = Service.project_nodes(owner);
+	allocation_ledger.fail_allocation_size = 0;
 	assert(fault.failure == .NONE && projection);
 	assert(projection.root == 0 && projection.nodes[0].kind == "BLOCK" && projection.nodes[1].kind == "DECLARATION");
 	argument_id := -1;
@@ -21183,8 +21173,27 @@ test_node_projection_growth_failures :: () {
 	assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
 	Service.release_owned_syntax(owner);
 	assert_no_owned_allocations();
-	print("X5 node projection header target scratch failure/cleanup/retry \e[92mPASS\e[0m\n");
-	print("X5 node projection cleanup after earlier records failure/retry \e[92mPASS\e[0m\n");
+	print("X5 node projection header targets without scratch allocation \e[92mPASS\e[0m\n");
+}
+
+verify_node_projection_size_fault :: (owner: *Service.Owned_Syntax, request_size: s64, record: string) {
+	baseline_bytes := allocation_ledger.live_bytes;
+	baseline_count := allocation_ledger.sizes.count;
+	for 0..15 {
+		allocation_ledger.fail_allocation_size = request_size;
+		allocation_ledger.skip_allocation_size_matches = it;
+		fault, projection := Service.project_nodes(owner);
+		allocation_ledger.fail_allocation_size = 0;
+		allocation_ledger.skip_allocation_size_matches = 0;
+		assert(fault.failure == .RESOURCE_LIMIT && !projection, "Expected %, got %", record, fault);
+		assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
+		if fault.record == record {
+			return;
+		}
+	}
+
+
+	assert(false, "Did not reject %", record);
 }
 
 test_node_projection_alias_growth_failures :: () {
@@ -21195,8 +21204,7 @@ test_node_projection_alias_growth_failures :: () {
 	alias_fields := string.["expression", "procedure_expression"];
 	alias_nodes := string.["USING", "PROCEDURE_CALL"];
 	alias_table: Table(*void, *void);
-	pool: Pool;
-	request_size := 512 * size_of(alias_table.Entry) + HEADER_SIZE + pool.alignment - 1;
+	request_size := 512 * size_of(alias_table.Entry);
 	for declaration, fixture_index: declarations {
 		source: [DECLARATION_COUNT * 64]u8;
 		assert(declaration.count <= 64);
@@ -21209,22 +21217,7 @@ test_node_projection_alias_growth_failures :: () {
 
 		baseline_bytes := allocation_ledger.live_bytes;
 		baseline_count := allocation_ledger.sizes.count;
-		found_target := false;
-		for 0..2 {
-			allocation_ledger.fail_allocation_size = request_size;
-			allocation_ledger.skip_allocation_size_matches = it;
-			fault, projection := Service.project_nodes(owner);
-			allocation_ledger.fail_allocation_size = 0;
-			allocation_ledger.skip_allocation_size_matches = 0;
-			assert(fault.failure == .RESOURCE_LIMIT && !projection, "%", fault);
-			assert(allocation_ledger.live_bytes == baseline_bytes && allocation_ledger.sizes.count == baseline_count);
-			if fault.record == fault_records[fixture_index] {
-				found_target = true;
-				break;
-			}
-		}
-
-		assert(found_target, "Did not reject %", fault_records[fixture_index]);
+		verify_node_projection_size_fault(owner, request_size, fault_records[fixture_index]);
 		fault, projection := Service.project_nodes(owner);
 		assert(fault.failure == .NONE && projection);
 		alias_count := 0;
@@ -21249,6 +21242,7 @@ test_node_projection_alias_growth_failures :: () {
 }
 
 test_snapshot_backing_failures :: () {
+	INDEX_SETUP_ALLOCATIONS :: 2;
 	push_allocator(spy_allocate, *allocation_ledger);
 	owner := Service.own_parse("answer :: 42;", "snapshot.jai");
 	baseline_bytes := allocation_ledger.live_bytes;
@@ -21318,21 +21312,19 @@ test_snapshot_backing_failures :: () {
 	assert(index_fault.failure == .RESOURCE_LIMIT && index_fault.record == "declaration_index" && !index);
 	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
 
-	for 2..12 {
-		failure_at = allocation_ledger.allocation_attempts + it;
-		allocation_ledger.fail_allocation_at = failure_at;
-		index_fault, index = Service.project_declaration_index(snapshot);
-		allocation_ledger.fail_allocation_at = 0;
-		assert(allocation_ledger.allocation_attempts == failure_at);
-		assert(index_fault.failure == .RESOURCE_LIMIT && index_fault.record == "declaration_index_scratch" && !index);
-		assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
-	}
+	failure_at = allocation_ledger.allocation_attempts + 2;
+	allocation_ledger.fail_allocation_at = failure_at;
+	index_fault, index = Service.project_declaration_index(snapshot);
+	allocation_ledger.fail_allocation_at = 0;
+	assert(allocation_ledger.allocation_attempts == failure_at);
+	assert(index_fault.failure == .RESOURCE_LIMIT && index_fault.record == "declaration_index_scratch" && !index);
+	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
 
 	index_fault, index = Service.project_declaration_index(snapshot);
 	assert(index_fault.failure == .NONE && index && index.snapshot == snapshot && index.entries.count);
 	Service.release_declaration_index(index);
 	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
-	print("X5 declaration index record and per-node table failures/cleanup/retry \e[92mPASS\e[0m\n");
+	print("X5 declaration index record and scratch block failures/cleanup/retry \e[92mPASS\e[0m\n");
 
 	for snapshot.nodes {
 		if it.kind == "DECLARATION" {
@@ -21344,7 +21336,7 @@ test_snapshot_backing_failures :: () {
 		}
 	}
 
-	failure_at = allocation_ledger.allocation_attempts + 13;
+	failure_at = allocation_ledger.allocation_attempts + INDEX_SETUP_ALLOCATIONS + 1;
 	allocation_ledger.fail_allocation_at = failure_at;
 	index_fault, index = Service.project_declaration_index(snapshot);
 	allocation_ledger.fail_allocation_at = 0;
@@ -21369,7 +21361,7 @@ test_snapshot_backing_failures :: () {
 	assert(fault.failure == .NONE && snapshot);
 	snapshot_bytes = allocation_ledger.live_bytes;
 	snapshot_count = allocation_ledger.sizes.count;
-	failure_at = allocation_ledger.allocation_attempts + 13;
+	failure_at = allocation_ledger.allocation_attempts + INDEX_SETUP_ALLOCATIONS + 1;
 	allocation_ledger.fail_allocation_at = failure_at;
 	index_fault, index = Service.project_declaration_index(snapshot);
 	allocation_ledger.fail_allocation_at = 0;
@@ -21394,7 +21386,7 @@ test_snapshot_backing_failures :: () {
 	assert(fault.failure == .NONE && snapshot);
 	snapshot_bytes = allocation_ledger.live_bytes;
 	snapshot_count = allocation_ledger.sizes.count;
-	failure_at = allocation_ledger.allocation_attempts + 13;
+	failure_at = allocation_ledger.allocation_attempts + INDEX_SETUP_ALLOCATIONS + 1;
 	allocation_ledger.fail_allocation_at = failure_at;
 	index_fault, index = Service.project_declaration_index(snapshot);
 	allocation_ledger.fail_allocation_at = 0;
@@ -21410,7 +21402,7 @@ test_snapshot_backing_failures :: () {
 	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
 	print("X5 declaration index program export allocation failure/cleanup/retry \e[92mPASS\e[0m\n");
 
-	failure_at = allocation_ledger.allocation_attempts + 14;
+	failure_at = allocation_ledger.allocation_attempts + INDEX_SETUP_ALLOCATIONS + 2;
 	allocation_ledger.fail_allocation_at = failure_at;
 	index_fault, index = Service.project_declaration_index_small_pool_for_test(snapshot);
 	allocation_ledger.fail_allocation_at = 0;
@@ -21442,7 +21434,7 @@ test_snapshot_backing_failures :: () {
 	assert(fault.failure == .NONE && snapshot);
 	snapshot_bytes = allocation_ledger.live_bytes;
 	snapshot_count = allocation_ledger.sizes.count;
-	failure_at = allocation_ledger.allocation_attempts + 14;
+	failure_at = allocation_ledger.allocation_attempts + INDEX_SETUP_ALLOCATIONS + 2;
 	allocation_ledger.fail_allocation_at = failure_at;
 	index_fault, index = Service.project_declaration_index(snapshot);
 	allocation_ledger.fail_allocation_at = 0;
@@ -21471,7 +21463,7 @@ test_snapshot_backing_failures :: () {
 	}
 
 	found_reason_failure := false;
-	for 14..32 {
+	for INDEX_SETUP_ALLOCATIONS + 2..INDEX_SETUP_ALLOCATIONS + 20 {
 		failure_at = allocation_ledger.allocation_attempts + it;
 		allocation_ledger.fail_allocation_at = failure_at;
 		index_fault, index = Service.project_declaration_index(snapshot);
@@ -21511,13 +21503,24 @@ test_snapshot_backing_failures :: () {
 	assert(fault.failure == .NONE && snapshot);
 	snapshot_bytes = allocation_ledger.live_bytes;
 	snapshot_count = allocation_ledger.sizes.count;
-	failure_at = allocation_ledger.allocation_attempts + 19;
-	allocation_ledger.fail_allocation_at = failure_at;
-	index_fault, index = Service.project_declaration_index(snapshot);
-	allocation_ledger.fail_allocation_at = 0;
-	assert(allocation_ledger.allocation_attempts == failure_at);
-	assert(index_fault.failure == .RESOURCE_LIMIT && index_fault.record == "declaration_index_regions" && !index, "%", index_fault);
-	assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
+	region_growth_failures := 0;
+	for INDEX_SETUP_ALLOCATIONS + 1..INDEX_SETUP_ALLOCATIONS + 32 {
+		failure_at = allocation_ledger.allocation_attempts + it;
+		allocation_ledger.fail_allocation_at = failure_at;
+		index_fault, index = Service.project_declaration_index(snapshot);
+		allocation_ledger.fail_allocation_at = 0;
+		assert(allocation_ledger.allocation_attempts == failure_at);
+		assert(index_fault.failure == .RESOURCE_LIMIT && !index);
+		assert(allocation_ledger.live_bytes == snapshot_bytes && allocation_ledger.sizes.count == snapshot_count);
+		if index_fault.record == "declaration_index_regions" {
+			region_growth_failures += 1;
+			if region_growth_failures == 2 {
+				break;
+			}
+		}
+	}
+
+	assert(region_growth_failures == 2);
 
 	index_fault, index = Service.project_declaration_index(snapshot);
 	assert(index_fault.failure == .NONE && index && index.shared_regions.count == REGION_COUNT && index.entries.count == 2 * REGION_COUNT);
@@ -21548,7 +21551,7 @@ test_snapshot_backing_failures :: () {
 	snapshot_bytes = allocation_ledger.live_bytes;
 	snapshot_count = allocation_ledger.sizes.count;
 	found_binding_failure := false;
-	for 14..32 {
+	for INDEX_SETUP_ALLOCATIONS + 2..INDEX_SETUP_ALLOCATIONS + 20 {
 		failure_at = allocation_ledger.allocation_attempts + it;
 		allocation_ledger.fail_allocation_at = failure_at;
 		index_fault, index = Service.project_declaration_index(snapshot);

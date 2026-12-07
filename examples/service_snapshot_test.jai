@@ -15,6 +15,100 @@ Parser :: Service.Parser;
 VERIFY_ONLY :: false;
 #load "snapshot_oracle.jai";
 
+Projection_Allocation_Probe :: struct {
+	delegate: Allocator;
+	attempts: s64;
+	reject_at: s64;
+	live: s64;
+}
+
+probe_projection_allocation :: (mode: Allocator_Mode, size: s64, old_size: s64, memory: *void, data: *void) -> *void {
+	probe := data.(*Projection_Allocation_Probe);
+	if mode == .ALLOCATE || (mode == .RESIZE && !memory && size) {
+		probe.attempts += 1;
+		if probe.attempts == probe.reject_at {
+			return null;
+		}
+	}
+
+	result := probe.delegate.proc(mode, size, old_size, memory, probe.delegate.data);
+	if result && (mode == .ALLOCATE || (mode == .RESIZE && !memory)) {
+		probe.live += 1;
+	} else if memory && (mode == .FREE || (mode == .RESIZE && !size)) {
+		probe.live -= 1;
+		assert(probe.live >= 0);
+	}
+
+	return result;
+}
+
+reject_foreign_projection_call :: (mode: Allocator_Mode, size: s64, old_size: s64, memory: *void, data: *void) -> *void {
+	assert(false, "Projection cleanup used the current allocator instead of the producing allocator.");
+	return null;
+}
+
+test_projection_allocator_ownership :: () {
+	probe := Projection_Allocation_Probe.{delegate = context.allocator};
+	allocator := Allocator.{proc = probe_projection_allocation, data = *probe};
+	push_allocator(allocator);
+	owner := Service.try_own_parse("a :: 1; b :: ;", "ownership.jai");
+	assert(!!owner);
+	owner_live := probe.live;
+	probe.reject_at = probe.attempts + 2;
+	node_fault, rejected_nodes := Service.project_nodes(owner);
+	assert(node_fault.failure == .RESOURCE_LIMIT && node_fault.record == "node_projection_walk_stack" && !rejected_nodes);
+	assert(probe.attempts == probe.reject_at && probe.live == owner_live);
+	verify_node_growth_rollback(owner, *probe, owner_live);
+	fault, snapshot := Service.project_snapshot(owner);
+	assert(fault.failure == .NONE && !!snapshot);
+	diagnostic_fault, diagnostics := Service.project_diagnostics(owner);
+	assert(diagnostic_fault.failure == .NONE && !!diagnostics && !!diagnostics.records.count);
+	live := probe.live;
+	probe.reject_at = probe.attempts + 2;
+	index_fault, rejected := Service.project_declaration_index(snapshot);
+	assert(index_fault.failure == .RESOURCE_LIMIT && index_fault.record == "declaration_index_scratch" && !rejected);
+	assert(probe.attempts == probe.reject_at && probe.live == live);
+	assert(snapshot.recoveries.count && !snapshot.recoveries[0].discarded && snapshot.recoveries[0].owner == .NODE);
+	snapshot.recoveries[0].owner = .UNPUBLISHED;
+	probe.reject_at = probe.attempts + 4;
+	recovery_fault, rejected_recovery := Service.project_declaration_index(snapshot);
+	assert(recovery_fault.failure == .RESOURCE_LIMIT && recovery_fault.record == "declaration_index_reasons" && !rejected_recovery);
+	assert(probe.attempts == probe.reject_at && probe.live == live);
+	retry_fault, index := Service.project_declaration_index(snapshot);
+	assert(retry_fault.failure == .NONE && !!index && !!index.entries.count);
+	assert(index.coverage.reasons.count == 1 && index.coverage.reasons[0].subject.kind == .DOCUMENT);
+	{
+		push_allocator(reject_foreign_projection_call, null);
+		Service.release_declaration_index(index);
+		Service.release_diagnostics_projection(diagnostics);
+		Service.release_snapshot(snapshot);
+		Service.release_owned_syntax(owner);
+	}
+
+	assert(!probe.live);
+	print("Projection allocator ownership, node and index scratch denial and retry PASS\n");
+}
+
+verify_node_growth_rollback :: (owner: *Service.Owned_Syntax, probe: *Projection_Allocation_Probe, baseline: s64) {
+	for ordinal: 1..128 {
+		probe.reject_at = probe.attempts + ordinal;
+		fault, nodes := Service.project_nodes(owner);
+		if nodes {
+			assert(fault.failure == .NONE && probe.attempts < probe.reject_at);
+			Service.release_node_projection(nodes);
+			assert(probe.live == baseline);
+			probe.reject_at = 0;
+			return;
+		}
+
+
+		assert(fault.failure == .RESOURCE_LIMIT && probe.attempts == probe.reject_at);
+		assert(probe.live == baseline);
+	}
+
+	assert(false, "Node allocation sweep did not reach a successful projection.");
+}
+
 INPUT_POISON :: 0xDD;
 JAI_ROOT :: #run tprint("%../../..", #filepath);
 
@@ -58,6 +152,7 @@ main :: () {
 	test_snapshot_and_diagnostics_controls();
 	test_declaration_index_vectors();
 	test_declaration_index_controls();
+	test_projection_allocator_ownership();
 	test_syntax_adapter_descriptor();
 
 	for W1_SOURCES {

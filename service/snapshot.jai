@@ -14,6 +14,7 @@ Owned_Syntax :: struct {
 
 // The `jai-cache-syntax-snapshot/1` envelope: one exact capture, or no envelope at all if any part fails conversion:
 Syntax_Snapshot :: struct {
+	allocator:			Allocator;
 	owner:				*Owned_Syntax;
 	source:				string;
 
@@ -105,8 +106,8 @@ try_own_parse :: (source: string, filename: string) -> *Owned_Syntax {
 	return owned;
 }
 
-// Must run on the allocator that was current when `own_parse` created the owner:
 release_owned_syntax :: (owned: *Owned_Syntax) {
+	push_allocator(owned.storage.block_allocator);
 	Parser.release_parser_tree(*owned.parsed);
 	Parser.release_parser_names(*owned.parsed);
 	release(*owned.storage);
@@ -152,6 +153,7 @@ project_snapshot :: (owner: *Owned_Syntax) -> Projection_Fault, *Syntax_Snapshot
 
 	snapshot := snapshots.data;
 	snapshot.* = .{
+		allocator			= context.allocator,
 		owner				= owner,
 		source				= owner.source,
 		root				= nodes.root,
@@ -170,6 +172,7 @@ project_snapshot :: (owner: *Owned_Syntax) -> Projection_Fault, *Syntax_Snapshot
 }
 
 release_snapshot :: (snapshot: *Syntax_Snapshot) {
+	push_allocator(snapshot.allocator);
 	release_node_projection(snapshot.node_projection);
 	release_token_projection(snapshot.token_projection);
 	free(snapshot);

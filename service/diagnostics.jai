@@ -47,6 +47,7 @@ Diagnostic_Record :: struct {
 }
 
 Diagnostics_Projection :: struct {
+	allocator:		Allocator;
 	owner:			*Owned_Syntax;
 	parse_status:	Parse_Status_Observation;
 	records:		[]Diagnostic_Record;
@@ -71,6 +72,7 @@ project_diagnostics :: (owner: *Owned_Syntax) -> Projection_Fault, *Diagnostics_
 	projection.* = .{};
 	projection.owner = owner;
 	projection.tokens = tokens;
+	projection.allocator = context.allocator;
 	projection.parse_status = tokens.parse_status;
 
 	fault := fill_diagnostics(projection);
@@ -84,6 +86,7 @@ project_diagnostics :: (owner: *Owned_Syntax) -> Projection_Fault, *Diagnostics_
 }
 
 release_diagnostics_projection :: (projection: *Diagnostics_Projection) {
+	push_allocator(projection.allocator);
 	for projection.records {
 		free(it.related.data);
 	}

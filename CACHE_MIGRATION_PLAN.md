@@ -1,4 +1,5 @@
-/^(\t+)([^\t|][^\n]+)  /$1$2\n$1/g
+/^(\t+)([^\t|][^\n]+)
+/$1$2\n$1/g
 # Cache Migration Plan
 
 How the current parser becomes the signed-off syntax-first cache service.
@@ -517,7 +518,8 @@ Exit: user decision recorded.
 							- [x] Five owned context copies: identity, descriptor and all three path values.
 							Return `RESOURCE_EXHAUSTED` without retaining partial copies or freeing borrowed inputs.
 						Also check schema-tuple and configuration encoding, use a fixed schema name and reject duplicate or unsupported tuple sets without allocating sort storage.
-						The context tests sweep descriptor, configuration and admission rejection positions and check key decoder failure.  Host coverage includes authority and batch capture rejection, every fresh overlay allocation and disk path rollback.
+						The context tests sweep descriptor, configuration and admission rejection positions and check key decoder failure.
+						Host coverage includes authority and batch capture rejection, every fresh overlay allocation and disk path rollback.
 						The allocation-free ledger regression checks atomic rejection with duplicate and reserved charges.
 						- [x] Remove or check another 32 production allocation boundaries:
 							- [x] Fourteen canonical encoding boundaries: `make_key`, `little_endian`, `interface_schema`, `v_ascii`, seven numeric value builders, and the record, variant and sequence builders.
@@ -525,9 +527,28 @@ Exit: user decision recorded.
 							- [x] One provider scratch boundary: `tracked_documents` reports allocation denial separately from an empty selection.
 							- [x] Eleven epoch boundaries: standalone record encoding and decoding, three textual paths, four native paths (including the POSIX directory), read storage and commit encoding.
 							Read and commit reuse bounded stack storage, and no allocator callbacks run while the epoch lock is held.
-							- [x] Two host filesystem boundaries: checked native root validation and checked disk path preparation shared by open and the existence fallback.  Host startup reports native path and epoch allocation denial as `ADMISSION_DENIED` / `RESOURCE_EXHAUSTED`.
+							- [x] Two host filesystem boundaries: checked native root validation and checked disk path preparation shared by open and the existence fallback.
+							Host startup reports native path and epoch allocation denial as `ADMISSION_DENIED` / `RESOURCE_EXHAUSTED`.
 						Windows tests check exact canonical bytes and representative single-allocation builders, epoch denial with unchanged persisted and staging files, unlocked allocation and free callbacks, next-epoch retry, host rejection and disk rollback, and tracked-document sort retry.
-						Static checks, foundations and context on x64 and optimised LLVM, and all twelve service configurations passed on Windows.  Native POSIX execution of the changed paths remains unverified.
+						Static checks, foundations and context on x64 and optimised LLVM, and all twelve service configurations passed on Windows.
+						Native POSIX execution of the changed paths remains unverified.
+						- [x] Improve allocation and cleanup at 32 production projection and syntax sites:
+							- [x] Consolidate eleven declaration-index scratch tables into one checked block, freed before publication.
+							- [x] Return fifteen owned allocation sites to their producing allocator: three syntax-owner allocations, six token projection allocations, three diagnostics projection allocations, and the snapshot, node projection and declaration-index records.
+							- [x] Reclaim six node construction allocations before publication: the walk stack, traversal order, pending children, helper IDs, import call aliases and parameter `using` aliases.
+						Snapshot regressions verify scratch denial, zero partial backing, retry and release under a different allocator.
+						The worker fixtures retain their distinct index payload fault targets after scratch consolidation.
+						Static checks and all twelve Windows service configurations passed on x64 and optimised LLVM.
+						- [x] Improve allocation and cleanup at 32 more production sites:
+							- [x] Replace seven node growth buffers and four declaration-index list buffers through their producing allocator; free superseded storage after successful replacement.
+							- [x] Check capacity before inserting a document-wide recovery reason.
+							- [x] Eliminate the procedure-header target scratch allocation in both passes and borrow static field names instead of copying them.
+							- [x] Emit the syntax context descriptor into one checked allocation, eliminating fifteen intermediate keys.
+							- [x] Bake the implemented configuration bytes at compile time, eliminating runtime tuple, schema and sequence staging.
+						Tests cover growth denial, rollback and retry, producing-allocator release, and canonical descriptor bytes for Windows and POSIX path values.
+						The host sweep checks all thirteen overlay allocation ordinals and retains its separate registry rollback check.
+						Static checks, focused context and snapshot allocation tests, and all twelve Windows service configurations passed.
+						Native POSIX execution remains unverified.
 						- [ ] Audit and qualify other owner allocations and frees still reached from session-gated calls; the cases above do not qualify every path.
 		- [x] Implement recoverable worker scratch/allocation failure with the preallocated `FAILED`/`RESOURCE_LIMIT` outcome.
 		The current SDK `array_reserve` asserts on failed reallocation; returning null from the tracked allocator is not a safe service failure boundary.
@@ -716,6 +737,7 @@ Exit: user decision recorded.
 					- [x] Check procedure-header target scratch allocation in both passes and free it on exit.
 					Fault injection rejects a flag selection after earlier fields and the header target array in discovery and emission.
 					Rejection returns `RESOURCE_LIMIT`, restores the allocation baseline, and permits retry with the expected flag and parameter alias.
+					The later 32-site allocation batch removes the target array from both passes; the former scratch-size fault now verifies that projection succeeds without it.
 					The snapshot suite and all twelve service configurations pass on x64 and optimised LLVM.
 					- [x] Check parameter-using and import-call projector table growth during discovery; update existing entries without allocation during emission.
 					Each wide fixture rejects later bucket growth after prior mappings, returns `RESOURCE_LIMIT`, restores the live parser-owner allocation baseline, and retries with the same owner to recover all 200 aliases.

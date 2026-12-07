@@ -143,32 +143,22 @@ configuration_id :: (tuples: []Schema_Tuple) -> bool, []u8 {
 	}
 
 
-	allocator := context.allocator;
-	tuple_ok, tuple := schema_tuple_value(tuples[0]);
-	if !tuple_ok {
-		return false, .[];
-	}
+	CANONICAL :: #run -> []u8 {
+		tuple_ok, tuple := schema_tuple_value(IMPLEMENTED_SCHEMA_TUPLE);
+		assert(tuple_ok);
+		defer free(tuple.data);
 
+		schema := tuple_schema();
+		assert(!!schema.count);
+		defer free(schema.data);
 
-	defer free(tuple.data,, allocator);
+		sequence := make_key("sequence", schema, tuple);
+		assert(!!sequence.count);
+		defer free(sequence.data);
 
-	schema := tuple_schema();
-	if !schema.count {
-		return false, .[];
-	}
-
-
-	defer free(schema.data,, allocator);
-
-	sequence_ok, sequence := try_output_key(allocator, "sequence", schema, tuple);
-	if !sequence_ok {
-		return false, .[];
-	}
-
-
-	defer free(sequence.data,, allocator);
-
-	ok, configuration := try_output_key(allocator, "syntax-configuration", sequence);
+		return make_key("syntax-configuration", sequence);
+	};
+	ok, configuration := try_output_bytes(context.allocator, CANONICAL);
 	return ok, configuration;
 }
 
@@ -287,70 +277,72 @@ syntax_context_descriptor :: (paths: Context_Paths) -> bool, []u8 {
 
 	expected := expected_field_values();
 	using Syntax_Context_Field;
-	fields: [SYNTAX_CONTEXT_FIELDS.count][]u8;
-	allocator := context.allocator;
-	defer {
-		for fields {
-			if it.data {
-				free(it.data,, allocator);
-			}
-		}
-	}
-
 	values: [SYNTAX_CONTEXT_FIELDS.count][][]u8;
 	values[xx producer] = expected.producer;
 	values[xx syntax_schemas] = expected.syntax_schemas;
 	values[xx parser_parameters] = expected.parser_parameters;
 	values[xx parse_profile] = expected.parse_profile;
 	values[xx diagnostic_profile] = expected.diagnostic_profile;
+	nested_tags: [SYNTAX_CONTEXT_FIELDS.count]string;
+	nested_fields: [SYNTAX_CONTEXT_FIELDS.count][][]u8;
+	path_values: [3][2][]u8;
 	path_fields := Path_Value.[paths.visible_filename, paths.visible_directory, paths.relative_base];
-	encoded: [5][]u8;
-	defer {
-		for encoded {
-			if it.data {
-				free(it.data,, allocator);
+	for path_fields {
+		slot := visible_filename.(s64) + it_index;
+		encoding := ifx it.encoding == .WINDOWS_UTF16LE then WINDOWS_UTF16LE else POSIX_BYTES;
+		path_values[it_index] = .[xx encoding, it.code_units];
+		nested_tags[slot] = "path";
+		nested_fields[slot] = path_values[it_index];
+	}
+	nested_tags[xx resolver_binding] = "NO_RESOLUTION";
+	nested_tags[xx semantic_extension] = "UNSUPPORTED";
+	nested_sizes: [SYNTAX_CONTEXT_FIELDS.count]s64;
+	field_sizes: [SYNTAX_CONTEXT_FIELDS.count]s64;
+	count := measure_key(SYNTAX_CONTEXT_DESCRIPTOR, .[]);
+	for SYNTAX_CONTEXT_FIELDS {
+		field_size := measure_key(it, values[it_index]);
+		if nested_tags[it_index].count {
+			nested_sizes[it_index] = measure_key(nested_tags[it_index], nested_fields[it_index]);
+			if !measure_key_field(*field_size, nested_sizes[it_index]) {
+				return false, .[];
+			}
+		}
+
+		if !measure_key_field(*count, field_size) {
+			return false, .[];
+		}
+
+
+		field_sizes[it_index] = field_size;
+	}
+	ok, descriptor := try_output_array(context.allocator, count, u8);
+	if !ok {
+		return false, .[];
+	}
+
+
+	encoded: [..]u8;
+	encoded.data = descriptor.data;
+	encoded.allocated = descriptor.count;
+	append_key_header(*encoded, SYNTAX_CONTEXT_DESCRIPTOR, SYNTAX_CONTEXT_FIELDS.count);
+	for SYNTAX_CONTEXT_FIELDS {
+		append_u64_le(*encoded, xx field_sizes[it_index]);
+		if nested_sizes[it_index] {
+			append_key_header(*encoded, it, 1);
+			append_u64_le(*encoded, xx nested_sizes[it_index]);
+			append_key_header(*encoded, nested_tags[it_index], nested_fields[it_index].count);
+			for value: nested_fields[it_index] {
+				append_framed(*encoded, value);
+			}
+		} else {
+			append_key_header(*encoded, it, values[it_index].count);
+			for value: values[it_index] {
+				append_framed(*encoded, value);
 			}
 		}
 	}
-
-	for path_fields {
-		encoded[it_index] = path_key(it);
-		if !encoded[it_index].count {
-			return false, .[];
-		}
-
-
-		slot := *values[visible_filename.(s64) + it_index];
-		slot.data = *encoded[it_index];
-		slot.count = 1;
-	}
-
-	for string.["NO_RESOLUTION", "UNSUPPORTED"] {
-		ok, marker := try_output_key(allocator, it);
-		if !ok {
-			return false, .[];
-		}
-
-
-		encoded[3 + it_index] = marker;
-		slot := *values[resolver_binding.(s64) + it_index];
-		slot.data = *encoded[3 + it_index];
-		slot.count = 1;
-	}
-
-	for SYNTAX_CONTEXT_FIELDS {
-		ok, field := try_output_key(allocator, it, ..values[it_index]);
-		if !ok {
-			return false, .[];
-		}
-
-
-		fields[it_index] = field;
-	}
-
-
-	ok, descriptor := try_output_key(allocator, SYNTAX_CONTEXT_DESCRIPTOR, ..fields);
-	return ok, descriptor;
+	assert(encoded.count == descriptor.count);
+	return true, descriptor;
 }
 
 // `ContextID = K("context", [context_schema_identifier, canonical_context_descriptor])`:

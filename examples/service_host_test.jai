@@ -170,7 +170,7 @@ test_host_event_allocation_sweep :: (root: string) {
 			}
 
 
-			assert(ok && probe.attempts == reject_at - 1 && probe.attempts >= 20);
+			assert(ok && probe.attempts == reject_at - 1 && probe.attempts == 13);
 			assert(batch.events.count == 1 && batch.contexts.count == 1);
 			event := batch.events[0];
 			free(event.document.data);
