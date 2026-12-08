@@ -20,6 +20,10 @@ Projection_Allocation_Probe :: struct {
 	attempts: s64;
 	reject_at: s64;
 	live: s64;
+	frees: s64;
+	lexer_scratch: [2]*void;
+	lexer_scratch_freed: [2]bool;
+	track_lexer_scratch: bool;
 }
 
 probe_projection_allocation :: (mode: Allocator_Mode, size: s64, old_size: s64, memory: *void, data: *void) -> *void {
@@ -34,9 +38,22 @@ probe_projection_allocation :: (mode: Allocator_Mode, size: s64, old_size: s64, 
 	result := probe.delegate.proc(mode, size, old_size, memory, probe.delegate.data);
 	if result && (mode == .ALLOCATE || (mode == .RESIZE && !memory)) {
 		probe.live += 1;
+		if probe.track_lexer_scratch {
+			if size == size_of(Service.Syntax_Backing) + 4 * size_of(Parser.Lexer_Error) && !probe.lexer_scratch[0] {
+				probe.lexer_scratch[0] = result;
+			} else if size == size_of(Service.Syntax_Backing) + 4 * size_of(string) && !probe.lexer_scratch[1] {
+				probe.lexer_scratch[1] = result;
+			}
+		}
 	} else if memory && (mode == .FREE || (mode == .RESIZE && !size)) {
+		probe.frees += 1;
 		probe.live -= 1;
 		assert(probe.live >= 0);
+		for probe.lexer_scratch {
+			if it == memory {
+				probe.lexer_scratch_freed[it_index] = true;
+			}
+		}
 	}
 
 	return result;
@@ -47,10 +64,49 @@ reject_foreign_projection_call :: (mode: Allocator_Mode, size: s64, old_size: s6
 	return null;
 }
 
+test_lexer_scratch_ownership :: () {
+	SOURCE :: "\"\\xG\"";
+	probe := Projection_Allocation_Probe.{delegate = context.allocator, track_lexer_scratch = true};
+	push_allocator(probe_projection_allocation, *probe);
+	owner := Service.try_own_parse(SOURCE, "lexer_scratch.jai");
+	assert(!!owner);
+	assert(probe.lexer_scratch_freed[0] && probe.lexer_scratch_freed[1]);
+	probe.track_lexer_scratch = false;
+	assert(!!owner.parsed.diagnostics.count);
+	diagnostic := owner.parsed.diagnostics[0];
+	assert(diagnostic.kind == .LEXER_ERROR && diagnostic.message == "A hex digit is required here.\n");
+	assert(diagnostic.related_information.count == 1);
+	assert(diagnostic.related_information[0].message == "\\x must be followed by exactly two hex digits.\n");
+	attempts := probe.attempts;
+	Service.release_owned_syntax(owner);
+	assert(!probe.live);
+
+	for 1..attempts {
+		probe.reject_at = probe.attempts + it;
+		rejected := Service.try_own_parse(SOURCE, "lexer_scratch.jai");
+		assert(!rejected && !probe.live, "Lexer scratch denial at allocation % did not roll back.", it);
+	}
+
+	probe.reject_at = 0;
+	owner = Service.try_own_parse(SOURCE, "lexer_scratch.jai");
+	assert(!!owner);
+	assert(!owner.storage.current_memblock && !owner.storage.used_memblocks && !owner.storage.unused_memblocks);
+	Service.release_owned_syntax(owner);
+	assert(!probe.live);
+}
+
 test_projection_allocator_ownership :: () {
 	probe := Projection_Allocation_Probe.{delegate = context.allocator};
 	allocator := Allocator.{proc = probe_projection_allocation, data = *probe};
 	push_allocator(allocator);
+	growing := Service.try_own_parse("a :: 1; b :: 2; c :: 3; d :: 4; e :: 5;", "growth.jai");
+	assert(growing && probe.frees > 0);
+	{
+		push_allocator(reject_foreign_projection_call, null);
+		Service.release_owned_syntax(growing);
+	}
+	assert(!probe.live);
+
 	owner := Service.try_own_parse("a :: 1; b :: ;", "ownership.jai");
 	assert(!!owner);
 	owner_live := probe.live;
@@ -153,6 +209,7 @@ main :: () {
 	test_declaration_index_vectors();
 	test_declaration_index_controls();
 	test_projection_allocator_ownership();
+	test_lexer_scratch_ownership();
 	test_syntax_adapter_descriptor();
 
 	for W1_SOURCES {
@@ -204,6 +261,7 @@ check_owned_parse :: (text: string, temporary_path: string) {
 
 	input := copy_string(text);
 	owned := Service.own_parse(input, path);
+	assert(!owned.storage.current_memblock && !owned.storage.used_memblocks && !owned.storage.unused_memblocks);
 	assert((!input.count || owned.source.data != input.data) && owned.filename.data != path.data);
 
 	sibling := Service.own_parse(input, path);

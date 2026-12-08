@@ -890,7 +890,7 @@ test_registration_and_wait :: () {
 		tampered := result.result;
 		tampered.session = xx "foreign session".([]u8);
 		valid := Service.read_result(fixture.host.service, tampered);
-		assert(!valid, "\e[91mInline routing byPASSed the live handle's session binding.\e[0m");
+		assert(!valid, "\e[91mInline routing bypassed the live handle's session binding.\e[0m");
 		release(fixture, result.result);
 		release(fixture, world);
 		release(fixture, ticket);
@@ -3446,22 +3446,30 @@ test_source_registration_failures :: (
 	path_error := false,
 	edit_pair := false,
 	empty_source := false,
-	event_kind: Service.Event_Kind = .SET_OVERLAY
+	event_kind: Service.Event_Kind = .SET_OVERLAY,
+	$source_gate_check := false,
+	$hold_gate := false
 ) {
-	assert(
-		event_kind == .SET_OVERLAY
-		|| (batch_sources || batch_source_bytes || batch_source_identities || batch_edits || batch_reference_list || batch_paths || batch_metadata)
-			&& !batch_pair
-			&& (!empty_source || batch_edits)
-	);
+	source_backing := batch_sources || batch_source_bytes || batch_source_identities;
+	#if source_gate_check {
+		assert(batch_source_identities || batch_source_bytes && !empty_source || batch_sources || batch_revisions);
+	}
+
+	is_overlay := event_kind == .SET_OVERLAY;
+	if !is_overlay {
+		assert(source_gate_check || source_backing || batch_edits || batch_reference_list || batch_paths || batch_metadata);
+		assert(!batch_pair || source_gate_check);
+		assert(!empty_source || batch_edits);
+	}
+
+	later_source_event := source_gate_check && batch_pair && !is_overlay;
 	assert(!path_error || batch_paths && event_kind == .OBSERVE_DISK);
 	assert(!frontier_exhausted || batch_frontier);
 	assert(!batch_edits || event_kind == .EDIT_OVERLAY);
 	assert(!edit_pair || batch_edits && !empty_source);
 	assert(!empty_source || (batch_source_bytes || batch_source_identities || batch_edits) && !batch_pair);
 	assert(
-		!batch_pair || batch_states || batch_revisions
-		|| batch_sources || batch_source_bytes || batch_source_identities
+		!batch_pair || source_backing || batch_states || batch_revisions
 		|| batch_state_list || batch_reference_list || batch_context_list
 		|| batch_paths || batch_commit || batch_frontier || batch_metadata
 	);
@@ -3502,7 +3510,7 @@ test_source_registration_failures :: (
 			allocation_count = 1;
 		} else if arrays {
 			allocation_count = 2;
-		} else if batch_states || batch_revisions || batch_sources || batch_source_bytes || batch_source_identities {
+		} else if source_backing || batch_states || batch_revisions {
 			allocation_count = ifx batch_pair
 				then 2
 				else 1;
@@ -3518,16 +3526,33 @@ test_source_registration_failures :: (
 
 		for 1..allocation_count + 1 {
 			fail_at := it;
+			#if source_gate_check {
+				if fail_at != allocation_count {
+					continue;
+				}
+			}
+
+
 			test := prepared_retain(.WORLD, scenario);
 			fixture := test.drain.fixture;
+			gate_probe := Source_Join_Gate_Probe.{session = fixture.session, reject_at = fail_at};
+			#if source_gate_check {
+				init(*gate_probe.started);
+			}
+
 			batch := Service.begin_batch(fixture.host);
 			submitted := ifx empty_source then "" else "answer :: 77;";
 			expected_world := submitted;
-			assert(Service.set_overlay(*batch, "a.jai", submitted));
-			if batch_pair {
+			if later_source_event {
 				assert(Service.set_overlay(*batch, "added.jai", "second :: 2;"));
 			}
 
+			assert(Service.set_overlay(*batch, "a.jai", submitted));
+			if batch_pair && !later_source_event {
+				assert(Service.set_overlay(*batch, "added.jai", "second :: 2;"));
+			}
+
+			event_index := ifx later_source_event then 1 else 0;
 			edits: [2]Service.Range_Edit;
 			disk_revision: []u8;
 			if event_kind == .OBSERVE_DISK {
@@ -3545,6 +3570,7 @@ test_source_registration_failures :: (
 			source: *Service.Source_Backing;
 			source_references: s64;
 			probe := Registration_Probe.{fail_at = fail_at};
+			byte_probe: Registration_Probe;
 			output_probe := Output_Probe.{};
 			allocator := open_output_probe(*output_probe);
 			Service.with_lock(
@@ -3562,10 +3588,10 @@ test_source_registration_failures :: (
 					operations = fixture.session.operations.count;
 					documents = fixture.session.provider.documents.count;
 					provider_contexts = fixture.session.provider.contexts.count;
-					source = Service.selected_source(Service.selected_document(Service.find_document(fixture.session.provider, batch.events[0].document)));
+					event := *batch.events[event_index];
+					source = Service.selected_source(Service.selected_document(Service.find_document(fixture.session.provider, event.document)));
 					assert(!!source);
 					source_references = source.references;
-					event := *batch.events[0];
 					event_source := event.source;
 					event.kind = event_kind;
 					if event_kind == {
@@ -3671,6 +3697,32 @@ test_source_registration_failures :: (
 						fixture.session.faults.registration_allocation_hook = registration_allocation_probe;
 						fixture.session.faults.registration_allocation_data = *probe;
 					}
+
+					#if source_gate_check {
+						hook := ifx hold_gate
+							then probe_source_candidate_with_gate_held
+							else reject_source_join_after_gate_probe;
+						if batch_revisions {
+							fixture.session.faults.source_batch_revisions_allocation_hook = hook;
+							fixture.session.faults.source_batch_revisions_allocation_data = *gate_probe;
+						} else if batch_sources {
+							probe.fail_at = 0;
+							fixture.session.faults.source_batch_source_allocation_hook = hook;
+							fixture.session.faults.source_batch_source_allocation_data = *gate_probe;
+							fixture.session.faults.source_batch_source_bytes_allocation_hook = registration_allocation_probe;
+							fixture.session.faults.source_batch_source_bytes_allocation_data = *byte_probe;
+							fixture.session.faults.source_batch_source_identity_allocation_hook = registration_allocation_probe;
+							fixture.session.faults.source_batch_source_identity_allocation_data = *probe;
+						} else if batch_source_bytes {
+							fixture.session.faults.source_batch_source_bytes_allocation_hook = hook;
+							fixture.session.faults.source_batch_source_bytes_allocation_data = *gate_probe;
+							fixture.session.faults.source_batch_source_identity_allocation_hook = registration_allocation_probe;
+							fixture.session.faults.source_batch_source_identity_allocation_data = *probe;
+						} else {
+							fixture.session.faults.source_batch_source_identity_allocation_hook = hook;
+							fixture.session.faults.source_batch_source_identity_allocation_data = *gate_probe;
+						}
+					}
 				}
 			);
 
@@ -3681,7 +3733,21 @@ test_source_registration_failures :: (
 				,, allocator
 			);
 
-			assert(probe.allocations == min(fail_at, allocation_count));
+			#if source_gate_check {
+				assert(gate_probe.callbacks == fail_at && gate_probe.progress == !hold_gate);
+				expected_identity_calls := ifx batch_sources || batch_source_bytes then fail_at - 1 else 0;
+				assert(probe.allocations == expected_identity_calls);
+				if batch_sources {
+					assert(byte_probe.allocations == fail_at - 1);
+				}
+
+				assert(thread_is_done(*gate_probe.thread, 10_000));
+				thread_deinit(*gate_probe.thread);
+				destroy(*gate_probe.started);
+			} else {
+				assert(probe.allocations == min(fail_at, allocation_count));
+			}
+
 			Service.with_lock(
 				*fixture.session.gate,
 				#code {
@@ -3746,7 +3812,13 @@ test_source_registration_failures :: (
 						assert(fixture.session.provider.frontier_counter.next == frontier_counter.next);
 						assert(fixture.session.provider.documents.count == documents);
 						assert(fixture.session.provider.contexts.count == provider_contexts);
-						assert(Service.selected_source(Service.selected_document(Service.find_document(fixture.session.provider, batch.events[0].document))) == source);
+						current := Service.find_document(fixture.session.provider, batch.events[event_index].document);
+						assert(Service.selected_source(Service.selected_document(current)) == source);
+						if source_gate_check && batch_pair {
+							new_document_index := 1 - event_index;
+							assert(!Service.find_document(fixture.session.provider, batch.events[new_document_index].document));
+						}
+
 						assert(source.references == source_references);
 						assert(fixture.session.operations.count == operations && fixture.session.registry.slots.count == slots.count && fixture.session.registry.free_slots.count == free_count);
 						for slots {
@@ -3872,9 +3944,45 @@ test_source_registration_failures :: (
 
 test_source_batch_source_event_failures :: () {
 	for Service.Event_Kind.[.EDIT_OVERLAY, .OBSERVE_DISK] {
+		event_kind := it;
+		for bool.[false, true] {
+			test_source_registration_failures(batch_revisions = true, batch_pair = it, event_kind = event_kind, source_gate_check = true);
+			test_source_registration_failures(
+				batch_revisions = true,
+				batch_pair = it,
+				event_kind = event_kind,
+				source_gate_check = true,
+				hold_gate = true
+			);
+		}
+
 		test_source_registration_failures(batch_sources = true, event_kind = it);
+		test_source_registration_failures(batch_sources = true, event_kind = it, source_gate_check = true);
+		test_source_registration_failures(batch_sources = true, event_kind = it, source_gate_check = true, hold_gate = true);
+		test_source_registration_failures(batch_sources = true, batch_pair = true, event_kind = it, source_gate_check = true);
+		test_source_registration_failures(batch_sources = true, batch_pair = true, event_kind = it, source_gate_check = true, hold_gate = true);
 		test_source_registration_failures(batch_source_bytes = true, event_kind = it);
 		test_source_registration_failures(batch_source_identities = true, event_kind = it);
+		test_source_registration_failures(batch_source_bytes = true, event_kind = it, source_gate_check = true);
+		test_source_registration_failures(batch_source_bytes = true, event_kind = it, source_gate_check = true, hold_gate = true);
+		test_source_registration_failures(batch_source_bytes = true, batch_pair = true, event_kind = it, source_gate_check = true);
+		test_source_registration_failures(
+			batch_source_bytes = true,
+			batch_pair = true,
+			event_kind = it,
+			source_gate_check = true,
+			hold_gate = true
+		);
+		test_source_registration_failures(batch_source_identities = true, event_kind = it, source_gate_check = true);
+		test_source_registration_failures(batch_source_identities = true, event_kind = it, source_gate_check = true, hold_gate = true);
+		test_source_registration_failures(batch_source_identities = true, batch_pair = true, event_kind = it, source_gate_check = true);
+		test_source_registration_failures(
+			batch_source_identities = true,
+			batch_pair = true,
+			event_kind = it,
+			   source_gate_check = true,
+			hold_gate = true
+		);
 	}
 
 	print("X5 checked source construction edit/disk rejection routes \e[92mPASS\e[0m\n");
@@ -4092,11 +4200,88 @@ Source_Candidate_Join_Cleanup :: enum {
 	PUBLISHED_READY;
 }
 
+Source_Candidate_Capacity_Race :: enum {
+	NONE;
+	WORLD_LIST;
+	TASK_LIST;
+	READY_QUEUE;
+}
+
+Source_Join_Gate_Probe :: struct {
+	session: *Service.Session;
+	thread: Thread;
+	started: Semaphore;
+	callbacks: s64;
+	reject_at: s64 = 1;
+	capacity_race: Source_Candidate_Capacity_Race;
+	progress: bool;
+}
+
+source_join_gate_waiter :: (thread: *Thread) -> s64 {
+	probe := thread.data.(*Source_Join_Gate_Probe);
+	signal(*probe.started);
+	Service.with_lock(*probe.session.gate, #code {});
+	return 0;
+}
+
+reject_source_join_after_gate_probe :: (size: s64, data: *void) -> bool {
+	probe := data.(*Source_Join_Gate_Probe);
+	probe.callbacks += 1;
+	assert(probe.callbacks <= probe.reject_at && size > 0);
+	if probe.capacity_race != .NONE && probe.callbacks == 1 {
+		Service.with_lock(
+			*probe.session.gate,
+			#code {
+				if probe.capacity_race == {
+					case .WORLD_LIST;
+						probe.session.worlds.allocated = probe.session.worlds.count;
+					case .TASK_LIST;
+						probe.session.tasks.allocated = probe.session.tasks.count;
+					case .READY_QUEUE;
+						probe.session.ready.allocated = probe.session.ready.count;
+				}
+			}
+		);
+	}
+
+	if probe.callbacks < probe.reject_at {
+		return true;
+	}
+
+
+	probe.thread.data = probe;
+	assert(thread_init(*probe.thread, source_join_gate_waiter));
+	thread_start(*probe.thread);
+	assert(wait_for(*probe.started, 10_000) == .SUCCESS);
+	probe.progress = thread_is_done(*probe.thread, 250);
+	return false;
+}
+
+probe_source_candidate_with_gate_held :: (size: s64, data: *void) -> bool {
+	probe := data.(*Source_Join_Gate_Probe);
+	if probe.callbacks + 1 < probe.reject_at {
+		return reject_source_join_after_gate_probe(size, data);
+	}
+
+
+	accepted: bool;
+	Service.with_lock(
+		*probe.session.gate,
+		#code {
+			accepted = reject_source_join_after_gate_probe(size, data);
+		}
+	);
+
+	return accepted;
+}
+
 test_source_candidate_join_admission :: (
 	direct := false,
 	race: Source_Candidate_Join_Race = .NONE,
 	cleanup: Source_Candidate_Join_Cleanup = .NONE,
-	control: s64 = 0
+	control: s64 = 0,
+	$gate_check := false,
+	$hold_gate := false
 ) {
 	assert(control >= 0 && control <= 2);
 	replaced := cleanup == .REPLACED_OPERATIONS || cleanup == .REPLACED_READY;
@@ -4107,6 +4292,13 @@ test_source_candidate_join_admission :: (
 		race = .OPERATIONS_CAPACITY;
 	} else if cleanup == .PUBLISHED_OPERATIONS || cleanup == .PUBLISHED_READY {
 		race = .PUBLISHED;
+	}
+
+	gate_cases: s64;
+	defer {
+		#if gate_check {
+			assert(gate_cases == (ifx race == .NONE then 4 else 1));
+		}
 	}
 
 	for Source_Candidate_Join_Case.[.REQUIRED, .OPTIONAL, .RUNNING, .PUBLISHED] {
@@ -4121,11 +4313,19 @@ test_source_candidate_join_admission :: (
 			else ifx scenario == .PUBLISHED
 				then 0
 				else 1;
-		if race == .OPERATIONS_CAPACITY || race == .READY_CAPACITY {
+		capacity_race := race == .OPERATIONS_CAPACITY || race == .READY_CAPACITY;
+		if capacity_race {
 			allocations = 3;
 		}
 
 		for 0..allocations {
+			#if gate_check {
+				if (capacity_race && it) || (!capacity_race && !it) {
+					continue;
+				}
+			}
+
+
 			if cleanup != .NONE && it {
 				continue;
 			}
@@ -4191,6 +4391,7 @@ test_source_candidate_join_admission :: (
 			capture: Service.Source_Candidate_Capture;
 			backing: Service.Source_Candidate_Join_Backing;
 			joined: Service.Handle(.TICKET);
+			gate_probe: Source_Join_Gate_Probe;
 			cleanup_source_references: s64;
 			cleanup_ledger: Service.Resource_Ledger;
 			Service.with_lock(
@@ -4273,8 +4474,22 @@ test_source_candidate_join_admission :: (
 					}
 
 					ok: bool;
-					ok, backing = Service.prepare_source_candidate_join_backing(session, capture.key);
-					if race == .OPERATIONS_CAPACITY || race == .READY_CAPACITY {
+					#if gate_check {
+						gate_probe.session = session;
+						init(*gate_probe.started);
+						if capacity_race {
+							gate_probe.reject_at = ifx race == .READY_CAPACITY then 2 else 1;
+							ok, backing = Service.prepare_source_candidate_join_backing(session, capture.key);
+						} else {
+							gate_probe.reject_at = fail_at;
+							session.faults.source_candidate_join_allocation_hook = reject_source_join_after_gate_probe;
+							session.faults.source_candidate_join_allocation_data = *gate_probe;
+							ok, backing = Service.prepare_source_candidate_join_backing(session, capture.key, hold_gate_for_test = hold_gate);
+						}
+					} else {
+						ok, backing = Service.prepare_source_candidate_join_backing(session, capture.key);
+					}
+					if capacity_race {
 						assert(ok && probe.allocations == 1);
 						assert(!Service.source_candidate_join_backing_ready(session, capture.key, *backing));
 						Service.unlock(
@@ -4283,15 +4498,27 @@ test_source_candidate_join_admission :: (
 								Service.free_source_candidate_join_backing(*backing, Service.owner_allocator(session));
 							}
 						);
-						ok, backing = Service.prepare_source_candidate_join_backing(session, capture.key);
+						#if gate_check {
+							session.faults.source_candidate_join_allocation_hook = reject_source_join_after_gate_probe;
+							session.faults.source_candidate_join_allocation_data = *gate_probe;
+							ok, backing = Service.prepare_source_candidate_join_backing(session, capture.key, hold_gate_for_test = hold_gate);
+						} else {
+							ok, backing = Service.prepare_source_candidate_join_backing(session, capture.key);
+						}
 					}
 
 					session.faults.source_candidate_join_allocation_hook = null;
 					session.faults.source_candidate_join_allocation_data = null;
-					assert(ok == !fail_at && probe.allocations == (ifx fail_at then fail_at else allocations));
-					if allocations {
-						assert(probe.gate_progress && probe.job.ok && probe.source_active_admissions == 1);
-						assert(probe.waiter_ledger.live[Service.Limit_Name.CONCURRENT_ACQUISITIONS] == before.live[Service.Limit_Name.CONCURRENT_ACQUISITIONS] + 1);
+					#if gate_check {
+						assert(!ok && gate_probe.callbacks == gate_probe.reject_at && gate_probe.progress == !hold_gate);
+						assert(!backing.operations.data && !backing.ready.data);
+						gate_cases += 1;
+					} else {
+						assert(ok == !fail_at && probe.allocations == (ifx fail_at then fail_at else allocations));
+						if allocations {
+							assert(probe.gate_progress && probe.job.ok && probe.source_active_admissions == 1);
+							assert(probe.waiter_ledger.live[Service.Limit_Name.CONCURRENT_ACQUISITIONS] == before.live[Service.Limit_Name.CONCURRENT_ACQUISITIONS] + 1);
+						}
 					}
 
 					assert(session.identities.operation_counter.next == identities.operation_counter.next);
@@ -4326,6 +4553,18 @@ test_source_candidate_join_admission :: (
 						}
 
 						assert(Service.source_candidate_join_backing_ready(session, capture.key, *backing));
+						if race == .PUBLISHED {
+							assert(world.state == .PUBLISHED && backing.operations.data && backing.ready.data);
+							published_probe := Registration_Probe.{fail_at = 1};
+							session.faults.source_candidate_join_allocation_hook = registration_allocation_probe;
+							session.faults.source_candidate_join_allocation_data = *published_probe;
+							published_ok, published_backing := Service.prepare_source_candidate_join_backing(session, capture.key);
+							session.faults.source_candidate_join_allocation_hook = null;
+							session.faults.source_candidate_join_allocation_data = null;
+							assert(published_ok && !published_probe.allocations);
+							assert(!published_backing.task && !published_backing.operations.data && !published_backing.ready.data);
+						}
+
 						if task && race != .PUBLISHED {
 							backing.task = null;
 							assert(!Service.source_candidate_join_backing_ready(session, capture.key, *backing));
@@ -4395,6 +4634,12 @@ test_source_candidate_join_admission :: (
 				if cleanup_probe.hold_heap_gate {
 					destroy(*cleanup_probe.heap_entered);
 				}
+			}
+
+			#if gate_check {
+				assert(thread_is_done(*gate_probe.thread, 10_000));
+				thread_deinit(*gate_probe.thread);
+				destroy(*gate_probe.started);
 			}
 
 			Service.with_lock(
@@ -5558,8 +5803,14 @@ test_source_candidate_capture_admission :: (
 	paired := false,
 	event_kind: Service.Event_Kind = .SET_OVERLAY,
 	reject_receipt := false,
-	reference_control := false
+	reference_control := false,
+	$gate_check := false,
+	$hold_gate := false
 ) {
+	#if gate_check {
+		assert(!combined && !world_token);
+	}
+
 	assert(!combined || !world_backing && !task_backing && !world_token && !capacity_retry && !ready_retry);
 	assert(!paired || combined);
 	assert(!reject_receipt || combined);
@@ -5591,7 +5842,14 @@ test_source_candidate_capture_admission :: (
 
 		for 0..allocations {
 			fail_at := it;
-			if (world_token || capacity_retry || reject_receipt) && fail_at {
+			#if gate_check {
+				if new_document || !fail_at || (capacity_retry && fail_at != allocations) || (!world_backing && !task_backing && fail_at != 1) {
+					continue;
+				}
+			}
+
+
+			if (world_token || (capacity_retry && !gate_check) || reject_receipt) && fail_at {
 				continue;
 			}
 
@@ -5642,6 +5900,17 @@ test_source_candidate_capture_admission :: (
 				source_document = sentinel_document,
 			};
 			allocator := open_output_probe(*output_probe);
+			gate_probe := Source_Join_Gate_Probe.{
+				session = fixture.session,
+				reject_at = fail_at,
+				capacity_race = ifx !capacity_retry
+					then .NONE
+					else ifx world_backing
+						then .WORLD_LIST
+						else ifx ready_retry
+							then .READY_QUEUE
+							else .TASK_LIST,
+			};
 			before: Service.Resource_Ledger;
 			identities: Service.Session_Identities;
 			frontier_next: u64;
@@ -5749,6 +6018,23 @@ test_source_candidate_capture_admission :: (
 						fixture.session.faults.source_candidate_capture_allocation_hook = registration_allocation_probe;
 						fixture.session.faults.source_candidate_capture_allocation_data = *probe;
 					}
+
+					#if gate_check {
+						init(*gate_probe.started);
+						hook := ifx hold_gate
+							then probe_source_candidate_with_gate_held
+							else reject_source_join_after_gate_probe;
+						if task_backing {
+							fixture.session.faults.source_candidate_task_allocation_hook = hook;
+							fixture.session.faults.source_candidate_task_allocation_data = *gate_probe;
+						} else if world_backing {
+							fixture.session.faults.source_candidate_world_allocation_hook = hook;
+							fixture.session.faults.source_candidate_world_allocation_data = *gate_probe;
+						} else {
+							fixture.session.faults.source_candidate_capture_allocation_hook = hook;
+							fixture.session.faults.source_candidate_capture_allocation_data = *gate_probe;
+						}
+					}
 				}
 			);
 
@@ -5759,21 +6045,28 @@ test_source_candidate_capture_admission :: (
 				,, allocator
 			);
 			assert(ok == (!fail_at && !reject_receipt && world_token != 0xFFFFFFFFFFFFFFFF));
-			assert(probe.allocations == (ifx fail_at then fail_at else allocations));
-			assert(probe.gate_progress && probe.job.ok && probe.source_active_admissions == 1);
-			if combined {
-				assert(probe.source_references == sentinel_references + 1);
-				assert(output_probe.allocations == xx !fail_at);
-				if output_probe.allocations {
-					assert(output_probe.source_references[0] == sentinel_references + 1 && output_probe.source_active_admissions[0] == 1);
-					assert(output_probe.gate_progress && output_probe.job.ok);
-				}
+			#if gate_check {
+				assert(gate_probe.callbacks == fail_at && gate_probe.progress == !hold_gate);
+				assert(thread_is_done(*gate_probe.thread, 10_000));
+				thread_deinit(*gate_probe.thread);
+				destroy(*gate_probe.started);
 			} else {
-				assert(probe.source_references == references + xx new_document);
-			}
+				assert(probe.allocations == (ifx fail_at then fail_at else allocations));
+				assert(probe.gate_progress && probe.job.ok && probe.source_active_admissions == 1);
+				if combined {
+					assert(probe.source_references == sentinel_references + 1);
+					assert(output_probe.allocations == xx !fail_at);
+					if output_probe.allocations {
+						assert(output_probe.source_references[0] == sentinel_references + 1 && output_probe.source_active_admissions[0] == 1);
+						assert(output_probe.gate_progress && output_probe.job.ok);
+					}
+				} else {
+					assert(probe.source_references == references + xx new_document);
+				}
 
-			assert(probe.waiter_ledger.live[Service.Limit_Name.CONCURRENT_ACQUISITIONS] == before.live[Service.Limit_Name.CONCURRENT_ACQUISITIONS] + 1);
-			assert(probe.waiter_ledger.live[Service.Limit_Name.LIVE_HANDLES] == before.live[Service.Limit_Name.LIVE_HANDLES] + 1);
+				assert(probe.waiter_ledger.live[Service.Limit_Name.CONCURRENT_ACQUISITIONS] == before.live[Service.Limit_Name.CONCURRENT_ACQUISITIONS] + 1);
+				assert(probe.waiter_ledger.live[Service.Limit_Name.LIVE_HANDLES] == before.live[Service.Limit_Name.LIVE_HANDLES] + 1);
+			}
 			Service.with_lock(
 				*fixture.session.gate,
 				#code {
@@ -5808,8 +6101,12 @@ test_source_candidate_capture_admission :: (
 					if !ok {
 						if task_backing || combined {
 							assert(fixture.session.tasks.data == tasks.data && fixture.session.ready.data == ready.data);
-							assert(fixture.session.tasks.count == tasks.count && fixture.session.tasks.allocated == tasks.allocated);
-							assert(fixture.session.ready.count == ready.count && fixture.session.ready.allocated == ready.allocated);
+							expected_task_capacity := ifx gate_check && capacity_retry && !ready_retry then tasks.count else tasks.allocated;
+							assert(fixture.session.tasks.count == tasks.count && fixture.session.tasks.allocated == expected_task_capacity);
+							expected_ready_capacity := ifx gate_check && ready_retry then ready.count else ready.allocated;
+							assert(fixture.session.ready.count == ready.count && fixture.session.ready.allocated == expected_ready_capacity);
+							fixture.session.tasks.allocated = tasks.allocated;
+							fixture.session.ready.allocated = ready.allocated;
 						}
 
 						if combined {
@@ -5832,7 +6129,14 @@ test_source_candidate_capture_admission :: (
 						}
 
 						assert(fixture.session.worlds.data == worlds.data);
-						assert(fixture.session.worlds.count == worlds.count && fixture.session.worlds.allocated == worlds.allocated);
+						expected_world_capacity := ifx gate_check && capacity_retry && world_backing then worlds.count else worlds.allocated;
+						assert(fixture.session.worlds.count == worlds.count && fixture.session.worlds.allocated == expected_world_capacity);
+						if gate_check && capacity_retry && world_backing {
+							assert(fixture.session.tasks.data == tasks.data && fixture.session.ready.data == ready.data);
+							assert(fixture.session.tasks.count == tasks.count && fixture.session.tasks.allocated == tasks.allocated);
+							assert(fixture.session.ready.count == ready.count && fixture.session.ready.allocated == ready.allocated);
+							fixture.session.worlds.allocated = worlds.allocated;
+						}
 						assert(!accepted.ticket.owner_token && !accepted.frontier.count);
 						assert(error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED);
 						assert(Service.bytes_equal(fixture.session.provider.accepted_frontier, batch.description.accepted_frontier));
@@ -6107,6 +6411,8 @@ test_source_batch_storage_growth :: () {
 
 test_source_batch_storage_admission :: (
 	direct := false,
+	$source_retry_gate_check := false,
+	$hold_gate := false,
 	replace := false,
 	negative_control := false,
 	shutdown := false,
@@ -6137,68 +6443,36 @@ test_source_batch_storage_admission :: (
 	commit_callback_at: s64 = 0,
 	batch_frontier := false
 ) {
+	overlay := event_kind == .SET_OVERLAY;
+	edit := event_kind == .EDIT_OVERLAY;
+	disk := event_kind == .OBSERVE_DISK;
+	source_backing := batch_sources || batch_source_bytes || batch_source_identities;
+	document_backing := batch_states || batch_revisions || source_backing;
+	event_backing := document_backing || batch_edits || batch_metadata;
+	state_or_reference_list := batch_state_list || batch_reference_list;
+	list_or_path_backing := state_or_reference_list || batch_context_list || batch_paths;
+	commit_preparation := batch_commit || batch_frontier;
+	adds_document := batch_pair || new_document;
+	retry_mode := receipt_retry || retry_rejection;
+	construction := event_backing || list_or_path_backing || commit_preparation;
+
+	assert(overlay || edit || disk);
 	assert(
-		!batch_frontier
-		|| !batch_commit && !batch_states && !batch_revisions && !batch_sources && !batch_source_bytes
-			&& !batch_source_identities && !batch_edits && !batch_metadata && !batch_state_list
-			&& !batch_reference_list && !batch_context_list && !batch_paths
-			&& !later_event
-			&& (event_kind == .SET_OVERLAY || event_kind == .EDIT_OVERLAY || event_kind == .OBSERVE_DISK)
+		overlay || batch_edits || source_backing || batch_metadata || list_or_path_backing || commit_preparation
+		|| source_retry_gate_check && batch_revisions
 	);
-	assert(
-		!batch_commit
-		|| !batch_states && !batch_revisions && !batch_sources && !batch_source_bytes && !batch_source_identities
-			&& !batch_edits && !batch_metadata && !batch_state_list && !batch_reference_list && !batch_context_list
-			&& !batch_paths && (batch_pair || new_document) && !later_event
-			&& (event_kind == .SET_OVERLAY || event_kind == .EDIT_OVERLAY || event_kind == .OBSERVE_DISK)
-	);
-	assert(!path_error || batch_paths && !batch_pair && !later_event && event_kind == .OBSERVE_DISK);
+	assert(!(batch_commit && batch_frontier));
+	assert(!commit_preparation || !event_backing && !list_or_path_backing && !later_event);
+	assert(!batch_commit || adds_document);
+	assert(!path_error || batch_paths && !batch_pair && disk);
 	assert(
 		!new_document
-		|| (batch_context_list || batch_commit || batch_frontier) && !batch_pair && !later_event
-			&& (batch_commit || batch_frontier || !receipt_retry && !retry_rejection)
-			&& event_kind == .SET_OVERLAY
+		|| (batch_context_list || commit_preparation) && !batch_pair && (commit_preparation || !retry_mode) && overlay
 	);
-	assert(
-		!batch_paths
-		|| !batch_context_list && !batch_state_list && !batch_reference_list && !batch_states && !batch_revisions
-			&& !batch_sources && !batch_source_bytes && !batch_source_identities && !batch_edits && !batch_metadata
-			&& !later_event
-			&& (event_kind == .SET_OVERLAY || event_kind == .EDIT_OVERLAY || event_kind == .OBSERVE_DISK)
-	);
-	assert(
-		!batch_context_list
-		|| !batch_state_list && !batch_reference_list && !batch_states && !batch_revisions && !batch_sources
-			&& !batch_source_bytes && !batch_source_identities && !batch_edits && !batch_metadata
-			&& (batch_pair || new_document) && !later_event
-			&& (event_kind == .SET_OVERLAY || event_kind == .EDIT_OVERLAY || event_kind == .OBSERVE_DISK)
-	);
+	assert(!list_or_path_backing || !event_backing && !later_event);
+	assert(!batch_paths || !batch_context_list && !state_or_reference_list);
+	assert(!batch_context_list || !state_or_reference_list && adds_document);
 	assert(!(batch_state_list && batch_reference_list));
-	assert(
-		!(batch_state_list || batch_reference_list)
-		|| !batch_states
-			&& !batch_revisions
-			&& !batch_sources
-			&& !batch_source_bytes
-			&& !batch_source_identities
-			&& !batch_edits
-			&& !batch_metadata
-			&& !later_event
-			&& (event_kind == .SET_OVERLAY || event_kind == .EDIT_OVERLAY || event_kind == .OBSERVE_DISK)
-	);
-	construction := batch_states
-		|| batch_revisions
-		|| batch_sources
-		|| batch_source_bytes
-		|| batch_source_identities
-		|| batch_edits
-		|| batch_metadata
-		|| batch_state_list
-		|| batch_reference_list
-		|| batch_context_list
-		|| batch_paths
-		|| batch_commit
-		|| batch_frontier;
 	allocations_per_attempt := ifx construction then 1 else 2;
 	if path_error || batch_commit {
 		allocations_per_attempt = 2;
@@ -6213,7 +6487,7 @@ test_source_batch_storage_admission :: (
 		}
 	}
 
-	if batch_pair && !batch_state_list && !batch_reference_list && !batch_context_list && !batch_paths && !batch_frontier || sequential_edits {
+	if batch_pair && !list_or_path_backing && !batch_frontier || sequential_edits {
 		allocations_per_attempt = 2;
 	}
 
@@ -6226,65 +6500,26 @@ test_source_batch_storage_admission :: (
 			else allocations_per_attempt;
 
 	assert(!sequential_edits || batch_edits);
-	assert(
-		!batch_metadata
-		|| !batch_states && !batch_revisions && !batch_sources && !batch_source_bytes && !batch_source_identities
-			&& !batch_edits && !batch_pair
-			&& (event_kind == .SET_OVERLAY || event_kind == .EDIT_OVERLAY || event_kind == .OBSERVE_DISK)
-	);
+	assert(!batch_metadata || !document_backing && !batch_edits && !batch_pair);
 	assert(
 		!later_event
-		|| (batch_edits || batch_metadata) && !sequential_edits
-			&& (!retry_rejection || batch_metadata)
-			&& (!receipt_retry || batch_metadata)
-			&& (event_kind == .EDIT_OVERLAY || batch_metadata && (event_kind == .SET_OVERLAY || event_kind == .OBSERVE_DISK))
+		|| !sequential_edits && (batch_metadata || batch_edits && !retry_mode)
 	);
 	assert(
 		!batch_pair
-		|| (
-			batch_sources || batch_source_bytes || batch_source_identities
-			|| batch_state_list || batch_reference_list || batch_context_list || batch_paths || batch_commit || batch_frontier
-		) && (
-			batch_context_list
-			|| batch_commit && (event_kind == .SET_OVERLAY || event_kind == .EDIT_OVERLAY || event_kind == .OBSERVE_DISK)
-			|| batch_frontier && (event_kind == .SET_OVERLAY || event_kind == .EDIT_OVERLAY || event_kind == .OBSERVE_DISK)
-			|| !receipt_retry && !retry_rejection
-		)
+		|| batch_context_list || commit_preparation || !retry_mode && (source_backing || state_or_reference_list || batch_paths)
 	);
-	assert(
-		event_kind == .SET_OVERLAY
-		|| (batch_sources || batch_source_bytes || batch_source_identities || batch_metadata)
-			&& (event_kind == .EDIT_OVERLAY || event_kind == .OBSERVE_DISK)
-		|| batch_edits && event_kind == .EDIT_OVERLAY
-		|| (batch_state_list || batch_reference_list) && (event_kind == .EDIT_OVERLAY || event_kind == .OBSERVE_DISK)
-		|| batch_context_list && (event_kind == .EDIT_OVERLAY || event_kind == .OBSERVE_DISK)
-		|| batch_paths && (event_kind == .EDIT_OVERLAY || event_kind == .OBSERVE_DISK)
-		|| (batch_commit || batch_frontier) && (event_kind == .EDIT_OVERLAY || event_kind == .OBSERVE_DISK)
-	);
-	assert(
-		!batch_edits
-		|| !batch_states && !batch_revisions && !batch_sources && !batch_source_bytes && !batch_source_identities
-			&& !batch_pair && event_kind == .EDIT_OVERLAY
-	);
+	assert(!batch_edits || !document_backing && !batch_pair && edit);
+	assert(!source_backing || !batch_states && !batch_revisions);
 	assert(!batch_states || !batch_revisions);
-	assert(!batch_sources || !batch_states && !batch_revisions);
-	assert(
-		!batch_source_identities
-		|| !batch_states && !batch_revisions && !batch_sources && !batch_source_bytes
-			&& (event_kind == .SET_OVERLAY || event_kind == .EDIT_OVERLAY || event_kind == .OBSERVE_DISK)
-	);
-	assert(
-		!batch_source_bytes
-		|| !batch_states && !batch_revisions && !batch_sources
-			&& (event_kind == .SET_OVERLAY || event_kind == .EDIT_OVERLAY || event_kind == .OBSERVE_DISK)
-	);
+	assert(!batch_sources || !batch_source_bytes);
+	assert(!batch_source_identities || !batch_sources && !batch_source_bytes);
 	assert(!shutdown_guard || shutdown);
 	assert(!negative_control || replace || shutdown || retire);
 	assert(!shutdown || !replace);
 	assert(!retire || !replace && !shutdown && !receipt_retry && !retry_rejection);
 	assert(!list || receipt_retry);
-	assert(!receipt_retry || !replace && !shutdown);
-	assert(!retry_rejection || !replace && !shutdown);
+	assert(!retry_mode || !replace && !shutdown);
 	for 0..(ifx receipt_retry && !path_error then allocations_per_attempt * 2 + 1 else allocations_per_attempt + 1) {
 		fail_at := it;
 		if (
@@ -6297,6 +6532,17 @@ test_source_batch_storage_admission :: (
 
 		if shutdown && negative_control && fail_at != callback_at {
 			continue;
+		}
+
+
+		#if source_retry_gate_check {
+			assert(
+				receipt_retry && (batch_revisions || source_backing)
+					&& !retry_rejection && allocations_per_attempt == 1
+			);
+			if fail_at < 1 || fail_at > 2 {
+				continue;
+			}
 		}
 
 
@@ -6397,6 +6643,8 @@ test_source_batch_storage_admission :: (
 			},
 		};
 
+		gate_probe := Source_Join_Gate_Probe.{session = fixture.session, reject_at = fail_at};
+		byte_probe: Registration_Probe;
 		allocator := open_output_probe(*output_probe);
 		before: Service.Resource_Ledger;
 		storage: [..]*Pool;
@@ -6499,6 +6747,34 @@ test_source_batch_storage_admission :: (
 					fixture.session.faults.source_batch_storage_allocation_data = *probe;
 				}
 
+				#if source_retry_gate_check {
+					init(*gate_probe.started);
+					hook := ifx hold_gate
+						then probe_source_candidate_with_gate_held
+						else reject_source_join_after_gate_probe;
+					if batch_sources {
+						probe.fail_at = 0;
+						fixture.session.faults.source_batch_source_allocation_hook = hook;
+						fixture.session.faults.source_batch_source_allocation_data = *gate_probe;
+						fixture.session.faults.source_batch_source_bytes_allocation_hook = registration_allocation_probe;
+						fixture.session.faults.source_batch_source_bytes_allocation_data = *byte_probe;
+						fixture.session.faults.source_batch_source_identity_allocation_hook = registration_allocation_probe;
+						fixture.session.faults.source_batch_source_identity_allocation_data = *probe;
+					} else if batch_source_bytes {
+						probe.fail_at = 0;
+						fixture.session.faults.source_batch_source_bytes_allocation_hook = hook;
+						fixture.session.faults.source_batch_source_bytes_allocation_data = *gate_probe;
+						fixture.session.faults.source_batch_source_identity_allocation_hook = registration_allocation_probe;
+						fixture.session.faults.source_batch_source_identity_allocation_data = *probe;
+					} else if batch_revisions {
+						fixture.session.faults.source_batch_revisions_allocation_hook = hook;
+						fixture.session.faults.source_batch_revisions_allocation_data = *gate_probe;
+					} else {
+						fixture.session.faults.source_batch_source_identity_allocation_hook = hook;
+						fixture.session.faults.source_batch_source_identity_allocation_data = *gate_probe;
+					}
+				}
+
 				fixture.session.faults.allow_stale_source_batch_storage = negative_control && replace;
 				fixture.session.faults.retry_failed_source_batch_storage = retry_rejection;
 				fixture.session.faults.prefer_failed_source_batch_storage = negative_control && shutdown;
@@ -6522,7 +6798,25 @@ test_source_batch_storage_admission :: (
 			else ifx fail_at && fail_at <= allocation_count
 				then fail_at
 				else allocation_count;
-		assert(probe.allocations == expected_allocations);
+		#if source_retry_gate_check {
+			assert(gate_probe.callbacks == fail_at && gate_probe.progress == !hold_gate);
+			expected_identity_calls := ifx batch_sources || batch_source_bytes then fail_at - 1 else 0;
+			assert(probe.allocations == expected_identity_calls);
+			if batch_sources {
+				assert(byte_probe.allocations == fail_at - 1);
+			}
+
+			if fail_at == 1 {
+				assert(!output_probe.allocations && !output_probe.job.ok && !output_probe.gate_progress);
+			}
+
+			assert(thread_is_done(*gate_probe.thread, 10_000));
+			thread_deinit(*gate_probe.thread);
+			destroy(*gate_probe.started);
+		} else {
+			assert(probe.allocations == expected_allocations);
+		}
+
 		if receipt_retry && (!fail_at || fail_at > allocations_per_attempt || path_error && retry_rejection) {
 			assert(output_probe.gate_progress && output_probe.job.ok);
 			assert(output_probe.allocations == (ifx ok then 2 else 1));
@@ -7612,7 +7906,7 @@ pool_cleanup_job :: (thread: *Thread) -> s64 {
 		assert(read_source_quota(probe.fixture) == probe.retained_source_bytes_at_free);
 	}
 
-    if probe.shutdown_during_free {
+	if probe.shutdown_during_free {
 		check_shutdown_at_terminal_free(probe);
 	}
 
@@ -7703,7 +7997,7 @@ test_historical_world_owner_frees :: (
 		target := it;
 		diagnostic_target := target == .DIAGNOSTIC_RECORDS || target == .DIAGNOSTIC_TOKEN_PROJECTION
 			|| target == .RAW_DIAGNOSTIC_RECORDS || target == .DIAGNOSTIC_TOKEN_RECORDS;
-        if diagnostic_target != diagnostic_backing {
+		if diagnostic_target != diagnostic_backing {
 			continue;
 		}
 
@@ -7820,16 +8114,21 @@ test_historical_world_owner_frees :: (
 						if target == {
 							case .WORLD;
 								payload = world;
+
 							case .MEMBERS;
 								payload = world.members.data;
+
 							case .SYNTAX;
 								payload = world.syntax.data;
+
 							case .FILENAME;
 								assert(world.members.count == 1);
 								payload = world.members[0].filename.data;
+
 							case .PARSED_SNAPSHOT;
 								assert(world.syntax.count == 1 && !!world.syntax[0].snapshot);
 								payload = world.syntax[0].snapshot;
+
 							case .INDEX_RECORD; #through;
 							case .INDEX_ENTRIES;
 								assert(world.syntax.count == 1 && !!world.syntax[0].index);
@@ -7837,6 +8136,7 @@ test_historical_world_owner_frees :: (
 								payload = ifx target == .INDEX_RECORD
 									then index.(*void)
 									else index.entries.data.(*void);
+
 							case .DIAGNOSTIC_RECORDS;			#through;
 							case .DIAGNOSTIC_TOKEN_PROJECTION;	#through;
 							case .RAW_DIAGNOSTIC_RECORDS;		#through;
@@ -7847,18 +8147,23 @@ test_historical_world_owner_frees :: (
 								if target == {
 									case .DIAGNOSTICS_PROJECTION;
 										payload = projection;
+
 									case .DIAGNOSTIC_RECORDS;
 										assert(!!projection.records.count);
 										payload = projection.records.data;
+
 									case .DIAGNOSTIC_TOKEN_PROJECTION;
 										payload = projection.tokens;
+
 									case .RAW_DIAGNOSTIC_RECORDS;
 										assert(!!projection.tokens.diagnostics.count);
 										payload = projection.tokens.diagnostics.data;
+
 									case .DIAGNOSTIC_TOKEN_RECORDS;
 										assert(!!projection.tokens.tokens.count);
 										payload = projection.tokens.tokens.data;
 								}
+
 							case .DIAGNOSTIC_INSERTED_TOKENS;	#through;
 							case .DIAGNOSTIC_RECOVERIES;		#through;
 							case .SNAPSHOT_INSERTED_TOKENS;		#through;
@@ -7873,9 +8178,13 @@ test_historical_world_owner_frees :: (
 								payload = ifx target == .DIAGNOSTIC_INSERTED_TOKENS || target == .SNAPSHOT_INSERTED_TOKENS
 									then tokens.synthetic_tokens.data.(*void)
 									else tokens.recoveries.data.(*void);
+
 							case .PARSER_STORAGE_BLOCK;
 								assert(world.syntax.count == 1 && !!world.syntax[0].owner);
-								payload = world.syntax[0].owner.storage.used_memblocks;
+								tokens := world.syntax[0].owner.parsed.tokens;
+								assert(!!tokens.count);
+								payload = tokens.data.(*Service.Syntax_Backing) - 1;
+
 							case .NODE_PROJECTION;			#through;
 							case .TOKEN_PROJECTION;			#through;
 							case .NODE_PROJECTION_BLOCK;	#through;
@@ -7886,13 +8195,17 @@ test_historical_world_owner_frees :: (
 								if target == {
 									case .NODE_PROJECTION;
 										payload = snapshot.node_projection;
+
 									case .TOKEN_PROJECTION;
 										payload = snapshot.token_projection;
+
 									case .TOKEN_RECORDS;
 										payload = snapshot.token_projection.tokens.data;
+
 									case .NODE_PROJECTION_BLOCK;
 										payload = snapshot.node_projection.storage.used_memblocks;
 								}
+
 							case .PARSED_SOURCE;	#through;
 							case .PARSED_FILENAME;	#through;
 							case .PARSED_OWNER;
@@ -7901,11 +8214,14 @@ test_historical_world_owner_frees :: (
 								if target == {
 									case .PARSED_SOURCE;
 										payload = owner.source.data;
+
 									case .PARSED_FILENAME;
 										payload = owner.filename.data;
+
 									case .PARSED_OWNER;
 										payload = owner;
 								}
+
 							case .SOURCE_BYTES;		#through;
 							case .SOURCE_REVISION;	#through;
 							case .SOURCE_RECORD;
@@ -7915,8 +8231,10 @@ test_historical_world_owner_frees :: (
 								if target == {
 									case .SOURCE_BYTES;
 										payload = backing.bytes.data;
+
 									case .SOURCE_REVISION;
 										payload = backing.revision.data;
+
 									case .SOURCE_RECORD;
 										payload = backing;
 								}
@@ -20358,12 +20676,25 @@ test_source_batch_pool_checks :: () {
 	test_owner_delegate_gate();
 	test_source_batch_pool_defaults();
 	test_source_registration_failures(batch_sources = true);
+	test_source_registration_failures(batch_sources = true, source_gate_check = true);
+	test_source_registration_failures(batch_sources = true, source_gate_check = true, hold_gate = true);
 	test_source_registration_failures(batch_sources = true, batch_pair = true);
+	test_source_registration_failures(batch_sources = true, batch_pair = true, source_gate_check = true);
+	test_source_registration_failures(batch_sources = true, batch_pair = true, source_gate_check = true, hold_gate = true);
 	test_source_registration_failures(batch_source_bytes = true);
+	test_source_registration_failures(batch_source_bytes = true, source_gate_check = true);
+	test_source_registration_failures(batch_source_bytes = true, source_gate_check = true, hold_gate = true);
 	test_source_registration_failures(batch_source_bytes = true, batch_pair = true);
+	test_source_registration_failures(batch_source_bytes = true, batch_pair = true, source_gate_check = true);
+	test_source_registration_failures(batch_source_bytes = true, batch_pair = true, source_gate_check = true, hold_gate = true);
 	test_source_registration_failures(batch_source_bytes = true, empty_source = true);
 	test_source_registration_failures(batch_source_identities = true);
+	test_source_registration_failures(batch_source_identities = true, source_gate_check = true);
+	test_source_registration_failures(batch_source_identities = true, source_gate_check = true, hold_gate = true);
+	print("Source revision-identity allocation permits gate progress and detects the held-gate control \e[92mPASS\e[0m\n");
 	test_source_registration_failures(batch_source_identities = true, batch_pair = true);
+	test_source_registration_failures(batch_source_identities = true, batch_pair = true, source_gate_check = true);
+	test_source_registration_failures(batch_source_identities = true, batch_pair = true, source_gate_check = true, hold_gate = true);
 	test_source_registration_failures(batch_source_identities = true, empty_source = true);
 	test_source_batch_source_event_failures();
 	test_source_batch_edit_failures();
@@ -20378,6 +20709,14 @@ test_source_batch_pool_checks :: () {
 	test_source_candidate_task_backing();
 	test_source_candidate_join_backing();
 	test_source_candidate_join_admission();
+	test_source_candidate_join_admission(gate_check = true);
+	test_source_candidate_join_admission(gate_check = true, hold_gate = true);
+	print("Source candidate-join allocation permits gate progress and detects the held-gate control \e[92mPASS\e[0m\n");
+	for Source_Candidate_Join_Race.[.OPERATIONS_CAPACITY, .READY_CAPACITY] {
+		test_source_candidate_join_admission(race = it, gate_check = true);
+		test_source_candidate_join_admission(race = it, gate_check = true, hold_gate = true);
+	}
+	print("Source candidate-join retry allocations permit gate progress and detect held-gate controls \e[92mPASS\e[0m\n");
 	for Source_Candidate_Join_Cleanup.[
 		.REPLACED_OPERATIONS,
 		.REPLACED_READY,
@@ -20411,6 +20750,24 @@ test_source_batch_pool_checks :: () {
 		}
 	}
 	test_source_candidate_capture_admission();
+	test_source_candidate_capture_admission(gate_check = true);
+	test_source_candidate_capture_admission(gate_check = true, hold_gate = true);
+	print("Source candidate-capture allocation permits gate progress and detects the held-gate control \e[92mPASS\e[0m\n");
+	test_source_candidate_capture_admission(world_backing = true, gate_check = true);
+	test_source_candidate_capture_admission(world_backing = true, gate_check = true, hold_gate = true);
+	print("Source candidate-world allocations permit gate progress and detect held-gate controls \e[92mPASS\e[0m\n");
+	test_source_candidate_capture_admission(task_backing = true, gate_check = true);
+	test_source_candidate_capture_admission(task_backing = true, gate_check = true, hold_gate = true);
+	print("Source candidate-task allocations permit gate progress and detect held-gate controls \e[92mPASS\e[0m\n");
+	test_source_candidate_capture_admission(task_backing = true, capacity_retry = true, ready_retry = true, gate_check = true);
+	test_source_candidate_capture_admission(task_backing = true, capacity_retry = true, ready_retry = true, gate_check = true, hold_gate = true);
+	print("Source ready-queue retry allocation permits gate progress and detects the held-gate control \e[92mPASS\e[0m\n");
+	test_source_candidate_capture_admission(task_backing = true, capacity_retry = true, gate_check = true);
+	test_source_candidate_capture_admission(task_backing = true, capacity_retry = true, gate_check = true, hold_gate = true);
+	print("Source task-list retry allocation permits gate progress and detects the held-gate control \e[92mPASS\e[0m\n");
+	test_source_candidate_capture_admission(world_backing = true, capacity_retry = true, gate_check = true);
+	test_source_candidate_capture_admission(world_backing = true, capacity_retry = true, gate_check = true, hold_gate = true);
+	print("Source world-list retry allocation permits gate progress and detects the held-gate control \e[92mPASS\e[0m\n");
 	test_source_candidate_final_revalidation();
 	test_source_candidate_discard_cleanup();
 	for Source_Candidate_Cleanup_Case.[.RECEIPT_REJECT, .PARTIAL_REJECT, .RETRY_DISCARD, .REPLACED_LIST, .UNUSED_LIST] {
@@ -20720,6 +21077,53 @@ test_source_batch_pool_checks :: () {
 	test_source_batch_construction_receipt_retry(sources = true);
 	test_source_batch_construction_receipt_retry(source_bytes = true);
 	test_source_batch_construction_receipt_retry(source_identities = true);
+	for bool.[false, true] {
+		list := it;
+		for Service.Event_Kind.[.SET_OVERLAY, .EDIT_OVERLAY, .OBSERVE_DISK] {
+			test_source_batch_storage_admission(
+				receipt_retry = true,
+				list = list,
+				batch_revisions = true,
+				event_kind = it,
+				source_retry_gate_check = true
+			);
+
+			test_source_batch_storage_admission(
+				receipt_retry = true,
+				list = list,
+				batch_revisions = true,
+				event_kind = it,
+				source_retry_gate_check = true,
+				hold_gate = true
+			);
+		}
+
+		test_source_batch_storage_admission(receipt_retry = true, list = list, batch_sources = true, source_retry_gate_check = true);
+		test_source_batch_storage_admission(
+			receipt_retry = true,
+			list = list,
+			batch_sources = true,
+			source_retry_gate_check = true,
+			hold_gate = true
+		);
+		for bool.[false, true] {
+			test_source_batch_storage_admission(
+				receipt_retry = true,
+				list = list,
+				batch_source_identities = !it,
+				batch_source_bytes = it,
+				source_retry_gate_check = true
+			);
+			test_source_batch_storage_admission(
+				receipt_retry = true,
+				list = list,
+				batch_source_identities = !it,
+				batch_source_bytes = it,
+				source_retry_gate_check = true,
+				hold_gate = true
+			);
+		}
+	}
 	test_source_batch_construction_receipt_retry(edits = true);
 	test_source_batch_construction_receipt_retry(edits = true, sequential_edits = true);
 	test_source_batch_storage_admission(retry_rejection = true, batch_metadata = true);
@@ -20894,8 +21298,12 @@ test_source_batch_pool_checks :: () {
 
 	test_source_registration_failures(batch_states = true);
 	test_source_registration_failures(batch_revisions = true);
+	test_source_registration_failures(batch_revisions = true, source_gate_check = true);
+	test_source_registration_failures(batch_revisions = true, source_gate_check = true, hold_gate = true);
 	test_source_registration_failures(batch_states = true, batch_pair = true);
 	test_source_registration_failures(batch_revisions = true, batch_pair = true);
+	test_source_registration_failures(batch_revisions = true, batch_pair = true, source_gate_check = true);
+	test_source_registration_failures(batch_revisions = true, batch_pair = true, source_gate_check = true, hold_gate = true);
 	test_source_batch_revision_storage();
 	test_source_batch_storage_growth();
 	test_source_batch_storage_admission();
@@ -21693,8 +22101,7 @@ test_parser_materialisation_failures :: () {
 	}
 
 	source := string.{data = storage.data, count = storage.count};
-	pool_defaults: Pool;
-	allocation_ledger.fail_allocation_size = 256 * size_of(Parser.Parser_Token) + HEADER_SIZE + pool_defaults.alignment - 1;
+	allocation_ledger.fail_allocation_size = 256 * size_of(Parser.Parser_Token) + size_of(Service.Syntax_Backing);
 	owner := Service.try_own_parse(source, "token_growth.jai");
 	allocation_ledger.fail_allocation_size = 0;
 	assert(!owner);
@@ -23430,7 +23837,7 @@ test_parser_owner_allocation_sweep :: () {
 	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
 	push_allocator(spy_allocate, *allocation_ledger);
 	DECLARATION :: "main :: () { if 1 == { case 1; return; } #asm { mov dst, 1; } }\n";
-	DECLARATION_COUNT :: 192;
+	DECLARATION_COUNT :: 8;
 	FILENAME :: "parser_allocation_sweep.jai";
 	source_bytes: [DECLARATION.count * DECLARATION_COUNT]u8;
 	for 0..DECLARATION_COUNT - 1 {
@@ -23442,8 +23849,7 @@ test_parser_owner_allocation_sweep :: () {
 	owner := Service.try_own_parse(source, FILENAME);
 	assert(owner && owner.parsed.status == .COMPLETE);
 	allocation_count := allocation_ledger.allocation_attempts - before;
-	assert(allocation_count > 5);
-	assert(owner.parsed.node_pool.current_memblock.next && owner.storage.current_memblock.next);
+	assert(allocation_count > 5 && owner.backing);
 	Service.release_owned_syntax(owner);
 	assert_no_owned_allocations();
 

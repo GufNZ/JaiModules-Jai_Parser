@@ -1021,7 +1021,7 @@ prepare_source_operation_backing :: (session: *Session) -> bool {
 	source_candidate_task_allocate		:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_candidate_task");
 }
 
-prepare_source_candidate_join_backing :: (session: *Session, key: []u8) -> (ok: bool, backing: Source_Candidate_Join_Backing) {
+prepare_source_candidate_join_backing :: (session: *Session, key: []u8, $hold_gate_for_test := false) -> (ok: bool, backing: Source_Candidate_Join_Backing) {
 	world := find_candidate_world(session, key);
 	if !world || world.state == .PUBLISHED {
 		return true, .{};
@@ -1055,12 +1055,17 @@ prepare_source_candidate_join_backing :: (session: *Session, key: []u8) -> (ok: 
 
 	ok: bool;
 	backing: Source_Candidate_Join_Backing;
-	unlock(
-		*session.gate,
-		#code {
-			ok, backing = try_source_candidate_join_backing(operations_capacity, ready_capacity, allocator);
-		}
-	);
+	#if hold_gate_for_test {
+		#assert TEST_HOOKS;
+		ok, backing = try_source_candidate_join_backing(operations_capacity, ready_capacity, allocator);
+	} else {
+		unlock(
+			*session.gate,
+			#code {
+				ok, backing = try_source_candidate_join_backing(operations_capacity, ready_capacity, allocator);
+			}
+		);
+	}
 
 	backing.task = task;
 	return ok, backing;

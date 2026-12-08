@@ -742,6 +742,17 @@ Lexer_Diagnostic_Capture :: struct {
 	errors: [..]Lexer_Error;
 }
 
+release_lexer_scratch :: (backing: *Materialisation_Backing, items: [..]$Item) {
+	if backing {
+		if items.data {
+			allocator := backing.allocator;
+			allocator.proc(.FREE, 0, items.allocated * size_of(Item), items.data, allocator.data);
+		}
+	} else {
+		array_free(items);
+	}
+}
+
 try_copy_lexer_text :: (backing: *Materialisation_Backing, text: string) -> (ok: bool, copied: string) {
 	if !backing {
 		return true, copy_string(text);
@@ -8340,6 +8351,14 @@ materialise_tokens :: (
 	result.source = source;
 
 	capture := Lexer_Diagnostic_Capture.{backing = backing};
+	defer {
+		for capture.errors {
+			release_lexer_scratch(backing, it.details);
+		}
+
+		release_lexer_scratch(backing, capture.errors);
+	}
+
 	lexer: Lexer;
 	lexer.materialisation_backing = backing;
 	lexer.user_data = *capture;
@@ -8490,10 +8509,6 @@ materialise_tokens :: (
 			related[it_index] = .{span = make_token_span(index, index + 1), message = it};
 		}
 
-		if !backing {
-			array_free(it.details);
-		}
-
 		diagnostic := Parse_Diagnostic.{
 			kind = .LEXER_ERROR,
 			span = make_token_span(index, index + 1),
@@ -8508,10 +8523,6 @@ materialise_tokens :: (
 		} else {
 			array_add(*result.diagnostics, diagnostic);
 		}
-	}
-
-	if !backing {
-		array_free(capture.errors);
 	}
 
 	result.status = ifx lexer.reported_error

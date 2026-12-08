@@ -4,11 +4,12 @@
 SYNTAX_SNAPSHOT_SCHEMA :: "jai-cache-syntax-snapshot/1";
 
 Owned_Syntax :: struct {
+	backing: *Syntax_Backing;
 	source: string;
 	filename: string;
 	parsed: Parser.Parsed_Source;
 
-	// Backs the token/diagnostic arrays, decoded token values and the parser's node pool chunks:
+	// Retains ambient parser allocations and identifies the producing allocator.
 	storage: Pool;
 }
 
@@ -66,14 +67,6 @@ try_own_parse :: (source: string, filename: string) -> *Owned_Syntax {
 	owned.source = xx source_copy;
 	owned.filename = xx filename_copy;
 	set_allocators(*owned.storage, allocator);
-	if !try_prepare_pool_block(*owned.storage) {
-		free(owned.filename.data);
-		free(owned.source.data);
-		free(owned);
-		return null;
-	}
-
-
 
 	node_pool: Pool;
 	set_allocators(*node_pool, allocator);
@@ -83,7 +76,7 @@ try_own_parse :: (source: string, filename: string) -> *Owned_Syntax {
 	}
 
 
-	checked_allocator := Allocator.{proc = source_batch_metadata_pool_allocate, data = *owned.storage};
+	checked_allocator := Allocator.{proc = syntax_backing_allocate, data = owned};
 	ok_parse: bool;
 	{
 		push_allocator(pool_allocator_proc, *owned.storage);
@@ -110,10 +103,66 @@ release_owned_syntax :: (owned: *Owned_Syntax) {
 	push_allocator(owned.storage.block_allocator);
 	Parser.release_parser_tree(*owned.parsed);
 	Parser.release_parser_names(*owned.parsed);
+	while owned.backing {
+		header := owned.backing;
+		owned.backing = header.next;
+		free(header);
+	}
 	release(*owned.storage);
 	free(owned.filename.data);
 	free(owned.source.data);
 	free(owned);
+}
+
+Syntax_Backing :: struct {
+	previous: *Syntax_Backing;
+	next: *Syntax_Backing;
+}
+
+syntax_backing_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, memory: *void, data: *void) -> *void {
+	owned := data.(*Owned_Syntax);
+	allocator := owned.storage.block_allocator;
+	result: *Syntax_Backing;
+	if mode == .ALLOCATE || mode == .RESIZE {
+		if size <= 0 || size > S64_MAX - size_of(Syntax_Backing) {
+			return null;
+		}
+
+
+		result = allocator.proc(.ALLOCATE, size + size_of(Syntax_Backing), 0, null, allocator.data).(*Syntax_Backing);
+		if !result {
+			return null;
+		}
+
+
+		result.* = .{next = owned.backing};
+		if owned.backing {
+			owned.backing.previous = result;
+		}
+
+		owned.backing = result;
+		if mode == .RESIZE && old_size {
+			memcpy(result + 1, memory, min(size, old_size));
+		}
+	}
+
+
+	if memory && (mode == .FREE || mode == .RESIZE) {
+		old := memory.(*Syntax_Backing) - 1;
+		if old.previous {
+			old.previous.next = old.next;
+		} else {
+			owned.backing = old.next;
+		}
+
+		if old.next {
+			old.next.previous = old.previous;
+		}
+
+		free(old,, allocator);
+	}
+
+	return ifx result then result + 1 else null;
 }
 
 // Assemble a snapshot only once both projections succeed.

@@ -549,7 +549,89 @@ Exit: user decision recorded.
 						The host sweep checks all thirteen overlay allocation ordinals and retains its separate registry rollback check.
 						Static checks, focused context and snapshot allocation tests, and all twelve Windows service configurations passed.
 						Native POSIX execution remains unverified.
-						- [ ] Audit and qualify other owner allocations and frees still reached from session-gated calls; the cases above do not qualify every path.
+						- [x] Improve 32 production allocation sites in path conversion and parser materialisation:
+							- [x] Reserve the exact UTF-8 byte count when converting a UTF-16 path.
+							- [x] Reclaim superseded backing for 31 checked parser and lexer collections under `Owned_Syntax`: decoded string bytes, retained tokens, lexer errors and error details; lexical scope children, bindings, references, member accesses and `using` entries; file, block, singleton and case statements and switch cases; assembly operands, modifiers, features and statements; `using` filters, return arguments, compound targets, declaration notes and multi-value expressions; procedure parameters, parameter `using` entries, returns, `#modify` directives, arrow returns and arrow-body arguments; aggregate parameters and members.
+						Successful growth frees the previous allocation after copying; denial leaves it attached for rollback.
+						Tests verify exact path bytes and allocation size, one-pass denial sweeps with clean retry, pre-teardown frees, and exact retained-token free callback ordering.
+						- [x] Improve three production allocation sites in owned parsing:
+							- [x] Reclaim the `Lexer_Diagnostic_Capture.errors` buffer and each `Lexer_Error.details` buffer after diagnostic conversion or on denial.
+							Retained diagnostics still borrow the copied message bytes.
+							- [x] Remove eager ambient pool block preparation in `try_own_parse`; keep the separate node pool prepared and checked.
+						The snapshot tests verify both physical scratch frees before teardown, retained text, denial rollback and retry, and an empty ambient pool under the service parser configuration.
+						Static checks, Windows x64 and optimised LLVM snapshot tests, and all twelve Windows service configurations passed.
+						Native POSIX execution remains unverified.
+						- [ ] Finish the remaining owner-allocation audit and callback qualification.
+							- [x] Map source candidate-join backing coverage: existing ordinal denial, direct and blocking callbacks, retry races, and exact-free controls; add the missing held-session-gate allocation control.
+							Both new variants attain the first backing allocation and reject it without publishing state.
+							A signalled waiter acquires the gate before the real callback returns, but only after the deliberately held gate is released in the control.
+							- [x] Qualify the first source candidate-capture allocation with a held-session-gate negative control in the existing ordinal-denial, direct and blocking callback fixture.
+							- [x] Qualify all three source candidate-world backing allocation ordinals with paired normal and held-session-gate callbacks.
+							Both variants reject through `submit_source_batch` and check unpublished state and rollback of any earlier backing.
+							Both variants reject the allocation through `submit_source_batch` and verify provider, identity, admission-charge and publication rollback.
+							The control holds the gate only within the test hook.
+							- [x] Qualify all five source candidate-task backing allocation ordinals with paired normal and held-session-gate callbacks.
+							Each denial checks unpublished state and rollback of earlier backing and admission charges.
+							- [x] Qualify the source ready-queue replacement allocation after capacity loss, separately from initial task backing.
+							Both variants reach callback seven and deny replacement backing without publishing state or changing the queue beyond the simulated capacity loss.
+							Only the normal callback permits a second thread to acquire the gate before returning.
+							- [x] Qualify the source task-list replacement allocation after task-list capacity loss.
+							Both variants deny callback seven, preserve the ready queue and published state, and leave only the simulated task-list capacity change.
+							Only the normal callback permits a second thread to acquire the gate before returning.
+							- [x] Qualify the source world-list replacement allocation after world-list capacity loss.
+							Both variants deny callback five and preserve published state, the task list and the ready queue.
+							Only the normal callback lets a second thread acquire the gate before returning.
+							- [x] Qualify candidate-join replacement backing after operation-list or ready-queue capacity loss.
+							Both gate variants deny the newly required allocation, return no backing and preserve identities, references and admission charges.
+							The ready-queue denial also discards the partially prepared operation list.
+							- [x] Qualify both initial optional candidate-join allocation denials, including ready-queue denial after operation-list preparation.
+							Exact case counts prevent the initial and replacement gate controls from silently skipping their target callbacks.
+							- [x] Qualify operation-list allocation denial when joining a running candidate.
+							Both gate variants reach the single allocation, return no backing, and leave the ready queues and admission state unchanged.
+							- [x] Verify that source candidate-join re-preparation skips allocation after a publication race.
+							With the join allocator armed to reject, re-preparation returns empty backing without a callback.
+							The join reuses the published world and the existing cleanup fixtures still observe the discarded backing frees.
+							- [x] Qualify the first `SET_OVERLAY` source revision-identity denial with paired normal and held-session-gate callbacks across all three registration backing cases.
+							Each callback is attained once.
+							Denial issues no ticket and preserves the provider frontier, source references, registry, identity counters and resource charges.
+							- [x] Qualify first-event `EDIT_OVERLAY` and `OBSERVE_DISK` revision-identity denials with the same paired gate callbacks across all three registration backing cases.
+							- [x] Qualify second-event `SET_OVERLAY` revision-identity denial after the first event has staged its source and identity.
+							Both gate variants reach callback two in all three registration backing cases and verify that neither event is published.
+							- [x] Qualify second-event `EDIT_OVERLAY` and `OBSERVE_DISK` revision-identity denial after a first `SET_OVERLAY` stages a new document.
+							Both gate variants verify that the new document stays unpublished, and the existing document keeps its original source and references.
+							- [x] Qualify `SET_OVERLAY` revision-identity denial on receipt-capacity retry for both registry-list and operation-list capacity loss.
+							Both gate variants reach the second identity callback after one receipt allocation forces revalidation.
+							Denial returns no ticket and leaves the accepted frontier unchanged.
+							- [x] Verify that first-attempt revision-identity denial stops before receipt allocation even with either receipt-capacity race armed.
+							Both gate variants observe exactly one identity callback and no receipt callback or competing capacity operation.
+							- [x] Qualify first-event source-byte allocation denial for `SET_OVERLAY`, `EDIT_OVERLAY` and `OBSERVE_DISK` across all three registration backing cases.
+							Both gate variants reach the byte allocation, verify that no revision-identity allocation follows, and check that denial leaves provider and registration state unchanged.
+							- [x] Qualify second-event source-byte denial for `SET_OVERLAY`, `EDIT_OVERLAY` and `OBSERVE_DISK` across all three registration backing cases.
+							Both gate variants reach callback two and observe only the first event's revision-identity allocation.
+							Neither event is published.
+							- [x] Qualify `SET_OVERLAY` source-byte denial before receipt allocation and on retry after registry-list or operation-list capacity loss.
+							Both gate variants observe no revision-identity callback on the failing attempt.
+							Initial denial emits no receipt; retry denial preserves the accepted frontier after one receipt callback and one revision-identity callback from the initial attempt.
+							- [x] Qualify first-event source backing object denial for `SET_OVERLAY`, `EDIT_OVERLAY` and `OBSERVE_DISK` across all three registration backing cases.
+							Both gate variants reach the object allocation and verify that neither byte backing nor revision-identity allocation follows.
+							Denial leaves provider and registration state unchanged.
+							- [x] Qualify second-event source backing object denial for `SET_OVERLAY`, `EDIT_OVERLAY` and `OBSERVE_DISK` across all three registration backing cases.
+							Both gate variants reach the second object allocation and independently count one byte and one revision-identity callback from the first event.
+							Neither event is published.
+							- [x] Qualify `SET_OVERLAY` source backing object denial before receipt allocation and on retry after registry-list or operation-list capacity loss.
+							Both gate variants independently count byte and revision-identity callbacks.
+							Neither is reached on the denied attempt; retry denial sees them only from the initial preparation.
+							- [x] Qualify first- and second-event `SET_OVERLAY` revision-list backing denials across all three registration backing cases.
+							- [x] Qualify first- and second-event `EDIT_OVERLAY` and `OBSERVE_DISK` revision-list backing denials across the same registration backing cases.
+							The mixed batches preserve the existing source and leave the newly staged first-event document unpublished.
+							- [x] Qualify `SET_OVERLAY` revision-list backing denials on initial preparation and after receipt-driven registration or operation capacity changes, with paired held-gate controls.
+							- [x] Qualify the same initial and receipt-retry revision-list backing denials for `EDIT_OVERLAY` and `OBSERVE_DISK`, with paired held-gate controls for both capacity changes.
+							Both gate variants reach the targeted allocation and verify no ticket, provider publication, identity advance or retained admission charge.
+							- [ ] Map the existing checked rejection paths to both callback orderings and trace-local negative controls: provider construction/transfer, source admission, analysis admission, identities, results, candidate/task backing and queue backing.
+							Count missing cases per boundary, not one allocation site per test variant.
+						The source audit found no confirmed unchecked production allocation among the direct service allocator calls.
+						Checked parser growth, reserved registration appends, compile-time builders, and test-only or uncalled coordinator helpers are not new sites.
+						The three completed sites are not a bound on what the remaining path-by-path audit can find.
 		- [x] Implement recoverable worker scratch/allocation failure with the preallocated `FAILED`/`RESOURCE_LIMIT` outcome.
 		The current SDK `array_reserve` asserts on failed reallocation; returning null from the tracked allocator is not a safe service failure boundary.
 			- [x] Make the parse-index member syntax table allocation fallible; report `FAILED` with `PARSER`/`RESOURCE_LIMIT` without publishing a world.

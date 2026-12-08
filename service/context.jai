@@ -541,7 +541,9 @@ try_path_spelling :: (path: Path_Value, allocator: Allocator = context.allocator
 	}
 
 
-	ok, storage := try_output_array(allocator, units.count * 2, u8);
+	count: s64;
+	measure_or_write_utf8(units, *count, null);
+	ok, storage := try_output_array(allocator, count, u8);
 	if !ok {
 		return false, "";
 	}
@@ -550,6 +552,14 @@ try_path_spelling :: (path: Path_Value, allocator: Allocator = context.allocator
 	bytes: [..]u8;
 	bytes.data = storage.data;
 	bytes.allocated = storage.count;
+	measure_or_write_utf8(units, null, *bytes);
+	assert(bytes.count == count);
+	return true, xx bytes;
+}
+
+#scope_file
+
+measure_or_write_utf8 :: (units: []u8, count: *s64, bytes: *[..]u8) {
 	i := 0;
 	while i + 1 < units.count {
 		code := units[i].(u32) | (units[i + 1].(u32) << 8);
@@ -562,21 +572,25 @@ try_path_spelling :: (path: Path_Value, allocator: Allocator = context.allocator
 			}
 		}
 
-		if code < 0x80 {
-			array_add(*bytes, xx code);
+		if count {
+			count.* += ifx code < 0x80
+				then 1
+				else ifx code < 0x800
+					then 2
+					else ifx code < 0x10000
+						then 3
+						else 4;
+		} else if code < 0x80 {
+			array_add(bytes, xx code);
 		} else if code < 0x800 {
-			array_add(*bytes, (0xC0 | (code >> 6)).(u8), (0x80 | (code & 0x3F)).(u8));
+			array_add(bytes, (0xC0 | (code >> 6)).(u8), (0x80 | (code & 0x3F)).(u8));
 		} else if code < 0x10000 {
-			array_add(*bytes, (0xE0 | (code >> 12)).(u8), (0x80 | ((code >> 6) & 0x3F)).(u8), (0x80 | (code & 0x3F)).(u8));
+			array_add(bytes, (0xE0 | (code >> 12)).(u8), (0x80 | ((code >> 6) & 0x3F)).(u8), (0x80 | (code & 0x3F)).(u8));
 		} else {
-			array_add(*bytes, (0xF0 | (code >> 18)).(u8), (0x80 | ((code >> 12) & 0x3F)).(u8), (0x80 | ((code >> 6) & 0x3F)).(u8), (0x80 | (code & 0x3F)).(u8));
+			array_add(bytes, (0xF0 | (code >> 18)).(u8), (0x80 | ((code >> 12) & 0x3F)).(u8), (0x80 | ((code >> 6) & 0x3F)).(u8), (0x80 | (code & 0x3F)).(u8));
 		}
 	}
-
-	return true, xx bytes;
 }
-
-#scope_file
 
 Expected_Values :: struct {
 	producer:			[6][]u8;

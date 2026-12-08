@@ -37,12 +37,14 @@ Canonical_Backing_Probe :: struct {
 	reject_at: s64;
 	attempts: s64;
 	live: s64;
+	requested_size: s64;
 }
 
 probe_canonical_backing :: (mode: Allocator_Mode, size: s64, old_size: s64, memory: *void, data: *void) -> *void {
 	probe := data.(*Canonical_Backing_Probe);
 	if mode == .ALLOCATE {
 		probe.attempts += 1;
+		probe.requested_size = size;
 		if probe.attempts == probe.reject_at {
 			return null;
 		}
@@ -299,6 +301,21 @@ test_paths :: () {
 	assert(path.code_units.count == 28);
 	assert(path.code_units[14] == 0xE9 && path.code_units[15] == 0x00);
 	assert(path.code_units[16] == 0x3D && path.code_units[17] == 0xD8 && path.code_units[18] == 0x00 && path.code_units[19] == 0xDE);
+	SPELLING :: "D:/jai/é😀.jai";
+	for 0..1 {
+		probe := Canonical_Backing_Probe.{allocator = context.allocator, reject_at = it};
+		spelling_allocator := Allocator.{proc = probe_canonical_backing, data = *probe};
+		spelling_ok, spelling := Service.try_path_spelling(path, spelling_allocator);
+		assert(probe.attempts == 1 && probe.requested_size == SPELLING.count);
+		if it {
+			assert(!spelling_ok && !spelling.data);
+		} else {
+			assert(spelling_ok && spelling == SPELLING && probe.live == 1);
+			free(spelling.data,, spelling_allocator);
+		}
+
+		assert(!probe.live);
+	}
 
 	empty_ok := Service.windows_path_value("");
 	nul_ok := Service.windows_path_value("a\0b");
