@@ -76,7 +76,7 @@ open_harness_host :: (root: string, ceilings: Limits, minima: Limits, requested_
 		normalised.count -= 1;
 	}
 
-    if !normalised.count || find_index_from_left(normalised, 0) >= 0 {
+	if !normalised.count || find_index_from_left(normalised, 0) >= 0 {
 		return .INVALID_ROOT, null, .{};
 	}
 
@@ -584,7 +584,7 @@ try_host_context_registration :: (host: *Harness_Host, relative: string) -> (ok:
 
 	defer free(absolute.data,, allocator);
 
-    descriptor: []u8;
+	descriptor: []u8;
 	{
 		slash := find_index_from_right(absolute, #char "/");
 		filename_ok, filename := try_host_path_value(absolute);
@@ -904,7 +904,7 @@ disk_observation :: (host: *Harness_Host, event: *Document_Event, relative: stri
 
 	defer free(path.data,, allocator);
 
-    path_ready, file, opened, exists := open_host_disk_file(path);
+	path_ready, file, opened, exists := open_host_disk_file(path);
 	if !path_ready {
 		free(observation_token.data);
 		return false, .{};
@@ -1024,7 +1024,7 @@ confirmation :: (host: *Harness_Host, event: *Document_Event, action: Confirmati
 
 	return true, .{
 		host_authority = host.host_authority,
-        confirmation_token = key,
+		confirmation_token = key,
 		document = event.document,
 		expected_provider_state = event.expected_provider_state,
 		action = action,

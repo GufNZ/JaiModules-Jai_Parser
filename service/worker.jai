@@ -2,16 +2,16 @@
 
 // Pin the session across the caller's whole operation; a successful handle lookup alone does
 // not keep the session alive after the directory lock is released.
-use_call :: (service: *Service, handle: Handle($K)) -> *Session #expand {
+use_call :: (service: *Service, handle: Handle($K), caller_scope := #scope_caller) -> *Session #expand {
 	session := enter_call(service, handle);
-	`defer leave_call(session);
+	defer,scope(caller_scope) leave_call(session);
 
 	return session;
 }
 
-use_owner :: (service: *Service, owner_service: *void, owner_token: u64) -> *Session #expand {
+use_owner :: (service: *Service, owner_service: *void, owner_token: u64, caller_scope := #scope_caller) -> *Session #expand {
 	session := enter_owner(service, owner_service, owner_token);
-	`defer leave_call(session);
+	defer,scope(caller_scope) leave_call(session);
 
 	return session;
 }
@@ -520,10 +520,10 @@ cleanup_owned :: (session: *Session) {
 		free(result);
 	}
 
-    lock(
-        *session.gate,
-        #code {
-            session.cleanup_pins -= 1;
+	lock(
+		*session.gate,
+		#code {
+			session.cleanup_pins -= 1;
 			check_stopped(session);
 			wake_all(*session.changed);
 		}

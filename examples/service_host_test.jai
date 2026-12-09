@@ -38,7 +38,7 @@ Host_Open_Probe :: struct {
 
 probe_host_open :: (mode: Allocator_Mode, size: s64, old_size: s64, memory: *void, data: *void) -> *void {
 	probe := data.(*Host_Open_Probe);
-    if mode == .ALLOCATE {
+	if mode == .ALLOCATE {
 		probe.attempts += 1;
 		if !probe.rejected && (size == probe.reject_size || probe.attempts == probe.reject_at) {
 			probe.rejected = true;
@@ -66,8 +66,8 @@ test_open_backing_failures :: (root: string) {
 	workspace := Service.make_key("harness-workspace", xx authority);
 	provider := Service.make_key("harness-provider", xx authority);
 	host_key := Service.make_key("harness-host", xx authority, epoch_bytes);
-    incarnation := Service.make_service_incarnation(xx authority, 0);
-    clock := Service.clock_identity(incarnation);
+	incarnation := Service.make_service_incarnation(xx authority, 0);
+	clock := Service.clock_identity(incarnation);
 	defer free(workspace.data);
 	defer free(provider.data);
 	defer free(host_key.data);

@@ -2938,7 +2938,7 @@ parse_statement_block :: (
 
 
 
-    statements := singleton_block_statements(parser, statement);
+	statements := singleton_block_statements(parser, statement);
 	result.kind = .BLOCK;
 	result.parent = parent;
 	result.block_type = block_type;
@@ -2959,7 +2959,7 @@ parse_while_statement :: (parser: *Parser, parent: *Parser_Block, check_node_all
 
 
 	result.kind = .WHILE;
-    result.condition = parse_condition(parser, check_node_allocation);
+	result.condition = parse_condition(parser, check_node_allocation);
 	if !result.condition {
 		add_expected_expression(parser);
 	}
@@ -2988,7 +2988,7 @@ parse_condition :: (parser: *Parser, check_node_allocation := false) -> *Parser_
 
 parse_static_if_statement :: (parser: *Parser, parent: *Parser_Block, block_type: type_of(Code_Block.block_type), enum_members := false, check_node_allocation := false) -> *Parser_If {
 	parser_eat(parser);
-    result := parse_if_statement(parser, parent, false, block_type, enum_members, check_node_allocation);
+	result := parse_if_statement(parser, parent, false, block_type, enum_members, check_node_allocation);
 	if !result {
 		return null;
 	}
@@ -3096,7 +3096,7 @@ parse_ifx_branch :: (parser: *Parser, parent: *Parser_Block, check_node_allocati
 
 
 
-    statements := singleton_block_statements(parser, expression);
+	statements := singleton_block_statements(parser, expression);
 	result.kind = .BLOCK;
 	result.parent = parent;
 	result.block_type = .IMPERATIVE;
@@ -3317,7 +3317,7 @@ parse_case_block :: (parser: *Parser, parent: *Parser_Block, owning_if: *Parser_
 
 			guard := parser_progress_guard(parser);
 
-            statement := parse_statement(parser, body, check_node_allocation);
+			statement := parse_statement(parser, body, check_node_allocation);
 			if backing && backing.failed {
 				break;
 			}
@@ -3501,7 +3501,7 @@ parse_for_statement :: (parser: *Parser, parent: *Parser_Block, check_node_alloc
 			ident_first := parser.cursor;
 			parser_eat(parser);
 
-            result.ident_it = new_parser_node(parser, Parser_Ident, check_node_allocation);
+			result.ident_it = new_parser_node(parser, Parser_Ident, check_node_allocation);
 			if !result.ident_it {
 				return null;
 			}
@@ -3519,7 +3519,7 @@ parse_for_statement :: (parser: *Parser, parent: *Parser_Block, check_node_alloc
 				index_first := parser.cursor;
 				index_token := parser_peek(parser);
 				if parser_eat_if(parser, .IDENT) {
-                    result.ident_it_index = new_parser_node(parser, Parser_Ident, check_node_allocation);
+					result.ident_it_index = new_parser_node(parser, Parser_Ident, check_node_allocation);
 					if !result.ident_it_index {
 						return null;
 					}
@@ -3977,7 +3977,7 @@ parse_loop_control_statement :: (parser: *Parser, check_node_allocation := false
 	target_first := parser.cursor;
 	target := parser_peek(parser);
 	if parser_eat_if(parser, .IDENT) {
-        result.target_ident = new_parser_node(parser, Parser_Ident, check_node_allocation);
+		result.target_ident = new_parser_node(parser, Parser_Ident, check_node_allocation);
 		if !result.target_ident {
 			return null;
 		}
@@ -4126,7 +4126,7 @@ parse_declaration_node :: (parser: *Parser, allow_multi_value_expression := true
 	}
 
 
-    result.kind = .DECLARATION;
+	result.kind = .DECLARATION;
 	result.name = declaration_name;
 	result.flags = declaration_flags;
 	result.program_export_name = program_export_name;
@@ -5458,7 +5458,7 @@ parse_procedure_body :: (parser: *Parser, header: *Parser_Procedure_Header, firs
 	}
 
 
-    body.block.owning_statement = body;
+	body.block.owning_statement = body;
 	header.body_or_null = body;
 	finish_node(parser, body, first);
 }
@@ -5830,7 +5830,7 @@ parse_declaration_directive :: (parser: *Parser, check_node_allocation := false)
 			}
 
 
-            result := parse_using_statement_after_keyword(parser, first, check_node_allocation);
+			result := parse_using_statement_after_keyword(parser, first, check_node_allocation);
 			if !result {
 				return null;
 			}
@@ -6250,7 +6250,7 @@ parse_binary :: (parser: *Parser, minimum_precedence: s32 = 1, check_node_alloca
 		diagnostic_count := parser.parsed.diagnostics.count;
 		next_precedence := precedence + xx !right_associative;
 
-        right := parse_value_expression(parser, next_precedence, check_node_allocation);
+		right := parse_value_expression(parser, next_precedence, check_node_allocation);
 		if check_node_allocation && parser.checked_backing.failed {
 			return null;
 		}
@@ -6848,7 +6848,7 @@ parse_procedure_call :: (parser: *Parser, procedure: *Parser_Node, first: s64, c
 	}
 
 
-    result.kind = .PROCEDURE_CALL;
+	result.kind = .PROCEDURE_CALL;
 	result.procedure_expression = procedure;
 	result.arguments_unsorted = arguments;
 	result.context_modification = context_modification;
@@ -7009,7 +7009,7 @@ parse_primary :: (parser: *Parser, check_node_allocation := false) -> *Parser_No
 			}
 
 
-            header := parse_procedure_type_header(parser, true, check_node_allocation);
+			header := parse_procedure_type_header(parser, true, check_node_allocation);
 			if !header {
 				return null;
 			}
@@ -7105,7 +7105,7 @@ parse_primary :: (parser: *Parser, check_node_allocation := false) -> *Parser_No
 			directive_name := parser_peek(parser, 1);
 			if directive_name.type == .KEYWORD_IFX {
 				parser_eat(parser);
-                result := parse_if_statement(parser, null, true, check_node_allocation = check_node_allocation);
+				result := parse_if_statement(parser, null, true, check_node_allocation = check_node_allocation);
 				if !result {
 					return null;
 				}

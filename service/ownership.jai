@@ -136,12 +136,12 @@ owner_allocator :: (session: *Session) -> Allocator {
 	return .{proc = owned_allocate, data = *session.heap};
 }
 
-use_owner_memory :: (session: *Session) #expand {
+use_owner_memory :: (session: *Session, caller_scope := #scope_caller) #expand {
 	previous_allocator := context.allocator;
 	previous_output := context.cache_service_output_allocator;
 	context.cache_service_output_allocator = previous_allocator;
 	context.allocator = owner_allocator(session);
-	`defer {
+	defer,scope(caller_scope) {
 		context.allocator = previous_allocator;
 		context.cache_service_output_allocator = previous_output;
 	}

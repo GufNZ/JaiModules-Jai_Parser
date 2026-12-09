@@ -50,7 +50,7 @@ format_epoch_file :: (authority_namespace: []u8, epoch: u64, storage: *[]u8) -> 
 	}
 
 
-    count := framing + 2 * authority_namespace.count;
+	count := framing + 2 * authority_namespace.count;
 	text: []u8;
 	if storage {
 		if count > storage.count {

@@ -10,6 +10,8 @@ usage() {
 		'--analysis-ticket'																								\
 		' or --batch-pool:     only the focused worker configuration.'													\
 		'--repeat=N:           run each compiled configuration N times (1..30; default 1).'								\
+		'--jobs=N:             run up to N standalone configurations concurrently (1..32; default 1).'					\
+		'                      Parallel runs require Bash 5.1+ and retain output under .build/test_runs.'				\
 		'--timeout=N:          execution timeout in seconds (0 disables; default 240 for service modes, otherwise 0).'	\
 		'--summary:            show pass/error summaries and retain full logs under .build/test_runs.'					\
 		'--expect-summaries=N: require exactly N analysis summaries with --analysis-ticket.'							\
@@ -26,6 +28,7 @@ dry_run=false
 checks_only=false
 suite=all
 repeat=1
+jobs=1
 timeout_seconds=auto
 summary=false
 expected_summaries=0
@@ -37,6 +40,7 @@ for argument in "$@"; do
 		--batch-pool)			suite=batch-pool;;
 		--query-operation)		suite=query-operation;;
 		--repeat=*)				repeat=${argument#*=};;
+		--jobs=*)				jobs=${argument#*=};;
 		--timeout=*)			timeout_seconds=${argument#*=};;
 		--summary)				summary=true;;
 		--expect-summaries=*)	expected_summaries=${argument#*=};;
@@ -50,6 +54,11 @@ done
 
 if [[ ! $repeat =~ ^([1-9]|[12][0-9]|30)$ ]]; then
 	printf '\e[91m%s\e[0m\n' '--repeat must be an integer from 1 to 30.' >&2
+	exit 2
+fi
+
+if [[ ! $jobs =~ ^([1-9]|[12][0-9]|3[012])$ ]]; then
+	printf '\e[91m%s\e[0m\n' '--jobs must be an integer from 1 to 32.' >&2
 	exit 2
 fi
 
@@ -116,14 +125,32 @@ if [[ $dry_run == false && $timeout_seconds != 0 ]] && ! command -v timeout >/de
 	exit 127
 fi
 
+parallel=false
+if [[ $dry_run == false ]] && (( jobs > 1 )); then
+	if (( BASH_VERSINFO[0] < 5 || BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] < 1 )); then
+		printf '\e[91m%s\e[0m\n' '--jobs greater than 1 requires Bash 5.1 or later.' >&2
+		exit 2
+	fi
+	parallel=true
+fi
+
 log_dir=
-if [[ $dry_run == false && $summary == true ]]; then
+if [[ $dry_run == false && ( $summary == true || $parallel == true ) ]]; then
 	mkdir -p .build/test_runs || exit 1
 	log_dir=$(mktemp -d .build/test_runs/run.XXXXXX) || exit 1
 fi
 
-trap 'exit 130' INT
-trap 'exit 143' TERM
+declare -A active_jobs=()
+stop_runner() {
+	local status=$1 pid
+	trap '' INT TERM
+	for pid in "${!active_jobs[@]}"; do
+		wait "$pid" || :
+	done
+	exit "$status"
+}
+trap 'stop_runner 130' INT
+trap 'stop_runner 143' TERM
 case "$(uname -s)" in
 	CYGWIN*|MINGW*|MSYS*) executable_suffix=.exe ;;
 	*) executable_suffix= ;;
@@ -172,7 +199,7 @@ execute_command() {
 	if [[ $log_dir ]]; then
 		destination=$log
 	fi
-	if [[ $summary == true || $expected != 0 || $require_pass == true ]]; then
+	if [[ $log_dir || $expected != 0 || $require_pass == true ]]; then
 		"$@" 2>&1 | tee "$destination" | awk -v require_pass="$require_pass" -v expected="$expected" -v concise="$summary" '
 			{
 				line = $0;
@@ -221,6 +248,7 @@ execute_command() {
 
 run_test() {
 	local target=$1 selected_backend=$2 variant=${3:-default}
+	local output_dir=${4:-}
 	local label="$target ($selected_backend, $variant)" status build_key attempt require_pass=false expected=0
 	local log_prefix="${log_dir:+$log_dir/}$target.$selected_backend.$variant"
 	local -a build=("$compiler" "$target.jai")
@@ -229,6 +257,11 @@ run_test() {
 		build+=(-x64)
 	else
 		build+=(-o -llvm)
+	fi
+	if [[ $output_dir ]]; then
+		local executable="${log_dir##*/}.$target.$selected_backend.$variant"
+		build+=(-output_path "$output_dir" -exe "$executable")
+		run=("./$output_dir/$executable$executable_suffix")
 	fi
 
 	case "$variant" in
@@ -286,19 +319,75 @@ run_test() {
 	done
 }
 
+reap_test() {
+	local pid= status=0 output_dir
+	wait -n -p pid "${!active_jobs[@]}" 2>/dev/null || status=$?
+	if [[ ! ${pid:-} ]]; then
+		# Bash may already have reaped a fast job; its status remains available by PID.
+		for pid in "${!active_jobs[@]}"; do break; done
+		status=0
+		wait "$pid" || status=$?
+	fi
+	output_dir=${active_jobs[$pid]}
+	unset 'active_jobs[$pid]'
+	cat -- "$output_dir/console.log" || failures+=("Could not read $output_dir/console.log")
+	if [[ -s $output_dir/failures.log ]]; then
+		local failure
+		while IFS= read -r failure; do
+			failures+=("$failure")
+		done < "$output_dir/failures.log"
+	elif (( status )); then
+		failures+=("${output_dir##*/}: job exited $status")
+	fi
+}
+
+schedule_test() {
+	if [[ $parallel == false ]]; then
+		run_test "$@"
+		return
+	fi
+
+
+	local output_dir="$log_dir/$1.$2.${3:-default}"
+	if ! mkdir -- "$output_dir"; then
+		configurations=$((configurations + 1))
+		failures+=("Could not create $output_dir")
+		return
+	fi
+
+
+	(
+		failures=()
+		run_test "$1" "$2" "${3:-default}" "$output_dir"
+		if (( ${#failures[@]} )); then
+			printf '%s\n' "${failures[@]}" > "$output_dir/failures.log"
+			exit 1
+		fi
+	) > "$output_dir/console.log" 2>&1 &
+	active_jobs[$!]=$output_dir
+	configurations=$((configurations + 1))
+	if (( ${#active_jobs[@]} >= jobs )); then
+		reap_test
+	fi
+}
+
 run_selected_tests() {
 	for selected_backend in "${backends[@]}"; do
 		for target in "${tests[@]}"; do
 			if [[ $suite == analysis-ticket || $suite == batch-pool || $suite == query-operation ]]; then
-				run_test "$target" "$selected_backend" "$suite"
+				schedule_test "$target" "$selected_backend" "$suite"
 			else
-				run_test "$target" "$selected_backend"
+				schedule_test "$target" "$selected_backend"
 			fi
 		done
 
 		if [[ $suite == all || $suite == service ]]; then
-			run_test service_traces_test "$selected_backend" real-worker
+			schedule_test service_traces_test "$selected_backend" real-worker
 		fi
+	done
+
+	while (( ${#active_jobs[@]} )); do
+		reap_test
 	done
 
 	if [[ $suite == all ]]; then

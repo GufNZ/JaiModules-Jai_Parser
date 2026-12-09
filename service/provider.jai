@@ -670,7 +670,7 @@ register_contexts :: (model: *Provider_Model, registrations: []Context_Registrat
 	defer free(admitted.data);
 
 	for registrations {
-        failure, context_value := validate_context_registration(it.identity, it.descriptor);
+		failure, context_value := validate_context_registration(it.identity, it.descriptor);
 		duplicate := has_context(model, context_value.identity);
 		for previous: 0..it_index - 1 {
 			duplicate ||= bytes_equal(admitted[previous].identity, context_value.identity);

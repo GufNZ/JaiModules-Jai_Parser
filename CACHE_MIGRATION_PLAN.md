@@ -627,7 +627,177 @@ Exit: user decision recorded.
 							- [x] Qualify `SET_OVERLAY` revision-list backing denials on initial preparation and after receipt-driven registration or operation capacity changes, with paired held-gate controls.
 							- [x] Qualify the same initial and receipt-retry revision-list backing denials for `EDIT_OVERLAY` and `OBSERVE_DISK`, with paired held-gate controls for both capacity changes.
 							Both gate variants reach the targeted allocation and verify no ticket, provider publication, identity advance or retained admission charge.
-							- [ ] Map the existing checked rejection paths to both callback orderings and trace-local negative controls: provider construction/transfer, source admission, analysis admission, identities, results, candidate/task backing and queue backing.
+							- [x] Map the existing checked rejection paths to both callback orderings and trace-local negative controls: provider construction/transfer, source admission, analysis admission, identities, results, candidate/task backing and queue backing.
+								- [x] Provider construction/transfer: [`test_source_registration_failure_control`](examples/service_worker_test.jai#L10998) pairs failed provider backing with retry-disabled traces and checks exact partial frees.
+								[`test_source_batch_storage_admission`](examples/service_worker_test.jai#L6703) pairs transfer revalidation with a wrong-precedence control; [`test_source_batch_pool_cleanup`](examples/service_worker_test.jai#L8841) pairs direct/blocking exact frees with suppressed callbacks.
+								- [x] Source admission: [`test_source_registration_failure_control`](examples/service_worker_test.jai#L10998) pairs open- and held-gate probes, retry-enabled and retry-disabled traces, and direct/separate-thread revalidation at exact partial frees.
+								The detailed boundary and winner matrix follows below.
+								- [x] Analysis admission: [`test_analysis_ticket_backing_interleavings`](examples/service_worker_test.jai#L12859) covers failure and callback winners; [`test_analysis_world_cleanup`](examples/service_worker_test.jai#L12061) pairs direct/blocking cross-stage frees with suppressed-callback and held-heap controls.
+								- [x] Identities: [`test_terminal_query_identity_interleavings`](examples/service_worker_test.jai#L13958) covers direct/blocking operation identity rejection and winner revalidation without consuming a rejected token.
+								[`test_query_operation_backing`](examples/service_worker_test.jai#L16255) pairs exact partial identity frees with suppressed-callback and held-heap controls; source revision-identity receipt retries and exact-free controls are mapped in the source revision-identity qualification below.
+								- [x] Results: [`test_immediate_result_interleavings`](examples/service_worker_test.jai#L15486) and [`test_immediate_result_failure_control`](examples/service_worker_test.jai#L15665) pair immediate result rejection with stale-delivery and forbidden-retry controls.
+								[`test_query_result_backing`](examples/service_worker_test.jai#L17260) covers asynchronous object/identity denial and direct/blocking publication winners with publication controls.
+								- [x] Candidate/task backing: [`test_source_candidate_task_backing`](examples/service_worker_test.jai#L5437) pairs allocation ordinals with held-gate checks; [`test_analysis_candidate_cleanup`](examples/service_worker_test.jai#L12390) and [`test_query_task_key_new_task`](examples/service_worker_test.jai#L16765) pair direct/blocking rejection, retry or non-adoption frees with suppressed-callback and held-heap controls.
+								- [x] Queue backing: [`test_query_task_key_new_task`](examples/service_worker_test.jai#L16765) covers task/ready array rejection, replacement and capacity-loss retry with direct/blocking exact-free probes and suppressed-callback/held-heap controls.
+								[`test_waiter_completion_backing`](examples/service_worker_test.jai#L17663) separately checks completion reservation failure, capacity retry and allocation-free fanout.
+								- [x] Qualify first- and second-event document-state backing denials on `SET_OVERLAY`, `EDIT_OVERLAY`, and `OBSERVE_DISK`, with held-gate controls and no partial publication.
+								- [x] Qualify initial and receipt-retry document-state backing denials on all three routes, with held-gate controls for both registration and operation capacity changes.
+								- [x] Qualify the batch-wide document-state list reservation denial in single- and two-event `SET_OVERLAY` batches, with held-gate controls and no partial publication.
+								- [x] Qualify initial and receipt-retry document-state list reservation denials for single-event `SET_OVERLAY`, `EDIT_OVERLAY`, and `OBSERVE_DISK`, with held-gate controls for both registration and operation capacity changes.
+								- [x] Qualify initial batch reference-list reservation denial for single- and two-event `SET_OVERLAY` and single-event `OBSERVE_DISK`, with held-gate controls.
+								- [x] Qualify initial and receipt-retry reference-list denial for single-event `SET_OVERLAY`, `EDIT_OVERLAY`, and `OBSERVE_DISK`, with held-gate controls for both registration and operation capacity changes.
+								- [x] Qualify initial path-copy denial in single- and two-event `SET_OVERLAY` batches and at both allocation ordinals on the `OBSERVE_DISK` path-error route, with held-gate controls.
+								- [x] Qualify initial and receipt-retry valid-path copy denial for single-event `SET_OVERLAY`, `EDIT_OVERLAY`, and `OBSERVE_DISK`, with held-gate controls for both registration and operation capacity changes.
+								- [x] Qualify initial context-list reservation denial for two-event `SET_OVERLAY`, `EDIT_OVERLAY`, and `OBSERVE_DISK` batches that add a document, with held-gate controls.
+								- [x] Qualify context-list reservation denial before receipt allocation and after retry for the same batches, with held-gate controls for both registration and operation capacity changes.
+								- [x] Qualify initial edit-buffer denial for one edit and both allocation ordinals for sequential edits on `EDIT_OVERLAY`, with held-gate controls.
+								- [x] Qualify every edit-buffer denial ordinal before receipt allocation and after retry for single and sequential edits, with held-gate controls for both registration and operation capacity changes.
+								- [x] Qualify initial event-metadata backing denial at every allocation ordinal for single-event `SET_OVERLAY`, `EDIT_OVERLAY`, and `OBSERVE_DISK` and two-event `SET_OVERLAY`, with held-gate controls.
+								- [x] Qualify every event-metadata denial ordinal before receipt allocation and after retry in single- and later-event cases on all three routes, with held-gate controls for both registration and operation capacity changes.
+								- [x] Qualify both initial commit backing denials in two-event batches adding a document on all three routes, with held-gate controls.
+								- [x] Qualify both commit backing denials before receipt allocation and after retry in the same batches and in a single-event `SET_OVERLAY` that adds a document, with held-gate controls for both capacity changes.
+								- [x] Qualify initial frontier backing denial in one- and two-event batches on `SET_OVERLAY`, `EDIT_OVERLAY`, and `OBSERVE_DISK`, with held-gate controls.
+								The exhausted frontier case verifies zero allocation-hook calls.
+								- [x] Qualify frontier backing denial before receipt allocation and after retry for both registration and operation capacity changes, with held-gate controls.
+								Cover one- and two-event batches on all three routes and a single-event `SET_OVERLAY` that adds a document.
+								- [x] Qualify initial pool-root denial for `SET_OVERLAY` across the three registration backing cases, with held-gate controls.
+								- [x] Qualify initial denial at both pool-block allocation ordinals for `SET_OVERLAY`, with held-gate controls.
+								- [x] Qualify both pool-block denial ordinals before receipt allocation and after retry for both registration and operation capacity changes, with held-gate controls.
+								- [x] Qualify pool-root denial before receipt and after receipt-driven registration and operation capacity changes, with held-gate controls.
+								- [x] Qualify initial registration backing denial at each reachable allocation ordinal, with held-gate controls.
+								- [x] Qualify all three initial source-update backing denials, with held-gate controls.
+								- [x] Qualify initial source operation-list backing denial at exhausted capacity, with held-gate controls.
+								- [x] Qualify initial source provider object denial, with held-gate controls.
+								- [x] Qualify both initial source provider array denials, with held-gate controls.
+								- [x] Qualify initial source provider state backing denial, with held-gate controls.
+								- [x] Qualify initial source provider revision backing denial, with held-gate controls.
+								- [x] Qualify initial pool-transfer backing denial at both allocation ordinals, with held-gate controls.
+								- [x] Qualify retry pool-transfer backing denial at both allocation ordinals after registration and operation capacity changes, with held-gate controls.
+								- [x] Qualify registration backing denial before receipt and after both capacity changes, with held-gate controls.
+								- [x] Qualify source operation-list backing denial before receipt and after the operation-capacity change, with held-gate controls.
+								- [x] Qualify source provider object denial before receipt and after both capacity changes, with held-gate controls.
+								- [x] Qualify both source provider array denials before receipt and after both capacity changes, with held-gate controls.
+								- [x] Qualify source provider state backing denial before receipt and after both capacity changes, with held-gate controls.
+								- [x] Qualify source provider revision backing denial at both allocation ordinals per attempt, before receipt and after both capacity changes, with held-gate controls.
+								- [x] Qualify source-update backing across both receipt capacity changes and explicit failed-preparation retry, with held-gate controls.
+								Deny each initial allocation before receipt.
+								With no denial, both capacity changes reuse the three prepared allocations.
+								Explicit failed-preparation retry instead allocates fresh backing and publishes.
+								- [x] Qualify fresh registration backing and publication after failed preparation, with held-gate controls.
+								- [x] Qualify fresh source operation-list backing and publication after failed preparation, with held-gate controls.
+								- [x] Qualify fresh source provider object backing and publication after failed preparation, with held-gate controls.
+								- [x] Qualify fresh source provider array backing and publication after failed preparation, with held-gate controls.
+								- [x] Qualify fresh source provider state backing and publication after failed preparation, with held-gate controls.
+								- [x] Qualify fresh source provider revision backing and publication after failed preparation, with held-gate controls.
+								- [x] Qualify fresh source batch pool-root backing and publication after failed preparation, with held-gate controls.
+								- [x] Pair source-update failed-preparation retry with a trace that forbids another allocation when retry is disabled.
+								- [x] Pair registration failed-preparation retry with the retry-disabled trace.
+								- [x] Pair source operation-list failed-preparation retry with the retry-disabled trace.
+								- [x] Pair source provider object failed-preparation retry with the retry-disabled trace.
+								- [x] Pair source provider array failed-preparation retry with the retry-disabled trace.
+								- [x] Pair source provider state failed-preparation retry with the retry-disabled trace.
+								- [x] Pair source provider revision failed-preparation retry with the retry-disabled trace.
+								- [x] Pair source batch pool-root failed-preparation retry with the retry-disabled trace.
+								At every covered denial ordinal, both gate variants require `ADMISSION_DENIED` / `RESOURCE_EXHAUSTED`, no ticket or returned frontier, and no further allocation at that boundary when retry is disabled.
+								The paired retry-enabled trace allocates fresh backing and publishes.
+								Both Windows backends pass.
+								- [x] Verify source-update partial blocks are freed before the first retry allocation.
+								- [x] Verify registration partial blocks are freed before the first retry allocation.
+								- [x] Verify source operation-list denial leaves no block to free before retry.
+								- [x] Verify source provider object denial leaves no block to free before retry.
+								- [x] Verify source provider array partial blocks are freed before the first retry allocation.
+								- [x] Verify source provider state denial leaves no block to free before retry.
+								- [x] Verify source provider revision partial blocks are freed before the first retry allocation.
+								- [x] Verify source batch pool-root denial leaves no block to free before retry.
+								The allocator ledger follows exact blocks, not aggregate heap charges.
+								At each covered denial ordinal, previous blocks are still live at denial and are freed before the first retry callback, or before submission returns when retry is disabled.
+								Both gate variants pass on Windows x64 and optimised LLVM.
+								- [x] Observe session-gate progress at exact source-update partial frees.
+								- [x] Detect a deliberately held session gate at the same source-update frees.
+								- [x] Observe the active source call pin at the same source-update frees.
+								- [x] Verify source-update call-pin release after submission returns.
+								- [x] Observe session-gate progress at exact registration partial frees.
+								- [x] Detect a deliberately held session gate at the same registration frees.
+								- [x] Observe the active source call pin at the same registration frees.
+								- [x] Verify registration call-pin release after submission returns.
+								- [x] Observe session-gate progress at exact provider-array partial frees.
+								- [x] Detect a deliberately held session gate at the same provider-array frees.
+								- [x] Observe the active source call pin at the same provider-array frees.
+								- [x] Verify provider-array call-pin release after submission returns.
+								- [x] Observe session-gate progress at exact provider-revision partial frees.
+								- [x] Detect a deliberately held session gate at the same provider-revision frees.
+								- [x] Observe the active source call pin at the same provider-revision frees.
+								- [x] Verify provider-revision call-pin release after submission returns.
+								The contender samples `call_pins` under the directory lock and tries the session gate before the allocator delegate frees each exact block.
+								All covered ordinals pass with retry enabled and disabled on Windows x64 and optimised LLVM.
+								First-allocation denials produce no free callback.
+								- [x] Qualify shutdown and exact-session retirement during source-update partial frees, with retry disabled and enabled (four cases).
+								- [x] Qualify both lifecycle changes during registration partial frees, with retry disabled and enabled (four cases).
+								- [x] Qualify both lifecycle changes during provider-array partial frees, with retry disabled and enabled (four cases).
+								- [x] Qualify both lifecycle changes during provider-revision partial frees, with retry disabled and enabled (four cases).
+								At every covered partial-denial ordinal, shutdown returns `SERVICE_CLOSED` and retirement returns `INVALID_HANDLE` for `.SESSION`, even when preparation retry is enabled.
+								Neither path issues a ticket, returns a frontier, or makes another backing allocation.
+								The outer call stays pinned through the lifecycle action and the replacement world remains readable after retirement reuses the handle slot.
+								Both Windows backends pass.
+								- [x] Qualify accepted-frontier changes during exact source-update partial frees, with direct and separate-thread callbacks and retry disabled and enabled (four cases).
+								- [x] Qualify the same frontier race during registration partial frees (four cases).
+								- [x] Qualify the same frontier race during provider-array partial frees (four cases).
+								- [x] Qualify the same frontier race during provider-revision partial frees (four cases).
+								At every covered partial-denial ordinal, the competing batch publishes, the stale batch returns `BASE_MISMATCH` scoped to `FRONTIER`, and the competing source remains the accepted overlay.
+								The stale batch returns no ticket or frontier and makes no further preparation allocation.
+								Both Windows backends pass.
+								- [x] Qualify frontier-change precedence against shutdown and retirement at source-update partial frees (eight cases).
+								- [x] Qualify the same combined races at registration partial frees (eight cases).
+								- [x] Qualify the same combined races at provider-array partial frees (eight cases).
+								- [x] Qualify the same combined races at provider-revision partial frees (eight cases).
+								At every covered partial-denial ordinal, a competing publication succeeds before shutdown or retirement in the exact free callback.
+								`SERVICE_CLOSED` or `.SESSION` `INVALID_HANDLE` takes precedence over `BASE_MISMATCH`.
+								The outer batch never retries or publishes, even with retry enabled.
+								Direct and separate-thread callbacks pass on Windows x64 and optimised LLVM.
+								- [x] Qualify frontier-preserving registration and operation capacity growth during source-update partial frees (eight cases).
+								- [x] Qualify the same capacity races during registration partial frees (eight cases).
+								- [x] Qualify the same capacity races during provider-array partial frees (eight cases).
+								- [x] Qualify the same capacity races during provider-revision partial frees (eight cases).
+								Retained worlds and published analysis tickets stay valid after the outer submission, and neither competitor advances the accepted frontier.
+								With retry enabled, the outer batch publishes; registration retry allocates only the backing not already supplied by the competitor.
+								With retry disabled, the outer batch still returns `RESOURCE_EXHAUSTED` without issuing a ticket.
+								Direct and separate-thread callbacks pass on Windows x64 and optimised LLVM.
+								- [x] Qualify live-handle and in-flight operation quota exhaustion during source-update partial frees (eight cases).
+								- [x] Qualify the same quota races during registration partial frees (eight cases).
+								- [x] Qualify the same quota races during provider-array partial frees (eight cases).
+								- [x] Qualify the same quota races during provider-revision partial frees (eight cases).
+								With retry enabled, quota revalidation returns `ADMISSION_DENIED` / `LIMIT` for the saturated quota before another backing allocation.
+								With retry disabled, `RESOURCE_EXHAUSTED` wins.
+								Neither path issues a ticket, returns or advances the frontier, or changes the live and reserved charges for the tested quota.
+								Direct and separate-thread callbacks pass on Windows x64 and optimised LLVM.
+								- [x] Qualify live-handle and in-flight operation quota recovery during source-update partial frees (eight cases).
+								- [x] Qualify the same quota recovery during registration partial frees (eight cases).
+								- [x] Qualify the same quota recovery during provider-array partial frees (eight cases).
+								- [x] Qualify the same quota recovery during provider-revision partial frees (eight cases).
+								The exact free callback observes saturation and restores the original limit before the outer submission revalidates.
+								With retry enabled, the batch prepares fresh backing and publishes.
+								With retry disabled, it returns `RESOURCE_EXHAUSTED` without changing the frontier or the tested quota charges.
+								Direct and separate-thread callbacks pass on Windows x64 and optimised LLVM.
+								- [x] Qualify frontier precedence over live-handle and in-flight operation quota saturation during source-update partial frees (eight cases).
+								- [x] Qualify the same frontier and quota races during registration partial frees (eight cases).
+								- [x] Qualify the same frontier and quota races during provider-array partial frees (eight cases).
+								- [x] Qualify the same frontier and quota races during provider-revision partial frees (eight cases).
+								The competing source publishes before the exact free callback saturates quota.
+								The outer batch returns `BASE_MISMATCH` for `FRONTIER` with retry enabled or disabled, without another allocation or a ticket.
+								The competing overlay remains accepted, and quota stays saturated until the fixture restores its limit after submission.
+								Both callback modes pass on Windows x64 and optimised LLVM.
+								- [x] Qualify shutdown and exact-session retirement precedence over live-handle and in-flight operation quota saturation during source-update partial frees (eight cases).
+								- [x] Qualify the same lifecycle and quota races during registration partial frees (eight cases).
+								- [x] Qualify the same lifecycle and quota races during provider-array partial frees (eight cases).
+								- [x] Qualify the same lifecycle and quota races during provider-revision partial frees (eight cases).
+								The exact free callback shuts down or retires the session, then saturates quota before the outer batch revalidates.
+								With retry enabled, `SERVICE_CLOSED` or `.SESSION` `INVALID_HANDLE` wins; the outer batch neither allocates again nor issues a ticket or frontier.
+								Retirement leaves the replacement world readable.
+								Both callback modes pass on Windows x64 and optimised LLVM.
+								- [x] Qualify three-way precedence when competing publication, shutdown or retirement, and quota saturation all occur during the same partial free.
+								The exact free callback publishes a competing frontier, shuts down or retires the session, then saturates live-handle or in-flight operation quota.
+								With retry enabled, `SERVICE_CLOSED` or `.SESSION` `INVALID_HANDLE` wins without more backing, a ticket or a returned frontier.
+								The recovered source passes 32 cases per Windows backend across four backing boundaries and both callback modes (`run.ILMZY5`).
 							Count missing cases per boundary, not one allocation site per test variant.
 						The source audit found no confirmed unchecked production allocation among the direct service allocator calls.
 						Checked parser growth, reserved registration appends, compile-time builders, and test-only or uncalled coordinator helpers are not new sites.

@@ -5085,7 +5085,7 @@ check_stopped :: (session: *Session) {
 		|| session.cleanup_pins
 		|| session.retired_world_head
 		|| session.retired_output_head
-        || session.retired_source_head
+		|| session.retired_source_head
 		|| session.retired_operations
 		|| session.retired_results
 	) {

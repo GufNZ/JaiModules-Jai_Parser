@@ -53,28 +53,32 @@ release_fixture_temporary_storage :: (storage: *Temporary_Storage, previous_stor
 	context.temporary_storage = previous_storage;
 }
 
-auto_release_fixture_temp :: () #expand {
+auto_release_fixture_temp :: (caller_scope := #scope_caller) #expand {
 	previous_temporary_storage := context.temporary_storage;
-	`fixture_temporaries: Fixture_Temporary_Storage;
+	fixture_temporaries: Fixture_Temporary_Storage;
 	initialize_fixture_temporary_storage(*fixture_temporaries);
 	context.temporary_storage = *fixture_temporaries.storage;
-	`defer release_fixture_temporary_storage(*fixture_temporaries.storage, previous_temporary_storage);
+	defer,scope(caller_scope) release_fixture_temporary_storage(*fixture_temporaries.storage, previous_temporary_storage);
 }
 
-push_fixture_allocator :: () #expand {
+push_fixture_allocator :: (caller_scope := #scope_caller) -> Scope #expand {
 	previous_temporary_storage := context.temporary_storage;
-	`fixture_temporaries: Fixture_Temporary_Storage;
+	fixture_temporaries: Fixture_Temporary_Storage;
 	initialize_fixture_temporary_storage(*fixture_temporaries);
 	context.temporary_storage = *fixture_temporaries.storage;
-	`defer release_fixture_temporary_storage(*fixture_temporaries.storage, previous_temporary_storage);
+	defer,scope(caller_scope) release_fixture_temporary_storage(*fixture_temporaries.storage, previous_temporary_storage);
 
-	`fixture_storage: Pool;
+	fixture_storage: Pool;
 	set_allocators(*fixture_storage);
-	`defer release(*fixture_storage);
+	defer,scope(caller_scope) release(*fixture_storage);
 
 	original_allocator := context.allocator;
 	context.allocator = .{proc = pool_allocator_proc, data = *fixture_storage};
-	`defer context.allocator = original_allocator;
+	defer,scope(caller_scope) context.allocator = original_allocator;
+
+	bindings :: #scope_make(null);
+	#scope_bind(bindings)(fixture_temporaries);
+	return,macro_constant bindings;
 }
 
 procedure_syntax_flags :: (flags: type_of(Code_Procedure_Header.procedure_flags)) -> type_of(Code_Procedure_Header.procedure_flags) {
@@ -629,7 +633,7 @@ test_fixture_temporary_reset :: () {
 	}
 
 	{
-		push_fixture_allocator();
+		using push_fixture_allocator();
 		assert(context.temporary_storage != outer_storage);
 		bytes := talloc(fixture_temporaries.buffer.count + 1);
 		assert(bytes != null);
@@ -908,7 +912,7 @@ assert_invalid_expression_compiler_message :: (source: string, expected_message:
 	code := tprint(
 		#string JAI
 main :: () {
-    value := %;
+	value := %;
 }
 JAI,
 		source
@@ -947,7 +951,7 @@ assert_asm_semantic_error :: (instruction: string, expected_message: string) {
 	source := tprint(
 		#string JAI
 main :: () {
-    #asm { % }
+	#asm { % }
 }
 JAI,
 		instruction
@@ -3873,7 +3877,7 @@ test_syntax_fixtures :: () {
 	assert_statement_matches_code(
 		#string JAI
 if fruit == {
-    // no cases
+	// no cases
 }
 JAI,
 		#code {
