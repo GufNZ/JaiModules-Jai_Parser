@@ -3506,6 +3506,7 @@ Directory_Allocation :: struct {
 	opened: [..]Service.Handle(.SESSION);
 	deny_after_callback: bool;
 	allocation_size: s64;
+	allocation_ordinal: s64;
 }
 
 directory_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {
@@ -3519,7 +3520,10 @@ directory_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memor
 		}
 
 
-		if probe.armed && (!probe.allocation_size || size == probe.allocation_size) {
+		if (probe.armed
+			&& (!probe.allocation_size || size == probe.allocation_size)
+			&& (!probe.allocation_ordinal || probe.attempts == probe.allocation_ordinal)
+		) {
 			probe.armed = false;
 			push_allocator(context.default_allocator);
 
@@ -3573,7 +3577,7 @@ directory_allocation_job :: (thread: *Thread) -> s64 {
 	return 0;
 }
 
-test_session_record_allocation_interleavings :: (worker_scratch := false) {
+test_session_record_allocation_interleavings :: (worker_scratch := false, private_allocation_at: s64 = 0) {
 	for bool.[false, true] {
 		direct := it;
 		for bool.[false, true] {
@@ -3592,9 +3596,10 @@ test_session_record_allocation_interleavings :: (worker_scratch := false) {
 				retire = retiring,
 				open_count = 1,
 				deny_after_callback = denied,
-				allocation_size = ifx worker_scratch
-					then 32768 + size_of(Service.Owned_Allocation)
+				allocation_size = ifx private_allocation_at then 0
+					else ifx worker_scratch then 32768 + size_of(Service.Owned_Allocation)
 					else size_of(Service.Session),
+				allocation_ordinal = private_allocation_at,
 			};
 
 			caller := Allocation_Ledger.{delegate = context.default_allocator};
@@ -3607,6 +3612,7 @@ test_session_record_allocation_interleavings :: (worker_scratch := false) {
 			assert(probe.opened[0].owner_token == first_token + 1);
 			if denied {
 				assert(probe.failures == 1 && !opened.session.owner_token);
+				assert(!opened.description.session_identity.count);
 				assert(error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED);
 				assert(service.sessions.count == 1);
 			} else {
@@ -3629,7 +3635,7 @@ test_session_record_allocation_interleavings :: (worker_scratch := false) {
 		}
 	}
 
-	print("X3 session allocation reentry and denial (worker scratch = %) \e[92mPASS\e[0m\n", worker_scratch);
+	print("X3 session allocation reentry and denial (worker scratch = %, ordinal = %) \e[92mPASS\e[0m\n", worker_scratch, private_allocation_at);
 }
 
 test_directory_allocation_interleavings :: (direct := false) {
@@ -13083,9 +13089,17 @@ test_analysis_ticket_backing_failures :: (
 				}
 			);
 
+			hold_publication := new_world && !receipt && fail_at > allocations;
+			if hold_publication {
+				Service.arm_pause(session, .SELECTED);
+			}
+
 			ok, accepted, error := Service.request_analysis(fixture.host.service, fixture.host.session, request,, allocator);
 			expected_allocations := ifx receipt then 5 + xx paired else min(fail_at, allocations);
 			assert(ok == (!receipt && fail_at > allocations) && probe.allocations == expected_allocations);
+			if hold_publication {
+				assert(Service.await_pause(session, .SELECTED));
+			}
 			before_output := update && !ok || combined && fail_at <= 5 + xx paired;
 			assert(output_probe.allocations == (ifx before_output then 0 else 1));
 			if allocations {
@@ -13203,6 +13217,10 @@ test_analysis_ticket_backing_failures :: (
 						}
 					}
 				);
+
+				if hold_publication {
+					Service.resume_pause(session, .SELECTED);
+				}
 
 				observation := await(fixture, accepted.ticket);
 				assert(observation.update.kind == .PUBLISHED);
@@ -25697,6 +25715,9 @@ main :: () {
 		test_directory_allocation_failures();
 		test_session_record_allocation_interleavings();
 		test_session_record_allocation_interleavings(worker_scratch = true);
+		   for 2..8 {
+			   test_session_record_allocation_interleavings(private_allocation_at = it);
+		   }
 		test_directory_allocation_interleavings();
 		test_directory_allocation_interleavings(direct = true);
 		test_source_receipt_failures();

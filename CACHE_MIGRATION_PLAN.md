@@ -602,6 +602,10 @@ Exit: user decision recorded.
 							- [x] Inject native compute and reaper initialisation denial after reserving both scratch regions; reaper denial exercises rollback of the already-created compute worker.
 							Both failures consume the issued token without publishing a session or description and leave zero final caller and owner ledger entries.
 							Windows x64 (`run.UZfUD5`), optimised LLVM (`run.mugVFU`) and static checks passed.
+							- [x] Sweep private-open delegate allocation ordinals two through eight for session identity, workspace and initial provider construction.
+							Each ordinal permits direct and blocking directory retirement/reopen before success or denial, with no prematurely visible session, no token reuse and zero final caller and owner ledger entries.
+							A `.SELECTED` barrier holds successful new-world analysis work during its exact admission assertions, preventing publication from changing the world count underneath the test.
+							Windows x64 (`run.4ibu8T`), optimised LLVM (`run.UJ4f1g`) and static checks passed.
 							- [x] Qualify the first source candidate-capture allocation with a held-session-gate negative control in the existing ordinal-denial, direct and blocking callback fixture.
 							- [x] Qualify all three source candidate-world backing allocation ordinals with paired normal and held-session-gate callbacks.
 							Both variants reject through `submit_source_batch` and check unpublished state and rollback of any earlier backing.
