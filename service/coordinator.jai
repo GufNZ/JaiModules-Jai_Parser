@@ -983,11 +983,13 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 						return false, .{}, .{code = .BASE_MISMATCH, scope = .FRONTIER};
 					}
 
+
 					if session.faults.prefer_failed_source_preparation {
 						return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
 					}
 				}
 			}
+
 
 			if !validate_session(session, handle) {
 				return false, .{}, stale(.SESSION);
@@ -1067,10 +1069,12 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 					return false, .{}, .{code = .BASE_MISMATCH, scope = .FRONTIER};
 				}
 
+
 				if !prepared && session.faults.prefer_failed_source_preparation {
 					return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
 				}
 			}
+
 
 			current := validate_session(session, handle);
 			#if TEST_HOOKS {
@@ -1157,10 +1161,12 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 					return false, .{}, .{code = .BASE_MISMATCH, scope = .FRONTIER};
 				}
 
+
 				if !prepared && session.faults.prefer_failed_source_preparation {
 					return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
 				}
 			}
+
 
 			current := validate_session(session, handle);
 			#if TEST_HOOKS {
@@ -1206,6 +1212,7 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 		}
 	}
 
+
 	return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
 }
 
@@ -1234,10 +1241,12 @@ prepare_source_ticket_registration :: (session: *Session, handle: Handle(.SESSIO
 				return false, .{code = .BASE_MISMATCH, scope = .FRONTIER};
 			}
 
+
 			if !prepared && session.faults.prefer_failed_source_preparation {
 				return false, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
 			}
 		}
+
 
 		current := validate_session(session, handle);
 		#if TEST_HOOKS {
@@ -2568,6 +2577,14 @@ wait :: (service: *Service, handle: Handle($K), deadline: Deadline) -> (ok: bool
 			}
 
 
+			#if TEST_HOOKS {
+				pause := *session.pauses[Test_Boundary.WAIT_SLEEP];
+				if pause.enabled {
+					pause.enabled = false;
+					signal(*pause.arrived);
+				}
+			}
+
 			wait_changed(session, deadline.nanoseconds - now);
 		} else {
 			if session.now >= deadline.nanoseconds {
@@ -3411,6 +3428,7 @@ Delivery :: enum u8 {
 		PUBLICATION;
 		QUERY_RESULT;
 		WAIT_ARMING;
+		WAIT_SLEEP;
 	}
 
 	Test_Pause :: struct {
@@ -3565,7 +3583,7 @@ Delivery :: enum u8 {
 		retry_failed_source_registration: bool;
 		// Prefer rejected registration, source-update or provider array/revision backing over post-cleanup revalidation:
 		prefer_failed_source_preparation: bool;
-		prefer_stale_source_frontier: bool;
+		prefer_stale_source_frontier: bool;//FIXME: document this
 
 		// == Ticket waiter observation backing ==
 		// Private update observation bytes prepared before ticket waiter admission; allocation and interleaving tests:

@@ -936,7 +936,9 @@ test_registration_and_wait :: () {
 				Service.free_observation(*observation);
 				Service.resume_pause(fixture.session, .WAIT_ARMING);
 			} else {
+				Service.arm_pause(fixture.session, .WAIT_SLEEP);
 				Service.resume_pause(fixture.session, .WAIT_ARMING);
+				assert(Service.await_pause(fixture.session, .WAIT_SLEEP));
 				Service.resume_pause(fixture.session, .PUBLICATION);
 			}
 

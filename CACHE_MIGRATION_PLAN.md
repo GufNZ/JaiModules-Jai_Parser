@@ -362,6 +362,7 @@ Exit: user decision recorded.
 	Barriers, fault controls and aggregate test allocation counters are absent from normal imports.
 	- [ ] Complete X1-X8 qualification ([examples/service_worker_test.jai](examples/service_worker_test.jai)).
 		- [x] X1: completion before registration, during wait arming and after arming; exact authored source result and retirement revalidation.
+		`test_registration_and_wait` now attains `.WAIT_SLEEP` under the session gate before allowing `.PUBLICATION`; publication cannot take the gate until the native condition wait releases it (`run.2Bl2ww`).
 		- [x] X2: shared current-world caller cancellation versus completion in both winning orders; independent survivor and exactly two completion records.
 		Real-worker T7 also checks obsolete-world cancellation and late delivery.
 		- [x] X3: release while waiting, immediate slot reuse, stale generation waking with `INVALID_HANDLE`, and stale lookup after final owner removal.
@@ -2609,6 +2610,10 @@ Exit: user decision recorded.
 	The Windows-mounted checkout reported `EPOCH_UNAVAILABLE`; the Linux-local run does not establish the cause or qualify that mount or macOS.
 	- [ ] Close C3/C5 evidence only after the remaining allocation/admission and X-trace requirements above pass.
 		- [ ] Complete the remaining X1-X8 admission and callback-ordering qualifications above before claiming C3/C5 closure.
+		- [x] Record the exercised ownership and publication obligations for `C3`: `T5` verifies exact retained results after newer publication and rejects reused generations; `T6` and `T7` verify shared cancellation, duplicate or late delivery rejection, and exact surviving source; `V7` verifies caller input release; `X3` and `X8` verify retirement and final allocation accounting.
+		The store eviction and rehydration branches remain Phase 6 work.
+		- [x] Record the exercised outcome obligations for `C5`: `T1`, `T6`, `T7` and `V6` check syntax publication, cancellation, supersession and failed analysis without rolling back accepted source; `T8` checks explicit unsupported outcomes for `.SEMANTIC_QUERY` and `.COMPILER_EVALUATION`, no new service task, and continued exact syntax reads.
+		- [ ] Verify the no-compiler-child requirement for `C5` independently of `T8`'s task and queue counts.
 	- [x] Complete source-batch pool-root qualification with allocating/mutating cleanup reentry and discriminating held-heap controls.
 	Checked root allocation/default initialisation and ticket-backing failure atomicity pass in focused worker `- batch-pool` mode on x64 and optimised LLVM (2026-11-10).
 	Standalone provider, coordinator, default-import host and deterministic/native T1-T8/V1-V8 pass on both backends.
