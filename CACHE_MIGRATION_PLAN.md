@@ -758,6 +758,9 @@ Exit: user decision recorded.
 								The injected `RESOURCE_EXHAUSTED` replaces the exact normal winner without a further allocation, ticket or returned frontier.
 								Both traces retain the exact-free checks, the readable replacement world on retirement and the accepted competing overlay on frontier-only races.
 								Each Windows backend passes 80 normal and 80 injected cases (`run.ekUrPw`): 32 lifecycle-only, 16 frontier-only and 32 combined, all with both callback modes and retry enabled and disabled.
+								- [x] Pair combined lifecycle/frontier races with a frontier-first control at all four partial-free boundaries.
+								`prefer_stale_source_frontier` reports `BASE_MISMATCH` for `FRONTIER` before shutdown or retirement can win.
+								Both Windows backends pass 32 injected cases (`run.R3koWr`), covering both callback modes and retry settings without a new allocation, ticket or returned frontier.
 								- [x] Qualify frontier-preserving registration and operation capacity growth during source-update partial frees (eight cases).
 								- [x] Qualify the same capacity races during registration partial frees (eight cases).
 								- [x] Qualify the same capacity races during provider-array partial frees (eight cases).

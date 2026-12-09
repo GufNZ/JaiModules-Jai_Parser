@@ -979,6 +979,10 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 			if !prepared {
 				finish_source_update_backing(session, *backing);
 				#if TEST_HOOKS {
+					if session.faults.prefer_stale_source_frontier && !bytes_equal(batch.expected_frontier, session.provider.accepted_frontier) {
+						return false, .{}, .{code = .BASE_MISMATCH, scope = .FRONTIER};
+					}
+
 					if session.faults.prefer_failed_source_preparation {
 						return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
 					}
@@ -1059,6 +1063,10 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 		if !source_provider_arrays_ready(session, *provider_backing) {
 			prepared := prepare_source_provider_arrays(session, *provider_backing);
 			#if TEST_HOOKS {
+				if !prepared && session.faults.prefer_stale_source_frontier && !bytes_equal(batch.expected_frontier, session.provider.accepted_frontier) {
+					return false, .{}, .{code = .BASE_MISMATCH, scope = .FRONTIER};
+				}
+
 				if !prepared && session.faults.prefer_failed_source_preparation {
 					return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
 				}
@@ -1145,6 +1153,10 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 		if !source_provider_revisions_ready(session, *provider_backing) {
 			prepared := prepare_source_provider_revisions(session, *provider_backing);
 			#if TEST_HOOKS {
+				if !prepared && session.faults.prefer_stale_source_frontier && !bytes_equal(batch.expected_frontier, session.provider.accepted_frontier) {
+					return false, .{}, .{code = .BASE_MISMATCH, scope = .FRONTIER};
+				}
+
 				if !prepared && session.faults.prefer_failed_source_preparation {
 					return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
 				}
@@ -1218,6 +1230,10 @@ prepare_source_ticket_registration :: (session: *Session, handle: Handle(.SESSIO
 
 		prepared := prepare_registration_backing(session);
 		#if TEST_HOOKS {
+			if !prepared && session.faults.prefer_stale_source_frontier && !bytes_equal(frontier, session.provider.accepted_frontier) {
+				return false, .{code = .BASE_MISMATCH, scope = .FRONTIER};
+			}
+
 			if !prepared && session.faults.prefer_failed_source_preparation {
 				return false, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
 			}
@@ -3549,6 +3565,7 @@ Delivery :: enum u8 {
 		retry_failed_source_registration: bool;
 		// Prefer rejected registration, source-update or provider array/revision backing over post-cleanup revalidation:
 		prefer_failed_source_preparation: bool;
+		prefer_stale_source_frontier: bool;
 
 		// == Ticket waiter observation backing ==
 		// Private update observation bytes prepared before ticket waiter admission; allocation and interleaving tests:

@@ -11010,6 +11010,7 @@ test_source_registration_failure_control :: (
 	restore_quota := false,
 	late_quota: Output_Action = .NONE,
 	precedence_control := false,
+	frontier_control := false,
 	$gate_check := false,
 	$hold_gate := false
 ) {
@@ -11026,6 +11027,9 @@ test_source_registration_failure_control :: (
 		else Service.Limit_Name.LIVE_HANDLES;
 
 	assert(!restore_quota || quota_race && !advance_frontier);
+	assert(!frontier_control || advance_frontier && !precedence_control && (
+		cleanup_action == .REQUEST_SHUTDOWN || cleanup_action == .RETIRE_AND_REUSE_SESSION
+	));
 	assert(
 		!precedence_control
 		|| (
@@ -11109,6 +11113,7 @@ test_source_registration_failure_control :: (
 					fixture.session.faults.retry_failed_source_registration = retry;
 				}
 				fixture.session.faults.prefer_failed_source_preparation = precedence_control;
+				fixture.session.faults.prefer_stale_source_frontier = frontier_control;
 			}
 		);
 
@@ -11264,9 +11269,12 @@ test_source_registration_failure_control :: (
 					then error.code == .BASE_MISMATCH && error.scope == .FRONTIER
 					else error.code == .SERVICE_CLOSED;
 
-			assert(winner_matched == !precedence_control);
+			assert(winner_matched == !(precedence_control || frontier_control));
 			if precedence_control {
 				assert(error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED);
+			}
+			if frontier_control {
+				assert(error.code == .BASE_MISMATCH && error.scope == .FRONTIER);
 			}
 
 			if retired {
@@ -11331,6 +11339,7 @@ test_source_registration_failure_control :: (
 				fixture.session.faults.registration_allocation_data = null;
 				fixture.session.faults.retry_failed_source_registration = false;
 				fixture.session.faults.prefer_failed_source_preparation = false;
+				fixture.session.faults.prefer_stale_source_frontier = false;
 				fixture.session.faults.source_update_allocation_hook = null;
 				fixture.session.faults.source_update_allocation_data = null;
 				fixture.session.faults.retry_failed_source_update = false;
@@ -11402,7 +11411,7 @@ test_source_registration_failure_control :: (
 			"X5 source ticket/update/list/provider failed-backing provider-admission negative controls",
 			" (update = %, list = %, provider = %, arrays = %, states = %, revisions = %, pool = %,",
 			" retry = %, cleanup = %, threaded = %, advance_frontier = %, restore_quota = %, late_quota = %,",
-			" precedence_control = %) \e[92mPASS\e[0m\n"
+			" precedence_control = %, frontier_control = %) \e[92mPASS\e[0m\n"
 		),
 		update,
 		list,
@@ -11417,7 +11426,8 @@ test_source_registration_failure_control :: (
 		advance_frontier,
 		restore_quota,
 		late_quota,
-		precedence_control
+		precedence_control,
+		frontier_control
 	);
 }
 
@@ -21504,7 +21514,7 @@ test_source_batch_pool_checks :: () {
 						}
 
 
-						for bool.[false, true] {
+						for 0..(ifx advance_frontier then 2 else 1) {
 							test_source_registration_failure_control(
 								update				= backing == 0,
 								arrays				= backing == 2,
@@ -21513,7 +21523,8 @@ test_source_batch_pool_checks :: () {
 								cleanup_action		= action,
 								cleanup_on_thread	= threaded,
 								advance_frontier	= advance_frontier,
-								precedence_control	= it,
+								precedence_control	= it == 1,
+								frontier_control	= it == 2,
 								gate_check			= true
 							);
 						}
