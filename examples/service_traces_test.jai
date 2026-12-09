@@ -502,6 +502,10 @@ trace_t7 :: (negative_control := false) {
 	} else {
 		running = Service.executor_dispatch(trace.session);
 	}
+	caller_query := query(*trace, world_b, "a.jai", .SYNTAX_DIAGNOSTICS);
+	assert(caller_query.kind == .PENDING);
+	cancelled_ok, cancelled := Service.cancel_waiter(trace.host.service, caller_query.waiter);
+	assert(cancelled_ok && !cancelled.already_terminal && cancelled.observation.query.cancellation == .CALLER);
 	ticket_pending := overlay(*trace, "a.jai", "b :: 2;");
 	update_waiters: [2]Service.Handle(.WAITER);
 	for * update_waiters {
@@ -531,6 +535,12 @@ trace_t7 :: (negative_control := false) {
 	#if REAL_WORKER {
 		assert(Service.executor_deliver(trace.session, running) == .REJECTED);
 	}
+	caller_ok, caller_outcome := Service.poll(trace.host.service, caller_query.waiter);
+	assert(caller_ok && caller_outcome.query.kind == .CANCELLED && caller_outcome.query.cancellation == .CALLER);
+	assert(Service.bytes_equal(caller_outcome.operation_identity.([]u8), cancelled.observation.operation_identity.([]u8)));
+	Service.free_observation(*caller_outcome);
+	Service.free_observation(*cancelled.observation);
+	release(*trace, caller_query.waiter);
 	expect_text(*trace, world_c, "a.jai", "c :: 3;");
 
 	_, published := Service.poll(trace.host.service, ticket_c);

@@ -401,6 +401,8 @@ Exit: user decision recorded.
 			- [x] X7 `T7` trace: once C supersedes B and C publishes, a new analysis request joins C immediately at the same frontier and world identity, with an independent operation identity and no new eligible work or dispatch.
 			Both trace modes passed on Windows x64 (`run.ioz4iJ`) and optimised LLVM (`run.QTD3Di`), with static checks passing.
 			- [x] X7 `T7` negative control: withholding terminal resolution leaves the joined ticket pending without dispatch; normal shutdown cancels the same operation and permits balanced retirement.
+			- [x] X2 `T7` mixed cancellation: cancel one consumer while its shared B mailbox is held; C supersedes both remaining consumers without rewriting the caller's terminal reason or operation identity after late delivery.
+			Windows x64 (`run.QBzcRX`), optimised LLVM (`run.cfgPv1`) and static checks passed.
 			- [x] X8 held provider admission: the deadline expires while the submitter is staged; ignoring the admission count instead exposes `STOPPED` with one admission still live after compute joins.
 			In both variants the released submitter rejects without issuing a ticket, and the reaper needs no host poll to finish.
 			Both controls passed on Windows x64 (`run.69MnTc`) and optimised LLVM (`run.UzyvK1`), with static checks passing.
