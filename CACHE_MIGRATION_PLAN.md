@@ -786,6 +786,9 @@ Exit: user decision recorded.
 								The outer batch returns `BASE_MISMATCH` for `FRONTIER` with retry enabled or disabled, without another allocation or a ticket.
 								The competing overlay remains accepted, and quota stays saturated until the fixture restores its limit after submission.
 								Both callback modes pass on Windows x64 and optimised LLVM.
+								- [x] Pair frontier/quota saturation at all four partial-free boundaries with the `prefer_failed_source_preparation` wrong-precedence control.
+								The paired trace detects `RESOURCE_EXHAUSTED` incorrectly replacing `BASE_MISMATCH` for `FRONTIER`.  Both traces require the competing overlay and saturated quota to remain intact, with no ticket, returned frontier or further backing allocation.
+								Each Windows backend passes 32 normal and 32 injected cases (`run.Ip3In7`): eight of each per boundary across both quotas, callback modes and retry settings.
 								- [x] Qualify shutdown and exact-session retirement precedence over live-handle and in-flight operation quota saturation during source-update partial frees (16 cases).
 								- [x] Qualify the same lifecycle and quota races during registration partial frees (16 cases).
 								- [x] Qualify the same lifecycle and quota races during provider-array partial frees (16 cases).
