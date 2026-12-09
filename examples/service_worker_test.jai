@@ -963,8 +963,11 @@ test_completion_before_waiter_return :: () {
 
 test_registration_and_wait :: () {
 	test_completion_before_waiter_return();
-	for 0..2 {
+	for 0..3 {
 		fixture := open(tprint("X1-%", it));
+		skip_repoll := it == 3;
+		publication_during_arming := it == 1 || skip_repoll;
+		fixture.session.faults.skip_wait_arming_repoll = skip_repoll;
 		Service.arm_pause(fixture.session, .PUBLICATION);
 		ticket := submit(fixture, "answer :: 42;");
 		assert(Service.await_pause(fixture.session, .PUBLICATION));
@@ -983,11 +986,17 @@ test_registration_and_wait :: () {
 			Service.arm_pause(fixture.session, .WAIT_ARMING);
 			start_wait(*thread, *waiting);
 			assert(Service.await_pause(fixture.session, .WAIT_ARMING));
-			if it == 1 {
+			published: Service.Observation;
+			if publication_during_arming {
 				Service.resume_pause(fixture.session, .PUBLICATION);
-				observation := await(fixture, ticket);
-				Service.free_observation(*observation);
+				published = await(fixture, ticket);
+				assert(published.update.kind == .PUBLISHED);
+				Service.arm_pause(fixture.session, .WAIT_SLEEP);
 				Service.resume_pause(fixture.session, .WAIT_ARMING);
+				if skip_repoll {
+					assert(Service.await_pause(fixture.session, .WAIT_SLEEP));
+					Service.wake_test_waiters(fixture.session);
+				}
 			} else {
 				Service.arm_pause(fixture.session, .WAIT_SLEEP);
 				Service.resume_pause(fixture.session, .WAIT_ARMING);
@@ -997,6 +1006,12 @@ test_registration_and_wait :: () {
 
 			join(*thread);
 			assert(waiting.ok && !waiting.outcome.timed_out && waiting.outcome.observation.update.kind == .PUBLISHED);
+			if publication_during_arming {
+				assert(fixture.session.pauses[Service.Test_Boundary.WAIT_SLEEP].enabled == !skip_repoll);
+				assert(Service.bytes_equal(waiting.outcome.observation.operation_identity.([]u8), published.operation_identity.([]u8)));
+				Service.free_observation(*published);
+			}
+
 			Service.free_observation(*waiting.outcome.observation);
 			release(fixture, attached.waiter);
 		} else {
@@ -1018,7 +1033,7 @@ test_registration_and_wait :: () {
 		close(fixture);
 	}
 
-	print("X1 registration/wait orderings \e[92mPASS\e[0m\n");
+	print("X1 registration/wait orderings and lost-wake control \e[92mPASS\e[0m\n");
 }
 
 test_cancel_and_completion :: () {

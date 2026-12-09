@@ -2569,8 +2569,10 @@ wait :: (service: *Service, handle: Handle($K), deadline: Deadline) -> (ok: bool
 			#if TEST_HOOKS {
 				if session.pauses[Test_Boundary.WAIT_ARMING].enabled {
 					pause_locked(session, .WAIT_ARMING);
-					ok, observation, error = poll_pinned(session, handle);
-					continue;
+					if !session.faults.skip_wait_arming_repoll {
+						ok, observation, error = poll_pinned(session, handle);
+						continue;
+					}
 				}
 			}
 
@@ -3491,6 +3493,15 @@ Delivery :: enum u8 {
 		signal(*session.pauses[boundary].proceed);
 	}
 
+	wake_test_waiters :: (session: *Session) {
+		lock(
+			*session.gate,
+			#code {
+				wake_all(*session.changed);
+			}
+		);
+	}
+
 	// Per-session instrumentation, compiled only with `TEST_HOOKS`; zero initialization preserves normal behaviour.
 	// Boolean controls deliberately remove safeguards so the corresponding tests can detect their loss.
 	// Allocation hooks run before owner-delegated `ALLOCATE`/`RESIZE`; returning false rejects the request.
@@ -3534,6 +3545,8 @@ Delivery :: enum u8 {
 		allow_stale_drain_output: bool;
 
 		// == Scheduling, task stopping and publication ==
+		// Skip the observation repoll after `WAIT_ARMING`; `test_registration_and_wait` lost-wake control:
+		skip_wait_arming_repoll: bool;
 		// Select optional work ahead of required work; `test_optional_fifo` scheduling control:
 		optional_first: bool;
 		// Do not stop running tasks; `service_coordinator_test:jai` `test_negative_controls` late-delivery cases:
@@ -3588,7 +3601,8 @@ Delivery :: enum u8 {
 		retry_failed_source_registration: bool;
 		// Prefer rejected registration, source-update or provider array/revision backing over post-cleanup revalidation:
 		prefer_failed_source_preparation: bool;
-		prefer_stale_source_frontier: bool;//FIXME: document this
+		// Report a stale frontier after backing denial before lifecycle or quota revalidation; source admission precedence control:
+		prefer_stale_source_frontier: bool;
 
 		// == Ticket waiter observation backing ==
 		// Private update observation bytes prepared before ticket waiter admission; allocation and interleaving tests:
