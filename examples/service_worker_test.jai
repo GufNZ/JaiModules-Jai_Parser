@@ -11027,7 +11027,10 @@ test_source_registration_failure_control :: (
 	assert(!restore_quota || quota_race && !advance_frontier);
 	assert(
 		!precedence_control
-		|| (late_quota != .NONE || quota_race && (advance_frontier || retry)) && !(list || provider || states || pool)
+		|| (
+			(late_quota != .NONE || quota_race && (advance_frontier || retry) || capacity_race && retry && !advance_frontier)
+			&& !(list || provider || states || pool)
+		)
 	);
 	assert(late_quota == .NONE || (
 		(cleanup_action == .REQUEST_SHUTDOWN || cleanup_action == .RETIRE_AND_REUSE_SESSION)
@@ -11182,6 +11185,18 @@ test_source_registration_failure_control :: (
 		#if gate_check {
 			assert(cleanup_order.checked_frees == fail_at - 1);
 			assert(!source_call_pins(fixture.session));
+		}
+
+		if capacity_race {
+			Service.with_lock(
+				*fixture.session.gate,
+				#code {
+					assert(Service.bytes_equal(
+						fixture.session.provider.accepted_frontier,
+						ifx retry_backing then accepted.frontier else cleanup_order.expected_frontier
+					));
+				}
+			);
 		}
 
 		if restore_quota {
@@ -21451,15 +21466,21 @@ test_source_batch_pool_checks :: () {
 			for bool.[false, true] {
 				retry := it;
 				for bool.[false, true] {
-					test_source_registration_failure_control(
-						update				= backing == 0,
-						arrays				= backing == 2,
-						revisions			= backing == 3,
-						retry				= retry,
-						cleanup_action		= action,
-						cleanup_on_thread	= it,
-						gate_check			= true
-					);
+					threaded := it;
+					for bool.[false, true] {
+						if !it || retry {
+							test_source_registration_failure_control(
+								update				= backing == 0,
+								arrays				= backing == 2,
+								revisions			= backing == 3,
+								retry				= retry,
+								cleanup_action		= action,
+								cleanup_on_thread	= threaded,
+								precedence_control	= it,
+								gate_check			= true
+							);
+						}
+					}
 				}
 			}
 		}

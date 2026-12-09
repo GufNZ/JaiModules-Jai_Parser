@@ -762,6 +762,9 @@ Exit: user decision recorded.
 								With retry enabled, the outer batch publishes; registration retry allocates only the backing not already supplied by the competitor.
 								With retry disabled, the outer batch still returns `RESOURCE_EXHAUSTED` without issuing a ticket.
 								Direct and separate-thread callbacks pass on Windows x64 and optimised LLVM.
+								- [x] Pair retry-enabled capacity growth with a skipped-retry control at all four partial-free boundaries.
+								`prefer_failed_source_preparation` returns `RESOURCE_EXHAUSTED` despite successful competing capacity growth.  The injected trace preserves the original frontier and the competitors' handles, with no further backing allocation, ticket or returned frontier.
+								Each Windows backend passes 16 normal and 16 injected cases (`run.wbjovZ`): four of each per boundary across both capacity races and callback modes.
 								- [x] Qualify live-handle and in-flight operation quota exhaustion during source-update partial frees (eight cases).
 								- [x] Qualify the same quota races during registration partial frees (eight cases).
 								- [x] Qualify the same quota races during provider-array partial frees (eight cases).
