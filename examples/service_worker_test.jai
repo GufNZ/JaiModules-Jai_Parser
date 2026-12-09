@@ -652,10 +652,29 @@ test_required_fifo :: () {
 dispatch_world: Service.Handle(.WORLD);
 dispatch_shutdown: Service.Handle(.SHUTDOWN);
 dispatch_count: s64;
+dispatch_nested_count: s64;
+dispatch_bypass_guard: bool;
+
+count_nested_dispatch :: (host: *Service.Harness_Host, record: Service.Completion_Record) -> bool {
+	assert(record.observation.update.kind == .PUBLISHED);
+	dispatch_nested_count += 1;
+	return true;
+}
 
 reenter_dispatch :: (host: *Service.Harness_Host, record: Service.Completion_Record) -> bool {
 	dispatch_count += 1;
-	assert(!Service.dispatch_completions(host, reenter_dispatch));
+	if dispatch_count > 1 {
+		return true;
+	}
+
+
+	if dispatch_bypass_guard {
+		host.dispatching = false;
+	}
+
+	nested := Service.dispatch_completions(host, count_nested_dispatch, batch_size = 1);
+	host.dispatching = true;
+	assert(nested == ifx dispatch_bypass_guard then 1 else 0);
 	ok, started := Service.query(
 		host.service,
 		.{
@@ -679,25 +698,33 @@ reenter_dispatch :: (host: *Service.Harness_Host, record: Service.Completion_Rec
 	return false;
 }
 
-test_reentrant_dispatch :: () {
+test_reentrant_dispatch :: (negative_control := false) {
 	fixture := open("X4");
+	dispatch_count = 0;
+	dispatch_nested_count = 0;
+	dispatch_bypass_guard = negative_control;
 	Service.arm_pause(fixture.session, .PUBLICATION);
 	ticket := submit(fixture, "answer :: 42;");
 	assert(Service.await_pause(fixture.session, .PUBLICATION));
 	_, attached := Service.observe_ticket(fixture.host.service, ticket);
+	_, second := Service.observe_ticket(fixture.host.service, ticket);
+	assert(!attached.terminal && !second.terminal && attached.waiter.slot != second.waiter.slot);
 	Service.resume_pause(fixture.session, .PUBLICATION);
 	dispatch_world = world_of(fixture, ticket);
-	assert(Service.dispatch_completions(fixture.host, reenter_dispatch) == 1);
-	assert(dispatch_count == 1 && fixture.host.dispatch_failures == 1);
+	outer := Service.dispatch_completions(fixture.host, reenter_dispatch, batch_size = 1);
+	assert(outer == dispatch_count && outer + dispatch_nested_count == 2);
+	assert(dispatch_nested_count == ifx negative_control then 1 else 0);
+	assert(fixture.host.dispatch_failures == 1);
 	assert(!Service.dispatch_completions(fixture.host, reenter_dispatch));
 	observation := await(fixture, dispatch_shutdown);
 	Service.free_observation(*observation);
 	release(fixture, dispatch_shutdown);
 	release(fixture, dispatch_world);
 	release(fixture, attached.waiter);
+	release(fixture, second.waiter);
 	release(fixture, ticket);
 	close(fixture);
-	print("X4 reentrant query/cancel/release/shutdown/dispatch \e[92mPASS\e[0m\n");
+	print("X4 reentrant dispatch (guard bypass: %) \e[92mPASS\e[0m\n", negative_control);
 }
 
 test_pressure_and_reserved_shutdown :: () {
@@ -1037,8 +1064,11 @@ test_registration_and_wait :: () {
 }
 
 test_cancel_and_completion :: () {
-	for 0..1 {
+	for 0..2 {
 		fixture := open(tprint("X2-%", it));
+		completion_first := it != 0;
+		negative_control := it == 2;
+		fixture.session.faults.report_caller_after_completion = negative_control;
 		ticket := submit(fixture, "answer :: 42;");
 		world := world_of(fixture, ticket);
 		Service.arm_pause(fixture.session, .PUBLICATION);
@@ -1047,17 +1077,21 @@ test_cancel_and_completion :: () {
 		assert(Service.await_pause(fixture.session, .PUBLICATION));
 		second := query(fixture, world, .SYNTAX_DIAGNOSTICS);
 		assert(second.kind == .PENDING);
-		if it == 1 {
+		if completion_first {
 			Service.resume_pause(fixture.session, .PUBLICATION);
 			observation := await(fixture, second.waiter);
 			Service.free_observation(*observation);
 		}
 
 		ok, cancelled := Service.cancel_waiter(fixture.host.service, first.waiter);
-		assert(ok && cancelled.already_terminal == (it == 1));
-		assert(cancelled.observation.query.kind == ifx it == 1 then .AVAILABLE else .CANCELLED);
-		if !it {
+		reports_completion := cancelled.already_terminal && cancelled.observation.query.kind == .AVAILABLE;
+		assert(ok && reports_completion == (completion_first && !negative_control));
+		if !reports_completion {
+			assert(!cancelled.already_terminal && cancelled.observation.query.kind == .CANCELLED);
 			assert(cancelled.observation.query.cancellation == .CALLER);
+		}
+
+		if !it {
 			Service.resume_pause(fixture.session, .PUBLICATION);
 		}
 
@@ -1065,6 +1099,9 @@ test_cancel_and_completion :: () {
 		observation := await(fixture, second.waiter);
 		assert(observation.query.kind == .AVAILABLE);
 		Service.free_observation(*observation);
+		first_outcome := await(fixture, first.waiter);
+		assert(first_outcome.query.kind == ifx completion_first then .AVAILABLE else .CANCELLED);
+		Service.free_observation(*first_outcome);
 		_, records := Service.drain_completions(fixture.host.service, fixture.host.session, 8);
 		assert(records.count == 2);
 		for * records {
@@ -1079,11 +1116,12 @@ test_cancel_and_completion :: () {
 		close(fixture);
 	}
 
-	print("X2 caller/completion orderings \e[92mPASS\e[0m\n");
+	print("X2 caller/completion orderings and precedence control \e[92mPASS\e[0m\n");
 }
 
-test_retirement_while_waiting :: () {
+test_retirement_while_waiting :: (negative_control := false) {
 	fixture := open("X3");
+	fixture.session.faults.allow_reused_waiter_generation = negative_control;
 	Service.arm_pause(fixture.session, .PUBLICATION);
 	ticket := submit(fixture, "answer :: 42;");
 	assert(Service.await_pause(fixture.session, .PUBLICATION));
@@ -1096,19 +1134,37 @@ test_retirement_while_waiting :: () {
 	release(fixture, attached.waiter);
 	_, replacement := Service.observe_ticket(fixture.host.service, ticket);
 	assert(replacement.waiter.slot == attached.waiter.slot && replacement.waiter.generation != attached.waiter.generation);
+	if negative_control {
+		Service.resume_pause(fixture.session, .PUBLICATION);
+		published := await(fixture, ticket);
+		assert(published.update.kind == .PUBLISHED);
+		Service.free_observation(*published);
+	}
+
 	Service.resume_pause(fixture.session, .WAIT_ARMING);
 	join(*thread);
-	assert(!waiting.ok && waiting.error.code == .INVALID_HANDLE);
-	Service.resume_pause(fixture.session, .PUBLICATION);
+	if negative_control {
+		assert(waiting.ok && !waiting.outcome.timed_out && waiting.outcome.observation.update.kind == .PUBLISHED);
+		Service.free_observation(*waiting.outcome.observation);
+	} else {
+		assert(!waiting.ok && waiting.error.code == .INVALID_HANDLE);
+		Service.resume_pause(fixture.session, .PUBLICATION);
+	}
+
 	observation := await(fixture, replacement.waiter);
 	assert(observation.update.kind == .PUBLISHED);
 	Service.free_observation(*observation);
+	drained, records := Service.drain_completions(fixture.host.service, fixture.host.session, 8);
+	assert(drained && records.count == 1);
+	assert(records[0].registration.slot == replacement.waiter.slot && records[0].registration.generation == replacement.waiter.generation);
+	Service.free_observation(*records[0].observation);
+	array_free(records);
 	release(fixture, replacement.waiter);
 	release(fixture, ticket);
 	close(fixture);
 	ok, _, error := Service.poll(fixture.host.service, attached.waiter);
 	assert(!ok && error.code == .INVALID_HANDLE);
-	print("X3 retirement/reuse/stale lookup \e[92mPASS\e[0m\n");
+	print("X3 retirement/reuse/stale lookup (generation control: %) \e[92mPASS\e[0m\n", negative_control);
 }
 
 test_shutdown_deadline_and_owners :: () {
@@ -25367,7 +25423,9 @@ main :: () {
 		test_registration_and_wait();
 		test_cancel_and_completion();
 		test_retirement_while_waiting();
+		test_retirement_while_waiting(negative_control = true);
 		test_reentrant_dispatch();
+		test_reentrant_dispatch(negative_control = true);
 		test_pressure_and_reserved_shutdown();
 		test_combined_retirement_at_capacity();
 		test_terminal_owner_frees();

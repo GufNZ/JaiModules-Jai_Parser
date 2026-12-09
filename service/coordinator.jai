@@ -2732,6 +2732,15 @@ cancel_waiter :: (service: *Service, handle: Handle(.WAITER)) -> (ok: bool, outc
 			}
 
 
+			#if TEST_HOOKS {
+				if session.faults.report_caller_after_completion && output.kind == .QUERY {
+					output.query.kind = .CANCELLED;
+					output.query.cancellation = .CALLER;
+					return true, .{observation = output}, .{};
+				}
+			}
+
+
 			return true, .{already_terminal = true, observation = output}, .{};
 		}
 
@@ -3539,6 +3548,8 @@ Delivery :: enum u8 {
 		allow_retired_description: bool;
 		// Commit cancellation before copying its observation; `test_cancellation_output_negative_control`:
 		cancel_before_output: bool;
+		// Report caller cancellation over an existing terminal query; `test_cancel_and_completion` precedence control:
+		report_caller_after_completion: bool;
 		// Mark completions delivered even when output allocation fails; `test_drain_output_negative_controls`:
 		consume_failed_drain: bool;
 		// Keep copied completions whose registrations became stale/already delivered; `test_drain_output_negative_controls`:
@@ -3575,6 +3586,8 @@ Delivery :: enum u8 {
 		query_result_allocation_data: *void;
 		// Reuse a stale retained-handle source after backing allocation; `test_retain_backing_interleavings` control:
 		allow_stale_retain_registration: bool;
+		// Accept the current generation for a stale waiter handle; `test_retirement_while_waiting` reuse control:
+		allow_reused_waiter_generation: bool;
 		// Reuse a stale session after repeated-shutdown backing allocation; `test_repeated_shutdown_interleavings` control:
 		allow_stale_shutdown_registration: bool;
 		// Retry waiter creation after rejected backing; `test_waiter_failed_backing_control` detects the extra attempt:
@@ -4277,6 +4290,17 @@ find_session :: (service: *Service, identity: Session_ID) -> *Session {
 }
 
 lookup_pinned :: (session: *Session, handle: Handle($K)) -> *Session, *Registration {
+	#if TEST_HOOKS && K == .WAITER {
+		if session && session.faults.allow_reused_waiter_generation && handle.slot < xx session.registry.slots.count {
+			reused := handle;
+			reused.generation = session.registry.slots[handle.slot].generation;
+			if handle_is_live(*session.registry, reused) {
+				return session, session.registrations[handle.slot];
+			}
+		}
+	}
+
+
 	if !session || !handle_is_live(*session.registry, handle) {
 		return null, null;
 	}

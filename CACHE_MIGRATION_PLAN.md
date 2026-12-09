@@ -369,8 +369,12 @@ Exit: user decision recorded.
 			All twelve Windows service configurations passed (`run.w5OtD5`).
 		- [x] X2: shared current-world caller cancellation versus completion in both winning orders; independent survivor and exactly two completion records.
 		Real-worker T7 also checks obsolete-world cancellation and late delivery.
+			- [x] Detect a false `.CALLER` reply after completion wins; verify that both waiters' stored outcomes and completion count remain correct.
 		- [x] X3: release while waiting, immediate slot reuse, stale generation waking with `INVALID_HANDLE`, and stale lookup after final owner removal.
+			- [x] Bypass the waiter generation check in the control and observe the replacement's terminal outcome through the old handle.  Only the replacement generation receives a queued record in either variant.
 		- [x] X4: host dispatch re-enters query, retain/release, cancellation and shutdown; nested dispatch defers, a handler failure is not redelivered, and its independently retained payload stays readable.
+			- [x] Leave an independent second completion queued during the first handler.  Normal nested dispatch leaves it for the outer drain; bypassing the guard delivers it in the nested call.
+			The X2-X4 controls passed on Windows x64 (`run.ID400G`) and optimised LLVM (`run.KuOdvs`); x64 passed these controls before a later analysis fixture timed out in the combined run, then passed the full x64 rerun.
 		- [x] X5: delayed/zero-sized drain, exact handle capacity, reserved shutdown and an automated removed-reservation negative control.
 		- [x] X6: required background FIFO under later joined demand, optional fallback/promotion and an automated optional-first negative control; held provider admission does not block unrelated diagnostics compute.
 		- [x] X7/X8: quiescing rejects a held source commit, repeated shutdown identity is stable, held parser/publication/cleanup boundaries keep shutdown pending past its deadline, and reaper completion requires no host polling.
