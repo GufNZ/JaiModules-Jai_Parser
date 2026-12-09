@@ -578,6 +578,9 @@ Exit: user decision recorded.
 						- [ ] Finish the remaining owner-allocation audit and callback qualification.
 							- [x] Map source candidate-join backing coverage: existing ordinal denial, direct and blocking callbacks, retry races, and exact-free controls; add the missing held-session-gate allocation control.
 							Both new variants attain the first backing allocation and reject it without publishing state.
+							- [x] Qualify direct and blocking reentry at the final `Session` record free and the final `release_owner_heap` sweep.
+							The exact-address probe rejects the retired handle and opens a replacement with a fresh owner token before the delegate free returns.
+							Suppressed-callback controls still require the exact physical free and zero final ledger entries.  Windows x64 (`run.yoKtmT`), optimised LLVM (`run.wvfGep`) and static checks passed.
 							A signalled waiter acquires the gate before the real callback returns, but only after the deliberately held gate is released in the control.
 							- [x] Qualify the first source candidate-capture allocation with a held-session-gate negative control in the existing ordinal-denial, direct and blocking callback fixture.
 							- [x] Qualify all three source candidate-world backing allocation ordinals with paired normal and held-session-gate callbacks.

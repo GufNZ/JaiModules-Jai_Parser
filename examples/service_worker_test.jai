@@ -120,7 +120,7 @@ spy_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *vo
 			check_source_cleanup_gate(source_cleanup, old_size);
 		}
 
-		if retirement {
+		if retirement && !retirement.suppress_callback {
 			push_allocator(context.default_allocator);
 
 			thread := Thread.{data = retirement};
@@ -3289,7 +3289,9 @@ directory_service_owned :: (service: *Service.Service) -> bool {
 Directory_Retirement :: struct {
 	service: *Service.Service;
 	memory: *void;
+	retired: Service.Handle(.SESSION);
 	direct: bool;
+	suppress_callback: bool;
 	gate_progress: bool;
 	reopened: Service.Handle(.SESSION);
 }
@@ -3297,8 +3299,11 @@ Directory_Retirement :: struct {
 directory_retirement_job :: (thread: *Thread) -> s64 {
 	retirement := thread.data.(*Directory_Retirement);
 	assert(!retirement.service.sessions.count && !retirement.service.sessions.data);
+	valid, _, error := Service.describe_session(retirement.service, retirement.retired);
+	assert(!valid && error.code == .INVALID_HANDLE);
 	ok, opened := Service.open_session(retirement.service, open_output_options());
 	assert(ok && retirement.service.sessions.data != retirement.memory);
+	assert(opened.session.owner_token != retirement.retired.owner_token);
 	Service.free_description(*opened.description);
 	retirement.reopened = opened.session;
 	return 0;
@@ -3371,11 +3376,17 @@ test_directory_backing :: () {
 	print("X3 shared directory growth/retirement/reopen and owner negative control \e[92mPASS\e[0m\n");
 }
 
-test_directory_retirement_reentry :: (direct := false, negative_control := false) {
+Retirement_Target :: enum {
+	DIRECTORY;
+	SESSION;
+	HEAP_SWEEP;
+}
+
+test_directory_retirement_reentry :: (direct := false, negative_control := false, target := Retirement_Target.DIRECTORY) {
 	fixture := open("X3-directory-retirement-reentry");
 	service := fixture.host.service;
 	handle := fixture.host.session;
-	if negative_control {
+	if negative_control && target == .DIRECTORY {
 		close_output_session(service, handle);
 		service.session_owned_directory = true;
 		ok, opened := Service.open_session(service, open_output_options());
@@ -3384,10 +3395,22 @@ test_directory_retirement_reentry :: (direct := false, negative_control := false
 		Service.free_description(*opened.description);
 	}
 
+	memory: *void = service.sessions.data.(*void);
+	if target == {
+		case .SESSION;
+			memory = fixture.session.(*void);
+		case .HEAP_SWEEP;
+			push_allocator(Service.owner_allocator(fixture.session));
+			payload := New(u64);
+			memory = (payload.(*u8) - size_of(Service.Owned_Allocation)).(*void);
+	}
+
 	retirement := Directory_Retirement.{
 		service = service,
-		memory = service.sessions.data,
+		memory = memory,
+		retired = handle,
 		direct = direct,
+		suppress_callback = negative_control && target != .DIRECTORY,
 	};
 
 	Service.with_lock(
@@ -3405,13 +3428,14 @@ test_directory_retirement_reentry :: (direct := false, negative_control := false
 			#code {
 				detected = allocation_ledger.directory_retirement == *retirement;
 				allocation_ledger.directory_retirement = null;
+				assert(!table_contains(*allocation_ledger.sizes, memory));
 			}
 		);
 
-		assert(detected && !retirement.gate_progress && !retirement.reopened.generation, "\e[91mWrong-owner directory free negative control was not detected.\e[0m");
+		assert(detected == (target == .DIRECTORY) && !retirement.gate_progress && !retirement.reopened.generation);
 		assert(!service.sessions.data && !service.owned_allocations && !service.owned_bytes);
 		assert_no_owned_allocations();
-		print("X3 wrong-owner directory free negative control (direct = %) \e[92mPASS\e[0m\n", direct);
+		print("X3 retirement free negative control (direct = %, target = %) \e[92mPASS\e[0m\n", direct, target);
 		return;
 	}
 
@@ -3424,7 +3448,7 @@ test_directory_retirement_reentry :: (direct := false, negative_control := false
 	close_output_session(service, retirement.reopened);
 	assert(!service.sessions.data && !service.owned_allocations && !service.owned_bytes);
 	assert_no_owned_allocations();
-	print("X3 directory retirement permits reopen before backing free (direct = %) \e[92mPASS\e[0m\n", direct);
+	print("X3 retirement permits reopen before free (direct = %, target = %) \e[92mPASS\e[0m\n", direct, target);
 }
 
 Directory_Allocation :: struct {
@@ -25541,6 +25565,14 @@ main :: () {
 		test_directory_retirement_reentry(direct = true);
 		test_directory_retirement_reentry(negative_control = true);
 		test_directory_retirement_reentry(direct = true, negative_control = true);
+		test_directory_retirement_reentry(target = .SESSION);
+		test_directory_retirement_reentry(direct = true, target = .SESSION);
+		test_directory_retirement_reentry(target = .HEAP_SWEEP);
+		test_directory_retirement_reentry(direct = true, target = .HEAP_SWEEP);
+		test_directory_retirement_reentry(negative_control = true, target = .SESSION);
+		test_directory_retirement_reentry(direct = true, negative_control = true, target = .SESSION);
+		test_directory_retirement_reentry(negative_control = true, target = .HEAP_SWEEP);
+		test_directory_retirement_reentry(direct = true, negative_control = true, target = .HEAP_SWEEP);
 		test_directory_allocation_failures();
 		test_directory_allocation_interleavings();
 		test_directory_allocation_interleavings(direct = true);
