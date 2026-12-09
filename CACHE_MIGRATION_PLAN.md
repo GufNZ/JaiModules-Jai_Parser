@@ -391,12 +391,12 @@ Exit: user decision recorded.
 		Test-only `consume_failed_drain` and `allow_stale_drain_output` controls demonstrate detection of premature consumption and stale-generation delivery.
 		- [ ] Add every remaining gate/registration/publication/free ordering and each trace's own discriminating negative control, including owner/execution-backing admission failures.
 		Primary trace coverage above is not full milestone-4 qualification; the completed caller-copy export audit does not qualify internal owner allocation.
-			- [x] X3 shared-directory lifetime: allocate `service.sessions` through service backing rather than the first session's heap; detach and reset the empty array under the directory gate, then free its storage outside that gate.
-			The independent allocation ledger first rejected the original session-owned backing.
 			- [x] X7 `V8` trace: join shutdown while the producer is held and again after it returns; every registration reports the original operation identity.
 			A source batch staged before quiescing rejects with `SERVICE_CLOSED` and no ticket while draining and after stop, without advancing the accepted frontier.
 			The accepted disk update remains cancelled by shutdown, and the repeated producer completion is rejected.
 			Both trace modes passed on Windows x64 (`run.UXSr8U`) and optimised LLVM (`run.s99wKR`), with static checks passing.
+			- [x] X3 shared-directory lifetime: allocate `service.sessions` through service backing rather than the first session's heap; detach and reset the empty array under the directory gate, then free its storage outside that gate.
+			The independent allocation ledger first rejected the original session-owned backing.
 			Tests grow the directory, retire the original session before or after its peers, describe surviving sessions, reject the retired handle and repeatedly reopen after final release, with zero retained owned allocations.
 			- [x] X3 directory free boundary: directly reentrant and synchronously blocking service-allocator callbacks reopen a session after the old array is detached but before its storage is freed.
 			The replacement uses independent backing and remains observable and releasable.
@@ -582,6 +582,7 @@ Exit: user decision recorded.
 						- [ ] Finish the remaining owner-allocation audit and callback qualification.
 							- [x] Map source candidate-join backing coverage: existing ordinal denial, direct and blocking callbacks, retry races, and exact-free controls; add the missing held-session-gate allocation control.
 							Both new variants attain the first backing allocation and reject it without publishing state.
+							A signalled waiter acquires the gate before the real callback returns, but only after the deliberately held gate is released in the control.
 							- [x] Qualify direct and blocking reentry at the final `Session` record free and the final `release_owner_heap` sweep.
 							The exact-address probe rejects the retired handle and opens a replacement with a fresh owner token before the delegate free returns.
 							Suppressed-callback controls still require the exact physical free and zero final ledger entries.  Windows x64 (`run.yoKtmT`), optimised LLVM (`run.wvfGep`) and static checks passed.
@@ -589,7 +590,6 @@ Exit: user decision recorded.
 							Retire and replace the published directory entry inside the callback, then allow or reject the exact target request.
 							Denial publishes no outer session, does not reuse its issued token, preserves the replacement and frees staged caller output on the scratch path.
 							Windows x64 (`run.mUn6md`), optimised LLVM (`run.0Isclt`) and static checks passed with zero final caller and owner ledger entries.
-							A signalled waiter acquires the gate before the real callback returns, but only after the deliberately held gate is released in the control.
 							- [x] Qualify the first source candidate-capture allocation with a held-session-gate negative control in the existing ordinal-denial, direct and blocking callback fixture.
 							- [x] Qualify all three source candidate-world backing allocation ordinals with paired normal and held-session-gate callbacks.
 							Both variants reject through `submit_source_batch` and check unpublished state and rollback of any earlier backing.
