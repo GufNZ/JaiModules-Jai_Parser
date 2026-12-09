@@ -382,6 +382,8 @@ Exit: user decision recorded.
 		- [x] Independent allocator spy reconciles allocation/free addresses and bytes, detects double/wrong-owner release, and reaches zero session-owned allocations after each final release.
 			- [x] Pair both source admission orderings at `.SOURCE_STAGING`: shutdown rejects the held submission, while a submission that publishes first keeps its terminal ticket through shutdown.
 			- [x] Hold detached cleanup after the compute worker joins.  Normal shutdown remains `.DRAINING`, while `ignore_shutdown_cleanup_pin` exposes premature `.STOPPED` with the pin still live.
+			- [x] At `.PARSED` and `.PUBLICATION`, verify that a ticket accepted before shutdown reports `.CANCELLED` with reason `.SHUTDOWN`, and that the late producer return preserves its operation identity and frontier.
+			Windows x64 (`run.e2MH5d`) and optimised LLVM (`run.IT8LGb`) passed, including the host smoke test that counts attached waiters independently of immediate terminal observations.
 			Both Windows backends passed their full service suites (`run.sPuaF3` and `run.Kucobj`).
 		Caller-owned service/host scaffolding and descriptive outputs are outside this ledger; heap sweeping at final destruction does not qualify steady-state byte bounds.
 		- [x] Caller-output allocation failures for `drain_completions`, `poll` and `wait`: fail each allocation ordinal through the first successful copy; partial copies reach zero in an independent caller ledger, failures preserve terminal observations and completion charges, and a successful drain preserves authored waiter order.

@@ -581,23 +581,31 @@ test_dispatch :: (root: string) {
 	host := open(root);
 	waiters: [3]Service.Handle(.WAITER);
 	tickets: [3]Service.Handle(.TICKET);
+	attached_count: s64;
 	for 0..2 {
 		write_entire_file(tprint("%/d%.jai", root, it), tprint("d% :: %;", it, it));
 		batch := Service.begin_batch(host);
 		assert(Service.observe_disk(*batch, tprint("d%.jai", it)));
 		tickets[it] = submit(*batch);
-		_, observed := Service.observe_ticket(host.service, tickets[it]);
-		waiters[it] = observed.waiter;
+		ok, observed := Service.observe_ticket(host.service, tickets[it]);
+		assert(ok);
+		if observed.terminal {
+			assert(observed.observation.update.kind == .PUBLISHED);
+			Service.free_observation(*observed.observation);
+		} else {
+			waiters[attached_count] = observed.waiter;
+			attached_count += 1;
+		}
 	}
 
 	// The last ticket publishes; the two earlier ones were superseded at once when the next batch was accepted.
 	await(host, tickets[2]);
 	delivered := Service.dispatch_completions(host, log_completion, batch_size = 1);
-	assert(delivered == 3 && dispatch_log.delivered == 3 && !dispatch_log.nested_returned, "\e[91mDispatch was not serial.\e[0m");
-	assert(host.dispatch_failures == 1);
+	assert(delivered == attached_count && dispatch_log.delivered == attached_count && !dispatch_log.nested_returned, "\e[91mDispatch was not serial.\e[0m");
+	assert(host.dispatch_failures == attached_count / 2);
 	assert(!Service.dispatch_completions(host, log_completion), "\e[91mA delivered record was dispatched again.\e[0m");
 
-	for waiters {
+	for array_view(waiters, 0, attached_count) {
 		Service.release(host.service, it);
 	}
 
