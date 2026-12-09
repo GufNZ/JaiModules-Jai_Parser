@@ -21428,7 +21428,7 @@ test_source_batch_pool_checks :: () {
 						threaded := it;
 						for bool.[false, true] {
 							advance_frontier := it;
-							for bool.[false, true] {
+							for 0..(ifx advance_frontier then 2 else 1) {
 								test_source_registration_failure_control(
 									update				= backing == 0,
 									arrays				= backing == 2,
@@ -21438,7 +21438,8 @@ test_source_batch_pool_checks :: () {
 									cleanup_on_thread	= threaded,
 									advance_frontier	= advance_frontier,
 									late_quota			= quota_action,
-									precedence_control	= it,
+									precedence_control	= it == 1,
+									frontier_control	= it == 2,
 									gate_check			= true
 								);
 							}

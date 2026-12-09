@@ -826,6 +826,10 @@ Exit: user decision recorded.
 								`prefer_failed_source_preparation` returns `RESOURCE_EXHAUSTED` after partial cleanup but before revalidation.
 								The paired trace detects the missing `SERVICE_CLOSED` or `.SESSION` `INVALID_HANDLE` winner without accepting a ticket, returning a frontier or allocating again.
 								All 128 injected cases pass per Windows backend (`run.8A5J9v`): 32 per boundary across both lifecycle actions, callback modes, retry settings, quotas and frontier outcomes.
+								- [x] Pair three-way precedence with the `prefer_stale_source_frontier` control at the same four partial-free boundaries.
+								The control returns `BASE_MISMATCH` for `FRONTIER` instead of the lifecycle winner after an attained competing publication, lifecycle change and quota saturation.
+								The exact-free, no-retry, no-ticket, returned-frontier and saturated-quota assertions still run, as does the replacement-world read after retirement.
+								Each Windows backend passes 64 injected cases across the two lifecycle actions, two quotas, two callback modes and both retry settings (`run.qkzYzq`).
 							Count missing cases per boundary, not one allocation site per test variant.
 						The source audit found no confirmed unchecked production allocation among the direct service allocator calls.
 						Checked parser growth, reserved registration appends, compile-time builders, and test-only or uncalled coordinator helpers are not new sites.
