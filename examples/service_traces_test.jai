@@ -532,6 +532,25 @@ trace_t7 :: () {
 	}
 	expect_text(*trace, world_c, "a.jai", "c :: 3;");
 
+	_, published := Service.poll(trace.host.service, ticket_c);
+	mailbox_before_join := Service.last_mailbox(trace.session);
+	ok, joined := Service.request_analysis(trace.host.service, trace.host.session, .{
+		version = Service.INTERFACE_VERSION,
+		expected_frontier = published.provider_frontier,
+		documents = .[Service.harness_document(trace.host, "a.jai")],
+	});
+	assert(ok && Service.bytes_equal(joined.frontier, published.provider_frontier));
+	_, joined_observation := Service.poll(trace.host.service, joined.ticket);
+	assert(joined_observation.kind == .UPDATE && joined_observation.update.kind == .PUBLISHED);
+	assert(Service.bytes_equal(joined_observation.update.world_identity.([]u8), published.update.world_identity.([]u8)));
+	assert(!Service.bytes_equal(joined_observation.operation_identity.([]u8), published.operation_identity.([]u8)));
+	Service.with_lock(*trace.session.gate, #code {
+		assert(!trace.session.ready.count && trace.session.last_dispatched_mailbox == mailbox_before_join);
+	});
+	Service.free_observation(*joined_observation);
+	Service.free_observation(*published);
+	release(*trace, joined.ticket);
+
 	for queries {
 		release(*trace, it.waiter);
 	}

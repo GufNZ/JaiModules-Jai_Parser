@@ -398,6 +398,8 @@ Exit: user decision recorded.
 			- [x] X7/X8 retained children: the retired `.SESSION` rejects reads while the published ticket, world and result remain readable with their original identities and source bytes.
 			Release the ticket last at `.PUBLICATION` and the result last at `.PARSED`; both orders retire the owner and reconcile to zero allocations and bytes.
 			Windows x64 (`run.qAmJVh`), optimised LLVM (`run.SSNDcA`) and static checks passed.
+			- [x] X7 `T7` trace: once C supersedes B and C publishes, a new analysis request joins C immediately at the same frontier and world identity, with an independent operation identity and no new eligible work or dispatch.
+			Both trace modes passed on Windows x64 (`run.ioz4iJ`) and optimised LLVM (`run.QTD3Di`), with static checks passing.
 			- [x] X3 shared-directory lifetime: allocate `service.sessions` through service backing rather than the first session's heap; detach and reset the empty array under the directory gate, then free its storage outside that gate.
 			The independent allocation ledger first rejected the original session-owned backing.
 			Tests grow the directory, retire the original session before or after its peers, describe surviving sessions, reject the retired handle and repeatedly reopen after final release, with zero retained owned allocations.
