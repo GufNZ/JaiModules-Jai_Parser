@@ -1216,6 +1216,8 @@ test_shutdown_deadline_and_owners :: () {
 		fixture := open(tprint("X8-%", it));
 		ticket := submit(fixture, "old :: 1;");
 		world := world_of(fixture, ticket);
+		published := await(fixture, ticket);
+		assert(published.update.kind == .PUBLISHED);
 		result := query(fixture, world, .SYNTAX_SNAPSHOT);
 		Service.arm_pause(fixture.session, ifx it then .PUBLICATION else .PARSED);
 		new_ticket := submit(fixture, "new :: 2;");
@@ -1259,12 +1261,35 @@ test_shutdown_deadline_and_owners :: () {
 		release(fixture, shutdown);
 		release(fixture, repeated);
 		release(fixture, new_ticket);
-		release(fixture, ticket);
 		release(fixture, fixture.host.session);
-		_, description := Service.read_result(fixture.host.service, result.result);
-		assert(description.snapshot.source == "old :: 1;");
-		release(fixture, world);
-		release(fixture, result.result);
+		session_readable, _, session_error := Service.describe_session(fixture.host.service, fixture.host.session);
+		assert(!session_readable && session_error.code == .INVALID_HANDLE);
+		retained_ticket := await(fixture, ticket);
+		assert(retained_ticket.update.kind == .PUBLISHED);
+		assert(Service.bytes_equal(retained_ticket.operation_identity.([]u8), published.operation_identity.([]u8)));
+		assert(Service.bytes_equal(retained_ticket.update.world_identity.([]u8), published.update.world_identity.([]u8)));
+		Service.free_observation(*retained_ticket);
+
+		if it {
+			release(fixture, result.result);
+			world_readable, retained_world := Service.read_world(fixture.host.service, world);
+			assert(world_readable && Service.bytes_equal(retained_world.identity.([]u8), published.update.world_identity.([]u8)));
+			release(fixture, world);
+			retained_ticket = await(fixture, ticket);
+			assert(retained_ticket.update.kind == .PUBLISHED);
+			assert(Service.bytes_equal(retained_ticket.update.world_identity.([]u8), published.update.world_identity.([]u8)));
+			Service.free_observation(*retained_ticket);
+			release(fixture, ticket);
+		} else {
+			release(fixture, ticket);
+			release(fixture, world);
+			result_readable, description := Service.read_result(fixture.host.service, result.result);
+			assert(result_readable && description.snapshot.source == "old :: 1;");
+			assert(Service.bytes_equal(description.world_identity.([]u8), published.update.world_identity.([]u8)));
+			release(fixture, result.result);
+		}
+
+		Service.free_observation(*published);
 		assert(!Service.session_of(fixture.host.service, fixture.host.session));
 		assert(!fixture.host.service.owned_allocations && !fixture.host.service.owned_bytes);
 		assert_no_owned_allocations();
