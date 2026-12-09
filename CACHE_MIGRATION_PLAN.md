@@ -2598,6 +2598,11 @@ Exit: user decision recorded.
 	- [x] Provider/context diagnostic increment: worker private-owner lifetime, eleven batch-error payloads, allocation-failure/isolation/no-admission/reentry/revalidation/negative-control matrix, coordinator, default-import host, standalone provider and deterministic/native T1-T8/V1-V8 pass on x64 and optimised LLVM.
 	Public-output audit, internal owner/provider/snapshot/control/scratch allocation recovery, byte quotas and other X-ordering requirements remain open.
 	Broad parser and foreign-target regressions were not rerun for this increment.
+	- [x] Run the Phase 5 service matrix on native Linux with SDK and fixture files on Linux-local storage.
+	All twelve x64 and optimised LLVM configurations pass, including deterministic and real-worker `T1`-`T8` and `V1`-`V8` (`run.fiticU`).
+	`test_terminal_owner_frees` now attains `.SELECTED` before ordinary terminal release: terminal notification alone does not prove the worker has finished its previous off-gate cleanup.
+	The exact-free assertions run before the worker resumes; shutdown and retirement overlap fixtures retain their original orderings.
+	The Windows-mounted checkout reported `EPOCH_UNAVAILABLE`; the Linux-local run does not establish the cause or qualify that mount or macOS.
 	- [ ] Close C3/C5 evidence only after the remaining allocation/admission and X-trace requirements above pass.
 		- [ ] Complete the remaining X1-X8 admission and callback-ordering qualifications above before claiming C3/C5 closure.
 	- [x] Complete source-batch pool-root qualification with allocating/mutating cleanup reentry and discriminating held-heap controls.

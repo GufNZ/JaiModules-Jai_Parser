@@ -319,8 +319,8 @@ open :: (name: string, max_handles: s64 = 1 << 20, retained_source_bytes: s64 = 
 	minima: Service.Limits;
 	minima.values[Service.Limit_Name.LIVE_HANDLES] = 2;
 	minima.values[Service.Limit_Name.IN_FLIGHT_OPERATIONS] = 1;
-	failure, host := Service.open_harness_host(root, ceilings, minima);
-	assert(failure == .NONE);
+	failure, host, error := Service.open_harness_host(root, ceilings, minima);
+	assert(failure == .NONE, "Cannot open worker fixture %: % (%).", root, failure, error);
 	return .{host = host, session = Service.session_of(host.service, host.session)};
 }
 
@@ -8769,6 +8769,13 @@ test_terminal_owner_frees :: ($shutdown_overlap := false, $retirement_overlap :=
 					probe.shutdown = shutdown;
 				}
 
+				barrier_ticket: Service.Handle(.TICKET);
+				if !shutdown_overlap && !retirement_overlap {
+					Service.arm_pause(fixture.session, .SELECTED);
+					barrier_ticket = submit(fixture, "barrier :: 99;");
+					assert(Service.await_pause(fixture.session, .SELECTED));
+				}
+
 				payload: *void;
 				Service.with_lock(
 					*fixture.session.gate,
@@ -8810,9 +8817,29 @@ test_terminal_owner_frees :: ($shutdown_overlap := false, $retirement_overlap :=
 						release(fixture, drain.first);
 				}
 
-				assert(probe.frees == 1 && probe.callbacks == (ifx suppressed then 0 else 1));
+				assert(
+					probe.frees == 1 && probe.callbacks == (ifx suppressed then 0 else 1),
+					"Terminal free target %: frees %, callbacks %, direct %, suppressed %, shutdown overlap %, shutdown first %, retirement overlap %.",
+					target,
+					probe.frees,
+					probe.callbacks,
+					direct,
+					suppressed,
+					shutdown_overlap,
+					shutdown_first,
+					retirement_overlap
+				);
+
 				assert(probe.gate_progress == !suppressed && probe.readable == !suppressed);
 				assert(probe.allocated == !suppressed && probe.mutated == !suppressed);
+				if barrier_ticket.owner_token {
+					Service.resume_pause(fixture.session, .SELECTED);
+					observation := await(fixture, barrier_ticket);
+					assert(observation.update.kind == .PUBLISHED);
+					Service.free_observation(*observation);
+					release(fixture, barrier_ticket);
+				}
+
 				if shutdown_overlap {
 					assert(thread_is_done(*fixture.session.reaper, 10_000));
 					observation := await(fixture, probe.shutdown);
