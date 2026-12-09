@@ -21346,26 +21346,23 @@ test_source_batch_pool_checks :: () {
 			for 0..3 {
 				backing := it;
 				for bool.[false, true] {
-					test_source_registration_failure_control(
-						update				= backing == 0,
-						arrays				= backing == 2,
-						revisions			= backing == 3,
-						cleanup_action		= action,
-						cleanup_on_thread	= it,
-						late_quota			= quota_action,
-						gate_check			= true
-					);
-
-					test_source_registration_failure_control(
-						update				= backing == 0,
-						arrays				= backing == 2,
-						revisions			= backing == 3,
-						cleanup_action		= action,
-						cleanup_on_thread	= it,
-						advance_frontier	= true,
-						late_quota			= quota_action,
-						gate_check			= true
-					);
+					retry := it;
+					for bool.[false, true] {
+						threaded := it;
+						for bool.[false, true] {
+							test_source_registration_failure_control(
+								update				= backing == 0,
+								arrays				= backing == 2,
+								revisions			= backing == 3,
+								retry				= retry,
+								cleanup_action		= action,
+								cleanup_on_thread	= threaded,
+								advance_frontier	= it,
+								late_quota			= quota_action,
+								gate_check			= true
+							);
+						}
+					}
 				}
 			}
 		}

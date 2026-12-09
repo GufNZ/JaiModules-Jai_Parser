@@ -786,18 +786,18 @@ Exit: user decision recorded.
 								The outer batch returns `BASE_MISMATCH` for `FRONTIER` with retry enabled or disabled, without another allocation or a ticket.
 								The competing overlay remains accepted, and quota stays saturated until the fixture restores its limit after submission.
 								Both callback modes pass on Windows x64 and optimised LLVM.
-								- [x] Qualify shutdown and exact-session retirement precedence over live-handle and in-flight operation quota saturation during source-update partial frees (eight cases).
-								- [x] Qualify the same lifecycle and quota races during registration partial frees (eight cases).
-								- [x] Qualify the same lifecycle and quota races during provider-array partial frees (eight cases).
-								- [x] Qualify the same lifecycle and quota races during provider-revision partial frees (eight cases).
+								- [x] Qualify shutdown and exact-session retirement precedence over live-handle and in-flight operation quota saturation during source-update partial frees (16 cases).
+								- [x] Qualify the same lifecycle and quota races during registration partial frees (16 cases).
+								- [x] Qualify the same lifecycle and quota races during provider-array partial frees (16 cases).
+								- [x] Qualify the same lifecycle and quota races during provider-revision partial frees (16 cases).
 								The exact free callback shuts down or retires the session, then saturates quota before the outer batch revalidates.
-								With retry enabled, `SERVICE_CLOSED` or `.SESSION` `INVALID_HANDLE` wins; the outer batch neither allocates again nor issues a ticket or frontier.
+								With retry enabled or disabled, `SERVICE_CLOSED` or `.SESSION` `INVALID_HANDLE` wins; the outer batch neither allocates again nor issues a ticket or frontier.
 								Retirement leaves the replacement world readable.
 								Both callback modes pass on Windows x64 and optimised LLVM.
 								- [x] Qualify three-way precedence when competing publication, shutdown or retirement, and quota saturation all occur during the same partial free.
 								The exact free callback publishes a competing frontier, shuts down or retires the session, then saturates live-handle or in-flight operation quota.
-								With retry enabled, `SERVICE_CLOSED` or `.SESSION` `INVALID_HANDLE` wins without more backing, a ticket or a returned frontier.
-								The recovered source passes 32 cases per Windows backend across four backing boundaries and both callback modes (`run.ILMZY5`).
+								With retry enabled or disabled, `SERVICE_CLOSED` or `.SESSION` `INVALID_HANDLE` wins without more backing, a ticket or a returned frontier.
+								The two-way and three-way matrices each pass 64 cases per Windows backend across four backing boundaries, both callback modes and both retry settings (`run.awLR4L`).
 							Count missing cases per boundary, not one allocation site per test variant.
 						The source audit found no confirmed unchecked production allocation among the direct service allocator calls.
 						Checked parser growth, reserved registration appends, compile-time builders, and test-only or uncalled coordinator helpers are not new sites.
