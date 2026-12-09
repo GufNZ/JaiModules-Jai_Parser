@@ -11027,7 +11027,7 @@ test_source_registration_failure_control :: (
 	assert(!restore_quota || quota_race);
 	assert(
 		!precedence_control
-		|| (late_quota != .NONE || quota_race && advance_frontier && !restore_quota) && !(list || provider || states || pool)
+		|| (late_quota != .NONE || quota_race && (advance_frontier || retry) && !restore_quota) && !(list || provider || states || pool)
 	);
 	assert(late_quota == .NONE || (
 		(cleanup_action == .REQUEST_SHUTDOWN || cleanup_action == .RETIRE_AND_REUSE_SESSION)
@@ -11211,7 +11211,7 @@ test_source_registration_failure_control :: (
 				if precedence_control {
 					assert(error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED);
 				}
-			} else if retry {
+			} else if retry && !precedence_control {
 				assert(error.code == .ADMISSION_DENIED);
 				assert(error.admission.kind == .LIMIT && error.admission.limit == quota);
 			} else {
@@ -21400,40 +21400,38 @@ test_source_batch_pool_checks :: () {
 			for bool.[false, true] {
 				retry := it;
 				for bool.[false, true] {
+					threaded := it;
 					test_source_registration_failure_control(
 						update				= backing == 0,
 						arrays				= backing == 2,
 						revisions			= backing == 3,
 						retry				= retry,
 						cleanup_action		= action,
-						cleanup_on_thread	= it,
-						gate_check			= true
-					);
-
-					test_source_registration_failure_control(
-						update				= backing == 0,
-						arrays				= backing == 2,
-						revisions			= backing == 3,
-						retry				= retry,
-						cleanup_action		= action,
-						cleanup_on_thread	= it,
+						cleanup_on_thread	= threaded,
 						restore_quota		= true,
 						gate_check			= true
 					);
 
-					threaded := it;
 					for bool.[false, true] {
-						test_source_registration_failure_control(
-							update				= backing == 0,
-							arrays				= backing == 2,
-							revisions			= backing == 3,
-							retry				= retry,
-							cleanup_action		= action,
-							cleanup_on_thread	= threaded,
-							advance_frontier	= true,
-							precedence_control	= it,
-							gate_check			= true
-						);
+						advance_frontier := it;
+						for bool.[false, true] {
+							if it && !advance_frontier && !retry {
+								continue;
+							}
+
+
+							test_source_registration_failure_control(
+								update				= backing == 0,
+								arrays				= backing == 2,
+								revisions			= backing == 3,
+								retry				= retry,
+								cleanup_action		= action,
+								cleanup_on_thread	= threaded,
+								advance_frontier	= advance_frontier,
+								precedence_control	= it,
+								gate_check			= true
+							);
+						}
 					}
 				}
 			}

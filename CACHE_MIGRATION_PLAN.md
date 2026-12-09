@@ -770,6 +770,9 @@ Exit: user decision recorded.
 								With retry disabled, `RESOURCE_EXHAUSTED` wins.
 								Neither path issues a ticket, returns or advances the frontier, or changes the live and reserved charges for the tested quota.
 								Direct and separate-thread callbacks pass on Windows x64 and optimised LLVM.
+								- [x] Pair retry-enabled quota saturation without competing publication with a wrong-precedence control at all four partial-free boundaries.
+								`prefer_failed_source_preparation` replaces the exact quota `LIMIT` with `RESOURCE_EXHAUSTED`.  Both traces preserve the frontier and quota charges and issue no ticket, returned frontier or further backing allocation.
+								Each Windows backend passes 16 normal and 16 injected cases (`run.QbGFGa`): four of each per boundary across both quotas and callback modes.  The retry-disabled trace already expects `RESOURCE_EXHAUSTED` and is not counted as a discriminating control.
 								- [x] Qualify live-handle and in-flight operation quota recovery during source-update partial frees (eight cases).
 								- [x] Qualify the same quota recovery during registration partial frees (eight cases).
 								- [x] Qualify the same quota recovery during provider-array partial frees (eight cases).
@@ -787,7 +790,8 @@ Exit: user decision recorded.
 								The competing overlay remains accepted, and quota stays saturated until the fixture restores its limit after submission.
 								Both callback modes pass on Windows x64 and optimised LLVM.
 								- [x] Pair frontier/quota saturation at all four partial-free boundaries with the `prefer_failed_source_preparation` wrong-precedence control.
-								The paired trace detects `RESOURCE_EXHAUSTED` incorrectly replacing `BASE_MISMATCH` for `FRONTIER`.  Both traces require the competing overlay and saturated quota to remain intact, with no ticket, returned frontier or further backing allocation.
+								The paired trace detects `RESOURCE_EXHAUSTED` incorrectly replacing `BASE_MISMATCH` for `FRONTIER`.
+								Both traces require the competing overlay and saturated quota to remain intact, with no ticket, returned frontier or further backing allocation.
 								Each Windows backend passes 32 normal and 32 injected cases (`run.Ip3In7`): eight of each per boundary across both quotas, callback modes and retry settings.
 								- [x] Qualify shutdown and exact-session retirement precedence over live-handle and in-flight operation quota saturation during source-update partial frees (16 cases).
 								- [x] Qualify the same lifecycle and quota races during registration partial frees (16 cases).
