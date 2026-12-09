@@ -21231,6 +21231,21 @@ test_open_output_failures :: () {
 	assert(!service.sessions.count && !service.owned_allocations && !service.owned_bytes);
 	assert_no_owned_allocations();
 	service.fail_worker_startup = false;
+
+	for type_of(service.fail_worker_init).COMPUTE..type_of(service.fail_worker_init).REAPER {
+		probe.allocations = 0;
+		token := service.incarnation.session_counter.next;
+		service.fail_worker_init = it;
+		native_ok, native_opened, native_error := Service.open_session(service, options,, allocator);
+		assert(!native_ok && native_error.code == .ADMISSION_DENIED && native_error.admission.kind == .RESOURCE_EXHAUSTED);
+		assert(probe.allocations == 5 && !native_opened.session.generation && !native_opened.description.session_identity.count);
+		assert(service.incarnation.session_counter.next == token + 1);
+		assert(!probe.backing.live_bytes && !probe.backing.sizes.count);
+		assert(!service.sessions.count && !service.owned_allocations && !service.owned_bytes);
+		assert_no_owned_allocations();
+	}
+
+	service.fail_worker_init = .NONE;
 	fail_at: s64 = 1;
 	while true {
 		probe.fail_at = fail_at;

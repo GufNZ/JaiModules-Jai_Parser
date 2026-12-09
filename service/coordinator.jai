@@ -500,6 +500,8 @@ Service :: struct {
 		// == Worker startup and shutdown reservation ==
 		// Reject worker startup during session open; `test_open_output_failures` verifies output/owner rollback:
 		fail_worker_startup: bool;
+		// Reject the named native initialisation after scratch reservation; `test_open_output_failures` verifies partial startup rollback:
+		fail_worker_init: enum { NONE; COMPUTE; REAPER; };
 		// Reject this one-based shutdown-reserve allocation attempt (zero disables); `test_shutdown_reserve_failures`:
 		fail_shutdown_reserve_at: s64;
 		// Atomic count of reserve allocation attempts; the same test resets it and sweeps every failure point:

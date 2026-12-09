@@ -288,12 +288,24 @@ start_workers :: (session: *Session) -> bool {
 
 	compute_storage := Temporary_Storage.{data = scratch.data, size = SCRATCH_BYTES};
 	reaper_storage := Temporary_Storage.{data = scratch.data + SCRATCH_BYTES, size = SCRATCH_BYTES};
+	#if TEST_HOOKS {
+		if session.service.fail_worker_init == .COMPUTE {
+			return false;
+		}
+	}
+
+
 	if !thread_init(*session.compute, compute_job, starting_storage = *compute_storage, name = "Jai syntax worker") {
 		return false;
 	}
 
 
-	if !thread_init(*session.reaper, reaper_job, starting_storage = *reaper_storage, name = "Jai syntax reaper") {
+	initialise_reaper := true;
+	#if TEST_HOOKS {
+		initialise_reaper = session.service.fail_worker_init != .REAPER;
+	}
+
+	if !initialise_reaper || !thread_init(*session.reaper, reaper_job, starting_storage = *reaper_storage, name = "Jai syntax reaper") {
 		session.lifecycle = .DRAINING;
 		thread_start(*session.compute);
 		thread_is_done(*session.compute, -1);

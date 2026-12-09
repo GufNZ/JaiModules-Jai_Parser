@@ -595,6 +595,9 @@ Exit: user decision recorded.
 							Retire and replace the published directory entry inside the callback, then allow or reject the exact target request.
 							Denial publishes no outer session, does not reuse its issued token, preserves the replacement and frees staged caller output on the scratch path.
 							Windows x64 (`run.mUn6md`), optimised LLVM (`run.0Isclt`) and static checks passed with zero final caller and owner ledger entries.
+							- [x] Inject native compute and reaper initialisation denial after reserving both scratch regions; reaper denial exercises rollback of the already-created compute worker.
+							Both failures consume the issued token without publishing a session or description and leave zero final caller and owner ledger entries.
+							Windows x64 (`run.UZfUD5`), optimised LLVM (`run.mugVFU`) and static checks passed.
 							- [x] Qualify the first source candidate-capture allocation with a held-session-gate negative control in the existing ordinal-denial, direct and blocking callback fixture.
 							- [x] Qualify all three source candidate-world backing allocation ordinals with paired normal and held-session-gate callbacks.
 							Both variants reject through `submit_source_batch` and check unpublished state and rollback of any earlier backing.
