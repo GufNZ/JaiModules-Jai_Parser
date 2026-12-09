@@ -11193,7 +11193,9 @@ test_source_registration_failure_control :: (
 				#code {
 					assert(Service.bytes_equal(
 						fixture.session.provider.accepted_frontier,
-						ifx retry_backing then accepted.frontier else cleanup_order.expected_frontier
+						ifx retry_backing
+							then accepted.frontier
+							else cleanup_order.expected_frontier
 					));
 				}
 			);
@@ -11208,7 +11210,9 @@ test_source_registration_failure_control :: (
 					assert(session.ledger.limits.values[quota] == before_quota.limits.values[quota]);
 					assert(Service.bytes_equal(
 						session.provider.accepted_frontier,
-						ifx retry_backing then accepted.frontier else cleanup_order.expected_frontier
+						ifx retry_backing
+							then accepted.frontier
+							else cleanup_order.expected_frontier
 					));
 					if !retry_backing {
 						assert(session.ledger.live[quota] == before_quota.live[quota]);
@@ -21495,7 +21499,7 @@ test_source_batch_pool_checks :: () {
 					threaded := it;
 					for bool.[false, true] {
 						advance_frontier := it;
-						if (action == .REPLACE_SOURCE && advance_frontier) || (action != .REPLACE_SOURCE && !advance_frontier && threaded) {
+						if action == .REPLACE_SOURCE && advance_frontier {
 							continue;
 						}
 

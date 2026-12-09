@@ -731,10 +731,10 @@ Exit: user decision recorded.
 								The contender samples `call_pins` under the directory lock and tries the session gate before the allocator delegate frees each exact block.
 								All covered ordinals pass with retry enabled and disabled on Windows x64 and optimised LLVM.
 								First-allocation denials produce no free callback.
-								- [x] Qualify shutdown and exact-session retirement during source-update partial frees, with retry disabled and enabled (four cases).
-								- [x] Qualify both lifecycle changes during registration partial frees, with retry disabled and enabled (four cases).
-								- [x] Qualify both lifecycle changes during provider-array partial frees, with retry disabled and enabled (four cases).
-								- [x] Qualify both lifecycle changes during provider-revision partial frees, with retry disabled and enabled (four cases).
+								- [x] Qualify shutdown and exact-session retirement during source-update partial frees, with both callback modes and retry disabled and enabled (eight cases).
+								- [x] Qualify both lifecycle changes during registration partial frees, with both callback modes and retry disabled and enabled (eight cases).
+								- [x] Qualify both lifecycle changes during provider-array partial frees, with both callback modes and retry disabled and enabled (eight cases).
+								- [x] Qualify both lifecycle changes during provider-revision partial frees, with both callback modes and retry disabled and enabled (eight cases).
 								At every covered partial-denial ordinal, shutdown returns `SERVICE_CLOSED` and retirement returns `INVALID_HANDLE` for `.SESSION`, even when preparation retry is enabled.
 								Neither path issues a ticket, returns a frontier, or makes another backing allocation.
 								The outer call stays pinned through the lifecycle action and the replacement world remains readable after retirement reuses the handle slot.
@@ -755,8 +755,9 @@ Exit: user decision recorded.
 								The outer batch never retries or publishes, even with retry enabled.
 								Direct and separate-thread callbacks pass on Windows x64 and optimised LLVM.
 								- [x] Pair the no-quota lifecycle-only, frontier-only and combined races with the `prefer_failed_source_preparation` wrong-precedence control at all four partial-free boundaries.
-								The injected `RESOURCE_EXHAUSTED` replaces the exact normal winner without a further allocation, ticket or returned frontier.  Both traces retain the exact-free checks, the readable replacement world on retirement and the accepted competing overlay on frontier-only races.
-								Each Windows backend passes 64 normal and 64 injected cases (`run.A1c0oy`): 16 lifecycle-only (direct), 16 frontier-only and 32 combined (both callback modes), with retry enabled and disabled.
+								The injected `RESOURCE_EXHAUSTED` replaces the exact normal winner without a further allocation, ticket or returned frontier.
+								Both traces retain the exact-free checks, the readable replacement world on retirement and the accepted competing overlay on frontier-only races.
+								Each Windows backend passes 80 normal and 80 injected cases (`run.ekUrPw`): 32 lifecycle-only, 16 frontier-only and 32 combined, all with both callback modes and retry enabled and disabled.
 								- [x] Qualify frontier-preserving registration and operation capacity growth during source-update partial frees (eight cases).
 								- [x] Qualify the same capacity races during registration partial frees (eight cases).
 								- [x] Qualify the same capacity races during provider-array partial frees (eight cases).
@@ -766,7 +767,8 @@ Exit: user decision recorded.
 								With retry disabled, the outer batch still returns `RESOURCE_EXHAUSTED` without issuing a ticket.
 								Direct and separate-thread callbacks pass on Windows x64 and optimised LLVM.
 								- [x] Pair retry-enabled capacity growth with a skipped-retry control at all four partial-free boundaries.
-								`prefer_failed_source_preparation` returns `RESOURCE_EXHAUSTED` despite successful competing capacity growth.  The injected trace preserves the original frontier and the competitors' handles, with no further backing allocation, ticket or returned frontier.
+								`prefer_failed_source_preparation` returns `RESOURCE_EXHAUSTED` despite successful competing capacity growth.
+								The injected trace preserves the original frontier and the competitors' handles, with no further backing allocation, ticket or returned frontier.
 								Each Windows backend passes 16 normal and 16 injected cases (`run.wbjovZ`): four of each per boundary across both capacity races and callback modes.
 								- [x] Qualify live-handle and in-flight operation quota exhaustion during source-update partial frees (eight cases).
 								- [x] Qualify the same quota races during registration partial frees (eight cases).
@@ -777,8 +779,10 @@ Exit: user decision recorded.
 								Neither path issues a ticket, returns or advances the frontier, or changes the live and reserved charges for the tested quota.
 								Direct and separate-thread callbacks pass on Windows x64 and optimised LLVM.
 								- [x] Pair retry-enabled quota saturation without competing publication with a wrong-precedence control at all four partial-free boundaries.
-								`prefer_failed_source_preparation` replaces the exact quota `LIMIT` with `RESOURCE_EXHAUSTED`.  Both traces preserve the frontier and quota charges and issue no ticket, returned frontier or further backing allocation.
-								Each Windows backend passes 16 normal and 16 injected cases (`run.QbGFGa`): four of each per boundary across both quotas and callback modes.  The retry-disabled trace already expects `RESOURCE_EXHAUSTED` and is not counted as a discriminating control.
+								`prefer_failed_source_preparation` replaces the exact quota `LIMIT` with `RESOURCE_EXHAUSTED`.
+								Both traces preserve the frontier and quota charges and issue no ticket, returned frontier or further backing allocation.
+								Each Windows backend passes 16 normal and 16 injected cases (`run.QbGFGa`): four of each per boundary across both quotas and callback modes.
+								The retry-disabled trace already expects `RESOURCE_EXHAUSTED` and is not counted as a discriminating control.
 								- [x] Qualify live-handle and in-flight operation quota recovery during source-update partial frees (eight cases).
 								- [x] Qualify the same quota recovery during registration partial frees (eight cases).
 								- [x] Qualify the same quota recovery during provider-array partial frees (eight cases).
@@ -788,7 +792,8 @@ Exit: user decision recorded.
 								With retry disabled, it returns `RESOURCE_EXHAUSTED` without changing the frontier or the tested quota charges.
 								Direct and separate-thread callbacks pass on Windows x64 and optimised LLVM.
 								- [x] Pair retry-enabled quota recovery with a skipped-retry control at all four partial-free boundaries.
-								`prefer_failed_source_preparation` returns `RESOURCE_EXHAUSTED` after the exact free callback restores the limit, bypassing the successful retry.  The injected trace verifies the original frontier and quota charges, no ticket or returned frontier, and no further backing allocation.
+								`prefer_failed_source_preparation` returns `RESOURCE_EXHAUSTED` after the exact free callback restores the limit, bypassing the successful retry.
+								The injected trace verifies the original frontier and quota charges, no ticket or returned frontier, and no further backing allocation.
 								Each Windows backend passes 16 normal and 16 injected cases (`run.I5HhJx`): four of each per boundary across both quotas and callback modes.
 								- [x] Qualify frontier precedence over live-handle and in-flight operation quota saturation during source-update partial frees (eight cases).
 								- [x] Qualify the same frontier and quota races during registration partial frees (eight cases).
