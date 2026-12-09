@@ -3566,10 +3566,14 @@ Delivery :: enum u8 {
 		skip_running_stop: bool;
 		// Ignore publication frontier mismatch; same late-delivery cases isolate this from the stop safeguard:
 		skip_publication_frontier_check: bool;
+		// Leave a joined published candidate's update pending; `trace_t7` verifies immediate resolution:
+		leave_published_join_pending: bool;
 		// Keep work/output without consumers; same late-delivery and queued-last-consumer controls:
 		keep_unconsumed_work: bool;
 
 		// == Shutdown reserves and session retirement ==
+		// Publish shutdown despite staged source admission; `test_provider_stall_and_shutdown` premature-stop control:
+		ignore_shutdown_admission: bool;
 		// Publish shutdown despite detached cleanup; `test_cleanup_pin` premature-stop control:
 		ignore_shutdown_cleanup_pin: bool;
 		// Charge ordinary handle capacity for first shutdown; pressure/reserved-shutdown tests and coordinator negative controls:
@@ -4422,7 +4426,15 @@ start_candidate :: (
 		existing.references += 1;
 		session.head_target = existing;
 		if existing.state == .PUBLISHED {
-			finish_update(session, operation, .{kind = .PUBLISHED, world_identity = existing.identity});
+			resolve_join := true;
+			#if TEST_HOOKS {
+				resolve_join = !session.faults.leave_published_join_pending;
+			}
+
+			if resolve_join {
+				finish_update(session, operation, .{kind = .PUBLISHED, world_identity = existing.identity});
+			}
+
 			install_head(session, existing);
 		} else {
 			task := find_candidate_task(session, existing);
@@ -5184,6 +5196,17 @@ reap_all :: (session: *Session) {
 	}
 }
 
+shutdown_admission_pending :: (session: *Session) -> bool {
+	#if TEST_HOOKS {
+		if session.faults.ignore_shutdown_admission {
+			return false;
+		}
+	}
+
+
+	return !!session.active_admissions;
+}
+
 shutdown_cleanup_pending :: (session: *Session) -> bool {
 	#if TEST_HOOKS {
 		if session.faults.ignore_shutdown_cleanup_pin {
@@ -5199,7 +5222,7 @@ shutdown_cleanup_pending :: (session: *Session) -> bool {
 check_stopped :: (session: *Session) {
 	if (session.lifecycle != .DRAINING
 		|| session.threaded && !session.worker_joined
-		|| session.active_admissions
+		|| shutdown_admission_pending(session)
 		|| shutdown_cleanup_pending(session)
 		|| session.retired_world_head
 		|| session.retired_output_head

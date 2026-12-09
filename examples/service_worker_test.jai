@@ -415,8 +415,10 @@ start_submit :: (thread: *Thread, submitting: *Submitting) {
 	thread_start(thread);
 }
 
-test_provider_stall_and_shutdown :: (submission_first := false) {
-	fixture := open("X6-provider");
+test_provider_stall_and_shutdown :: (submission_first := false, negative_control := false) {
+	assert(!submission_first || !negative_control);
+	fixture := open(ifx negative_control then "X8-provider-stop-control" else "X6-provider");
+	fixture.session.faults.ignore_shutdown_admission = negative_control;
 	ticket := submit(fixture, "old :: 1;");
 	world := world_of(fixture, ticket);
 	submitting := Submitting.{batch = Service.begin_batch(fixture.host)};
@@ -441,6 +443,10 @@ test_provider_stall_and_shutdown :: (submission_first := false) {
 
 	_, shutdown := Service.request_shutdown(fixture.host.service, fixture.host.session);
 	if !submission_first {
+		if negative_control {
+			assert(thread_is_done(*fixture.session.reaper, 10_000));
+		}
+
 		_, waited := Service.wait(
 			fixture.host.service,
 			shutdown,
@@ -449,11 +455,20 @@ test_provider_stall_and_shutdown :: (submission_first := false) {
 				nanoseconds = 0,
 			}
 		);
-		assert(waited.timed_out && waited.observation.phase == .DRAINING);
+		if negative_control {
+			assert(!waited.timed_out && waited.observation.kind == .SHUTDOWN);
+			Service.with_lock(*fixture.session.gate, #code {
+				assert(fixture.session.worker_joined && fixture.session.active_admissions == 1);
+			});
+		} else {
+			assert(waited.timed_out && waited.observation.phase == .DRAINING);
+		}
+
 		Service.free_observation(*waited.observation);
 		Service.resume_pause(fixture.session, .SOURCE_STAGING);
 		join(*thread);
-		assert(!submitting.ok && submitting.error.code == .SERVICE_CLOSED);
+		assert(!submitting.ok && submitting.error.code == .SERVICE_CLOSED && !submitting.accepted.ticket.owner_token);
+		assert(thread_is_done(*fixture.session.reaper, 10_000));
 	}
 
 	observation = await(fixture, shutdown);
@@ -25979,6 +25994,7 @@ main :: () {
 		test_world_output_revalidation_control();
 		test_provider_stall_and_shutdown();
 		test_provider_stall_and_shutdown(submission_first = true);
+		test_provider_stall_and_shutdown(negative_control = true);
 		test_required_fifo();
 		test_optional_fifo();
 		test_cleanup_pin();

@@ -35,6 +35,7 @@ main :: () {
 	trace_t5();
 	trace_t6();
 	trace_t7();
+	trace_t7(negative_control = true);
 	trace_t8();
 	trace_v1();
 	trace_v2();
@@ -481,8 +482,8 @@ trace_t6 :: () {
 }
 
 // T7: newer source C supersedes B's pending update and its waiters and cancels B's running query work; nothing late publishes and nothing is reissued.
-trace_t7 :: () {
-	trace := start("T7");
+trace_t7 :: (negative_control := false) {
+	trace := start(ifx negative_control then "T7 published join control" else "T7");
 	ticket_b := overlay(*trace, "a.jai", "b :: 1;");
 	world_b := world_of(*trace, ticket_b);
 	#if REAL_WORKER {
@@ -534,6 +535,9 @@ trace_t7 :: () {
 
 	_, published := Service.poll(trace.host.service, ticket_c);
 	mailbox_before_join := Service.last_mailbox(trace.session);
+	Service.with_lock(*trace.session.gate, #code {
+		trace.session.faults.leave_published_join_pending = negative_control;
+	});
 	ok, joined := Service.request_analysis(trace.host.service, trace.host.session, .{
 		version = Service.INTERFACE_VERSION,
 		expected_frontier = published.provider_frontier,
@@ -541,8 +545,24 @@ trace_t7 :: () {
 	});
 	assert(ok && Service.bytes_equal(joined.frontier, published.provider_frontier));
 	_, joined_observation := Service.poll(trace.host.service, joined.ticket);
-	assert(joined_observation.kind == .UPDATE && joined_observation.update.kind == .PUBLISHED);
-	assert(Service.bytes_equal(joined_observation.update.world_identity.([]u8), published.update.world_identity.([]u8)));
+	resolved := joined_observation.kind == .UPDATE && joined_observation.update.kind == .PUBLISHED;
+	assert(resolved == !negative_control);
+	if resolved {
+		assert(Service.bytes_equal(joined_observation.update.world_identity.([]u8), published.update.world_identity.([]u8)));
+	} else {
+		assert(joined_observation.kind == .PENDING);
+		shutdown_ok, shutdown := Service.request_shutdown(trace.host.service, trace.host.session);
+		assert(shutdown_ok);
+		cancelled := await(*trace, joined.ticket);
+		assert(cancelled.update.kind == .CANCELLED && cancelled.update.cancellation == .SHUTDOWN);
+		assert(Service.bytes_equal(cancelled.operation_identity.([]u8), joined_observation.operation_identity.([]u8)));
+		Service.free_observation(*cancelled);
+		waited_ok, waited := Service.wait(trace.host.service, shutdown, .{clock_identity = trace.host.service.clock_identity, nanoseconds = FOREVER});
+		assert(waited_ok && !waited.timed_out && waited.observation.kind == .SHUTDOWN);
+		Service.free_observation(*waited.observation);
+		release(*trace, shutdown);
+	}
+
 	assert(!Service.bytes_equal(joined_observation.operation_identity.([]u8), published.operation_identity.([]u8)));
 	Service.with_lock(*trace.session.gate, #code {
 		assert(!trace.session.ready.count && trace.session.last_dispatched_mailbox == mailbox_before_join);

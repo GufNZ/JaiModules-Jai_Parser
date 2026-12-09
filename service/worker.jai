@@ -407,7 +407,7 @@ reaper_job :: (thread: *Thread) -> s64 {
 		*session.gate,
 		#code {
 			session.worker_joined = true;
-			while session.active_admissions {
+			while shutdown_admission_pending(session) {
 				wait(*session.changed, *session.gate);
 			}
 		}

@@ -400,6 +400,10 @@ Exit: user decision recorded.
 			Windows x64 (`run.qAmJVh`), optimised LLVM (`run.SSNDcA`) and static checks passed.
 			- [x] X7 `T7` trace: once C supersedes B and C publishes, a new analysis request joins C immediately at the same frontier and world identity, with an independent operation identity and no new eligible work or dispatch.
 			Both trace modes passed on Windows x64 (`run.ioz4iJ`) and optimised LLVM (`run.QTD3Di`), with static checks passing.
+			- [x] X7 `T7` negative control: withholding terminal resolution leaves the joined ticket pending without dispatch; normal shutdown cancels the same operation and permits balanced retirement.
+			- [x] X8 held provider admission: the deadline expires while the submitter is staged; ignoring the admission count instead exposes `STOPPED` with one admission still live after compute joins.
+			In both variants the released submitter rejects without issuing a ticket, and the reaper needs no host poll to finish.
+			Both controls passed on Windows x64 (`run.69MnTc`) and optimised LLVM (`run.UzyvK1`), with static checks passing.
 			- [x] X3 shared-directory lifetime: allocate `service.sessions` through service backing rather than the first session's heap; detach and reset the empty array under the directory gate, then free its storage outside that gate.
 			The independent allocation ledger first rejected the original session-owned backing.
 			Tests grow the directory, retire the original session before or after its peers, describe surviving sessions, reject the retired handle and repeatedly reopen after final release, with zero retained owned allocations.
