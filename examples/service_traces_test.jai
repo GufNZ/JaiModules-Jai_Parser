@@ -784,6 +784,9 @@ trace_v8 :: () {
 	}
 
 	ticket := disk(*trace, "a.jai");
+	deferred_batch := Service.begin_batch(trace.host);
+	assert(Service.set_overlay(*deferred_batch, "a.jai", "a :: 2;"));
+	accepted_frontier := deferred_batch.description.accepted_frontier;
 	running: *Service.Mailbox;
 	#if REAL_WORKER {
 		assert(Service.await_pause(trace.session, .PARSED));
@@ -795,6 +798,14 @@ trace_v8 :: () {
 	assert(ok);
 	_, draining := Service.poll(trace.host.service, shutdown);
 	assert(draining.kind == .PENDING && draining.phase == .DRAINING, "\e[91mShutdown stopped before its producer returned.\e[0m");
+	repeated_ok, repeated_shutdown := Service.request_shutdown(trace.host.service, trace.host.session);
+	assert(repeated_ok);
+	_, repeated_draining := Service.poll(trace.host.service, repeated_shutdown);
+	assert(repeated_draining.kind == .PENDING && repeated_draining.phase == .DRAINING);
+	assert(draining.operation_identity.count > 0);
+	assert(Service.bytes_equal(repeated_draining.operation_identity.([]u8), draining.operation_identity.([]u8)));
+	accepted_while_draining, draining_update, draining_error := Service.submit_batch(*deferred_batch);
+	assert(!accepted_while_draining && draining_error.code == .SERVICE_CLOSED && !draining_update.ticket.owner_token);
 	#if REAL_WORKER {
 		Service.resume_pause(trace.session, .PARSED);
 		_, waited := Service.wait(trace.host.service, shutdown, .{clock_identity = trace.host.service.clock_identity, nanoseconds = FOREVER});
@@ -806,11 +817,25 @@ trace_v8 :: () {
 	assert(Service.executor_deliver(trace.session, running) == .REJECTED);
 	_, stopped := Service.poll(trace.host.service, shutdown);
 	assert(stopped.kind == .SHUTDOWN);
+	assert(Service.bytes_equal(stopped.operation_identity.([]u8), draining.operation_identity.([]u8)));
+	_, repeated_stopped := Service.poll(trace.host.service, repeated_shutdown);
+	assert(repeated_stopped.kind == .SHUTDOWN);
+	assert(Service.bytes_equal(repeated_stopped.operation_identity.([]u8), draining.operation_identity.([]u8)));
+	stopped_ok, stopped_shutdown := Service.request_shutdown(trace.host.service, trace.host.session);
+	assert(stopped_ok);
+	_, stopped_again := Service.poll(trace.host.service, stopped_shutdown);
+	assert(stopped_again.kind == .SHUTDOWN);
+	assert(Service.bytes_equal(stopped_again.operation_identity.([]u8), draining.operation_identity.([]u8)));
+	accepted_after_stop, stopped_update, stopped_error := Service.submit_batch(*deferred_batch);
+	assert(!accepted_after_stop && stopped_error.code == .SERVICE_CLOSED && !stopped_update.ticket.owner_token);
+	assert(Service.bytes_equal(frontier(*trace), accepted_frontier));
 	_, observation := Service.poll(trace.host.service, ticket);
 	assert(observation.update.kind == .CANCELLED && observation.update.cancellation == .SHUTDOWN);
 	contents := read_entire_file(tprint("%/a.jai", trace.root));
 	assert(contents == "a :: 1;", "\e[91mSource was written.\e[0m");
 
+	release(*trace, stopped_shutdown);
+	release(*trace, repeated_shutdown);
 	release(*trace, shutdown);
 	release(*trace, ticket);
 	finish(*trace);

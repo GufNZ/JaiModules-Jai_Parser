@@ -393,6 +393,10 @@ Exit: user decision recorded.
 		Primary trace coverage above is not full milestone-4 qualification; the completed caller-copy export audit does not qualify internal owner allocation.
 			- [x] X3 shared-directory lifetime: allocate `service.sessions` through service backing rather than the first session's heap; detach and reset the empty array under the directory gate, then free its storage outside that gate.
 			The independent allocation ledger first rejected the original session-owned backing.
+			- [x] X7 `V8` trace: join shutdown while the producer is held and again after it returns; every registration reports the original operation identity.
+			A source batch staged before quiescing rejects with `SERVICE_CLOSED` and no ticket while draining and after stop, without advancing the accepted frontier.
+			The accepted disk update remains cancelled by shutdown, and the repeated producer completion is rejected.
+			Both trace modes passed on Windows x64 (`run.UXSr8U`) and optimised LLVM (`run.s99wKR`), with static checks passing.
 			Tests grow the directory, retire the original session before or after its peers, describe surviving sessions, reject the retired handle and repeatedly reopen after final release, with zero retained owned allocations.
 			- [x] X3 directory free boundary: directly reentrant and synchronously blocking service-allocator callbacks reopen a session after the old array is detached but before its storage is freed.
 			The replacement uses independent backing and remains observable and releasable.
