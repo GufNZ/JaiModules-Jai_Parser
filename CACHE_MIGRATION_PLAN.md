@@ -781,6 +781,9 @@ Exit: user decision recorded.
 								With retry enabled, the batch prepares fresh backing and publishes.
 								With retry disabled, it returns `RESOURCE_EXHAUSTED` without changing the frontier or the tested quota charges.
 								Direct and separate-thread callbacks pass on Windows x64 and optimised LLVM.
+								- [x] Pair retry-enabled quota recovery with a skipped-retry control at all four partial-free boundaries.
+								`prefer_failed_source_preparation` returns `RESOURCE_EXHAUSTED` after the exact free callback restores the limit, bypassing the successful retry.  The injected trace verifies the original frontier and quota charges, no ticket or returned frontier, and no further backing allocation.
+								Each Windows backend passes 16 normal and 16 injected cases (`run.I5HhJx`): four of each per boundary across both quotas and callback modes.
 								- [x] Qualify frontier precedence over live-handle and in-flight operation quota saturation during source-update partial frees (eight cases).
 								- [x] Qualify the same frontier and quota races during registration partial frees (eight cases).
 								- [x] Qualify the same frontier and quota races during provider-array partial frees (eight cases).
