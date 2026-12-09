@@ -380,6 +380,9 @@ Exit: user decision recorded.
 		- [x] X7/X8: quiescing rejects a held source commit, repeated shutdown identity is stable, held parser/publication/cleanup boundaries keep shutdown pending past its deadline, and reaper completion requires no host polling.
 		Retained results remain exact after session release.
 		- [x] Independent allocator spy reconciles allocation/free addresses and bytes, detects double/wrong-owner release, and reaches zero session-owned allocations after each final release.
+			- [x] Pair both source admission orderings at `.SOURCE_STAGING`: shutdown rejects the held submission, while a submission that publishes first keeps its terminal ticket through shutdown.
+			- [x] Hold detached cleanup after the compute worker joins.  Normal shutdown remains `.DRAINING`, while `ignore_shutdown_cleanup_pin` exposes premature `.STOPPED` with the pin still live.
+			Both Windows backends passed their full service suites (`run.sPuaF3` and `run.Kucobj`).
 		Caller-owned service/host scaffolding and descriptive outputs are outside this ledger; heap sweeping at final destruction does not qualify steady-state byte bounds.
 		- [x] Caller-output allocation failures for `drain_completions`, `poll` and `wait`: fail each allocation ordinal through the first successful copy; partial copies reach zero in an independent caller ledger, failures preserve terminal observations and completion charges, and a successful drain preserves authored waiter order.
 		- [x] Caller-output interleavings for those three operations: direct reentrant and synchronously blocking allocators permit waiter retirement and immediate slot reuse; a competing drain emits each record once, and stopped-session retirement during drain frees staged outputs and returns `INVALID_HANDLE`.

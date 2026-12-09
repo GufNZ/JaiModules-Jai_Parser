@@ -415,7 +415,7 @@ start_submit :: (thread: *Thread, submitting: *Submitting) {
 	thread_start(thread);
 }
 
-test_provider_stall_and_shutdown :: () {
+test_provider_stall_and_shutdown :: (submission_first := false) {
 	fixture := open("X6-provider");
 	ticket := submit(fixture, "old :: 1;");
 	world := world_of(fixture, ticket);
@@ -430,33 +430,53 @@ test_provider_stall_and_shutdown :: () {
 	observation := await(fixture, started.waiter);
 	assert(observation.query.kind == .AVAILABLE, "\e[91mHeld source acquisition blocked unrelated compute.\e[0m");
 	Service.free_observation(*observation);
+	if submission_first {
+		Service.resume_pause(fixture.session, .SOURCE_STAGING);
+		join(*thread);
+		assert(submitting.ok);
+		published := await(fixture, submitting.accepted.ticket);
+		assert(published.update.kind == .PUBLISHED);
+		Service.free_observation(*published);
+	}
+
 	_, shutdown := Service.request_shutdown(fixture.host.service, fixture.host.session);
-	_, waited := Service.wait(
-		fixture.host.service,
-		shutdown,
-		.{
-			clock_identity = fixture.host.service.clock_identity,
-			nanoseconds = 0,
-		}
-	);
-	assert(waited.timed_out && waited.observation.phase == .DRAINING);
-	Service.free_observation(*waited.observation);
-	Service.resume_pause(fixture.session, .SOURCE_STAGING);
-	join(*thread);
-	assert(!submitting.ok && submitting.error.code == .SERVICE_CLOSED);
+	if !submission_first {
+		_, waited := Service.wait(
+			fixture.host.service,
+			shutdown,
+			.{
+				clock_identity = fixture.host.service.clock_identity,
+				nanoseconds = 0,
+			}
+		);
+		assert(waited.timed_out && waited.observation.phase == .DRAINING);
+		Service.free_observation(*waited.observation);
+		Service.resume_pause(fixture.session, .SOURCE_STAGING);
+		join(*thread);
+		assert(!submitting.ok && submitting.error.code == .SERVICE_CLOSED);
+	}
+
 	observation = await(fixture, shutdown);
 	assert(observation.kind == .SHUTDOWN);
 	Service.free_observation(*observation);
+	if submission_first {
+		published := await(fixture, submitting.accepted.ticket);
+		assert(published.update.kind == .PUBLISHED);
+		Service.free_observation(*published);
+		release(fixture, submitting.accepted.ticket);
+	}
+
 	release(fixture, started.waiter);
 	release(fixture, world);
 	release(fixture, ticket);
 	release(fixture, shutdown);
 	close(fixture);
-	print("X6/X7/X8 held provider/independent compute/revalidation \e[92mPASS\e[0m\n");
+	print("X6/X7/X8 held provider/independent compute (submission first: %) \e[92mPASS\e[0m\n", submission_first);
 }
 
-test_cleanup_pin :: () {
+test_cleanup_pin :: (negative_control := false) {
 	fixture := open("X8-cleanup");
+	fixture.session.faults.ignore_shutdown_cleanup_pin = negative_control;
 	old_ticket := submit(fixture, "old :: 1;");
 	old_world := world_of(fixture, old_ticket);
 	new_ticket := submit(fixture, "new :: 2;");
@@ -470,6 +490,26 @@ test_cleanup_pin :: () {
 	thread_start(*thread);
 	assert(Service.await_pause(fixture.session, .CLEANUP));
 	_, shutdown := Service.request_shutdown(fixture.host.service, fixture.host.session);
+	if negative_control {
+		assert(thread_is_done(*fixture.session.reaper, 10_000));
+	}
+
+	session := fixture.session;
+	Service.with_lock(
+		*session.gate,
+		#code {
+			for 0..99 {
+				if session.worker_joined {
+					break;
+				}
+
+
+				Service.wait_changed(session, 100_000_000);
+			}
+
+			assert(session.worker_joined && session.cleanup_pins == 1);
+		}
+	);
 	_, waited := Service.wait(
 		fixture.host.service,
 		shutdown,
@@ -478,7 +518,11 @@ test_cleanup_pin :: () {
 			nanoseconds = 0,
 		}
 	);
-	assert(waited.timed_out && waited.observation.phase == .DRAINING);
+	if negative_control {
+		assert(!waited.timed_out && waited.observation.kind == .SHUTDOWN);
+	} else {
+		assert(waited.timed_out && waited.observation.phase == .DRAINING);
+	}
 	Service.free_observation(*waited.observation);
 	Service.resume_pause(fixture.session, .CLEANUP);
 	join(*thread);
@@ -490,7 +534,7 @@ test_cleanup_pin :: () {
 	release(fixture, new_world);
 	release(fixture, new_ticket);
 	close(fixture);
-	print("X8 cleanup pin prevents premature stopped \e[92mPASS\e[0m\n");
+	print("X8 cleanup pin (premature-stop control: %) \e[92mPASS\e[0m\n", negative_control);
 }
 
 analysis :: (fixture: Fixture, relative: string) -> Service.Handle(.TICKET) {
@@ -8771,6 +8815,7 @@ check_shutdown_at_terminal_free :: (probe: *Pool_Cleanup_Probe) {
 				if session.worker_joined {
 					break;
 				}
+
 
 				Service.wait_changed(session, 100_000_000);
 			}
@@ -25785,9 +25830,11 @@ main :: () {
 		test_world_output_changes(direct = true);
 		test_world_output_revalidation_control();
 		test_provider_stall_and_shutdown();
+		test_provider_stall_and_shutdown(submission_first = true);
 		test_required_fifo();
 		test_optional_fifo();
 		test_cleanup_pin();
+		test_cleanup_pin(negative_control = true);
 		test_shutdown_deadline_and_owners();
 
 		assert_no_owned_allocations();

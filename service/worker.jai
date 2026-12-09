@@ -405,7 +405,7 @@ reaper_job :: (thread: *Thread) -> s64 {
 	lock(
 		*session.gate,
 		#code {
-			while session.cleanup_pins {
+			while shutdown_cleanup_pending(session) {
 				wait(*session.changed, *session.gate);
 			}
 

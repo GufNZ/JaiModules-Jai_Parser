@@ -3568,6 +3568,8 @@ Delivery :: enum u8 {
 		keep_unconsumed_work: bool;
 
 		// == Shutdown reserves and session retirement ==
+		// Publish shutdown despite detached cleanup; `test_cleanup_pin` premature-stop control:
+		ignore_shutdown_cleanup_pin: bool;
 		// Charge ordinary handle capacity for first shutdown; pressure/reserved-shutdown tests and coordinator negative controls:
 		shutdown_from_ordinary_capacity: bool;
 		// Allocate first-shutdown identity/registration instead of activating reserves; `test_shutdown_reserved_activation`:
@@ -5180,12 +5182,23 @@ reap_all :: (session: *Session) {
 	}
 }
 
+shutdown_cleanup_pending :: (session: *Session) -> bool {
+	#if TEST_HOOKS {
+		if session.faults.ignore_shutdown_cleanup_pin {
+			return false;
+		}
+	}
+
+
+	return !!session.cleanup_pins;
+}
+
 // `.STOPPED` needs every dispatched producer's mailbox consumed; the reserved shutdown operation then completes.
 check_stopped :: (session: *Session) {
 	if (session.lifecycle != .DRAINING
 		|| session.threaded && !session.worker_joined
 		|| session.active_admissions
-		|| session.cleanup_pins
+		|| shutdown_cleanup_pending(session)
 		|| session.retired_world_head
 		|| session.retired_output_head
 		|| session.retired_source_head
