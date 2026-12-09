@@ -909,7 +909,60 @@ test_combined_retirement_at_capacity :: () {
 	print("X5/X8 combined world/output/source retirement at full handle capacity \e[92mPASS\e[0m\n");
 }
 
+Attaching_Ticket_Waiter :: struct {
+	fixture: Fixture;
+	ticket: Service.Handle(.TICKET);
+	ok: bool;
+	observation: Service.Ticket_Observation;
+}
+
+attach_ticket_waiter_job :: (thread: *Thread) -> s64 {
+	attaching := thread.data.(*Attaching_Ticket_Waiter);
+	attaching.ok, attaching.observation = Service.observe_ticket(attaching.fixture.host.service, attaching.ticket);
+	return 0;
+}
+
+test_completion_before_waiter_return :: () {
+	fixture := open("X1-before-pending-return");
+	Service.arm_pause(fixture.session, .PUBLICATION);
+	ticket := submit(fixture, "answer :: 42;");
+	assert(Service.await_pause(fixture.session, .PUBLICATION));
+
+	Service.arm_pause(fixture.session, .WAITER_ATTACHED);
+	attaching := Attaching_Ticket_Waiter.{fixture = fixture, ticket = ticket};
+	thread := Thread.{data = *attaching};
+	assert(thread_init(*thread, attach_ticket_waiter_job));
+	thread_start(*thread);
+	assert(Service.await_pause(fixture.session, .WAITER_ATTACHED));
+
+	Service.resume_pause(fixture.session, .PUBLICATION);
+	published := await(fixture, ticket);
+	assert(published.update.kind == .PUBLISHED);
+	Service.free_observation(*published);
+	Service.resume_pause(fixture.session, .WAITER_ATTACHED);
+	join(*thread);
+
+	waiter := attaching.observation.waiter;
+	assert(attaching.ok && !attaching.observation.terminal && !!waiter.generation);
+	observed := await(fixture, waiter);
+	assert(observed.update.kind == .PUBLISHED);
+	Service.free_observation(*observed);
+
+	ok, records := Service.drain_completions(fixture.host.service, fixture.host.session, 8);
+	assert(ok && records.count == 1);
+	assert(records[0].registration.slot == waiter.slot && records[0].registration.generation == waiter.generation);
+	assert(records[0].observation.update.kind == .PUBLISHED);
+	Service.free_observation(*records[0].observation);
+	array_free(records);
+
+	release(fixture, waiter);
+	release(fixture, ticket);
+	close(fixture);
+	print("X1 completion before pending return \e[92mPASS\e[0m\n");
+}
+
 test_registration_and_wait :: () {
+	test_completion_before_waiter_return();
 	for 0..2 {
 		fixture := open(tprint("X1-%", it));
 		Service.arm_pause(fixture.session, .PUBLICATION);

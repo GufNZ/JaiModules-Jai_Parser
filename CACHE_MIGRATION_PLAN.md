@@ -363,6 +363,7 @@ Exit: user decision recorded.
 	- [ ] Complete X1-X8 qualification ([examples/service_worker_test.jai](examples/service_worker_test.jai)).
 		- [x] X1: completion before registration, during wait arming and after arming; exact authored source result and retirement revalidation.
 		`test_registration_and_wait` now attains `.WAIT_SLEEP` under the session gate before allowing `.PUBLICATION`; publication cannot take the gate until the native condition wait releases it (`run.2Bl2ww`).
+		`test_completion_before_waiter_return` holds `.WAITER_ATTACHED` until the ticket is `.PUBLISHED`, then checks the returned waiter and exactly one completion for its slot and generation (`run.K2hWhX`, all twelve Windows configurations).
 		- [x] X2: shared current-world caller cancellation versus completion in both winning orders; independent survivor and exactly two completion records.
 		Real-worker T7 also checks obsolete-world cancellation and late delivery.
 		- [x] X3: release while waiting, immediate slot reuse, stale generation waking with `INVALID_HANDLE`, and stale lookup after final owner removal.

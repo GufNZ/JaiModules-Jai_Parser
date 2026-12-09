@@ -2085,6 +2085,10 @@ observe_ticket :: (service: *Service, handle: Handle(.TICKET)) -> (ok: bool, obs
 	}
 
 
+	#if TEST_HOOKS {
+		pause_locked(session, .WAITER_ATTACHED);
+	}
+
 	return true, .{waiter = waiter}, .{};
 }
 
@@ -3427,6 +3431,7 @@ Delivery :: enum u8 {
 		PARSED;
 		PUBLICATION;
 		QUERY_RESULT;
+		WAITER_ATTACHED;
 		WAIT_ARMING;
 		WAIT_SLEEP;
 	}
