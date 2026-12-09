@@ -978,6 +978,11 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 			prepared := prepare_source_update_backing(session, batch.events.count, *backing);
 			if !prepared {
 				finish_source_update_backing(session, *backing);
+				#if TEST_HOOKS {
+					if session.faults.prefer_failed_source_preparation {
+						return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+					}
+				}
 			}
 
 			if !validate_session(session, handle) {
@@ -1053,6 +1058,12 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 
 		if !source_provider_arrays_ready(session, *provider_backing) {
 			prepared := prepare_source_provider_arrays(session, *provider_backing);
+			#if TEST_HOOKS {
+				if !prepared && session.faults.prefer_failed_source_preparation {
+					return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+				}
+			}
+
 			current := validate_session(session, handle);
 			#if TEST_HOOKS {
 				if !current && session.faults.allow_stale_source_provider_arrays {
@@ -1133,6 +1144,12 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 
 		if !source_provider_revisions_ready(session, *provider_backing) {
 			prepared := prepare_source_provider_revisions(session, *provider_backing);
+			#if TEST_HOOKS {
+				if !prepared && session.faults.prefer_failed_source_preparation {
+					return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+				}
+			}
+
 			current := validate_session(session, handle);
 			#if TEST_HOOKS {
 				if !current && session.faults.allow_stale_source_provider_revisions {
@@ -1201,7 +1218,7 @@ prepare_source_ticket_registration :: (session: *Session, handle: Handle(.SESSIO
 
 		prepared := prepare_registration_backing(session);
 		#if TEST_HOOKS {
-			if !prepared && session.faults.prefer_failed_source_registration {
+			if !prepared && session.faults.prefer_failed_source_preparation {
 				return false, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
 			}
 		}
@@ -3530,8 +3547,8 @@ Delivery :: enum u8 {
 		allow_stale_source_registration: bool;
 		// Retry rejected source-ticket backing; source admission incorrect-retry control:
 		retry_failed_source_registration: bool;
-		// Prefer rejected source-ticket backing over post-cleanup session, lifecycle and frontier revalidation:
-		prefer_failed_source_registration: bool;
+		// Prefer rejected registration, source-update or provider array/revision backing over post-cleanup revalidation:
+		prefer_failed_source_preparation: bool;
 
 		// == Ticket waiter observation backing ==
 		// Private update observation bytes prepared before ticket waiter admission; allocation and interleaving tests:
