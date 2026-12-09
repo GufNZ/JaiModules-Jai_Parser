@@ -3464,6 +3464,8 @@ Directory_Allocation :: struct {
 	retire: []Service.Handle(.SESSION);
 	open_count: s64;
 	opened: [..]Service.Handle(.SESSION);
+	deny_after_callback: bool;
+	allocation_size: s64;
 }
 
 directory_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {
@@ -3477,7 +3479,7 @@ directory_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memor
 		}
 
 
-		if probe.armed {
+		if probe.armed && (!probe.allocation_size || size == probe.allocation_size) {
 			probe.armed = false;
 			push_allocator(context.default_allocator);
 
@@ -3491,6 +3493,11 @@ directory_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memor
 				probe.gate_progress = thread_is_done(*thread, 10_000);
 				assert(probe.gate_progress, "\e[91mDirectory backing allocation held its gate.\e[0m");
 				thread_deinit(*thread);
+			}
+
+			if probe.deny_after_callback {
+				probe.failures += 1;
+				return null;
 			}
 		}
 	}
@@ -3524,6 +3531,65 @@ directory_allocation_job :: (thread: *Thread) -> s64 {
 	}
 
 	return 0;
+}
+
+test_session_record_allocation_interleavings :: (worker_scratch := false) {
+	for bool.[false, true] {
+		direct := it;
+		for bool.[false, true] {
+			denied := it;
+			fixture := open("X3-session-record-allocation");
+			service := fixture.host.service;
+			old_handle := fixture.host.session;
+			first_token := service.incarnation.session_counter.next;
+			retiring := Service.Handle(.SESSION).[old_handle];
+			probe := Directory_Allocation.{
+				delegate = service.allocator,
+				service = service,
+				armed = true,
+				direct = direct,
+				expected_count = 1,
+				retire = retiring,
+				open_count = 1,
+				deny_after_callback = denied,
+				allocation_size = ifx worker_scratch
+					then 32768 + size_of(Service.Owned_Allocation)
+					else size_of(Service.Session),
+			};
+
+			caller := Allocation_Ledger.{delegate = context.default_allocator};
+			init(*caller.gate);
+			caller_allocator := Allocator.{proc = spy_allocate, data = *caller};
+			service.allocator = .{proc = directory_allocate, data = *probe};
+			ok, opened, error := Service.open_session(service, open_output_options(),, caller_allocator);
+			assert(probe.gate_progress && probe.opened.count == 1 && ok != denied);
+			assert(service.incarnation.session_counter.next == first_token + 2);
+			assert(probe.opened[0].owner_token == first_token + 1);
+			if denied {
+				assert(probe.failures == 1 && !opened.session.owner_token);
+				assert(error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED);
+				assert(service.sessions.count == 1);
+			} else {
+				assert(!probe.failures && opened.session.owner_token == first_token && service.sessions.count == 2);
+				Service.free_description(*opened.description,, caller_allocator);
+				close_output_session(service, opened.session);
+			}
+
+			valid, description := Service.describe_session(service, probe.opened[0]);
+			assert(valid && description.lifecycle == .OPEN);
+			Service.free_description(*description);
+			close_output_session(service, probe.opened[0]);
+			array_free(probe.opened);
+			service.allocator = probe.delegate;
+			assert(!caller.sizes.count && !caller.live_bytes);
+			deinit(*caller.sizes);
+			destroy(*caller.gate);
+			assert(!service.sessions.data && !service.owned_allocations && !service.owned_bytes);
+			assert_no_owned_allocations();
+		}
+	}
+
+	print("X3 session allocation reentry and denial (worker scratch = %) \e[92mPASS\e[0m\n", worker_scratch);
 }
 
 test_directory_allocation_interleavings :: (direct := false) {
@@ -25574,6 +25640,8 @@ main :: () {
 		test_directory_retirement_reentry(negative_control = true, target = .HEAP_SWEEP);
 		test_directory_retirement_reentry(direct = true, negative_control = true, target = .HEAP_SWEEP);
 		test_directory_allocation_failures();
+		test_session_record_allocation_interleavings();
+		test_session_record_allocation_interleavings(worker_scratch = true);
 		test_directory_allocation_interleavings();
 		test_directory_allocation_interleavings(direct = true);
 		test_source_receipt_failures();

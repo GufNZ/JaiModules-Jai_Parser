@@ -581,6 +581,10 @@ Exit: user decision recorded.
 							- [x] Qualify direct and blocking reentry at the final `Session` record free and the final `release_owner_heap` sweep.
 							The exact-address probe rejects the retired handle and opens a replacement with a fresh owner token before the delegate free returns.
 							Suppressed-callback controls still require the exact physical free and zero final ledger entries.  Windows x64 (`run.yoKtmT`), optimised LLVM (`run.wvfGep`) and static checks passed.
+							- [x] Qualify session record and native worker scratch allocation during direct and blocking service-allocator reentry.
+							Retire and replace the published directory entry inside the callback, then allow or reject the exact target request.
+							Denial publishes no outer session, does not reuse its issued token, preserves the replacement and frees staged caller output on the scratch path.
+							Windows x64 (`run.mUn6md`), optimised LLVM (`run.0Isclt`) and static checks passed with zero final caller and owner ledger entries.
 							A signalled waiter acquires the gate before the real callback returns, but only after the deliberately held gate is released in the control.
 							- [x] Qualify the first source candidate-capture allocation with a held-session-gate negative control in the existing ordinal-denial, direct and blocking callback fixture.
 							- [x] Qualify all three source candidate-world backing allocation ordinals with paired normal and held-session-gate callbacks.
