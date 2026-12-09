@@ -11009,6 +11009,7 @@ test_source_registration_failure_control :: (
 	advance_frontier := false,
 	restore_quota := false,
 	late_quota: Output_Action = .NONE,
+	precedence_control := false,
 	$gate_check := false,
 	$hold_gate := false
 ) {
@@ -11024,6 +11025,7 @@ test_source_registration_failure_control :: (
 		else Service.Limit_Name.LIVE_HANDLES;
 
 	assert(!restore_quota || quota_race);
+	assert(!precedence_control || late_quota != .NONE && !(update || list || provider || arrays || states || revisions || pool));
 	assert(late_quota == .NONE || (
 		(cleanup_action == .REQUEST_SHUTDOWN || cleanup_action == .RETIRE_AND_REUSE_SESSION)
 		&& (late_quota == .TAKE_RETAIN_CAPACITY || late_quota == .TAKE_OPERATION_CAPACITY)
@@ -11098,6 +11100,7 @@ test_source_registration_failure_control :: (
 					fixture.session.faults.registration_allocation_hook = registration_allocation_probe;
 					fixture.session.faults.registration_allocation_data = *probe;
 					fixture.session.faults.retry_failed_source_registration = retry;
+					fixture.session.faults.prefer_failed_source_registration = precedence_control;
 				}
 			}
 		);
@@ -11228,8 +11231,18 @@ test_source_registration_failure_control :: (
 			assert(cleanup_job.ok && !ok && !accepted.ticket.owner_token && !accepted.frontier.count);
 			assert(frontier_job.ok == advance_frontier);
 			assert(probe.allocations == fail_at);
+			if cleanup_action != .REPLACE_SOURCE {
+				lifecycle_won := ifx retired
+					then error.code == .INVALID_HANDLE && error.handle_kind == .SESSION
+					else error.code == .SERVICE_CLOSED;
+
+				assert(lifecycle_won == !precedence_control);
+				if precedence_control {
+					assert(error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED);
+				}
+			}
+
 			if retired {
-				assert(error.code == .INVALID_HANDLE && error.handle_kind == .SESSION);
 				assert(!Service.session_of(fixture.host.service, fixture.host.session));
 				assert(!!cleanup_job.replacement_world.owner_token);
 				assert(Service.read_world(fixture.host.service, cleanup_job.replacement_world));
@@ -11243,8 +11256,6 @@ test_source_registration_failure_control :: (
 						assert(Service.bytes_equal(state.overlay.source.bytes, xx "answer :: 99;"));
 					}
 				);
-			} else {
-				assert(error.code == .SERVICE_CLOSED);
 			}
 			if late_quota != .NONE {
 				assert(quota_job.ok);
@@ -11293,6 +11304,7 @@ test_source_registration_failure_control :: (
 				fixture.session.faults.registration_allocation_hook = null;
 				fixture.session.faults.registration_allocation_data = null;
 				fixture.session.faults.retry_failed_source_registration = false;
+				fixture.session.faults.prefer_failed_source_registration = false;
 				fixture.session.faults.source_update_allocation_hook = null;
 				fixture.session.faults.source_update_allocation_data = null;
 				fixture.session.faults.retry_failed_source_update = false;
@@ -11363,7 +11375,8 @@ test_source_registration_failure_control :: (
 		#run join(
 			"X5 source ticket/update/list/provider failed-backing provider-admission negative controls",
 			" (update = %, list = %, provider = %, arrays = %, states = %, revisions = %, pool = %,",
-			" retry = %, cleanup = %, threaded = %, advance_frontier = %, restore_quota = %, late_quota = %) \e[92mPASS\e[0m\n"
+			" retry = %, cleanup = %, threaded = %, advance_frontier = %, restore_quota = %, late_quota = %,",
+			" precedence_control = %) \e[92mPASS\e[0m\n"
 		),
 		update,
 		list,
@@ -11377,7 +11390,8 @@ test_source_registration_failure_control :: (
 		cleanup_on_thread,
 		advance_frontier,
 		restore_quota,
-		late_quota
+		late_quota,
+		precedence_control
 	);
 }
 
@@ -21350,6 +21364,7 @@ test_source_batch_pool_checks :: () {
 					for bool.[false, true] {
 						threaded := it;
 						for bool.[false, true] {
+							advance_frontier := it;
 							test_source_registration_failure_control(
 								update				= backing == 0,
 								arrays				= backing == 2,
@@ -21357,10 +21372,22 @@ test_source_batch_pool_checks :: () {
 								retry				= retry,
 								cleanup_action		= action,
 								cleanup_on_thread	= threaded,
-								advance_frontier	= it,
+								advance_frontier	= advance_frontier,
 								late_quota			= quota_action,
 								gate_check			= true
 							);
+
+							if backing == 1 {
+								test_source_registration_failure_control(
+									retry				= retry,
+									cleanup_action		= action,
+									cleanup_on_thread	= threaded,
+									advance_frontier	= advance_frontier,
+									late_quota			= quota_action,
+									precedence_control	= true,
+									gate_check			= true
+								);
+							}
 						}
 					}
 				}

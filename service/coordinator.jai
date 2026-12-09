@@ -1200,6 +1200,12 @@ prepare_source_ticket_registration :: (session: *Session, handle: Handle(.SESSIO
 
 
 		prepared := prepare_registration_backing(session);
+		#if TEST_HOOKS {
+			if !prepared && session.faults.prefer_failed_source_registration {
+				return false, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+			}
+		}
+
 		current := validate_session(session, handle);
 		#if TEST_HOOKS {
 			if !current && session.faults.allow_stale_source_registration {
@@ -3524,6 +3530,8 @@ Delivery :: enum u8 {
 		allow_stale_source_registration: bool;
 		// Retry rejected source-ticket backing; source admission incorrect-retry control:
 		retry_failed_source_registration: bool;
+		// Prefer rejected source-ticket backing over post-cleanup session, lifecycle and frontier revalidation:
+		prefer_failed_source_registration: bool;
 
 		// == Ticket waiter observation backing ==
 		// Private update observation bytes prepared before ticket waiter admission; allocation and interleaving tests:

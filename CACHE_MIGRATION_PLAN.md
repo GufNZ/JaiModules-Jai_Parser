@@ -798,6 +798,10 @@ Exit: user decision recorded.
 								The exact free callback publishes a competing frontier, shuts down or retires the session, then saturates live-handle or in-flight operation quota.
 								With retry enabled or disabled, `SERVICE_CLOSED` or `.SESSION` `INVALID_HANDLE` wins without more backing, a ticket or a returned frontier.
 								The two-way and three-way matrices each pass 64 cases per Windows backend across four backing boundaries, both callback modes and both retry settings (`run.awLR4L`).
+								- [x] Pair the source-ticket registration lifecycle/quota races with a wrong-precedence control, with and without competing publication.
+								`prefer_failed_source_registration` returns `RESOURCE_EXHAUSTED` after the exact partial free but before revalidation.
+								The paired trace detects the missing `SERVICE_CLOSED` or `.SESSION` `INVALID_HANDLE` winner without accepting a ticket, returning a frontier or allocating again.
+								All 32 injected cases pass per Windows backend (`run.w17mdh`), covering both callback modes, both retry settings and both quotas at the registration boundary only.
 							Count missing cases per boundary, not one allocation site per test variant.
 						The source audit found no confirmed unchecked production allocation among the direct service allocator calls.
 						Checked parser growth, reserved registration appends, compile-time builders, and test-only or uncalled coordinator helpers are not new sites.
