@@ -2613,7 +2613,10 @@ Exit: user decision recorded.
 		- [x] Record the exercised ownership and publication obligations for `C3`: `T5` verifies exact retained results after newer publication and rejects reused generations; `T6` and `T7` verify shared cancellation, duplicate or late delivery rejection, and exact surviving source; `V7` verifies caller input release; `X3` and `X8` verify retirement and final allocation accounting.
 		The store eviction and rehydration branches remain Phase 6 work.
 		- [x] Record the exercised outcome obligations for `C5`: `T1`, `T6`, `T7` and `V6` check syntax publication, cancellation, supersession and failed analysis without rolling back accepted source; `T8` checks explicit unsupported outcomes for `.SEMANTIC_QUERY` and `.COMPILER_EVALUATION`, no new service task, and continued exact syntax reads.
-		- [ ] Verify the no-compiler-child requirement for `C5` independently of `T8`'s task and queue counts.
+		- [x] Verify the no-compiler-child requirement for `C5` independently of `T8`'s task and queue counts on Linux.
+		On Linux-local storage, build `examples/service_traces_test.jai` with `-o -llvm`, then run the executable with `- real-worker` under `strace -f -e trace=execve,execveat`.
+		All `T` and `V` traces passed, including both unsupported requests in `T8`; the only executable launch was the trace runner itself.
+		A separate `/bin/sh -c '/bin/true & wait'` run recorded the child launch, confirming the observer follows descendants.
 	- [x] Complete source-batch pool-root qualification with allocating/mutating cleanup reentry and discriminating held-heap controls.
 	Checked root allocation/default initialisation and ticket-backing failure atomicity pass in focused worker `- batch-pool` mode on x64 and optimised LLVM (2026-11-10).
 	Standalone provider, coordinator, default-import host and deterministic/native T1-T8/V1-V8 pass on both backends.
