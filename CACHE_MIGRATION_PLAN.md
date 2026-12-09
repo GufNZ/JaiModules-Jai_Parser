@@ -754,6 +754,9 @@ Exit: user decision recorded.
 								`SERVICE_CLOSED` or `.SESSION` `INVALID_HANDLE` takes precedence over `BASE_MISMATCH`.
 								The outer batch never retries or publishes, even with retry enabled.
 								Direct and separate-thread callbacks pass on Windows x64 and optimised LLVM.
+								- [x] Pair the no-quota lifecycle-only, frontier-only and combined races with the `prefer_failed_source_preparation` wrong-precedence control at all four partial-free boundaries.
+								The injected `RESOURCE_EXHAUSTED` replaces the exact normal winner without a further allocation, ticket or returned frontier.  Both traces retain the exact-free checks, the readable replacement world on retirement and the accepted competing overlay on frontier-only races.
+								Each Windows backend passes 64 normal and 64 injected cases (`run.A1c0oy`): 16 lifecycle-only (direct), 16 frontier-only and 32 combined (both callback modes), with retry enabled and disabled.
 								- [x] Qualify frontier-preserving registration and operation capacity growth during source-update partial frees (eight cases).
 								- [x] Qualify the same capacity races during registration partial frees (eight cases).
 								- [x] Qualify the same capacity races during provider-array partial frees (eight cases).

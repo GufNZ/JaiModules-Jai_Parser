@@ -11020,6 +11020,7 @@ test_source_registration_failure_control :: (
 			else 3;
 	capacity_race := cleanup_action == .FILL_REGISTRATION_CAPACITY || cleanup_action == .FILL_OPERATION_CAPACITY;
 	quota_race := cleanup_action == .TAKE_RETAIN_CAPACITY || cleanup_action == .TAKE_OPERATION_CAPACITY;
+	state_changed := cleanup_action != .NONE && !capacity_race && !quota_race;
 	quota := ifx cleanup_action == .TAKE_OPERATION_CAPACITY || late_quota == .TAKE_OPERATION_CAPACITY
 		then Service.Limit_Name.IN_FLIGHT_OPERATIONS
 		else Service.Limit_Name.LIVE_HANDLES;
@@ -11028,7 +11029,7 @@ test_source_registration_failure_control :: (
 	assert(
 		!precedence_control
 		|| (
-			(late_quota != .NONE || quota_race && (advance_frontier || retry) || capacity_race && retry && !advance_frontier)
+			(state_changed || quota_race && (advance_frontier || retry) || capacity_race && retry && !advance_frontier)
 			&& !(list || provider || states || pool)
 		)
 	);
@@ -11172,7 +11173,6 @@ test_source_registration_failure_control :: (
 		);
 
 		assert(cleanup_order.count == fail_at - 1 && cleanup_order.freed == cleanup_order.count && !cleanup_order.pending_size);
-		state_changed := cleanup_action != .NONE && !capacity_race && !quota_race;
 		retired := cleanup_action == .RETIRE_AND_REUSE_SESSION;
 		retry_allocations := ifx capacity_race && !update && !arrays && !revisions
 			then cleanup_order.registration_needed
@@ -11254,15 +11254,15 @@ test_source_registration_failure_control :: (
 			assert(cleanup_job.ok && !ok && !accepted.ticket.owner_token && !accepted.frontier.count);
 			assert(frontier_job.ok == advance_frontier);
 			assert(probe.allocations == fail_at);
-			if cleanup_action != .REPLACE_SOURCE {
-				lifecycle_won := ifx retired
-					then error.code == .INVALID_HANDLE && error.handle_kind == .SESSION
+			winner_matched := ifx retired
+				then error.code == .INVALID_HANDLE && error.handle_kind == .SESSION
+				else ifx cleanup_action == .REPLACE_SOURCE
+					then error.code == .BASE_MISMATCH && error.scope == .FRONTIER
 					else error.code == .SERVICE_CLOSED;
 
-				assert(lifecycle_won == !precedence_control);
-				if precedence_control {
-					assert(error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED);
-				}
+			assert(winner_matched == !precedence_control);
+			if precedence_control {
+				assert(error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED);
 			}
 
 			if retired {
@@ -11270,7 +11270,6 @@ test_source_registration_failure_control :: (
 				assert(!!cleanup_job.replacement_world.owner_token);
 				assert(Service.read_world(fixture.host.service, cleanup_job.replacement_world));
 			} else if cleanup_action == .REPLACE_SOURCE {
-				assert(error.code == .BASE_MISMATCH && error.scope == .FRONTIER);
 				Service.with_lock(
 					*fixture.session.gate,
 					#code {
@@ -21486,59 +21485,36 @@ test_source_batch_pool_checks :: () {
 		}
 	}
 
-	for Output_Action.[.REQUEST_SHUTDOWN, .RETIRE_AND_REUSE_SESSION] {
+	for Output_Action.[.REQUEST_SHUTDOWN, .RETIRE_AND_REUSE_SESSION, .REPLACE_SOURCE] {
 		action := it;
 		for 0..3 {
 			backing := it;
 			for bool.[false, true] {
 				retry := it;
 				for bool.[false, true] {
-					test_source_registration_failure_control(
-						update				= backing == 0,
-						arrays				= backing == 2,
-						revisions			= backing == 3,
-						retry				= retry,
-						cleanup_action		= action,
-						cleanup_on_thread	= it,
-						advance_frontier	= true,
-						gate_check			= true
-					);
+					threaded := it;
+					for bool.[false, true] {
+						advance_frontier := it;
+						if (action == .REPLACE_SOURCE && advance_frontier) || (action != .REPLACE_SOURCE && !advance_frontier && threaded) {
+							continue;
+						}
+
+
+						for bool.[false, true] {
+							test_source_registration_failure_control(
+								update				= backing == 0,
+								arrays				= backing == 2,
+								revisions			= backing == 3,
+								retry				= retry,
+								cleanup_action		= action,
+								cleanup_on_thread	= threaded,
+								advance_frontier	= advance_frontier,
+								precedence_control	= it,
+								gate_check			= true
+							);
+						}
+					}
 				}
-			}
-		}
-	}
-
-	for 0..3 {
-		backing := it;
-		for bool.[false, true] {
-			retry := it;
-			for bool.[false, true] {
-				test_source_registration_failure_control(
-					update				= backing == 0,
-					arrays				= backing == 2,
-					revisions			= backing == 3,
-					retry				= retry,
-					cleanup_action		= .REPLACE_SOURCE,
-					cleanup_on_thread	= it,
-					gate_check			= true
-				);
-			}
-		}
-	}
-
-	for Output_Action.[.REQUEST_SHUTDOWN, .RETIRE_AND_REUSE_SESSION] {
-		action := it;
-		for 0..3 {
-			backing := it;
-			for bool.[false, true] {
-				test_source_registration_failure_control(
-					update			= backing == 0,
-					arrays			= backing == 2,
-					revisions		= backing == 3,
-					retry			= it,
-					cleanup_action	= action,
-					gate_check		= true
-				);
 			}
 		}
 	}
