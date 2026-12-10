@@ -4251,6 +4251,7 @@ Exit: user decision recorded.
 		- [ ] Enqueue owned source intents at source acceptance and preserve independent slot stamps through complete manifest projection and publication.
 			- [x] Encode linked document and recovery records, retain exact unchanged slot values, and classify source events by affected slot, including exact save matching.
 			- [x] Plan an ordered merge with untouched committed document roots, preserve the descriptor and history, and encode the linked successor manifest and head.
+			- [x] Count native managed bytes and files including abandoned staging; reserve capacity and commit a complete detached intent with immutable installation before the atomic head swap.
 	- [ ] Service wiring.
 		- [ ] Store policy admission (`SessionOptions.store_policy`) and store status in `DescribeSession`.
 			- [x] Require a versioned opaque selector, reject missing and unrecognised configuration, and admit an explicitly disabled store without filesystem access.

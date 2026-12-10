@@ -61,6 +61,7 @@ operator == :: Service.operator ==;
 		project := Service.Path_Value.{.WINDOWS_UTF16LE, {2 * (project_count - 1), xx project_wide.data}};
 		workspace := Service.make_key("workspace", xx "host", xx "project");
 		defer free(workspace.data);
+
 		policy := Service.Store_Policy.{
 			store_namespace = xx "store",
 			workspace = workspace,
@@ -131,6 +132,17 @@ operator == :: Service.operator ==;
 		configuration.authorise_initialisation = true;
 		writer, first_epoch := Service.test_store_prepare_windows_writer(root, *binding, {}, configuration);
 		assert(writer == .READY && first_epoch == 9 && issuer.calls == 1 && !issuer.floor);
+		expected_bytes := (2 * records.descriptor.count + records.manifest.count + records.head.count).(u64);
+		measured, usage := Service.test_store_measure_usage(root, {files = 4, disk_bytes = expected_bytes});
+		assert(measured && usage.files == 4 && usage.bytes == expected_bytes);
+		assert(!Service.test_store_measure_usage(root, {files = 3}));
+		assert(!Service.test_store_measure_usage(root, {disk_bytes = expected_bytes - 1}));
+		orphan := tprint("%/acl-false/staging/orphan.tmp\0", root_name);
+		write_store_fixture(orphan, "orphan", CREATE_NEW);
+		assert(!Service.test_store_measure_usage(root, {files = 4}));
+		measured, usage = Service.test_store_measure_usage(root, {});
+		assert(measured && usage.files == 5 && usage.bytes == expected_bytes + 6);
+		assert(!!DeleteFileA(orphan.data));
 		assert(Service.test_store_bootstrap_windows(root, *binding, 10, {}, true) == .NOT_EMPTY);
 		Service.test_store_close_windows_root(root);
 		assert(Service.test_store_admit_windows_root(units, root) == .NONE);
@@ -155,6 +167,7 @@ operator == :: Service.operator ==;
 		assert(Service.test_store_reconcile_pending(root, *binding, {}) == .PROPOSAL);
 		assert(!root.pending.proposal.count && root.lock);
 		test_store_windows_proposal(root_name, root, *binding, records.descriptor.count, records.descriptor_key);
+		test_store_windows_commit_intent(root_name, root, *binding, records.head, expected_bytes);
 		assert(!!DeleteFileA(tprint("%/acl-false/head.txt\0", root_name).data));
 		assert(!!DeleteFileA(tprint("%/acl-false/descriptor.txt\0", root_name).data));
 		assert(!!RemoveDirectoryA(tprint("%/acl-false/staging\0", root_name).data));
@@ -176,6 +189,49 @@ operator == :: Service.operator ==;
 		}
 
 		assert(!!RemoveDirectoryA(tprint("%\0", prefix).data));
+	}
+
+	test_store_windows_commit_intent :: (
+		root_name: string,
+		root: *Service.Store_Windows_Root,
+		binding: *Service.Store_Record_Binding,
+		initial_head: string,
+		initial_bytes: u64
+	) {
+		head_file := tprint("%/acl-false/head.txt\0", root_name);
+		write_store_fixture(head_file, initial_head, CREATE_ALWAYS);
+		token: [8]u8 = [1, 0, 0, 0, 0, 0, 0, 0];
+		session: Service.Session_ID = xx Service.make_key("session", xx "incarnation", token);
+		operation := Service.make_key("operation", session.([]u8), token);
+		frontier := Service.provider_frontier_id(binding.provider_namespace, session, 1);
+		identity := Service.document_id(binding.provider_namespace, 7, xx "transaction");
+		defer free(session.([]u8).data);
+		defer free(operation.data);
+		defer free(frontier.data);
+		defer free(identity.data);
+
+		path_ok, path := Service.posix_path_value("/transaction.jai");
+		assert(path_ok);
+		documents := Service.Store_Intent_Document.[{identity = identity, changes = .RECOVERY, path = path, policy_version = 7}];
+		intent := Service.Store_Intent.{writer_epoch = 9, sequence = 1, session = session, operation = xx operation, frontier = frontier, documents = documents};
+		assert(Service.test_store_commit_intent(root, *intent, 2, binding, {files = 4}, false) == .PRESSURE);
+		assert(Service.test_store_reconcile_head(root, xx initial_head, {}, binding, {}) == .PROPOSAL);
+		measured, usage := Service.test_store_measure_usage(root, {});
+		assert(measured && usage.files == 4 && usage.bytes == initial_bytes);
+
+		assert(Service.test_store_commit_intent(root, *intent, 2, binding, {}, false) == .COMMITTED);
+		assert(Service.test_store_commit_intent(root, *intent, 3, binding, {}, false) == .REJECTED);
+		failure, manifest := Service.test_store_read_committed_manifest(root, binding, {});
+		assert(failure == .NONE && manifest.values[10].number == 1 && manifest.values[12].number == 1);
+		defer Service.free_store_wire_decoded(*manifest);
+		document_key: Service.Digest_128;
+		memcpy(document_key.bytes.data, manifest.values[16].bytes.data, document_key.bytes.count);
+		DIRECTORY_NOT_EMPTY :: 145;
+		for Service.Digest_128.[document_key, manifest.blob_key] {
+			file, shard := store_fixture_blob_path(root_name, it);
+			assert(!!DeleteFileA(file.data));
+			assert(!!RemoveDirectoryA(shard.data) || GetLastError() == DIRECTORY_NOT_EMPTY);
+		}
 	}
 
 	test_store_windows_proposal :: (
@@ -393,6 +449,14 @@ operator == :: Service.operator ==;
 	}
 
 	make_store_fixture_blob :: (root_name: string, key: Service.Digest_128, text: string) -> (file: string, created_shard: string) {
+		file, shard := store_fixture_blob_path(root_name, key);
+		created := !!CreateDirectoryA(shard.data, null);
+		assert(created || GetLastError() == ERROR_ALREADY_EXISTS);
+		write_store_fixture(file, text, CREATE_NEW);
+		return file, (ifx created then shard else "");
+	}
+
+	store_fixture_blob_path :: (root_name: string, key: Service.Digest_128) -> (file: string, shard: string) {
 		digits :: "0123456789ABCDEF";
 		hex: [32]u8;
 		for key.bytes {
@@ -402,11 +466,8 @@ operator == :: Service.operator ==;
 
 		prefix := tprint("%/acl-false/blobs/%", root_name, string.{2, hex.data});
 		shard := tprint("%\0", prefix);
-		created := !!CreateDirectoryA(shard.data, null);
-		assert(created || GetLastError() == ERROR_ALREADY_EXISTS);
 		file := tprint("%/%.txt\0", prefix, hex.(string));
-		write_store_fixture(file, text, CREATE_NEW);
-		return file, (ifx created then shard else "");
+		return file, shard;
 	}
 
 	delete_store_fixture_blob :: (file: string, created_shard: string) {

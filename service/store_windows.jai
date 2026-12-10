@@ -24,6 +24,8 @@
 	test_store_publish_source_proposal :: store_publish_source_proposal;
 	test_store_merge_intent :: store_merge_intent;
 	test_store_free_intent_merge :: store_free_intent_merge;
+	test_store_measure_usage :: store_measure_usage;
+	test_store_commit_intent :: store_commit_intent;
 }
 
 #scope_module
@@ -300,6 +302,183 @@ store_root_accepts_bootstrap :: (root: *Store_Windows_Root) -> bool {
 	}
 
 	return GetLastError() == 18 && seen_lock;
+}
+
+Store_Usage :: struct {
+	bytes:	u64;
+	files:	u64;
+}
+
+Store_Usage_Scan :: struct {
+	usage:	Store_Usage;
+	limits:	Store_Limits;
+	parent:	HANDLE;
+	identity:	Store_File_Identity;
+	level:	enum { ROOT; STAGING; BLOBS; SHARD; };
+}
+
+store_measure_usage :: (root: *Store_Windows_Root, limits: Store_Limits) -> (ok: bool, usage: Store_Usage) {
+	if !root.lock {
+		return false, {};
+	}
+
+
+	scan := Store_Usage_Scan.{limits = limits};
+	if !store_visit_usage_entries(root.directory, *scan) {
+		return false, {};
+	}
+
+
+	for Store_Directory_Kind.[.STAGING, .BLOBS] {
+		failure, directory, identity := store_open_directory(root.directory, root.identity, it, false);
+		if failure != .NONE {
+			return false, {};
+		}
+
+
+		defer CloseHandle(directory);
+		if !store_private_acl(directory, false) {
+			return false, {};
+		}
+
+
+		scan.parent = directory;
+		scan.identity = identity;
+		scan.level = ifx it == .STAGING then .STAGING else .BLOBS;
+		if !store_visit_usage_entries(directory, *scan) {
+			return false, {};
+		}
+	}
+
+	return true, scan.usage;
+}
+
+store_visit_usage_entries :: (directory: HANDLE, scan: *Store_Usage_Scan) -> bool {
+	buffer: [512]u64;
+	capacity := size_of(type_of(buffer));
+	header :: #run store_full_directory_name_offset();
+	class := FILE_INFO_BY_HANDLE_CLASS.FileFullDirectoryRestartInfo;
+	while GetFileInformationByHandleEx(directory, class, buffer.data, capacity.(u32)) {
+		class = .FileFullDirectoryInfo;
+		offset: s64;
+		while true {
+			if offset > capacity - header {
+				return false;
+			}
+
+
+			entry := (buffer.data.(*u8) + offset).(*FILE_FULL_DIR_INFO);
+			length := entry.FileNameLength.(s64);
+			if !length || (length & 1) || length > capacity - offset - header {
+				return false;
+			}
+
+
+			name := ([]u16).{length / 2, entry.FileName.data};
+			dot := name[0] == #char "." && (name.count == 1 || (name.count == 2 && name[1] == #char "."));
+			if !dot && !store_count_usage_entry(scan, name, entry.FileAttributes, entry.EndOfFile.QuadPart) {
+				return false;
+			}
+
+
+			next := entry.NextEntryOffset.(s64);
+			if !next {
+				break;
+			}
+
+
+			if next < header + length || (next & 7) || next > capacity - offset {
+				return false;
+			}
+
+
+			offset += next;
+		}
+	}
+
+	return GetLastError() == 18;
+}
+
+store_count_usage_entry :: (scan: *Store_Usage_Scan, name: []u16, attributes: u32, length: s64) -> bool {
+	if attributes & FILE_ATTRIBUTE_REPARSE_POINT {
+		return false;
+	}
+
+
+	directory := !!(attributes & FILE_ATTRIBUTE_DIRECTORY);
+	if scan.level == .ROOT {
+		if directory {
+			return store_usage_name_is(name, "staging") || store_usage_name_is(name, "blobs");
+		}
+
+
+		if store_usage_name_is(name, "owner.lock") {
+			return true;
+		}
+
+
+		if !store_usage_name_is(name, "descriptor.txt") && !store_usage_name_is(name, "head.txt") {
+			return false;
+		}
+
+	} else if scan.level == .BLOBS {
+		if !directory || name.count != 2 {
+			return false;
+		}
+
+
+		shard: u8;
+		for name {
+			if it >= #char "0" && it <= #char "9" {
+				shard = (shard << 4) + (it - #char "0").(u8);
+			} else if it >= #char "A" && it <= #char "F" {
+				shard = (shard << 4) + (it - #char "A" + 10).(u8);
+			} else {
+				return false;
+			}
+		}
+
+		failure, child, _ := store_open_directory(scan.parent, scan.identity, .SHARD, false, shard);
+		if failure != .NONE {
+			return false;
+		}
+
+
+		defer CloseHandle(child);
+		if !store_private_acl(child, false) {
+			return false;
+		}
+
+
+		scan.level = .SHARD;
+		ok := store_visit_usage_entries(child, scan);
+		scan.level = .BLOBS;
+		return ok;
+	}
+
+	if directory || length < 0 || scan.usage.files >= scan.limits.files || length.(u64) > scan.limits.disk_bytes - scan.usage.bytes {
+		return false;
+	}
+
+
+	scan.usage.files += 1;
+	scan.usage.bytes += length.(u64);
+	return true;
+}
+
+store_usage_name_is :: (units: []u16, ascii: string) -> bool {
+	if units.count != ascii.count {
+		return false;
+	}
+
+
+	for units {
+		if it != ascii[it_index] {
+			return false;
+		}
+	}
+
+	return true;
 }
 
 store_full_directory_name_offset :: () -> s64 {
@@ -1233,8 +1412,188 @@ Store_Source_Publication :: enum u8 {
 	COMMITTED;
 	ALREADY_COMMITTED;
 	REJECTED;
+	PRESSURE;
 	IO_ERROR;
 	UNCERTAIN;
+}
+
+store_commit_intent :: (
+	root: *Store_Windows_Root,
+	intent: *Store_Intent,
+	commit_nonce: u64,
+	binding: *Store_Record_Binding,
+	limits: Store_Limits,
+	authorised_takeover: bool,
+	allocator: Allocator = context.allocator
+) -> Store_Source_Publication {
+	if root.pending.proposal.count {
+		return .UNCERTAIN;
+	}
+
+
+	if !root.lock || !intent.writer_epoch || !intent.sequence || !commit_nonce {
+		return .REJECTED;
+	}
+
+
+	available := limits.wire;
+	if (
+		!store_charge_intent_items(*available, intent.documents.count, size_of(Store_Intent_Document))
+		|| !store_charge_intent_items(*available, intent.backing.count, 1)
+	) {
+		return .PRESSURE;
+	}
+
+
+	publication_limits := available;
+	head_failure, head := store_read_owned_head(root, binding, available, allocator);
+	if head_failure != .NONE {
+		return .IO_ERROR;
+	}
+
+
+	defer store_free_windows_head(*head, allocator);
+	if !store_reserve_decoded_bytes(*available, *head.record, head.bytes.count.(u64)) {
+		return .PRESSURE;
+	}
+
+
+	manifest_failure, manifest := store_read_manifest_for_head(root, head.record.values, binding, available, allocator);
+	if manifest_failure != .NONE {
+		return .IO_ERROR;
+	}
+
+
+	defer free_store_wire_decoded(*manifest);
+	if !store_reserve_decoded_bytes(*available, *manifest) {
+		return .PRESSURE;
+	}
+
+
+	current_epoch := manifest.values[9].number;
+	if (
+		intent.writer_epoch < current_epoch
+		|| (intent.writer_epoch > current_epoch && !authorised_takeover)
+		|| (intent.writer_epoch == current_epoch && intent.sequence <= manifest.values[10].number)
+	) {
+		return .REJECTED;
+	}
+
+
+	if store_check_manifest_graph(root, manifest.values, binding, available, allocator) != .NONE {
+		return .IO_ERROR;
+	}
+
+
+	merged, merge := store_merge_intent(root, intent, manifest.values, binding, available, allocator);
+	if !merged {
+		return .REJECTED;
+	}
+
+
+	defer store_free_intent_merge(*merge);
+	if (
+		!store_charge_intent_items(*available, merge.edits.count, size_of(Store_Intent_Artifacts))
+		|| !store_charge_intent_items(*available, manifest.values[12].number.(s64) + merge.edits.count, size_of(Store_Intent_Document_Ref))
+		|| !store_charge_intent_items(*available, merge.bytes.(s64), 1)
+	) {
+		return .PRESSURE;
+	}
+
+
+	encoded, proposal := encode_store_intent_successor(intent, manifest.values, head.record.values[3].number, commit_nonce, merge.references, binding, available, allocator);
+	if !encoded {
+		return .REJECTED;
+	}
+
+
+	defer free_store_intent_successor(*proposal);
+	measured, usage := store_measure_usage(root, limits);
+	if !measured || !store_reserve_intent_disk(*usage, limits, *merge, *proposal) {
+		return .PRESSURE;
+	}
+
+
+	if !store_install_intent_artifacts(root, intent, *merge) {
+		return .IO_ERROR;
+	}
+
+
+	store_free_intent_merge(*merge);
+	free_store_wire_decoded(*manifest);
+	store_free_windows_head(*head, allocator);
+	return store_publish_source_proposal(root, proposal.head, proposal.manifest, binding, publication_limits, intent.writer_epoch, authorised_takeover, allocator);
+}
+
+store_reserve_intent_disk :: (usage: *Store_Usage, limits: Store_Limits, merge: *Store_Intent_Merge, proposal: *Store_Intent_Successor) -> bool {
+	bytes := limits.disk_bytes - usage.bytes;
+	files := limits.files - usage.files;
+	for u64.[merge.bytes, proposal.manifest.count.(u64), proposal.head.count.(u64)] {
+		if it > bytes {
+			return false;
+		}
+
+
+		bytes -= it;
+	}
+
+	if files < 2 {
+		return false;
+	}
+
+
+	files -= 2;
+	for merge.edits {
+		if it.count.(u64) > files {
+			return false;
+		}
+
+
+		files -= it.count.(u64);
+	}
+
+	return true;
+}
+
+store_install_intent_artifacts :: (root: *Store_Windows_Root, intent: *Store_Intent, merge: *Store_Intent_Merge) -> bool {
+	staging_failure, staging, _ := store_open_directory(root.directory, root.identity, .STAGING, false);
+	if staging_failure != .NONE {
+		return false;
+	}
+
+
+	defer CloseHandle(staging);
+	if !store_private_acl(staging, false) {
+		return false;
+	}
+
+
+	blob_failure, blobs, identity := store_open_directory(root.directory, root.identity, .BLOBS, false);
+	if blob_failure != .NONE {
+		return false;
+	}
+
+
+	defer CloseHandle(blobs);
+	if !store_private_acl(blobs, false) {
+		return false;
+	}
+
+
+	ordinal: u64 = 3;
+	for edit: merge.edits {
+		for index: 0..edit.count - 1 {
+			artifact := edit.items[index];
+			if !store_stage_manifest_blob(staging, blobs, identity, intent.writer_epoch, intent.sequence, ordinal, artifact.text, artifact.key) {
+				return false;
+			}
+
+
+			ordinal += 1;
+		}
+	}
+
+	return true;
 }
 
 store_publish_source_proposal :: (
