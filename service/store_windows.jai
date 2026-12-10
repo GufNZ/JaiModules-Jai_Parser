@@ -14,6 +14,7 @@
 	test_store_reconcile_head :: store_reconcile_head;
 	test_store_read_blob_record :: store_read_blob_record;
 	test_store_read_committed_manifest :: store_read_committed_manifest;
+	test_store_root_accepts_bootstrap :: store_root_accepts_bootstrap;
 }
 
 #scope_module
@@ -178,6 +179,83 @@ store_admit_windows_root :: (path: []u16, root: *Store_Windows_Root) -> Store_Lo
 
 store_windows_separator :: (unit: u16) -> bool {
 	return unit == #char "\\" || unit == #char "/";
+}
+
+store_root_accepts_bootstrap :: (root: *Store_Windows_Root) -> bool {
+	if !root.lock {
+		return false;
+	}
+
+
+	failure, identity := store_check_open_root(root.directory);
+	if failure != .NONE || !store_same_file(identity, root.identity) || !store_private_acl(root.directory) {
+		return false;
+	}
+
+
+	buffer: [512]u64;
+	capacity := size_of(type_of(buffer));
+	header :: #run store_full_directory_name_offset();
+	class := FILE_INFO_BY_HANDLE_CLASS.FileFullDirectoryRestartInfo;
+	lock_name := u16.[#char "o", #char "w", #char "n", #char "e", #char "r", #char ".", #char "l", #char "o", #char "c", #char "k"];
+	seen_lock := false;
+	entries := 0;
+	while GetFileInformationByHandleEx(root.directory, class, buffer.data, capacity.(u32)) {
+		class = .FileFullDirectoryInfo;
+		offset: s64;
+		while true {
+			entries += 1;
+			if entries > 3 || offset > capacity - header {
+				return false;
+			}
+
+
+			entry := (buffer.data.(*u8) + offset).(*FILE_FULL_DIR_INFO);
+			length := entry.FileNameLength.(s64);
+			if !length || (length & 1) || length > capacity - offset - header {
+				return false;
+			}
+
+
+			name := entry.FileName.data;
+			dot := length == 2 && name[0] == #char ".";
+			dot_dot := length == 4 && name[0] == #char "." && (name + 1).* == #char ".";
+			if !dot && !dot_dot {
+				if seen_lock || length != size_of(type_of(lock_name)) || memcmp(name, lock_name.data, length) {
+					return false;
+				}
+
+
+				seen_lock = true;
+			}
+
+			next := entry.NextEntryOffset.(s64);
+			if !next {
+				break;
+			}
+
+
+			if next < header + length || (next & 7) || next > capacity - offset {
+				return false;
+			}
+
+
+			offset += next;
+		}
+	}
+
+	return GetLastError() == 18 && seen_lock;
+}
+
+store_full_directory_name_offset :: () -> s64 {
+	for type_info(FILE_FULL_DIR_INFO).members {
+		if it.name == "FileName" {
+			return it.offset_in_bytes;
+		}
+	}
+
+	assert(false);
+	return -1;
 }
 
 store_check_open_root :: (root: HANDLE) -> (failure: Store_Lock_Failure, identity: Store_File_Identity) {

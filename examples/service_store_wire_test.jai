@@ -63,6 +63,12 @@ operator == :: Service.operator ==;
 			assert(GetFileAttributesA(lock_path.data) == 0xFFFFFFFF);
 		} else {
 			assert(failure == .NONE && admitted.directory && admitted.lock);
+			assert(Service.test_store_root_accepts_bootstrap(*admitted));
+			unknown_path := tprint("%/acl-false/unrelated.txt\0", root_name);
+			write_store_fixture(unknown_path, "must stay untouched", CREATE_NEW);
+			assert(!Service.test_store_root_accepts_bootstrap(*admitted));
+			assert(!!DeleteFileA(unknown_path.data));
+			assert(Service.test_store_root_accepts_bootstrap(*admitted));
 			test_store_windows_reconcile(root_name, *admitted);
 			test_store_windows_read_blob(root_name, *admitted);
 		}
