@@ -1,7 +1,74 @@
 #import "Basic";
 #import "String";
-Service :: #import "Jai_Parser/service";
+Service :: #import "Jai_Parser/service"(TEST_HOOKS = true);
 operator == :: Service.operator ==;
+
+#if OS == .WINDOWS {
+	#import "Windows";
+
+	test_store_windows_read :: () {
+		name := tprint("store-wire-read-%.tmp\0", GetCurrentProcessId());
+		handle := CreateFileA(name.data, FILE_GENERIC_READ | FILE_GENERIC_WRITE, 0, null, CREATE_NEW, FILE_ATTRIBUTE_NORMAL);
+		assert(handle != INVALID_HANDLE_VALUE);
+		defer {
+			CloseHandle(handle);
+			DeleteFileA(name.data);
+		}
+
+		payload :: "store read fixture";
+		probe := Wire_Allocation_Probe.{delegate = context.allocator, reject_at = 1};
+		allocator := Allocator.{proc = wire_probe, data = *probe};
+		failure, empty := Service.test_store_read_open_file(handle, payload.count.(u64), allocator);
+		assert(failure == .INVALID_SIZE && !empty.count && !empty.data && !probe.attempts);
+
+		written: DWORD;
+		assert(WriteFile(handle, payload.data, xx payload.count, *written, null) && written == xx payload.count);
+		oversize_failure, oversized := Service.test_store_read_open_file(handle, (payload.count - 1).(u64), allocator);
+		assert(oversize_failure == .INVALID_SIZE && !oversized.count && !oversized.data && !probe.attempts);
+
+		denied_failure, denied := Service.test_store_read_open_file(handle, payload.count.(u64), allocator);
+		assert(denied_failure == .OUT_OF_MEMORY && !denied.count && !denied.data && probe.attempts == 1 && !probe.live);
+
+		read_failure, contents := Service.test_store_read_open_file(handle, payload.count.(u64), allocator);
+		assert(read_failure == .NONE && contents.(string) == payload);
+		free(contents.data,, allocator);
+		assert(probe.attempts == 2 && !probe.live);
+
+		directory := CreateFileA(".\0".data, FILE_GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, null, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS);
+		assert(directory != INVALID_HANDLE_VALUE);
+		defer CloseHandle(directory);
+
+		directory_failure, directory_bytes := Service.test_store_read_open_file(directory, payload.count.(u64), allocator);
+		assert(directory_failure == .UNSAFE_FILE && !directory_bytes.count && !directory_bytes.data && probe.attempts == 2);
+
+		second_directory := CreateFileA(
+			".\0".data,
+			FILE_GENERIC_READ,
+			FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+			null,
+			OPEN_EXISTING,
+			FILE_FLAG_BACKUP_SEMANTICS
+		);
+		assert(second_directory != INVALID_HANDLE_VALUE);
+		defer CloseHandle(second_directory);
+
+		file_ok, file_identity := Service.test_store_open_file_identity(handle);
+		directory_ok, directory_identity := Service.test_store_open_file_identity(directory);
+		second_ok, second_identity := Service.test_store_open_file_identity(second_directory);
+		assert(file_ok && directory_ok && second_ok);
+		assert(Service.test_store_same_file(directory_identity, second_identity));
+		assert(!Service.test_store_same_file(directory_identity, file_identity));
+		assert(!Service.test_store_open_file_identity(INVALID_HANDLE_VALUE));
+
+		other_volume := directory_identity;
+		other_volume.volume_serial ^= 1;
+		assert(!Service.test_store_same_file(directory_identity, other_volume));
+
+		other_file := directory_identity;
+		other_file.file_id[other_file.file_id.count - 1] ^= 1;
+		assert(!Service.test_store_same_file(directory_identity, other_file));
+	}
+}
 
 fixture_slice :: (text: string, count: s64) -> string {
 	return {data = text.data, count = count};
@@ -47,6 +114,7 @@ main :: () {
 	test_wire_catalogue();
 	test_store_records();
 	test_store_policy();
+	#if OS == .WINDOWS test_store_windows_read();
 	print("Service store wire \e[92mPASS.\e[0m\n");
 }
 
