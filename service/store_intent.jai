@@ -3,6 +3,9 @@
 	test_free_store_intent :: free_store_intent;
 	test_encode_store_intent_source :: encode_store_intent_source;
 	test_encode_store_intent_context :: encode_store_intent_context;
+	test_encode_store_intent_document :: encode_store_intent_document;
+	test_free_store_intent_artifacts :: free_store_intent_artifacts;
+	test_store_intent_event_slots :: store_intent_event_slots;
 }
 
 #scope_module
@@ -65,6 +68,41 @@ Store_Intent_Document :: struct {
 	installation:		[]u8;
 }
 
+Store_Slot_Changes :: enum_flags u8 {
+	DISK;
+	RECOVERY;
+}
+
+store_intent_event_slots :: (before: *Document_State, event: *Document_Event) -> Store_Slot_Changes {
+	if event.kind == {
+		case .SET_OVERLAY; #through;
+		case .EDIT_OVERLAY; #through;
+		case .RESTORE_OVERLAY;
+			return .RECOVERY;
+
+		case .OBSERVE_DISK;
+			return .DISK;
+
+		case .ACK_SAVE;
+			saved := event.ack_save;
+			if (
+				before && before.has_overlay && before.overlay.source
+				&& bytes_equal(before.overlay.installation_revision, saved.expected_overlay_revision)
+				&& bytes_equal(before.overlay.source.revision, saved.written_source_revision)
+			) {
+				return .DISK | .RECOVERY;
+			}
+
+
+			return .DISK;
+
+		case .RESET_OVERLAY;
+			return .DISK | .RECOVERY;
+	}
+
+	return 0;
+}
+
 Store_Intent :: struct {
 	writer_epoch:	u64;
 	sequence:		u64;
@@ -74,6 +112,244 @@ Store_Intent :: struct {
 	documents:		[]Store_Intent_Document;
 	backing:		[]u8;
 	allocator:		Allocator;
+}
+
+Store_Intent_Artifacts :: struct {
+	items:		[6]Store_Intent_Artifact;
+	count:		s64;
+	allocator:	Allocator;
+}
+
+free_store_intent_artifacts :: (artifacts: *Store_Intent_Artifacts) {
+	for 0..artifacts.count - 1 {
+		free(artifacts.items[it].text.data,, artifacts.allocator);
+	}
+
+	artifacts.* = {};
+}
+
+encode_store_intent_document :: (
+	intent: *Store_Intent,
+	document: *Store_Intent_Document,
+	binding: *Store_Record_Binding,
+	limits: Store_Wire_Limits,
+	preserved_disk: []Store_Wire_Value = [],
+	preserved_recovery: []Store_Wire_Value = [],
+	allocator: Allocator = context.allocator
+) -> (ok: bool, artifacts: Store_Intent_Artifacts) {
+	available := limits;
+	artifacts := Store_Intent_Artifacts.{allocator = allocator};
+	complete := false;
+	defer {
+		if !complete {
+			free_store_intent_artifacts(*artifacts);
+		}
+	}
+
+	encoding := ifx document.path.encoding == .POSIX_BYTES then POSIX_BYTES else WINDOWS_UTF16LE;
+	path_ok, path := try_output_key(allocator, "path", xx encoding, document.path.code_units);
+	if !path_ok {
+		return false, {};
+	}
+
+
+	defer free(path.data,, allocator);
+	if path.count.(u64) > available.transaction_bytes {
+		return false, {};
+	}
+
+
+	available.transaction_bytes -= path.count.(u64);
+	stamp := Store_Wire_Value.[
+		{type = .RECORD},
+		{type = .UNSIGNED, number = intent.writer_epoch},
+		{type = .UNSIGNED, number = intent.sequence},
+		{type = .VARIANT},
+		{type = .KEY, bytes = xx intent.session},
+		{type = .KEY, bytes = xx intent.operation},
+	];
+	values: [64]Store_Wire_Value;
+	fields: []Store_Wire_Value = {0, values.data};
+	append_store_intent_values(*fields, .{type = .RECORD});
+	append_store_intent_values(*fields, .{type = .KEY, bytes = document.identity});
+	append_store_intent_values(*fields, .{type = .RECORD});
+	append_store_intent_values(*fields, .{type = .KEY, bytes = document.identity});
+	append_store_intent_values(*fields, .{type = .KEY, bytes = path});
+	append_store_intent_values(*fields, .{type = .UNSIGNED, number = document.policy_version});
+	if preserved_disk.count {
+		if preserved_disk.count > 24 {
+			return false, {};
+		}
+
+
+		append_store_intent_fields(*fields, preserved_disk);
+	} else {
+		append_store_intent_values(*fields, .{type = .RECORD});
+		append_store_intent_fields(*fields, stamp);
+		disk_state: u64;
+		if document.disk_kind == .PRESENT {
+			disk_state = 2;
+		} else if document.disk_kind == .ABSENT {
+			disk_state = 1;
+		} else if document.disk_kind != .UNKNOWN {
+			return false, {};
+		}
+
+		append_store_intent_values(*fields, .{type = .VARIANT, number = disk_state});
+		if disk_state && !encode_store_intent_disk(*fields, document, disk_state == 2, *artifacts, *available) {
+			return false, {};
+		}
+	}
+
+	if preserved_recovery.count {
+		if preserved_recovery.count > 12 {
+			return false, {};
+		}
+
+
+		append_store_intent_fields(*fields, preserved_recovery);
+	} else {
+		append_store_intent_values(*fields, .{type = .VARIANT, number = document.has_recovery.(u64)});
+		append_store_intent_fields(*fields, stamp);
+		if document.has_recovery && !encode_store_intent_recovery(*fields, document, stamp, intent.frontier, binding, *artifacts, *available) {
+			return false, {};
+		}
+	}
+
+	encoded, text, key := encode_store_record(.DOCUMENT, fields, available, allocator, binding);
+	if !keep_store_intent_artifact(*artifacts, *available, encoded, {.DOCUMENT, text, key}) {
+		return false, {};
+	}
+
+
+	complete = true;
+	return true, artifacts;
+}
+
+encode_store_intent_disk :: (
+	fields: *[]Store_Wire_Value,
+	document: *Store_Intent_Document,
+	present: bool,
+	artifacts: *Store_Intent_Artifacts,
+	limits: *Store_Wire_Limits
+) -> bool {
+	if present {
+		encoded, source := encode_store_intent_source(document.disk_source, limits.*, artifacts.allocator);
+		if !keep_store_intent_artifact(artifacts, limits, encoded, source) {
+			return false;
+		}
+
+
+		append_store_intent_reference(fields, *artifacts.items[artifacts.count - 1]);
+	}
+
+	encoded, admitted := encode_store_intent_context(document.disk_context, limits.*, artifacts.allocator);
+	if !keep_store_intent_artifact(artifacts, limits, encoded, admitted) {
+		return false;
+	}
+
+
+	append_store_intent_reference(fields, *artifacts.items[artifacts.count - 1]);
+	provenance := document.disk_provenance;
+	append_store_intent_values(fields, .{type = .RECORD});
+	append_store_intent_values(fields, .{type = .BYTES, bytes = provenance.provider_identity});
+	append_store_intent_values(fields, .{type = .BYTES, bytes = provenance.observation_token});
+	append_store_intent_values(fields, .{type = .VARIANT, number = provenance.consistency.kind.(u64)});
+	if provenance.consistency.kind == .COHERENT_CAPTURE {
+		append_store_intent_values(fields, .{type = .BYTES, bytes = provenance.consistency.provider_namespace});
+		append_store_intent_values(fields, .{type = .BYTES, bytes = provenance.consistency.capture_token});
+	}
+
+	return true;
+}
+
+encode_store_intent_recovery :: (
+	fields: *[]Store_Wire_Value,
+	document: *Store_Intent_Document,
+	stamp: []Store_Wire_Value,
+	frontier: []u8,
+	binding: *Store_Record_Binding,
+	artifacts: *Store_Intent_Artifacts,
+	limits: *Store_Wire_Limits
+) -> bool {
+	encoded, source := encode_store_intent_source(document.recovery_source, limits.*, artifacts.allocator);
+	if !keep_store_intent_artifact(artifacts, limits, encoded, source) {
+		return false;
+	}
+
+
+	source_artifact := *artifacts.items[artifacts.count - 1];
+	context_encoded, admitted := encode_store_intent_context(document.recovery_context, limits.*, artifacts.allocator);
+	if !keep_store_intent_artifact(artifacts, limits, context_encoded, admitted) {
+		return false;
+	}
+
+
+	values: [24]Store_Wire_Value;
+	recovery: []Store_Wire_Value = {0, values.data};
+	append_store_intent_values(*recovery, .{type = .RECORD});
+	append_store_intent_values(*recovery, .{type = .KEY, bytes = binding.workspace});
+	append_store_intent_values(*recovery, .{type = .KEY, bytes = document.identity});
+	append_store_intent_reference(*recovery, source_artifact);
+	append_store_intent_reference(*recovery, *artifacts.items[artifacts.count - 1]);
+	append_store_intent_values(*recovery, .{type = .RECORD});
+	append_store_intent_fields(*recovery, stamp);
+	append_store_intent_values(*recovery, .{type = .KEY, bytes = document.installation});
+	append_store_intent_values(*recovery, .{type = .KEY, bytes = frontier});
+	append_store_intent_values(*recovery, .{type = .SIGNED, number = U64_MAX});
+	valid, text, key := encode_store_record(.RECOVERY, recovery, limits.*, artifacts.allocator, binding);
+	if !keep_store_intent_artifact(artifacts, limits, valid, {.RECOVERY, text, key}) {
+		return false;
+	}
+
+
+	append_store_intent_reference(fields, *artifacts.items[artifacts.count - 1]);
+	return true;
+}
+
+append_store_intent_values :: (target: *[]Store_Wire_Value, value: Store_Wire_Value) {
+	(target.data + target.count).* = value;
+	target.count += 1;
+}
+
+append_store_intent_fields :: (target: *[]Store_Wire_Value, values: []Store_Wire_Value) {
+	memcpy(target.data + target.count, values.data, values.count * size_of(Store_Wire_Value));
+	target.count += values.count;
+}
+
+append_store_intent_reference :: (target: *[]Store_Wire_Value, artifact: *Store_Intent_Artifact) {
+	_, schema := store_wire_names(artifact.kind);
+	values := Store_Wire_Value.[
+		{type = .RECORD},
+		{type = .ENUM, number = artifact.kind.(u64)},
+		{type = .BYTES, bytes = xx schema},
+		{type = .KEY, bytes = artifact.key.bytes},
+		{type = .UNSIGNED, number = artifact.text.count.(u64)},
+	];
+	append_store_intent_fields(target, values);
+}
+
+keep_store_intent_artifact :: (
+	artifacts: *Store_Intent_Artifacts,
+	limits: *Store_Wire_Limits,
+	encoded: bool,
+	artifact: Store_Intent_Artifact
+) -> bool {
+	if !encoded {
+		return false;
+	}
+
+
+	if artifact.text.count.(u64) > limits.transaction_bytes {
+		free(artifact.text.data,, artifacts.allocator);
+		return false;
+	}
+
+
+	limits.transaction_bytes -= artifact.text.count.(u64);
+	artifacts.items[artifacts.count] = artifact;
+	artifacts.count += 1;
+	return true;
 }
 
 Store_Intent_Copy :: struct {

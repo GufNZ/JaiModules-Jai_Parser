@@ -4249,6 +4249,7 @@ Exit: user decision recorded.
 		- [x] Publish a prepared Windows source successor with installed referenced blobs, no-replace manifest installation and identity-checked head replacement; recognise an exact retry.
 		- [x] Capture a bounded detached source projection preserving disk and recovery branches, context descriptors and provenance; encode exact source and context leaves.
 		- [ ] Enqueue owned source intents at source acceptance and preserve independent slot stamps through complete manifest projection and publication.
+			- [x] Encode linked document and recovery records, retain exact unchanged slot values, and classify source events by affected slot, including exact save matching.
 	- [ ] Service wiring.
 		- [ ] Store policy admission (`SessionOptions.store_policy`) and store status in `DescribeSession`.
 			- [x] Require a versioned opaque selector, reject missing and unrecognised configuration, and admit an explicitly disabled store without filesystem access.

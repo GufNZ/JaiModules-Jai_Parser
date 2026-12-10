@@ -41,6 +41,19 @@ test_store_intent_copy :: () {
 		has_overlay = true,
 		overlay = {installation_revision = xx "installation", source = *overlay, syntax_context = xx "context"}
 	};
+	saved := Service.Document_Event.{
+		kind = .ACK_SAVE,
+		ack_save = {expected_overlay_revision = xx "installation", written_source_revision = xx "overlay-revision"}
+	};
+	both := Service.Store_Slot_Changes.DISK | .RECOVERY;
+	assert(Service.test_store_intent_event_slots(*document, *saved) == both);
+	saved.ack_save.expected_overlay_revision = xx "older-installation";
+	assert(Service.test_store_intent_event_slots(*document, *saved) == .DISK);
+	saved.ack_save.expected_overlay_revision = xx "installation";
+	saved.ack_save.written_source_revision = xx "another-source";
+	assert(Service.test_store_intent_event_slots(*document, *saved) == .DISK);
+	reset := Service.Document_Event.{kind = .RESET_OVERLAY};
+	assert(Service.test_store_intent_event_slots(*document, *reset) == both);
 	documents := (*Service.Document_State).[*document];
 	contexts := Service.Admitted_Context.[{identity = xx "context", descriptor = xx "descriptor"}];
 	model := Service.Provider_Model.{session = xx "session", accepted_frontier = xx "frontier"};

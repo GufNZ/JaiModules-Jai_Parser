@@ -988,6 +988,47 @@ test_store_records :: () {
 	fixture_record_roundtrip(.RECOVERY, tprint("%S -1\n", recovery), *binding);
 	fixture_record_roundtrip(.RECOVERY, tprint("%S -2\n", recovery), *binding, false);
 
+	content: []u8 = xx "persisted";
+	content_revision := Service.source_revision_of(content);
+	defer free(content_revision.data);
+	projected := Service.Store_Intent_Document.{
+		identity = document,
+		path = path,
+		policy_version = 7,
+		disk_kind = .PRESENT,
+		disk_source = {content_revision, content},
+		disk_context = {identity, syntax},
+		disk_provenance = {provider_identity = xx "provider", observation_token = xx "capture"},
+		has_recovery = true,
+		recovery_source = {content_revision, content},
+		recovery_context = {identity, syntax},
+		installation = revision
+	};
+	intent := Service.Store_Intent.{writer_epoch = 1, sequence = 1, session = session_id, operation = xx operation, frontier = frontier};
+	projected_ok, artifacts := Service.test_encode_store_intent_document(*intent, *projected, *binding, {});
+	assert(projected_ok && artifacts.count == 6 && artifacts.items[4].kind == .RECOVERY && artifacts.items[5].kind == .DOCUMENT);
+	defer Service.test_free_store_intent_artifacts(*artifacts);
+
+	old_ok, old := Service.decode_store_record(artifacts.items[5].text, .DOCUMENT, binding = *binding);
+	assert(old_ok && old.values[28].number == 1);
+	defer Service.free_store_wire_decoded(*old);
+	preserved := ([]Service.Store_Wire_Value).{old.values.count - 28, old.values.data + 28};
+	projected.disk_kind = .ABSENT;
+	projected.has_recovery = false;
+	intent.sequence = 2;
+	next_ok, next := Service.test_encode_store_intent_document(*intent, *projected, *binding, {}, preserved_recovery = preserved);
+	assert(next_ok && next.count == 2 && next.items[0].kind == .CONTEXT);
+	defer Service.test_free_store_intent_artifacts(*next);
+
+	read_ok, read := Service.decode_store_record(next.items[1].text, .DOCUMENT, binding = *binding);
+	assert(read_ok && read.values[9].number == 2 && read.values[13].number == 1);
+	defer Service.free_store_wire_decoded(*read);
+	assert(read.values.count - 23 == preserved.count);
+	for preserved {
+		actual := read.values[23 + it_index];
+		assert(actual.type == it.type && actual.number == it.number && Service.bytes_equal(actual.bytes, it.bytes));
+	}
+
 	commit := fixture_field_bytes("commit", Service.make_key("store-commit", binding.store_namespace, token, token));
 	manifest_ref := fixture_ref("manifest", .MANIFEST, 500, digest);
 	head := tprint("R 4\n%%F generation\n", namespace, commit);
