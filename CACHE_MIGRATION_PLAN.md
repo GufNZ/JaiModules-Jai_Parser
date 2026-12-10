@@ -4266,6 +4266,7 @@ Exit: user decision recorded.
 			- [x] Admit a registered enabled Windows store, hold exclusive ownership through source publication, and report process-atomic mode with no durable frontier in descriptions and terminal shutdown observations.
 			- [x] Export bounded persistence and cleanup diagnostics; keep recovered bytes detached across session shutdown.
 	- [ ] S1-S8.
+		- [x] Kill a Windows writer at eight first-initialisation and six source-successor staging/install/head boundaries; reopen under exclusive ownership and verify the interrupted bootstrap fault or complete old/new graph. Power-loss durability is not claimed.
 		- [ ] Phase-4 store branches: T5 eviction and rehydration, T8 store-write denial and corrupt artifacts.
 - [ ] Phase 7: integration and acceptance.
 	- [ ] Coverage ledger expansion.

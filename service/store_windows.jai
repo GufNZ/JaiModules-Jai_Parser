@@ -1,4 +1,7 @@
 #if TEST_HOOKS {
+	Store_Publication_Checkpoint :: enum { STAGED; INSTALLED; HEAD_REPLACED; }
+	test_store_publication_checkpoint: #type (checkpoint: Store_Publication_Checkpoint, sequence: u64, ordinal: u64);
+
 	test_store_read_open_file :: store_read_open_file;
 	test_store_open_file_identity :: store_open_file_identity;
 	test_store_same_file :: store_same_file;
@@ -2400,6 +2403,9 @@ store_install_prepared_head :: (
 	if stage_failure != .NONE {
 		return .IO_ERROR;
 	}
+	#if TEST_HOOKS {
+		if test_store_publication_checkpoint test_store_publication_checkpoint(.STAGED, sequence, 2);
+	}
 
 
 	evidence_ok, evidence := try_output_bytes(allocator, xx head_text);
@@ -2413,6 +2419,9 @@ store_install_prepared_head :: (
 
 	publication := store_publish_head(staging, root.directory, writer_epoch, sequence, 2, staged, *predecessor.identity);
 	if publication == .NONE {
+		#if TEST_HOOKS {
+			if test_store_publication_checkpoint test_store_publication_checkpoint(.HEAD_REPLACED, sequence, 2);
+		}
 		return .COMMITTED;
 	}
 
@@ -2996,11 +3005,17 @@ store_bootstrap_windows :: (
 	if descriptor_failure != .NONE {
 		return .INCOMPLETE;
 	}
+	#if TEST_HOOKS {
+		if test_store_publication_checkpoint test_store_publication_checkpoint(.STAGED, 0, 2);
+	}
 
 
 	name := u16.[#char "d", #char "e", #char "s", #char "c", #char "r", #char "i", #char "p", #char "t", #char "o", #char "r", #char ".", #char "t", #char "x", #char "t"];
 	if store_install_immutable(staging, root.directory, writer_epoch, 0, 2, descriptor_identity, name) != .NONE {
 		return .INCOMPLETE;
+	}
+	#if TEST_HOOKS {
+		if test_store_publication_checkpoint test_store_publication_checkpoint(.INSTALLED, 0, 2);
 	}
 
 
@@ -3013,10 +3028,16 @@ store_bootstrap_windows :: (
 	if head_failure != .NONE {
 		return .INCOMPLETE;
 	}
+	#if TEST_HOOKS {
+		if test_store_publication_checkpoint test_store_publication_checkpoint(.STAGED, 0, 4);
+	}
 
 
 	publication := store_publish_head(staging, root.directory, writer_epoch, 0, 4, head_identity, null);
 	if publication == .NONE {
+		#if TEST_HOOKS {
+			if test_store_publication_checkpoint test_store_publication_checkpoint(.HEAD_REPLACED, 0, 4);
+		}
 		return .COMMITTED;
 	}
 
@@ -3068,11 +3089,19 @@ store_stage_manifest_blob :: (
 	if stage_failure != .NONE {
 		return false;
 	}
+	#if TEST_HOOKS {
+		if test_store_publication_checkpoint test_store_publication_checkpoint(.STAGED, sequence, ordinal);
+	}
 
 
 	installation := store_install_blob(staging, shard, writer_epoch, sequence, ordinal, staged, key);
 	if installation != .NONE {
 		store_discard_staging(staging, writer_epoch, sequence, ordinal, staged);
+	}
+	#if TEST_HOOKS {
+		if installation == .NONE || installation == .ALREADY_PRESENT {
+			if test_store_publication_checkpoint test_store_publication_checkpoint(.INSTALLED, sequence, ordinal);
+		}
 	}
 
 	return installation == .NONE || installation == .ALREADY_PRESENT;

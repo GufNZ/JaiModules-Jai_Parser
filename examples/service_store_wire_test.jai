@@ -8,6 +8,10 @@ operator == :: Service.operator ==;
 #if OS == .WINDOWS {
 	#import "Windows";
 
+	fixture_kernel32 :: #system_library "kernel32";
+	OpenEventA :: (access: DWORD, inherit: BOOL, name: *u8) -> HANDLE #foreign fixture_kernel32;
+	SetEvent :: (event: HANDLE) -> BOOL #foreign fixture_kernel32;
+
 	fixture_advapi32 :: #system_library "advapi32";
 	ConvertSidToStringSidA :: (sid: *void, text: **u8) -> BOOL #foreign fixture_advapi32;
 	ConvertStringSecurityDescriptorToSecurityDescriptorA :: (
@@ -438,6 +442,7 @@ operator == :: Service.operator ==;
 		ok, records := Service.test_store_encode_bootstrap(*binding, 9, {});
 		assert(ok);
 		defer Service.test_store_free_bootstrap(*records);
+		test_store_interrupted_bootstrap(root_name, units, root, *binding, records.manifest_key);
 
 		assert(Service.test_store_bootstrap_windows(root, *binding, 9, {}, false) == .NOT_AUTHORISED);
 		assert(Service.test_store_bootstrap_windows(root, *binding, 9, {files = 3}, true) == .NOT_PREPARED);
@@ -489,6 +494,7 @@ operator == :: Service.operator ==;
 		assert(root.pending.proposal.count && !Service.test_store_close_windows_root(root));
 		assert(Service.test_store_reconcile_pending(root, *binding, {}) == .PROPOSAL);
 		assert(!root.pending.proposal.count && root.lock);
+		test_store_interrupted_publication(root_name, units, root, *binding, records.head, records.manifest_key, expected_bytes);
 		test_store_windows_proposal(root_name, root, *binding, records.descriptor.count, records.descriptor_key);
 		test_store_windows_commit_intent(root_name, root, *binding, records.head, expected_bytes);
 		assert(!!DeleteFileA(tprint("%/acl-false/head.txt\0", root_name).data));
@@ -519,10 +525,13 @@ operator == :: Service.operator ==;
 		root: *Service.Store_Windows_Root,
 		binding: *Service.Store_Record_Binding,
 		initial_head: string,
-		initial_bytes: u64
+		initial_bytes: u64,
+		interrupted := false
 	) {
-		head_file := tprint("%/acl-false/head.txt\0", root_name);
-		write_store_fixture(head_file, initial_head, CREATE_ALWAYS);
+		if !interrupted {
+			head_file := tprint("%/acl-false/head.txt\0", root_name);
+			write_store_fixture(head_file, initial_head, CREATE_ALWAYS);
+		}
 		token: [8]u8 = [1, 0, 0, 0, 0, 0, 0, 0];
 		session: Service.Session_ID = xx Service.make_key("session", xx "incarnation", token);
 		operation := Service.make_key("operation", session.([]u8), token);
@@ -537,6 +546,11 @@ operator == :: Service.operator ==;
 		assert(path_ok);
 		documents := Service.Store_Intent_Document.[{identity = identity, changes = .RECOVERY, path = path, policy_version = 7}];
 		intent := Service.Store_Intent.{writer_epoch = 9, sequence = 1, session = session, operation = xx operation, frontier = frontier, documents = documents};
+		if interrupted {
+			Service.test_store_commit_intent(root, *intent, 2, binding, {}, false);
+			ExitProcess(4);
+		}
+
 		assert(Service.test_store_commit_intent(root, *intent, 2, binding, {files = 4}, false) == .PRESSURE);
 		assert(Service.test_store_reconcile_head(root, xx initial_head, {}, binding, {}) == .PROPOSAL);
 		measured, usage := Service.test_store_measure_usage(root, {});
@@ -554,6 +568,121 @@ operator == :: Service.operator ==;
 			file, shard := store_fixture_blob_path(root_name, it);
 			assert(!!DeleteFileA(file.data));
 			assert(!!RemoveDirectoryA(shard.data) || GetLastError() == DIRECTORY_NOT_EMPTY);
+		}
+	}
+
+	publication_event: HANDLE;
+	publication_point: string;
+
+	store_publication_checkpoint :: (checkpoint: Service.Store_Publication_Checkpoint, sequence: u64, ordinal: u64) {
+		if tprint("%-%-%", sequence, checkpoint.(u32), ordinal) != publication_point {
+			return;
+		}
+
+
+		assert(!!SetEvent(publication_event));
+		WaitForSingleObject(GetCurrentProcess(), 0xFFFFFFFF);
+	}
+
+	store_publication_child :: (root_name: string, event_name: string, point: string) {
+		publication_event = OpenEventA(2, 0, tprint("%\0", event_name).data);
+		assert(!!publication_event);
+		publication_point = point;
+		path := tprint("%/acl-false\0", root_name);
+		wide: [4096]u16;
+		count := MultiByteToWideChar(0, 0, path.data, -1, wide.data, wide.count);
+		assert(count > 1);
+		root: Service.Store_Windows_Root;
+		assert(Service.test_store_admit_windows_root({count - 1, wide.data}, *root) == .NONE);
+		workspace := Service.make_key("workspace", xx "host", xx "project");
+		binding := Service.Store_Record_Binding.{xx "store", workspace, xx "provider", 7};
+		Service.test_store_publication_checkpoint = store_publication_checkpoint;
+		if point[0] == #char "0" {
+			Service.test_store_bootstrap_windows(*root, *binding, 9, {}, true);
+			ExitProcess(4);
+		}
+		test_store_windows_commit_intent(root_name, *root, *binding, "", 0, true);
+	}
+
+	kill_store_publication_child :: (root_name: string, point: string) {
+		application: [4096]u8;
+		length := GetModuleFileNameA(null, application.data, application.count);
+		assert(length > 0 && length < application.count);
+		event_name := tprint("Local\\jai-store-publication-%-%", GetCurrentProcessId(), point);
+		event := CreateEventA(null, 1, 0, tprint("%\0", event_name).data);
+		assert(!!event && GetLastError() != 183);
+		defer CloseHandle(event);
+		command := tprint("\"%\" --store-publication-child \"%\" % %\0", string.{length, application.data}, root_name, event_name, point);
+		startup: STARTUPINFOA;
+		startup.cb = size_of(STARTUPINFOA);
+		child: PROCESS_INFORMATION;
+		assert(!!CreateProcessA(application.data, command.data, null, null, 0, 0, null, null, *startup, *child));
+		defer CloseHandle(child.hProcess);
+		defer CloseHandle(child.hThread);
+		attained := WaitForSingleObject(event, 10000);
+		assert(!!TerminateProcess(child.hProcess, 5));
+		assert(WaitForSingleObject(child.hProcess, 10000) == 0);
+		assert(attained == 0, "Publication checkpoint % was not reached.", point);
+	}
+
+	test_store_interrupted_bootstrap :: (
+		root_name: string, units: []u16, root: *Service.Store_Windows_Root, binding: *Service.Store_Record_Binding, initial_key: Service.Digest_128
+	) {
+		head_path := tprint("%/acl-false/head.txt\0", root_name);
+		descriptor_path := tprint("%/acl-false/descriptor.txt\0", root_name);
+		for point: string.["0-0-1", "0-1-1", "0-0-2", "0-1-2", "0-0-3", "0-1-3", "0-0-4", "0-2-4"] {
+			assert(Service.test_store_close_windows_root(root));
+			kill_store_publication_child(root_name, point);
+			assert(Service.test_store_admit_windows_root(units, root) == .NONE);
+			published := point == "0-2-4";
+			assert((GetFileAttributesA(head_path.data) != 0xFFFFFFFF) == published);
+			failure, manifest := Service.test_store_read_committed_manifest(root, binding, {});
+			if published {
+				assert(failure == .NONE && manifest.blob_key == initial_key && !manifest.values[12].number);
+				Service.free_store_wire_decoded(*manifest);
+				assert(!!DeleteFileA(head_path.data));
+			} else {
+				assert(failure != .NONE);
+				assert(Service.test_store_prepare_windows_layout(root, binding, 10, {}, true) == .UNAVAILABLE);
+			}
+			if GetFileAttributesA(descriptor_path.data) != 0xFFFFFFFF assert(!!DeleteFileA(descriptor_path.data));
+			assert(delete_directory(tprint("%/acl-false/staging", root_name)));
+			assert(delete_directory(tprint("%/acl-false/blobs", root_name)));
+			assert(Service.test_store_root_accepts_bootstrap(root));
+		}
+	}
+
+	test_store_interrupted_publication :: (
+		root_name: string, units: []u16, root: *Service.Store_Windows_Root, binding: *Service.Store_Record_Binding,
+		initial_head: string, initial_key: Service.Digest_128, initial_bytes: u64
+	) {
+		head_path := tprint("%/acl-false/head.txt\0", root_name);
+		points :: string.["1-0-3", "1-1-3", "1-0-1", "1-1-1", "1-0-2", "1-2-2"];
+		for point: points {
+			assert(Service.test_store_close_windows_root(root));
+			kill_store_publication_child(root_name, point);
+
+			head := CreateFileA(head_path.data, FILE_GENERIC_READ, FILE_SHARE_READ);
+			assert(head != INVALID_HANDLE_VALUE);
+			raw_failure, raw := Service.test_store_read_open_file(head, 65536, context.allocator);
+			CloseHandle(head);
+			assert(raw_failure == .NONE);
+			defer free(raw.data);
+
+			replaced := point == "1-2-2";
+			assert((raw.(string) != initial_head) == replaced);
+			assert(Service.test_store_admit_windows_root(units, root) == .NONE);
+			failure, manifest := Service.test_store_read_committed_manifest(root, binding, {});
+			assert(failure == .NONE && (manifest.blob_key != initial_key) == replaced);
+			assert(manifest.values[10].number == (ifx replaced then 1 else 0).(u64));
+			assert(manifest.values[12].number == manifest.values[10].number);
+			Service.free_store_wire_decoded(*manifest);
+			if replaced {
+				write_store_fixture(head_path, initial_head, CREATE_ALWAYS);
+			}
+			assert(Service.test_store_collect_windows(root, binding, {}, 10));
+			measured, usage := Service.test_store_measure_usage(root, {});
+			assert(measured && usage.files == 4 && usage.bytes == initial_bytes);
 		}
 	}
 
@@ -1289,6 +1418,10 @@ main :: () {
 		args := get_command_line_arguments();
 		if args.count == 3 && args[1] == "--store-lock-child" {
 			store_lock_child(args[2]);
+		}
+		if args.count == 5 && args[1] == "--store-publication-child" {
+			store_publication_child(args[2], args[3], args[4]);
+			ExitProcess(4);
 		}
 	}
 
