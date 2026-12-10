@@ -6,6 +6,56 @@ operator == :: Service.operator ==;
 #if OS == .WINDOWS {
 	#import "Windows";
 
+	store_lock_child :: (root_name: string) {
+		root_path := tprint("%\0", root_name);
+		root := CreateFileA(
+			root_path.data,
+			FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE,
+			FILE_SHARE_READ | FILE_SHARE_WRITE,
+			null,
+			OPEN_EXISTING,
+			FILE_FLAG_BACKUP_SEMANTICS
+		);
+		if root == INVALID_HANDLE_VALUE {
+			ExitProcess(3);
+		}
+
+		failure, lock := Service.test_store_acquire_owner_lock(root);
+		if failure == .NONE {
+			CloseHandle(lock);
+		}
+
+		CloseHandle(root);
+		if failure == .CONTENDED {
+			ExitProcess(2);
+		}
+
+
+		ExitProcess((ifx failure == .NONE then 0 else 3).(u32));
+	}
+
+	run_store_lock_child :: (root_name: string, expected: DWORD) {
+		application: [4096]u8;
+		length := GetModuleFileNameA(null, application.data, application.count);
+		assert(length > 0 && length < application.count);
+		command := tprint("\"%\" --store-lock-child \"%\"\0", string.{length, application.data}, root_name);
+		startup: STARTUPINFOA;
+		startup.cb = size_of(STARTUPINFOA);
+		child: PROCESS_INFORMATION;
+		assert(!!CreateProcessA(application.data, command.data, null, null, 0, 0, null, null, *startup, *child));
+		defer CloseHandle(child.hProcess);
+		defer CloseHandle(child.hThread);
+
+		if WaitForSingleObject(child.hProcess, 10000) != 0 {
+			TerminateProcess(child.hProcess, 3);
+			assert(false, "Store lock child did not finish within the wait bound.");
+		}
+
+		code: DWORD;
+		assert(!!GetExitCodeProcess(child.hProcess, *code));
+		assert(code == expected, "Store lock child returned %, wanted %.", code, expected);
+	}
+
 	test_store_windows_owner_lock :: () {
 		root_name := tprint("%/.build/store-wire-lock-%", get_working_directory(), GetCurrentProcessId());
 		root_path := tprint("%\0", root_name);
@@ -152,8 +202,10 @@ operator == :: Service.operator ==;
 			assert(wrong_root_failure == .UNSAFE_FILE && wrong_root_lock == INVALID_HANDLE_VALUE);
 			contender_failure, contender := Service.test_store_acquire_owner_lock(root);
 			assert(contender_failure == .CONTENDED && contender == INVALID_HANDLE_VALUE);
+			run_store_lock_child(root_name, 2);
 		}
 
+		run_store_lock_child(root_name, 0);
 		{
 			failure, reopened := Service.test_store_acquire_owner_lock(root);
 			assert(failure == .NONE && reopened != INVALID_HANDLE_VALUE);
@@ -256,6 +308,13 @@ seal_fixture :: (prefix: string) -> string {
 }
 
 main :: () {
+	#if OS == .WINDOWS {
+		args := get_command_line_arguments();
+		if args.count == 3 && args[1] == "--store-lock-child" {
+			store_lock_child(args[2]);
+		}
+	}
+
 	prefix :: "[1]\nJAI_CACHE_TEXT\nKIND SOURCE\nSCHEMA jai-cache-store-source/1\nBODY\nU 0\nEND\n";
 	input := seal_fixture(prefix);
 	ok, frame := Service.store_wire_preflight(input, .SOURCE);

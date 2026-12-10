@@ -4225,7 +4225,8 @@ Exit: user decision recorded.
 		- [x] Create and flush bounded staging files under an open directory without replacing existing files.
 		- [ ] Admit only a trusted private root and validate its root path and ACL.
 		- [x] Open or create fixed store directories relative to identity-checked parent handles, without following reparse points.
-		- [ ] Verify contention with a second process and retain the lock through store shutdown.
+		- [x] Verify contention with a second process and acquisition after the owner closes its handle.
+		- [ ] Retain the lock through store shutdown and until all store jobs and pins stop.
 		- [x] Install staged immutable blobs without replacement and compare complete existing bytes before reuse.
 		- [x] Publish the first head without replacement and atomically replace an identity-checked head on the qualified Windows test volume.
 		- [ ] Reconcile uncertain head publication before releasing the owning store and its staging state.
