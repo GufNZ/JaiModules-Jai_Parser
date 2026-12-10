@@ -13,12 +13,14 @@
 	test_store_close_windows_root :: store_close_windows_root;
 	test_store_reconcile_head :: store_reconcile_head;
 	test_store_read_blob_record :: store_read_blob_record;
+	test_store_read_committed_manifest :: store_read_committed_manifest;
 }
 
 #scope_module
 
 Store_Read_Failure :: enum u8 {
 	NONE;
+	NOT_FOUND;
 	IO_ERROR;
 	INVALID_SIZE;
 	UNSAFE_FILE;
@@ -401,6 +403,102 @@ Store_Head_Observation :: enum u8 {
 	UNREADABLE;
 }
 
+Store_Windows_Head :: struct {
+	bytes:		[]u8;
+	record:		Store_Wire_Decoded;
+	identity:	Store_File_Identity;
+}
+
+store_free_windows_head :: (head: *Store_Windows_Head, allocator: Allocator) {
+	free(head.bytes.data,, allocator);
+	free_store_wire_decoded(*head.record);
+	head.* = {};
+}
+
+store_read_owned_head :: (
+	root: *Store_Windows_Root,
+	binding: *Store_Record_Binding,
+	limits: Store_Wire_Limits,
+	allocator: Allocator
+) -> (failure: Store_Read_Failure, head: Store_Windows_Head) {
+	if !root.lock {
+		return .UNSAFE_FILE, {};
+	}
+
+
+	root_failure, identity := store_check_open_root(root.directory);
+	if root_failure != .NONE || !store_same_file(identity, root.identity) {
+		return .UNSAFE_FILE, {};
+	}
+
+
+	name := u16.[#char "h", #char "e", #char "a", #char "d", #char ".", #char "t", #char "x", #char "t"];
+	status, file := store_open_relative_file(root.directory, name, FILE_GENERIC_READ | STORE_SYNCHRONIZE, STORE_FILE_OPEN, FILE_SHARE_READ);
+	if status < 0 {
+		if status.(u32, no_check) == STORE_STATUS_OBJECT_NAME_NOT_FOUND {
+			return .NOT_FOUND, {};
+		}
+
+
+		return .IO_ERROR, {};
+	}
+
+
+	defer CloseHandle(file);
+	identity_ok, head_identity := store_open_file_identity(file);
+	if !identity_ok || head_identity.volume_serial != identity.volume_serial || !store_private_acl(file, false) {
+		return .UNSAFE_FILE, {};
+	}
+
+
+	read_failure, bytes := store_read_open_file(file, min(limits.file_bytes, limits.manifest_bytes), allocator);
+	if read_failure != .NONE {
+		return read_failure, {};
+	}
+
+
+	ok, decoded := decode_store_record(bytes.(string), .HEAD, limits, allocator, binding);
+	if !ok {
+		free(bytes.data,, allocator);
+		return .UNSAFE_FILE, {};
+	}
+
+
+	return .NONE, {bytes, decoded, head_identity};
+}
+
+store_read_committed_manifest :: (
+	root: *Store_Windows_Root,
+	binding: *Store_Record_Binding,
+	limits: Store_Wire_Limits,
+	allocator: Allocator = context.allocator
+) -> (failure: Store_Read_Failure, manifest: Store_Wire_Decoded) {
+	head_failure, head := store_read_owned_head(root, binding, limits, allocator);
+	if head_failure != .NONE {
+		return head_failure, {};
+	}
+
+
+	defer store_free_windows_head(*head, allocator);
+
+	values := head.record.values;
+	key: Digest_128;
+	memcpy(key.bytes.data, values[7].bytes.data, key.bytes.count);
+	failure, manifest := store_read_blob_record(root, key, .MANIFEST, values[8].number, limits, binding, allocator);
+	if failure != .NONE {
+		return failure, {};
+	}
+
+
+	if !bytes_equal(values[2].bytes, manifest.values[7].bytes) {
+		free_store_wire_decoded(*manifest);
+		return .UNSAFE_FILE, {};
+	}
+
+
+	return .NONE, manifest;
+}
+
 store_reconcile_head :: (
 	root: *Store_Windows_Root,
 	proposal: []u8,
@@ -409,21 +507,14 @@ store_reconcile_head :: (
 	limits: Store_Wire_Limits,
 	allocator: Allocator = context.allocator
 ) -> Store_Head_Observation {
-	if !root.lock || !proposal.count {
+	if !proposal.count {
 		return .UNREADABLE;
 	}
 
 
-	root_failure, identity := store_check_open_root(root.directory);
-	if root_failure != .NONE || !store_same_file(identity, root.identity) {
-		return .UNREADABLE;
-	}
-
-
-	name := u16.[#char "h", #char "e", #char "a", #char "d", #char ".", #char "t", #char "x", #char "t"];
-	status, file := store_open_relative_file(root.directory, name, FILE_GENERIC_READ | STORE_SYNCHRONIZE, STORE_FILE_OPEN, FILE_SHARE_READ);
-	if status < 0 {
-		if !predecessor.count && status.(u32, no_check) == STORE_STATUS_OBJECT_NAME_NOT_FOUND {
+	failure, head := store_read_owned_head(root, binding, limits, allocator);
+	if failure != .NONE {
+		if failure == .NOT_FOUND && !predecessor.count {
 			return .PREDECESSOR;
 		}
 
@@ -432,29 +523,13 @@ store_reconcile_head :: (
 	}
 
 
-	defer CloseHandle(file);
-
-	read_failure, bytes := store_read_open_file(file, min(limits.file_bytes, limits.manifest_bytes), allocator);
-	if read_failure != .NONE {
-		return .UNREADABLE;
-	}
-
-
-	defer free(bytes.data,, allocator);
-
-	ok, decoded := decode_store_record(bytes.(string), .HEAD, limits, allocator, binding);
-	if !ok {
-		return .UNREADABLE;
-	}
-
-
-	free_store_wire_decoded(*decoded);
-	if bytes_equal(bytes, proposal) {
+	defer store_free_windows_head(*head, allocator);
+	if bytes_equal(head.bytes, proposal) {
 		return .PROPOSAL;
 	}
 
 
-	if bytes_equal(bytes, predecessor) {
+	if bytes_equal(head.bytes, predecessor) {
 		return .PREDECESSOR;
 	}
 
