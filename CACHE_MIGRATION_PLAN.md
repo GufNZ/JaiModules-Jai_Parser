@@ -4227,6 +4227,7 @@ Exit: user decision recorded.
 		- [x] Open an existing local drive-rooted directory without following reparses, retain the opened ancestors, and verify its private ACL before ownership acquisition.
 		- [x] Pass the resolved policy root into native admission and leave the filesystem untouched for a disabled policy.
 		- [x] Establish or verify the trusted layout before store jobs: require authorisation for an empty root, reject interrupted initialisation, and check the reopened graph and binding.
+		- [x] Reserve a trusted writer epoch above the validated committed floor; do not reserve or initialise an unauthorised fresh root.
 		- [x] Open or create fixed store directories relative to identity-checked parent handles, without following reparse points.
 		- [x] Verify contention with a second process and acquisition after the owner closes its handle.
 		- [ ] Retain the lock through store shutdown and until all store jobs and pins stop.
@@ -4248,6 +4249,7 @@ Exit: user decision recorded.
 	- [ ] Service wiring.
 		- [ ] Store policy admission (`SessionOptions.store_policy`) and store status in `DescribeSession`.
 			- [x] Require a versioned opaque selector, reject missing and unrecognised configuration, and admit an explicitly disabled store without filesystem access.
+			- [x] Resolve registered host configuration by opaque key and honour a registered opt-out.
 	- [ ] S1-S8.
 		- [ ] Phase-4 store branches: T5 eviction and rehydration, T8 store-write denial and corrupt artifacts.
 - [ ] Phase 7: integration and acceptance.

@@ -531,6 +531,7 @@ Service :: struct {
 	ceilings:		Limits;
 	minima:			Limits;
 	sessions:		[..]*Session;
+	store_policies:	Store_Policy_Registry;
 }
 
 Pending_Phase :: enum u8 {
@@ -558,13 +559,19 @@ Member_State :: enum u8 {
 }
 
 // `epoch` must come from the trusted issuer (phase 2 `reserve_epoch`).
-open_service :: (authority_namespace: []u8, epoch: u64, ceilings: Limits, minima: Limits) -> *Service {
-	service := try_open_service(authority_namespace, epoch_bytes_le(epoch), ceilings, minima);
+open_service :: (authority_namespace: []u8, epoch: u64, ceilings: Limits, minima: Limits, store_policies: Store_Policy_Registry = {}) -> *Service {
+	service := try_open_service(authority_namespace, epoch_bytes_le(epoch), ceilings, minima, store_policies);
 	assert(!!service);
 	return service;
 }
 
-try_open_service :: (authority_namespace: []u8, epoch_bytes: [8]u8, ceilings: Limits, minima: Limits) -> *Service {
+try_open_service :: (
+	authority_namespace: []u8,
+	epoch_bytes: [8]u8,
+	ceilings: Limits,
+	minima: Limits,
+	store_policies: Store_Policy_Registry = {}
+) -> *Service {
 	allocator := context.allocator;
 	service_ok, services := try_output_array(allocator, 1, Service);
 	if !service_ok {
@@ -601,6 +608,7 @@ try_open_service :: (authority_namespace: []u8, epoch_bytes: [8]u8, ceilings: Li
 	service.clock_identity = clock;
 	service.ceilings = ceilings;
 	service.minima = minima;
+	service.store_policies = store_policies;
 	return service;
 }
 
@@ -649,7 +657,22 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 
 
 	if !bytes_equal(selector.policy_key, xx "disabled") {
-		return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .CONFIGURATION_REQUIRED}};
+		registry := service.store_policies;
+		if !registry.resolve {
+			return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .CONFIGURATION_REQUIRED}};
+		}
+
+
+		found, configuration := registry.resolve(selector.policy_key, registry.data);
+		if !found || configuration.policy.enabled {
+			return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .CONFIGURATION_REQUIRED}};
+		}
+
+
+		status, _, _ := resolve_store_policy(configuration.policy, configuration.project_root, options.provider_capabilities.document_policy_version);
+		if status != .DISABLED {
+			return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .CONFIGURATION_REQUIRED}};
+		}
 	}
 
 

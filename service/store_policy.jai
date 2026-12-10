@@ -54,6 +54,19 @@ Store_Policy :: struct {
 	platform_binding:	string = STORE_LOCAL_BINDING;
 }
 
+Store_Policy_Registration :: struct {
+	policy:					Store_Policy;
+	project_root:			Path_Value;
+	authorise_initialisation:	bool;
+	reserve_writer_epoch:		(floor: u64, data: *void) -> u64;
+	epoch_data:				*void;
+}
+
+Store_Policy_Registry :: struct {
+	resolve:	(policy_key: []u8, data: *void) -> (found: bool, registration: Store_Policy_Registration);
+	data:	*void;
+}
+
 Store_Policy_Status :: enum {
 	READY;
 	DISABLED;

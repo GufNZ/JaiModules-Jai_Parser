@@ -112,7 +112,7 @@ test_source_retirement_without_allocation :: () {
 	assert(!session.retired_source_head && !session.retired_source_tail && !session.cleanup_pins);
 }
 
-new_service :: () -> *Service.Service {
+new_service :: (store_policies: Service.Store_Policy_Registry = {}) -> *Service.Service {
 	ceilings: Service.Limits;
 	for * ceilings.values {
 		it.* = 1 << 20;
@@ -121,7 +121,18 @@ new_service :: () -> *Service.Service {
 	minima: Service.Limits;
 	minima.values[Service.Limit_Name.LIVE_HANDLES] = 2;
 	minima.values[Service.Limit_Name.IN_FLIGHT_OPERATIONS] = 1;
-	return Service.open_service(xx "test-authority", 1, ceilings, minima);
+	return Service.open_service(xx "test-authority", 1, ceilings, minima, store_policies);
+}
+
+lookup_store_policy :: (key: []u8, data: *void) -> (found: bool, registration: Service.Store_Policy_Registration) {
+	calls := data.(*s64);
+	calls.* += 1;
+	if !Service.bytes_equal(key, xx "project-opt-out") {
+		return false, {};
+	}
+
+
+	return true, {policy = {enabled = false}};
 }
 
 registration :: (filename := "D:/project/main.jai") -> Service.Context_Registration {
@@ -291,6 +302,17 @@ test_open_session :: () {
 	unresolved_store.store_policy.policy_key = xx "unregistered";
 	key_ok, _, key_error := Service.open_session(service, unresolved_store);
 	assert(!key_ok && key_error.code == .ADMISSION_DENIED && key_error.admission.kind == .CONFIGURATION_REQUIRED);
+
+	resolver_calls: s64;
+	registered := new_service({resolve = lookup_store_policy, data = *resolver_calls});
+	registered_ok, _, registered_error := Service.open_session(registered, unresolved_store);
+	assert(!registered_ok && registered_error.admission.kind == .CONFIGURATION_REQUIRED && resolver_calls == 1);
+	resolved := options();
+	resolved.store_policy.policy_key = xx "project-opt-out";
+	resolved_ok, configured, _ := Service.open_session(registered, resolved);
+	assert(resolved_ok && configured.description.store_mode == .DISABLED && resolver_calls == 2);
+	configured_fixture := Fixture.{service = registered, handle = configured.session, session = Service.session_of(registered, configured.session)};
+	close(*configured_fixture);
 
 	tiny := options();
 	tiny.requested_limits.values[Service.Limit_Name.LIVE_HANDLES] = 1;

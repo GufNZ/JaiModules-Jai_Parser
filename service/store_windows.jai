@@ -18,6 +18,7 @@
 	test_store_root_accepts_bootstrap :: store_root_accepts_bootstrap;
 	test_store_bootstrap_windows :: store_bootstrap_windows;
 	test_store_prepare_windows_layout :: store_prepare_windows_layout;
+	test_store_prepare_windows_writer :: store_prepare_windows_writer;
 	test_store_compare_source_proposal :: store_compare_source_proposal;
 	test_store_publish_source_proposal :: store_publish_source_proposal;
 }
@@ -1419,8 +1420,47 @@ store_install_immutable :: (
 Store_Layout_Outcome :: enum u8 {
 	READY;
 	INITIALISATION_REQUIRED;
+	CONFIGURATION_REQUIRED;
 	UNAVAILABLE;
 	UNCERTAIN;
+}
+
+store_prepare_windows_writer :: (
+	root: *Store_Windows_Root,
+	binding: *Store_Record_Binding,
+	limits: Store_Limits,
+	configuration: Store_Policy_Registration,
+	allocator: Allocator = context.allocator
+) -> (outcome: Store_Layout_Outcome, epoch: u64) {
+	if !configuration.reserve_writer_epoch {
+		return .CONFIGURATION_REQUIRED, 0;
+	}
+
+	layout := store_prepare_windows_layout(root, binding, 0, limits, false, allocator);
+	floor: u64;
+	if layout == .READY {
+		failure, manifest := store_read_committed_manifest(root, binding, limits.wire, allocator);
+		if failure != .NONE {
+			return .UNAVAILABLE, 0;
+		}
+
+
+		floor = manifest.values[9].number;
+		free_store_wire_decoded(*manifest);
+	} else if layout != .INITIALISATION_REQUIRED || !configuration.authorise_initialisation {
+		return layout, 0;
+	}
+
+	epoch := configuration.reserve_writer_epoch(floor, configuration.epoch_data);
+	if epoch <= floor {
+		return .CONFIGURATION_REQUIRED, 0;
+	}
+
+	if layout == .INITIALISATION_REQUIRED {
+		layout = store_prepare_windows_layout(root, binding, epoch, limits, true, allocator);
+	}
+
+	return layout, (ifx layout == .READY then epoch else 0);
 }
 
 store_prepare_windows_layout :: (

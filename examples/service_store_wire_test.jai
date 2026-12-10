@@ -93,6 +93,19 @@ operator == :: Service.operator ==;
 		}
 	}
 
+	Writer_Epoch_Fixture :: struct {
+		floor:	u64;
+		next:	u64;
+		calls:	s64;
+	}
+
+	reserve_fixture_writer_epoch :: (floor: u64, data: *void) -> u64 {
+		fixture := data.(*Writer_Epoch_Fixture);
+		fixture.floor = floor;
+		fixture.calls += 1;
+		return fixture.next;
+	}
+
 	test_store_windows_bootstrap :: (root_name: string, units: []u16, root: *Service.Store_Windows_Root) {
 		workspace := Service.make_key("workspace", xx "host", xx "project");
 		defer free(workspace.data);
@@ -106,15 +119,27 @@ operator == :: Service.operator ==;
 		assert(Service.test_store_bootstrap_windows(root, *binding, 9, {files = 3}, true) == .NOT_PREPARED);
 		assert(Service.test_store_root_accepts_bootstrap(root));
 		assert(Service.test_store_prepare_windows_layout(root, *binding, 9, {}, false) == .INITIALISATION_REQUIRED);
+		assert(Service.test_store_prepare_windows_writer(root, *binding, {}, {}) == .CONFIGURATION_REQUIRED);
+		issuer := Writer_Epoch_Fixture.{next = 9};
+		configuration := Service.Store_Policy_Registration.{reserve_writer_epoch = reserve_fixture_writer_epoch, epoch_data = *issuer};
+		assert(Service.test_store_prepare_windows_writer(root, *binding, {}, configuration) == .INITIALISATION_REQUIRED);
+		assert(!issuer.calls);
 		interrupted := tprint("%/acl-false/staging\0", root_name);
 		assert(!!CreateDirectoryA(interrupted.data, null));
 		assert(Service.test_store_prepare_windows_layout(root, *binding, 9, {}, true) == .UNAVAILABLE);
 		assert(!!RemoveDirectoryA(interrupted.data));
-		assert(Service.test_store_prepare_windows_layout(root, *binding, 9, {}, true) == .READY);
+		configuration.authorise_initialisation = true;
+		writer, first_epoch := Service.test_store_prepare_windows_writer(root, *binding, {}, configuration);
+		assert(writer == .READY && first_epoch == 9 && issuer.calls == 1 && !issuer.floor);
 		assert(Service.test_store_bootstrap_windows(root, *binding, 10, {}, true) == .NOT_EMPTY);
 		Service.test_store_close_windows_root(root);
 		assert(Service.test_store_admit_windows_root(units, root) == .NONE);
 		assert(Service.test_store_prepare_windows_layout(root, *binding, 10, {}, false) == .READY);
+		assert(Service.test_store_prepare_windows_writer(root, *binding, {}, configuration) == .CONFIGURATION_REQUIRED);
+		assert(issuer.floor == 9 && issuer.calls == 2);
+		issuer.next = 10;
+		reopened, second_epoch := Service.test_store_prepare_windows_writer(root, *binding, {}, configuration);
+		assert(reopened == .READY && second_epoch == 10 && issuer.floor == 9 && issuer.calls == 3);
 		wrong := binding;
 		wrong.store_namespace = xx "another";
 		assert(Service.test_store_prepare_windows_layout(root, *wrong, 10, {}, true) == .UNAVAILABLE);
