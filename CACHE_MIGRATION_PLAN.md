@@ -4247,6 +4247,7 @@ Exit: user decision recorded.
 		- [x] Publish a prepared Windows source successor with installed referenced blobs, no-replace manifest installation and identity-checked head replacement; recognise an exact retry.
 	- [ ] Service wiring.
 		- [ ] Store policy admission (`SessionOptions.store_policy`) and store status in `DescribeSession`.
+			- [x] Require a versioned opaque selector, reject missing and unrecognised configuration, and admit an explicitly disabled store without filesystem access.
 	- [ ] S1-S8.
 		- [ ] Phase-4 store branches: T5 eviction and rehydration, T8 store-write denial and corrupt artifacts.
 - [ ] Phase 7: integration and acceptance.

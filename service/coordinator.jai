@@ -104,6 +104,7 @@ Session_Options :: struct {
 	supported_tuples:		[]Schema_Tuple;
 	contexts:				[]Context_Registration;
 	requested_limits:		Limit_Request;
+	store_policy:			Store_Policy_Selector;
 }
 
 Tracked_Document :: struct {
@@ -633,6 +634,22 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 
 	if !tuples_ok {
 		return false, {}, capability(SYNTAX_CONTEXT_SCHEMA);
+	}
+
+
+	selector := options.store_policy;
+	if !selector.policy_schema.count || !selector.policy_key.count {
+		return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .CONFIGURATION_REQUIRED}};
+	}
+
+
+	if selector.policy_schema != STORE_POLICY_SCHEMA {
+		return false, {}, capability(STORE_POLICY_SCHEMA);
+	}
+
+
+	if !bytes_equal(selector.policy_key, xx "disabled") {
+		return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .CONFIGURATION_REQUIRED}};
 	}
 
 

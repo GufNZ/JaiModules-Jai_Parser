@@ -3293,6 +3293,7 @@ open_output_options :: () -> Service.Session_Options {
 			consistency_capabilities = .IMMUTABLE_CAPTURE,
 		},
 		supported_tuples = [Service.IMPLEMENTED_SCHEMA_TUPLE],
+		store_policy = Service.disabled_store_policy(),
 	};
 }
 

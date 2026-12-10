@@ -150,6 +150,7 @@ options :: () -> Service.Session_Options {
 		},
 		supported_tuples = [Service.IMPLEMENTED_SCHEMA_TUPLE],
 		contexts = contexts,
+		store_policy = Service.disabled_store_policy(),
 	};
 }
 
@@ -274,6 +275,22 @@ test_open_session :: () {
 	tuple := options();
 	tuple.supported_tuples = [changed];
 	expect(service, tuple, .ADMISSION_DENIED, "schema tuple");
+
+	missing_store := options();
+	missing_store.store_policy = {};
+	missing_ok, _, missing_error := Service.open_session(service, missing_store);
+	assert(!missing_ok && missing_error.code == .ADMISSION_DENIED && missing_error.admission.kind == .CONFIGURATION_REQUIRED);
+
+	unknown_store := options();
+	unknown_store.store_policy.policy_schema = "jai-cache-store-policy/2";
+	schema_ok, _, schema_error := Service.open_session(service, unknown_store);
+	assert(!schema_ok && schema_error.code == .ADMISSION_DENIED && schema_error.admission.kind == .CAPABILITY);
+	assert(schema_error.admission.schema == Service.STORE_POLICY_SCHEMA);
+
+	unresolved_store := options();
+	unresolved_store.store_policy.policy_key = xx "unregistered";
+	key_ok, _, key_error := Service.open_session(service, unresolved_store);
+	assert(!key_ok && key_error.code == .ADMISSION_DENIED && key_error.admission.kind == .CONFIGURATION_REQUIRED);
 
 	tiny := options();
 	tiny.requested_limits.values[Service.Limit_Name.LIVE_HANDLES] = 1;

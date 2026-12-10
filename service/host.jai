@@ -155,6 +155,7 @@ open_harness_host :: (root: string, ceilings: Limits, minima: Limits, requested_
 	host.provider_namespace = provider_namespace;
 	host.host_authority = host_authority;
 	options := Session_Options.{
+		store_policy = disabled_store_policy(),
 		version = INTERFACE_VERSION,
 		workspace = host.workspace,
 		provider_namespace = host.provider_namespace,

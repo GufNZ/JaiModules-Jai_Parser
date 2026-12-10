@@ -28,6 +28,16 @@ Store_Retention :: union kind: enum { UNTIL_HOST_DISCARD; EXPIRE; } {
 
 STORE_LOCAL_BINDING :: "jai-cache-store-local/1";
 STORE_ROOT_NAME :: ".jaiParserCache";
+STORE_POLICY_SCHEMA :: "jai-cache-store-policy/1";
+
+Store_Policy_Selector :: struct {
+	policy_schema:	string;
+	policy_key:		[]u8;
+}
+
+disabled_store_policy :: () -> Store_Policy_Selector {
+	return {STORE_POLICY_SCHEMA, xx "disabled"};
+}
 
 Store_Policy :: struct {
 	profile:			string = STORE_PROFILE;
