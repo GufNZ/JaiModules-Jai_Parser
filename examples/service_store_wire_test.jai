@@ -25,6 +25,35 @@ operator == :: Service.operator ==;
 		assert(root != INVALID_HANDLE_VALUE);
 		defer CloseHandle(root);
 
+		{
+			identity_ok, root_identity := Service.test_store_open_file_identity(root);
+			assert(identity_ok);
+			wrong_parent := root_identity;
+			wrong_parent.file_id[0] ^= 1;
+			wrong_failure, wrong_child, _ := Service.test_store_open_directory(root, wrong_parent, .BLOBS, true);
+			assert(wrong_failure == .UNSAFE_FILE && wrong_child == INVALID_HANDLE_VALUE);
+			missing_failure, missing_child, _ := Service.test_store_open_directory(root, root_identity, .BLOBS, false);
+			assert(missing_failure != .NONE && missing_child == INVALID_HANDLE_VALUE);
+			blobs_path := tprint("%/blobs\0", root_name);
+			defer assert(!!RemoveDirectoryA(blobs_path.data));
+
+			failure, blobs, blobs_identity := Service.test_store_open_directory(root, root_identity, .BLOBS, true);
+			assert(failure == .NONE && blobs != INVALID_HANDLE_VALUE);
+			defer CloseHandle(blobs);
+
+			shard_path := tprint("%/blobs/AF\0", root_name);
+			defer assert(!!RemoveDirectoryA(shard_path.data));
+			shard_failure, shard, shard_identity := Service.test_store_open_directory(blobs, blobs_identity, .SHARD, true, 0xAF);
+			assert(shard_failure == .NONE && shard != INVALID_HANDLE_VALUE);
+			defer CloseHandle(shard);
+
+			reopen_failure, reopened, reopened_identity := Service.test_store_open_directory(blobs, blobs_identity, .SHARD, false, 0xAF);
+			assert(reopen_failure == .NONE && reopened != INVALID_HANDLE_VALUE);
+			defer CloseHandle(reopened);
+
+			assert(Service.test_store_same_file(shard_identity, reopened_identity));
+		}
+
 		staged_path := tprint("%/000000000000000A-0000000000000000-000000000000000F.tmp\0", root_name);
 		defer DeleteFileA(staged_path.data);
 

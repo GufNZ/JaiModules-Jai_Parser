@@ -6,6 +6,7 @@
 	test_store_write_staging :: store_write_staging;
 	test_store_install_blob :: store_install_blob;
 	test_store_publish_head :: store_publish_head;
+	test_store_open_directory :: store_open_directory;
 }
 
 #scope_module
@@ -468,12 +469,78 @@ store_staging_filename :: (owner_epoch: u64, sequence: u64, ordinal: u64) -> [54
 	return filename;
 }
 
+Store_Directory_Kind :: enum u8 {
+	STAGING;
+	BLOBS;
+	SHARD;
+}
+
+store_open_directory :: (
+	parent: HANDLE,
+	expected_parent: Store_File_Identity,
+	kind: Store_Directory_Kind,
+	create: bool,
+	shard: u8 = 0
+) -> (failure: Store_Lock_Failure, directory: HANDLE, identity: Store_File_Identity) {
+	parent_failure, parent_identity := store_check_open_root(parent);
+	if parent_failure != .NONE {
+		return parent_failure, INVALID_HANDLE_VALUE, {};
+	}
+
+
+	if !store_same_file(parent_identity, expected_parent) {
+		return .UNSAFE_FILE, INVALID_HANDLE_VALUE, {};
+	}
+
+
+	staging := u16.[#char "s", #char "t", #char "a", #char "g", #char "i", #char "n", #char "g"];
+	blobs := u16.[#char "b", #char "l", #char "o", #char "b", #char "s"];
+	digits :: "0123456789ABCDEF";
+	shard_name := u16.[digits[shard >> 4], digits[shard & 0xF]];
+	filename: []u16;
+	if kind == {
+		case .STAGING;
+			filename = staging;
+		case .BLOBS;
+			filename = blobs;
+		case .SHARD;
+			filename = shard_name;
+		case;
+			return .UNSAFE_FILE, INVALID_HANDLE_VALUE, {};
+	}
+
+
+	disposition := (ifx create then STORE_FILE_OPEN_IF else STORE_FILE_OPEN).(u32);
+	status, directory := store_open_relative_file(
+		parent,
+		filename,
+		FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE | STORE_SYNCHRONIZE,
+		disposition,
+		FILE_SHARE_READ | FILE_SHARE_WRITE,
+		STORE_FILE_DIRECTORY_FILE
+	);
+	if status < 0 {
+		return .IO_ERROR, INVALID_HANDLE_VALUE, {};
+	}
+
+
+	failure, identity := store_check_open_root(directory);
+	if failure != .NONE || identity.volume_serial != parent_identity.volume_serial {
+		CloseHandle(directory);
+		return (ifx failure != .NONE then failure else .UNSAFE_FILE), INVALID_HANDLE_VALUE, {};
+	}
+
+
+	return .NONE, directory, identity;
+}
+
 store_open_relative_file :: (
 	directory: HANDLE,
 	filename: []u16,
 	access: u32,
 	disposition: u32,
-	sharing: u32 = 0
+	sharing: u32 = 0,
+	object_kind: u32 = STORE_FILE_NON_DIRECTORY_FILE
 ) -> (status: s32, file: HANDLE) {
 	name_bytes := (filename.count * size_of(u16)).(u16);
 	name := Store_Native_Name.{length = name_bytes, maximum_length = name_bytes, buffer = filename.data};
@@ -495,7 +562,7 @@ store_open_relative_file :: (
 		FILE_ATTRIBUTE_NORMAL,
 		sharing,
 		disposition,
-		STORE_FILE_SYNCHRONOUS_IO_NONALERT | STORE_FILE_NON_DIRECTORY_FILE | STORE_FILE_OPEN_REPARSE_POINT,
+		STORE_FILE_SYNCHRONOUS_IO_NONALERT | object_kind | STORE_FILE_OPEN_REPARSE_POINT,
 		null,
 		0
 	);
@@ -612,10 +679,11 @@ STORE_FILE_DEVICE_DISK				:: 7;
 STORE_FILE_RENAME_INFORMATION		:: 10;
 STORE_FILE_RENAME_INFORMATION_EX	:: 65;
 STORE_RENAME_REPLACE_IF_EXISTS		:: 0x1;
-STORE_RENAME_POSIX_SEMANTICS			:: 0x2;
+STORE_RENAME_POSIX_SEMANTICS		:: 0x2;
 STORE_FILE_REMOTE_DEVICE			:: 0x10;
 STORE_FILE_SYNCHRONOUS_IO_NONALERT	:: 0x20;
 STORE_FILE_NON_DIRECTORY_FILE		:: 0x40;
+STORE_FILE_DIRECTORY_FILE			:: 0x1;
 STORE_FILE_OPEN_REPARSE_POINT		:: 0x00200000;
 STORE_STATUS_SHARING_VIOLATION		:: 0xC0000043;
 STORE_STATUS_OBJECT_NAME_COLLISION	:: 0xC0000035;

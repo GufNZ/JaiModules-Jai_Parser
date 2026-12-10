@@ -4223,7 +4223,8 @@ Exit: user decision recorded.
 		- [x] Bound reads of opened files and compare native volume/file identities.
 		- [x] Validate opened directory type and local NTFS/ReFS volume before taking the relative zero-sharing `owner.lock`.
 		- [x] Create and flush bounded staging files under an open directory without replacing existing files.
-		- [ ] Admit only a trusted private root and open its children relative to validated directory handles.
+		- [ ] Admit only a trusted private root and validate its root path and ACL.
+		- [x] Open or create fixed store directories relative to identity-checked parent handles, without following reparse points.
 		- [ ] Verify contention with a second process and retain the lock through store shutdown.
 		- [x] Install staged immutable blobs without replacement and compare complete existing bytes before reuse.
 		- [x] Publish the first head without replacement and atomically replace an identity-checked head on the qualified Windows test volume.
