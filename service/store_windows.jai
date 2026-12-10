@@ -9,6 +9,8 @@
 	test_store_open_directory :: store_open_directory;
 	test_store_private_acl :: store_private_acl;
 	test_store_process_user :: store_process_user;
+	test_store_admit_windows_root :: store_admit_windows_root;
+	test_store_close_windows_root :: store_close_windows_root;
 }
 
 #scope_module
@@ -37,6 +39,141 @@ Store_Lock_Failure :: enum u8 {
 	UNSAFE_FILE;
 	UNSUPPORTED_VOLUME;
 	IO_ERROR;
+}
+
+Store_Windows_Root :: struct {
+	ancestors:	[128]HANDLE;
+	count:		s64;
+	directory:	HANDLE;
+	identity:	Store_File_Identity;
+	lock:		HANDLE;
+}
+
+store_close_windows_root :: (root: *Store_Windows_Root) {
+	if root.lock {
+		CloseHandle(root.lock);
+	}
+
+	while root.count > 0 {
+		root.count -= 1;
+		CloseHandle(root.ancestors[root.count]);
+	}
+
+	root.* = {};
+}
+
+store_admit_windows_root :: (path: []u16, root: *Store_Windows_Root) -> Store_Lock_Failure {
+	if root.count || root.lock || path.count < 4 || path.count > 32767 {
+		return .UNSAFE_FILE;
+	}
+
+
+	letter := path[0] | 0x20;
+	if letter < #char "a" || letter > #char "z" || path[1] != #char ":" || !store_windows_separator(path[2]) {
+		return .UNSUPPORTED_VOLUME;
+	}
+
+
+	drive := u16.[path[0], #char ":", #char "\\", 0];
+	volume: [64]u16;
+	if !GetVolumeNameForVolumeMountPointW(drive.data, volume.data, volume.count) {
+		return .UNSUPPORTED_VOLUME;
+	}
+
+
+	access := (FILE_GENERIC_READ | FILE_GENERIC_EXECUTE | STORE_SYNCHRONIZE).(u32);
+	sharing := (FILE_SHARE_READ | FILE_SHARE_WRITE).(u32);
+	anchor := CreateFileW(volume.data, access, sharing, null, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | 0x00200000);
+	if anchor == INVALID_HANDLE_VALUE {
+		return .IO_ERROR;
+	}
+
+
+	root.ancestors[0] = anchor;
+	root.count = 1;
+	defer {
+		if !root.lock {
+			store_close_windows_root(root);
+		}
+	}
+
+	anchor_failure, anchor_identity := store_check_open_root(anchor);
+	if anchor_failure != .NONE {
+		return anchor_failure;
+	}
+
+
+	end := path.count;
+	if store_windows_separator(path[end - 1]) {
+		end -= 1;
+	}
+
+	start := 3;
+	parent := anchor;
+	for start..end {
+		if it < end && !store_windows_separator(path[it]) {
+			if !path[it] || path[it] == #char ":" || path[it] == #char "?" || path[it] == #char "*" {
+				return .UNSAFE_FILE;
+			}
+
+
+			continue;
+		}
+
+
+		if it == start || it - start > 255 || path[it - 1] == #char "." || path[it - 1] == #char " " || root.count == root.ancestors.count {
+			return .UNSAFE_FILE;
+		}
+
+
+		desired_access := access;
+		if it == end {
+			desired_access |= FILE_GENERIC_WRITE;
+		}
+
+		component := ([]u16).{it - start, path.data + start};
+		status, directory := store_open_relative_file(parent, component, desired_access, STORE_FILE_OPEN, sharing, STORE_FILE_DIRECTORY_FILE);
+		if status < 0 {
+			return .IO_ERROR;
+		}
+
+
+		root.ancestors[root.count] = directory;
+		root.count += 1;
+		failure, identity := store_check_open_root(directory);
+		if failure != .NONE {
+			return failure;
+		}
+
+
+		if identity.volume_serial != anchor_identity.volume_serial {
+			return .UNSAFE_FILE;
+		}
+
+
+		parent = directory;
+		root.identity = identity;
+		start = it + 1;
+	}
+
+	if !store_private_acl(parent) {
+		return .UNSAFE_FILE;
+	}
+
+
+	failure, lock := store_acquire_owner_lock(parent);
+	if failure != .NONE {
+		return failure;
+	}
+
+
+	root.lock = lock;
+	root.directory = parent;
+	return .NONE;
+}
+
+store_windows_separator :: (unit: u16) -> bool {
+	return unit == #char "\\" || unit == #char "/";
 }
 
 store_check_open_root :: (root: HANDLE) -> (failure: Store_Lock_Failure, identity: Store_File_Identity) {
@@ -182,6 +319,7 @@ GetSecurityInfo :: (
 	descriptor: **void
 ) -> u32 #foreign store_advapi32;
 GetSecurityDescriptorControl :: (descriptor: *void, control: *u16, revision: *u32) -> BOOL #foreign store_advapi32;
+GetVolumeNameForVolumeMountPointW :: (mount_point: *u16, volume: *u16, count: u32) -> BOOL #foreign kernel32;
 GetAce :: (acl: *Store_Native_Acl, index: u32, ace: **Store_Native_Access_Ace) -> BOOL #foreign store_advapi32;
 EqualSid :: (first: *void, second: *void) -> BOOL #foreign store_advapi32;
 IsWellKnownSid :: (sid: *void, kind: u32) -> BOOL #foreign store_advapi32;

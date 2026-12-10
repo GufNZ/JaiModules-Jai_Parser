@@ -38,9 +38,32 @@ operator == :: Service.operator ==;
 
 		root := CreateFileA(path.data, FILE_GENERIC_READ, FILE_SHARE_READ, null, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS);
 		assert(root != INVALID_HANDLE_VALUE);
-		defer CloseHandle(root);
-
 		assert(Service.test_store_private_acl(root) == !broad);
+		CloseHandle(root);
+		wide: [4096]u16;
+		count := MultiByteToWideChar(0, 0, path.data, -1, wide.data, wide.count);
+		assert(count > 1);
+		lock_path := tprint("%/acl-%/owner.lock\0", root_name, broad);
+		defer DeleteFileA(lock_path.data);
+
+		admitted: Service.Store_Windows_Root;
+		units := ([]u16).{count - 1, wide.data};
+		unsafe_path := tprint("%/acl-%/../acl-%\0", root_name, broad, broad);
+		unsafe_wide: [4096]u16;
+		unsafe_count := MultiByteToWideChar(0, 0, unsafe_path.data, -1, unsafe_wide.data, unsafe_wide.count);
+		assert(unsafe_count > 1);
+		unsafe_units := ([]u16).{unsafe_count - 1, unsafe_wide.data};
+		assert(Service.test_store_admit_windows_root(unsafe_units, *admitted) == .UNSAFE_FILE);
+		assert(!admitted.count && !admitted.lock && GetFileAttributesA(lock_path.data) == 0xFFFFFFFF);
+		failure := Service.test_store_admit_windows_root(units, *admitted);
+		defer Service.test_store_close_windows_root(*admitted);
+
+		if broad {
+			assert(failure == .UNSAFE_FILE && !admitted.count && !admitted.lock);
+			assert(GetFileAttributesA(lock_path.data) == 0xFFFFFFFF);
+		} else {
+			assert(failure == .NONE && admitted.directory && admitted.lock);
+		}
 	}
 
 	store_lock_child :: (root_name: string) {
