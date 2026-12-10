@@ -4225,7 +4225,7 @@ Exit: user decision recorded.
 		- [x] Create and flush bounded staging files under an open directory without replacing existing files.
 		- [ ] Admit only a trusted private root and open its children relative to validated directory handles.
 		- [ ] Verify contention with a second process and retain the lock through store shutdown.
-		- [ ] Install immutable blobs without replacement and verify existing content before reuse.
+		- [x] Install staged immutable blobs without replacement and compare complete existing bytes before reuse.
 		- [ ] Publish the first head without replacement and replace later heads atomically.
 	- [ ] Commit, read, recovery, GC and maintenance.
 	- [ ] Service wiring.

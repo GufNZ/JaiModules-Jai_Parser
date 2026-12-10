@@ -16,7 +16,7 @@ operator == :: Service.operator ==;
 
 		root := CreateFileA(
 			root_path.data,
-			FILE_GENERIC_READ,
+			FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE,
 			FILE_SHARE_READ | FILE_SHARE_WRITE,
 			null,
 			OPEN_EXISTING,
@@ -42,6 +42,36 @@ operator == :: Service.operator ==;
 			identity_ok, identity := Service.test_store_open_file_identity(staged);
 			assert(identity_ok && Service.test_store_same_file(staged_identity, identity));
 			read_failure, contents := Service.test_store_read_open_file(staged, payload.count.(u64), context.allocator);
+			assert(read_failure == .NONE && contents.(string) == payload);
+			free(contents.data);
+		}
+
+		blob_path := tprint("%/00000000000000000000000000000000.txt\0", root_name);
+		defer DeleteFileA(blob_path.data);
+
+		second_stage_path := tprint("%/000000000000000A-0000000000000000-0000000000000010.tmp\0", root_name);
+		defer DeleteFileA(second_stage_path.data);
+		third_stage_path := tprint("%/000000000000000A-0000000000000000-0000000000000011.tmp\0", root_name);
+		defer DeleteFileA(third_stage_path.data);
+
+		wrong_identity := staged_identity;
+		wrong_identity.file_id[0] ^= 1;
+		assert(Service.test_store_install_blob(root, root, 10, 0, 15, wrong_identity, {}) == .IO_ERROR);
+		assert(Service.test_store_install_blob(root, root, 10, 0, 15, staged_identity, {}) == .NONE);
+		second_failure, second_identity := Service.test_store_write_staging(root, 10, 0, 16, xx "staged store byte!", payload.count.(u64));
+		assert(second_failure == .NONE);
+		assert(Service.test_store_install_blob(root, root, 10, 0, 16, second_identity, {}) == .COLLISION);
+		third_failure, third_identity := Service.test_store_write_staging(root, 10, 0, 17, xx payload, payload.count.(u64));
+		assert(third_failure == .NONE);
+		assert(Service.test_store_install_blob(root, root, 10, 0, 17, third_identity, {}) == .ALREADY_PRESENT);
+		{
+			blob := CreateFileA(blob_path.data, FILE_GENERIC_READ, 0);
+			assert(blob != INVALID_HANDLE_VALUE);
+			defer CloseHandle(blob);
+
+			identity_ok, identity := Service.test_store_open_file_identity(blob);
+			assert(identity_ok && Service.test_store_same_file(staged_identity, identity));
+			read_failure, contents := Service.test_store_read_open_file(blob, payload.count.(u64), context.allocator);
 			assert(read_failure == .NONE && contents.(string) == payload);
 			free(contents.data);
 		}

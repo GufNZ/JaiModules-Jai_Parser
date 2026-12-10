@@ -4,6 +4,7 @@
 	test_store_same_file :: store_same_file;
 	test_store_acquire_owner_lock :: store_acquire_owner_lock;
 	test_store_write_staging :: store_write_staging;
+	test_store_install_blob :: store_install_blob;
 }
 
 #scope_module
@@ -145,6 +146,7 @@ store_acquire_owner_lock :: (trusted_root: HANDLE) -> (failure: Store_Lock_Failu
 
 Store_Staging_Failure :: enum u8 {
 	NONE;
+	ALREADY_PRESENT;
 	INVALID;
 	UNSAFE_DIRECTORY;
 	COLLISION;
@@ -170,40 +172,8 @@ store_write_staging :: (
 	}
 
 
-	filename: [54]u16;
-	store_write_staging_hex(filename.data, owner_epoch);
-	filename[16] = #char "-";
-	store_write_staging_hex(filename.data + 17, sequence);
-	filename[33] = #char "-";
-	store_write_staging_hex(filename.data + 34, ordinal);
-	filename[50] = #char ".";
-	filename[51] = #char "t";
-	filename[52] = #char "m";
-	filename[53] = #char "p";
-	name := Store_Native_Name.{length = size_of(type_of(filename)), maximum_length = size_of(type_of(filename)), buffer = filename.data};
-	attributes := Store_Native_Object_Attributes.{
-		length = size_of(Store_Native_Object_Attributes),
-		root = directory,
-		name = *name,
-		flags = STORE_OBJ_CASE_INSENSITIVE | STORE_OBJ_DONT_REPARSE
-	};
-
-	file: HANDLE;
-	io_status: Store_Native_IO_Status;
-	status := NtCreateFile(
-		*file,
-		FILE_GENERIC_READ | FILE_GENERIC_WRITE | STORE_SYNCHRONIZE | STORE_DELETE,
-		*attributes,
-		*io_status,
-		null,
-		FILE_ATTRIBUTE_NORMAL,
-		0,
-		STORE_FILE_CREATE,
-		STORE_FILE_SYNCHRONOUS_IO_NONALERT | STORE_FILE_NON_DIRECTORY_FILE | STORE_FILE_OPEN_REPARSE_POINT,
-		null,
-		0
-	);
-
+	filename := store_staging_filename(owner_epoch, sequence, ordinal);
+	status, file := store_open_relative_file(directory, filename, STORE_STAGING_ACCESS, STORE_FILE_CREATE);
 	if status < 0 {
 		if status.(u32, no_check) == STORE_STATUS_OBJECT_NAME_COLLISION {
 			return .COLLISION, {};
@@ -254,6 +224,172 @@ store_write_staging :: (
 
 	complete = true;
 	return .NONE, identity;
+}
+
+store_install_blob :: (
+	staging: HANDLE,
+	blob_directory: HANDLE,
+	owner_epoch: u64,
+	sequence: u64,
+	ordinal: u64,
+	staged_identity: Store_File_Identity,
+	key: Digest_128
+) -> Store_Staging_Failure {
+	if !owner_epoch || !ordinal {
+		return .INVALID;
+	}
+
+
+	staging_failure, staging_identity := store_check_open_root(staging);
+	blob_failure, directory_identity := store_check_open_root(blob_directory);
+	if (
+		staging_failure != .NONE || blob_failure != .NONE
+		|| staging_identity.volume_serial != directory_identity.volume_serial
+		|| staged_identity.volume_serial != directory_identity.volume_serial
+	) {
+		return .UNSAFE_DIRECTORY;
+	}
+
+
+	filename := store_staging_filename(owner_epoch, sequence, ordinal);
+	status, file := store_open_relative_file(staging, filename, STORE_STAGING_ACCESS, STORE_FILE_OPEN);
+	if status < 0 {
+		return .IO_ERROR;
+	}
+
+
+	defer CloseHandle(file);
+
+	file_failure, file_size := store_open_file_size(file);
+	identity_ok, identity := store_open_file_identity(file);
+	if file_failure != .NONE || file_size <= 0 || !identity_ok || !store_same_file(identity, staged_identity) {
+		return .IO_ERROR;
+	}
+
+
+	rename: Store_Native_Blob_Rename;
+	rename.root = blob_directory;
+	rename.name_bytes = size_of(type_of(rename.name));
+	digits :: "0123456789ABCDEF";
+	for key.bytes {
+		rename.name[it_index * 2] = digits[it >> 4];
+		rename.name[it_index * 2 + 1] = digits[it & 0xF];
+	}
+
+	rename.name[32] = #char ".";
+	rename.name[33] = #char "t";
+	rename.name[34] = #char "x";
+	rename.name[35] = #char "t";
+	io_status: Store_Native_IO_Status;
+	rename_status := NtSetInformationFile(file, *io_status, *rename, size_of(Store_Native_Blob_Rename), STORE_FILE_RENAME_INFORMATION);
+	if rename_status < 0 {
+		if rename_status.(u32, no_check) == STORE_STATUS_OBJECT_NAME_COLLISION {
+			return store_compare_existing_blob(file, file_size, blob_directory, rename.name, directory_identity.volume_serial);
+		}
+
+
+		return .IO_ERROR;
+	}
+
+
+	return .NONE;
+}
+
+store_compare_existing_blob :: (
+	staged: HANDLE,
+	staged_size: s64,
+	directory: HANDLE,
+	filename: []u16,
+	volume_serial: u64
+) -> Store_Staging_Failure {
+	status, existing := store_open_relative_file(directory, filename, FILE_GENERIC_READ | STORE_SYNCHRONIZE, STORE_FILE_OPEN);
+	if status < 0 {
+		return .IO_ERROR;
+	}
+
+
+	defer CloseHandle(existing);
+
+	existing_failure, existing_size := store_open_file_size(existing);
+	identity_ok, identity := store_open_file_identity(existing);
+	if existing_failure != .NONE || !identity_ok || identity.volume_serial != volume_serial {
+		return .IO_ERROR;
+	}
+
+
+	if existing_size != staged_size {
+		return .COLLISION;
+	}
+
+
+	staged_bytes: [4096]u8;
+	existing_bytes: [4096]u8;
+	remaining := staged_size;
+	while remaining > 0 {
+		requested := min(remaining, staged_bytes.count).(u32);
+		staged_read: DWORD;
+		existing_read: DWORD;
+		if (
+			!ReadFile(staged, staged_bytes.data, requested, *staged_read) || staged_read != requested
+			|| !ReadFile(existing, existing_bytes.data, requested, *existing_read) || existing_read != requested
+		) {
+			return .IO_ERROR;
+		}
+
+
+		if memcmp(staged_bytes.data, existing_bytes.data, requested) {
+			return .COLLISION;
+		}
+
+
+		remaining -= requested;
+	}
+
+
+	return .ALREADY_PRESENT;
+}
+
+store_staging_filename :: (owner_epoch: u64, sequence: u64, ordinal: u64) -> [54]u16 {
+	filename: [54]u16;
+	store_write_staging_hex(filename.data, owner_epoch);
+	filename[16] = #char "-";
+	store_write_staging_hex(filename.data + 17, sequence);
+	filename[33] = #char "-";
+	store_write_staging_hex(filename.data + 34, ordinal);
+	filename[50] = #char ".";
+	filename[51] = #char "t";
+	filename[52] = #char "m";
+	filename[53] = #char "p";
+	return filename;
+}
+
+store_open_relative_file :: (directory: HANDLE, filename: []u16, access: u32, disposition: u32) -> (status: s32, file: HANDLE) {
+	name_bytes := (filename.count * size_of(u16)).(u16);
+	name := Store_Native_Name.{length = name_bytes, maximum_length = name_bytes, buffer = filename.data};
+	attributes := Store_Native_Object_Attributes.{
+		length = size_of(Store_Native_Object_Attributes),
+		root = directory,
+		name = *name,
+		flags = STORE_OBJ_CASE_INSENSITIVE | STORE_OBJ_DONT_REPARSE
+	};
+
+	file: HANDLE;
+	io_status: Store_Native_IO_Status;
+	status := NtCreateFile(
+		*file,
+		access,
+		*attributes,
+		*io_status,
+		null,
+		FILE_ATTRIBUTE_NORMAL,
+		0,
+		disposition,
+		STORE_FILE_SYNCHRONOUS_IO_NONALERT | STORE_FILE_NON_DIRECTORY_FILE | STORE_FILE_OPEN_REPARSE_POINT,
+		null,
+		0
+	);
+
+	return status, file;
 }
 
 store_write_staging_hex :: (destination: *u16, value: u64) {
@@ -355,17 +491,20 @@ STORE_OBJ_CASE_INSENSITIVE	:: 0x40;
 STORE_OBJ_DONT_REPARSE		:: 0x1000;
 STORE_SYNCHRONIZE			:: 0x00100000;
 STORE_DELETE				:: 0x00010000;
+STORE_STAGING_ACCESS		:: FILE_GENERIC_READ | FILE_GENERIC_WRITE | STORE_SYNCHRONIZE | STORE_DELETE;
 
+STORE_FILE_OPEN						:: 1;
 STORE_FILE_CREATE					:: 2;
 STORE_FILE_OPEN_IF					:: 3;
 STORE_FILE_FS_DEVICE_INFORMATION	:: 4;
 STORE_FILE_DEVICE_DISK				:: 7;
+STORE_FILE_RENAME_INFORMATION		:: 10;
+STORE_FILE_REMOTE_DEVICE			:: 0x10;
 STORE_FILE_SYNCHRONOUS_IO_NONALERT	:: 0x20;
 STORE_FILE_NON_DIRECTORY_FILE		:: 0x40;
 STORE_FILE_OPEN_REPARSE_POINT		:: 0x00200000;
 STORE_STATUS_SHARING_VIOLATION		:: 0xC0000043;
 STORE_STATUS_OBJECT_NAME_COLLISION	:: 0xC0000035;
-STORE_FILE_REMOTE_DEVICE			:: 0x10;
 
 Store_Native_Name :: struct {
 	length:			u16;
@@ -392,6 +531,13 @@ Store_Native_Volume_Device :: struct {
 	characteristics:	u32;
 }
 
+Store_Native_Blob_Rename :: struct {
+	flags:		u32;
+	root:		HANDLE;
+	name_bytes:	u32;
+	name:		[36]u16;
+}
+
 store_ntdll :: #library,system "Ntdll";
 NtCreateFile :: (
 	file: *HANDLE,
@@ -411,6 +557,14 @@ NtQueryVolumeInformationFile :: (
 	file: HANDLE,
 	io_status: *Store_Native_IO_Status,
 	information: *Store_Native_Volume_Device,
+	length: u32,
+	information_class: u32
+) -> s32 #foreign store_ntdll;
+
+NtSetInformationFile :: (
+	file: HANDLE,
+	io_status: *Store_Native_IO_Status,
+	information: *Store_Native_Blob_Rename,
 	length: u32,
 	information_class: u32
 ) -> s32 #foreign store_ntdll;
