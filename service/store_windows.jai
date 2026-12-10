@@ -7,6 +7,8 @@
 	test_store_install_blob :: store_install_blob;
 	test_store_publish_head :: store_publish_head;
 	test_store_open_directory :: store_open_directory;
+	test_store_private_acl :: store_private_acl;
+	test_store_process_user :: store_process_user;
 }
 
 #scope_module
@@ -86,6 +88,103 @@ store_check_open_root :: (root: HANDLE) -> (failure: Store_Lock_Failure, identit
 
 	return .NONE, identity;
 }
+
+store_process_user :: (storage: *[16]u64) -> (sid: *void) {
+	token: HANDLE;
+	if !OpenProcessToken(GetCurrentProcess(), 0x0008, *token) {
+		return null;
+	}
+
+
+	defer CloseHandle(token);
+
+	needed: u32;
+	if !GetTokenInformation(token, 1, storage.data, size_of(type_of(storage.*)), *needed) {
+		return null;
+	}
+
+
+	return (cast(* *void) storage.data).*;
+}
+
+store_private_acl :: (directory: HANDLE) -> bool {
+	token_user: [16]u64;
+	user_sid := store_process_user(*token_user);
+	if !user_sid {
+		return false;
+	}
+
+
+	owner: *void;
+	dacl: *Store_Native_Acl;
+	descriptor: *void;
+	if GetSecurityInfo(directory, 1, 0x0005, *owner, null, *dacl, null, *descriptor) != 0 {
+		return false;
+	}
+
+
+	defer LocalFree(descriptor);
+
+	control: u16;
+	revision: u32;
+	if (
+		!owner || !dacl || !EqualSid(owner, user_sid)
+		|| !GetSecurityDescriptorControl(descriptor, *control, *revision)
+		|| !(control & 0x1000) || !dacl.ace_count
+	) {
+		return false;
+	}
+
+
+	for 0..dacl.ace_count - 1 {
+		ace: *Store_Native_Access_Ace;
+		if !GetAce(dacl, it.(u32), *ace) || ace.kind != 0 || ace.size < size_of(Store_Native_Access_Ace) {
+			return false;
+		}
+
+
+		if !EqualSid(*ace.sid_start, user_sid) && !IsWellKnownSid(*ace.sid_start, 22) && !IsWellKnownSid(*ace.sid_start, 26) {
+			return false;
+		}
+	}
+
+
+	return true;
+}
+
+Store_Native_Acl :: struct {
+	revision:	u8;
+	reserved:	u8;
+	size:		u16;
+	ace_count:	u16;
+	reserved2:	u16;
+}
+
+Store_Native_Access_Ace :: struct {
+	kind:		u8;
+	flags:		u8;
+	size:		u16;
+	mask:		u32;
+	sid_start:	u32;
+}
+
+store_advapi32 :: #system_library "advapi32";
+OpenProcessToken :: (process: HANDLE, access: u32, token: *HANDLE) -> BOOL #foreign store_advapi32;
+GetTokenInformation :: (token: HANDLE, kind: u32, buffer: *void, size: u32, needed: *u32) -> BOOL #foreign store_advapi32;
+GetSecurityInfo :: (
+	file: HANDLE,
+	kind: u32,
+	information: u32,
+	owner: **void,
+	group: **void,
+	dacl: **Store_Native_Acl,
+	sacl: **Store_Native_Acl,
+	descriptor: **void
+) -> u32 #foreign store_advapi32;
+GetSecurityDescriptorControl :: (descriptor: *void, control: *u16, revision: *u32) -> BOOL #foreign store_advapi32;
+GetAce :: (acl: *Store_Native_Acl, index: u32, ace: **Store_Native_Access_Ace) -> BOOL #foreign store_advapi32;
+EqualSid :: (first: *void, second: *void) -> BOOL #foreign store_advapi32;
+IsWellKnownSid :: (sid: *void, kind: u32) -> BOOL #foreign store_advapi32;
 
 store_acquire_owner_lock :: (trusted_root: HANDLE) -> (failure: Store_Lock_Failure, lock: HANDLE) {
 	root_failure, root_identity := store_check_open_root(trusted_root);

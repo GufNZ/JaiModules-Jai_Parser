@@ -4223,7 +4223,8 @@ Exit: user decision recorded.
 		- [x] Bound reads of opened files and compare native volume/file identities.
 		- [x] Validate opened directory type and local NTFS/ReFS volume before taking the relative zero-sharing `owner.lock`.
 		- [x] Create and flush bounded staging files under an open directory without replacing existing files.
-		- [ ] Admit only a trusted private root and validate its root path and ACL.
+		- [x] Verify private ACLs on opened Windows root handles, rejecting inherited or broadly granted fixture ACLs.
+		- [ ] Open the configured root without following reparses and require a verified private ACL before ownership acquisition.
 		- [x] Open or create fixed store directories relative to identity-checked parent handles, without following reparse points.
 		- [x] Verify contention with a second process and acquisition after the owner closes its handle.
 		- [ ] Retain the lock through store shutdown and until all store jobs and pins stop.

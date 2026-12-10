@@ -6,6 +6,43 @@ operator == :: Service.operator ==;
 #if OS == .WINDOWS {
 	#import "Windows";
 
+	fixture_advapi32 :: #system_library "advapi32";
+	ConvertSidToStringSidA :: (sid: *void, text: **u8) -> BOOL #foreign fixture_advapi32;
+	ConvertStringSecurityDescriptorToSecurityDescriptorA :: (
+		text: *u8,
+		revision: u32,
+		descriptor: **void,
+		bytes: *u32
+	) -> BOOL #foreign fixture_advapi32;
+
+	test_store_windows_acl :: (root_name: string, broad: bool) {
+		storage: [16]u64;
+		sid := Service.test_store_process_user(*storage);
+		assert(!!sid);
+		sid_text: *u8;
+		assert(!!ConvertSidToStringSidA(sid, *sid_text));
+		defer LocalFree(sid_text);
+
+		extra := ifx broad then "(A;OICI;FR;;;WD)" else "";
+		sddl := tprint("O:%D:P(A;OICI;FA;;;%)%\0", to_string(sid_text), to_string(sid_text), extra);
+		descriptor: *void;
+		assert(!!ConvertStringSecurityDescriptorToSecurityDescriptorA(sddl.data, 1, *descriptor, null));
+		defer LocalFree(descriptor);
+
+		attributes: SECURITY_ATTRIBUTES;
+		attributes.nLength = size_of(SECURITY_ATTRIBUTES);
+		attributes.lpSecurityDescriptor = descriptor;
+		path := tprint("%/acl-%\0", root_name, broad);
+		assert(!!CreateDirectoryA(path.data, *attributes));
+		defer assert(!!RemoveDirectoryA(path.data));
+
+		root := CreateFileA(path.data, FILE_GENERIC_READ, FILE_SHARE_READ, null, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS);
+		assert(root != INVALID_HANDLE_VALUE);
+		defer CloseHandle(root);
+
+		assert(Service.test_store_private_acl(root) == !broad);
+	}
+
 	store_lock_child :: (root_name: string) {
 		root_path := tprint("%\0", root_name);
 		root := CreateFileA(
@@ -31,7 +68,7 @@ operator == :: Service.operator ==;
 		}
 
 
-		ExitProcess((ifx failure == .NONE then 0 else 3).(u32));
+		ExitProcess((ifx failure == .NONE then 0 else 3).(u32));//FIXME: name these magic numbers
 	}
 
 	run_store_lock_child :: (root_name: string, expected: DWORD) {
@@ -74,6 +111,9 @@ operator == :: Service.operator ==;
 		);
 		assert(root != INVALID_HANDLE_VALUE);
 		defer CloseHandle(root);
+		assert(!Service.test_store_private_acl(root));
+		test_store_windows_acl(root_name, false);
+		test_store_windows_acl(root_name, true);
 
 		{
 			identity_ok, root_identity := Service.test_store_open_file_identity(root);
