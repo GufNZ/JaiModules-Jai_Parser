@@ -15,6 +15,7 @@
 	test_store_read_blob_record :: store_read_blob_record;
 	test_store_read_committed_manifest :: store_read_committed_manifest;
 	test_store_root_accepts_bootstrap :: store_root_accepts_bootstrap;
+	test_store_bootstrap_windows :: store_bootstrap_windows;
 }
 
 #scope_module
@@ -852,6 +853,19 @@ store_install_blob :: (
 	staged_identity: Store_File_Identity,
 	key: Digest_128
 ) -> Store_Staging_Failure {
+	name := store_blob_filename(key);
+	return store_install_immutable(staging, blob_directory, owner_epoch, sequence, ordinal, staged_identity, name);
+}
+
+store_install_immutable :: (
+	staging: HANDLE,
+	blob_directory: HANDLE,
+	owner_epoch: u64,
+	sequence: u64,
+	ordinal: u64,
+	staged_identity: Store_File_Identity,
+	name: []u16
+) -> Store_Staging_Failure {
 	if !owner_epoch || !ordinal {
 		return .INVALID;
 	}
@@ -886,13 +900,13 @@ store_install_blob :: (
 
 	rename: Store_Native_Blob_Rename;
 	rename.root = blob_directory;
-	rename.name_bytes = size_of(type_of(rename.name));
-	rename.name = store_blob_filename(key);
+	rename.name_bytes = (name.count * size_of(u16)).(u32);
+	memcpy(rename.name.data, name.data, rename.name_bytes);
 	io_status: Store_Native_IO_Status;
 	rename_status := NtSetInformationFile(file, *io_status, *rename, size_of(Store_Native_Blob_Rename), STORE_FILE_RENAME_INFORMATION);
 	if rename_status < 0 {
 		if rename_status.(u32, no_check) == STORE_STATUS_OBJECT_NAME_COLLISION {
-			return store_compare_existing_blob(file, file_size, blob_directory, rename.name, directory_identity.volume_serial);
+			return store_compare_existing_blob(file, file_size, blob_directory, name, directory_identity.volume_serial);
 		}
 
 
@@ -901,6 +915,138 @@ store_install_blob :: (
 
 
 	return .NONE;
+}
+
+Store_Bootstrap_Outcome :: enum u8 {
+	COMMITTED;
+	NOT_AUTHORISED;
+	NOT_EMPTY;
+	NOT_PREPARED;
+	INCOMPLETE;
+	UNCERTAIN;
+}
+
+store_bootstrap_windows :: (
+	root: *Store_Windows_Root,
+	binding: *Store_Record_Binding,
+	writer_epoch: u64,
+	limits: Store_Limits,
+	authorised: bool,
+	allocator: Allocator = context.allocator
+) -> Store_Bootstrap_Outcome {
+	if !authorised {
+		return .NOT_AUTHORISED;
+	}
+
+
+	ok, records := store_encode_bootstrap(binding, writer_epoch, limits, allocator);
+	if !ok {
+		return .NOT_PREPARED;
+	}
+
+
+	defer store_free_bootstrap(*records, allocator);
+	if !store_root_accepts_bootstrap(root) {
+		return .NOT_EMPTY;
+	}
+
+
+	staging_failure, staging, _ := store_open_directory(root.directory, root.identity, .STAGING, true);
+	if staging_failure != .NONE {
+		return .INCOMPLETE;
+	}
+
+
+	defer CloseHandle(staging);
+	if !store_private_acl(staging, false) {
+		return .INCOMPLETE;
+	}
+
+
+	blob_failure, blobs, blobs_identity := store_open_directory(root.directory, root.identity, .BLOBS, true);
+	if blob_failure != .NONE {
+		return .INCOMPLETE;
+	}
+
+
+	defer CloseHandle(blobs);
+	if !store_private_acl(blobs, false) {
+		return .INCOMPLETE;
+	}
+
+
+	descriptor := store_bootstrap_install_blob(staging, blobs, blobs_identity, writer_epoch, 1, records.descriptor, records.descriptor_key);
+	if !descriptor {
+		return .INCOMPLETE;
+	}
+
+
+	descriptor_failure, descriptor_identity := store_write_staging(staging, writer_epoch, 0, 2, xx records.descriptor, records.descriptor.count.(u64));
+	if descriptor_failure != .NONE {
+		return .INCOMPLETE;
+	}
+
+
+	name := u16.[#char "d", #char "e", #char "s", #char "c", #char "r", #char "i", #char "p", #char "t", #char "o", #char "r", #char ".", #char "t", #char "x", #char "t"];
+	if store_install_immutable(staging, root.directory, writer_epoch, 0, 2, descriptor_identity, name) != .NONE {
+		return .INCOMPLETE;
+	}
+
+
+	if !store_bootstrap_install_blob(staging, blobs, blobs_identity, writer_epoch, 3, records.manifest, records.manifest_key) {
+		return .INCOMPLETE;
+	}
+
+
+	head_failure, head_identity := store_write_staging(staging, writer_epoch, 0, 4, xx records.head, records.head.count.(u64));
+	if head_failure != .NONE {
+		return .INCOMPLETE;
+	}
+
+
+	publication := store_publish_head(staging, root.directory, writer_epoch, 0, 4, head_identity, null);
+	if publication == .NONE {
+		return .COMMITTED;
+	}
+
+
+	if publication != .UNCERTAIN {
+		return .INCOMPLETE;
+	}
+
+
+	observed := store_reconcile_head(root, xx records.head, {}, binding, limits.wire, allocator);
+	if observed == .PROPOSAL {
+		return .COMMITTED;
+	}
+
+
+	return ifx observed == .PREDECESSOR then .INCOMPLETE else .UNCERTAIN;
+}
+
+store_bootstrap_install_blob :: (
+	staging: HANDLE,
+	blobs: HANDLE,
+	blobs_identity: Store_File_Identity,
+	writer_epoch: u64,
+	ordinal: u64,
+	text: string,
+	key: Digest_128
+) -> bool {
+	failure, shard, _ := store_open_directory(blobs, blobs_identity, .SHARD, true, key.bytes[0]);
+	if failure != .NONE {
+		return false;
+	}
+
+
+	defer CloseHandle(shard);
+	if !store_private_acl(shard, false) {
+		return false;
+	}
+
+
+	stage_failure, staged := store_write_staging(staging, writer_epoch, 0, ordinal, xx text, text.count.(u64));
+	return stage_failure == .NONE && store_install_blob(staging, shard, writer_epoch, 0, ordinal, staged, key) == .NONE;
 }
 
 store_blob_filename :: (key: Digest_128) -> [36]u16 {

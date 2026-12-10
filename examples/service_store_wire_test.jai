@@ -71,7 +71,51 @@ operator == :: Service.operator ==;
 			assert(Service.test_store_root_accepts_bootstrap(*admitted));
 			test_store_windows_reconcile(root_name, *admitted);
 			test_store_windows_read_blob(root_name, *admitted);
+			test_store_windows_bootstrap(root_name, units, *admitted);
 		}
+	}
+
+	test_store_windows_bootstrap :: (root_name: string, units: []u16, root: *Service.Store_Windows_Root) {
+		workspace := Service.make_key("workspace", xx "host", xx "project");
+		defer free(workspace.data);
+
+		binding := Service.Store_Record_Binding.{xx "store", workspace, xx "provider", 7};
+		ok, records := Service.test_store_encode_bootstrap(*binding, 9, {});
+		assert(ok);
+		defer Service.test_store_free_bootstrap(*records);
+
+		assert(Service.test_store_bootstrap_windows(root, *binding, 9, {}, false) == .NOT_AUTHORISED);
+		assert(Service.test_store_bootstrap_windows(root, *binding, 9, {files = 3}, true) == .NOT_PREPARED);
+		assert(Service.test_store_root_accepts_bootstrap(root));
+		assert(Service.test_store_bootstrap_windows(root, *binding, 9, {}, true) == .COMMITTED);
+		assert(Service.test_store_bootstrap_windows(root, *binding, 10, {}, true) == .NOT_EMPTY);
+		Service.test_store_close_windows_root(root);
+		assert(Service.test_store_admit_windows_root(units, root) == .NONE);
+		failure, manifest := Service.test_store_read_committed_manifest(root, *binding, {});
+		assert(failure == .NONE && manifest.blob_key == records.manifest_key);
+		Service.free_store_wire_decoded(*manifest);
+		assert(Service.test_store_reconcile_head(root, xx records.head, {}, *binding, {}) == .PROPOSAL);
+		assert(!!DeleteFileA(tprint("%/acl-false/head.txt\0", root_name).data));
+		assert(!!DeleteFileA(tprint("%/acl-false/descriptor.txt\0", root_name).data));
+		assert(!!RemoveDirectoryA(tprint("%/acl-false/staging\0", root_name).data));
+		prefix := tprint("%/acl-false/blobs", root_name);
+		keys := Service.Digest_128.[records.descriptor_key, records.manifest_key];
+		for key: keys {
+			digits :: "0123456789ABCDEF";
+			hex: [32]u8;
+			for key.bytes {
+				hex[it_index * 2] = digits[it / 16];
+				hex[it_index * 2 + 1] = digits[it % 16];
+			}
+
+			shard := tprint("%/%", prefix, string.{2, hex.data});
+			assert(!!DeleteFileA(tprint("%/%.txt\0", shard, hex.(string)).data));
+			if it_index == 1 || key.bytes[0] != keys[1].bytes[0] {
+				assert(!!RemoveDirectoryA(tprint("%\0", shard).data));
+			}
+		}
+
+		assert(!!RemoveDirectoryA(tprint("%\0", prefix).data));
 	}
 
 	test_store_windows_read_blob :: (root_name: string, root: *Service.Store_Windows_Root) {
