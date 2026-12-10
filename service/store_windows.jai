@@ -17,6 +17,7 @@
 	test_store_root_accepts_bootstrap :: store_root_accepts_bootstrap;
 	test_store_bootstrap_windows :: store_bootstrap_windows;
 	test_store_compare_source_proposal :: store_compare_source_proposal;
+	test_store_publish_source_proposal :: store_publish_source_proposal;
 }
 
 #scope_module
@@ -54,6 +55,7 @@ Store_Windows_Root :: struct {
 	directory:	HANDLE;
 	identity:	Store_File_Identity;
 	lock:		HANDLE;
+	uncertain:	bool;
 }
 
 store_close_windows_root :: (root: *Store_Windows_Root) {
@@ -935,6 +937,134 @@ store_source_commit_snapshot :: (head_bytes: []u8, head: []Store_Wire_Value, man
 	};
 }
 
+Store_Source_Publication :: enum u8 {
+	COMMITTED;
+	ALREADY_COMMITTED;
+	REJECTED;
+	IO_ERROR;
+	UNCERTAIN;
+}
+
+store_publish_source_proposal :: (
+	root: *Store_Windows_Root,
+	head_text: string,
+	manifest_text: string,
+	binding: *Store_Record_Binding,
+	limits: Store_Wire_Limits,
+	writer_epoch: u64,
+	authorised_takeover: bool,
+	allocator: Allocator = context.allocator
+) -> Store_Source_Publication {
+	if root.uncertain {
+		return .UNCERTAIN;
+	}
+
+
+	order, expected := store_compare_source_proposal(root, head_text, manifest_text, binding, limits, writer_epoch, authorised_takeover, allocator);
+	if order == .ALREADY_COMMITTED {
+		return .ALREADY_COMMITTED;
+	}
+
+
+	if order != .READY {
+		return .REJECTED;
+	}
+
+
+	head_failure, predecessor := store_read_owned_head(root, binding, limits, allocator);
+	if head_failure != .NONE {
+		return .IO_ERROR;
+	}
+
+
+	defer store_free_windows_head(*predecessor, allocator);
+	if !store_same_file(predecessor.identity, expected) {
+		return .REJECTED;
+	}
+
+
+	manifest_ok, manifest := decode_store_record(manifest_text, .MANIFEST, limits, allocator, binding);
+	if !manifest_ok {
+		return .REJECTED;
+	}
+
+
+	defer free_store_wire_decoded(*manifest);
+	sequence := manifest.values[10].number;
+	staging_failure, staging, _ := store_open_directory(root.directory, root.identity, .STAGING, false);
+	if staging_failure != .NONE {
+		return .IO_ERROR;
+	}
+
+
+	defer CloseHandle(staging);
+	if !store_private_acl(staging, false) {
+		return .IO_ERROR;
+	}
+
+
+	blob_failure, blobs, identity := store_open_directory(root.directory, root.identity, .BLOBS, false);
+	if blob_failure != .NONE {
+		return .IO_ERROR;
+	}
+
+
+	defer CloseHandle(blobs);
+	if !store_private_acl(blobs, false) {
+		return .IO_ERROR;
+	}
+
+
+	if !store_stage_manifest_blob(staging, blobs, identity, writer_epoch, sequence, 1, manifest_text, manifest.blob_key) {
+		return .IO_ERROR;
+	}
+
+
+	stage_failure, staged := store_write_staging(staging, writer_epoch, sequence, 2, xx head_text, limits.manifest_bytes);
+	if stage_failure != .NONE {
+		return .IO_ERROR;
+	}
+
+
+	publication := store_publish_head(staging, root.directory, writer_epoch, sequence, 2, staged, *expected);
+	if publication == .NONE {
+		return .COMMITTED;
+	}
+
+
+	if publication == .UNCERTAIN {
+		observed := store_reconcile_head(root, xx head_text, predecessor.bytes, binding, limits, allocator);
+		if observed == .PROPOSAL {
+			return .COMMITTED;
+		}
+
+
+		if observed != .PREDECESSOR {
+			root.uncertain = true;
+			return .UNCERTAIN;
+		}
+	}
+
+	store_discard_staging(staging, writer_epoch, sequence, 2, staged);
+	return .IO_ERROR;
+}
+
+store_discard_staging :: (staging: HANDLE, epoch: u64, sequence: u64, ordinal: u64, expected: Store_File_Identity) {
+	name := store_staging_filename(epoch, sequence, ordinal);
+	status, file := store_open_relative_file(staging, name, STORE_STAGING_ACCESS, STORE_FILE_OPEN);
+	if status < 0 {
+		return;
+	}
+
+
+	defer CloseHandle(file);
+	ok, identity := store_open_file_identity(file);
+	if ok && store_same_file(identity, expected) {
+		delete_file: BOOL = 1;
+		SetFileInformationByHandle(file, .FileDispositionInfo, *delete_file, size_of(BOOL));
+	}
+}
+
 store_check_committed_descriptor :: (
 	root: *Store_Windows_Root,
 	manifest: []Store_Wire_Value,
@@ -1313,7 +1443,7 @@ store_bootstrap_windows :: (
 	}
 
 
-	descriptor := store_bootstrap_install_blob(staging, blobs, blobs_identity, writer_epoch, 1, records.descriptor, records.descriptor_key);
+	descriptor := store_stage_manifest_blob(staging, blobs, blobs_identity, writer_epoch, 0, 1, records.descriptor, records.descriptor_key);
 	if !descriptor {
 		return .INCOMPLETE;
 	}
@@ -1331,7 +1461,7 @@ store_bootstrap_windows :: (
 	}
 
 
-	if !store_bootstrap_install_blob(staging, blobs, blobs_identity, writer_epoch, 3, records.manifest, records.manifest_key) {
+	if !store_stage_manifest_blob(staging, blobs, blobs_identity, writer_epoch, 0, 3, records.manifest, records.manifest_key) {
 		return .INCOMPLETE;
 	}
 
@@ -1362,11 +1492,12 @@ store_bootstrap_windows :: (
 	return ifx observed == .PREDECESSOR then .INCOMPLETE else .UNCERTAIN;
 }
 
-store_bootstrap_install_blob :: (
+store_stage_manifest_blob :: (
 	staging: HANDLE,
 	blobs: HANDLE,
 	blobs_identity: Store_File_Identity,
 	writer_epoch: u64,
+	sequence: u64,
 	ordinal: u64,
 	text: string,
 	key: Digest_128
@@ -1383,8 +1514,18 @@ store_bootstrap_install_blob :: (
 	}
 
 
-	stage_failure, staged := store_write_staging(staging, writer_epoch, 0, ordinal, xx text, text.count.(u64));
-	return stage_failure == .NONE && store_install_blob(staging, shard, writer_epoch, 0, ordinal, staged, key) == .NONE;
+	stage_failure, staged := store_write_staging(staging, writer_epoch, sequence, ordinal, xx text, text.count.(u64));
+	if stage_failure != .NONE {
+		return false;
+	}
+
+
+	installation := store_install_blob(staging, shard, writer_epoch, sequence, ordinal, staged, key);
+	if installation != .NONE {
+		store_discard_staging(staging, writer_epoch, sequence, ordinal, staged);
+	}
+
+	return installation == .NONE || installation == .ALREADY_PRESENT;
 }
 
 store_blob_filename :: (key: Digest_128) -> [36]u16 {

@@ -222,12 +222,21 @@ operator == :: Service.operator ==;
 			graph_head := record_fixture(.HEAD, tprint("%%", head_prefix, graph_ref));
 			if it == 1 {
 				assert(Service.test_store_compare_source_proposal(root, graph_head, graph, binding, {}, 9, false) == .INVALID);
+				assert(Service.test_store_publish_source_proposal(root, graph_head, graph, binding, {}, 9, false) == .REJECTED);
+				document_file, document_shard = make_store_fixture_blob(root_name, document_key, document_text);
+				assert(Service.test_store_publish_source_proposal(root, graph_head, graph, binding, {}, 9, false) == .COMMITTED);
+				assert(Service.test_store_publish_source_proposal(root, graph_head, graph, binding, {}, 9, false) == .ALREADY_COMMITTED);
+				replay, published := Service.test_store_compare_source_proposal(root, graph_head, graph, binding, {}, 9, false);
+				assert(replay == .ALREADY_COMMITTED);
+				previous_head = published;
+			} else {
+				stage_failure, staged := Service.test_store_write_staging(staging, 9, 1, it.(u64), xx graph_head, graph_head.count.(u64));
+				assert(stage_failure == .NONE);
+				assert(Service.test_store_publish_head(staging, root.directory, 9, 1, it.(u64), staged, *previous_head) == .NONE);
+				previous_head = staged;
 			}
-			stage_failure, staged := Service.test_store_write_staging(staging, 9, 1, it.(u64), xx graph_head, graph_head.count.(u64));
-			assert(stage_failure == .NONE);
-			assert(Service.test_store_publish_head(staging, root.directory, 9, 1, it.(u64), staged, *previous_head) == .NONE);
-			previous_head = staged;
 			if it == 1 {
+				delete_store_fixture_blob(document_file, document_shard);
 				assert(Service.test_store_read_committed_manifest(root, binding, {}) != .NONE);
 				document_file, document_shard = make_store_fixture_blob(root_name, document_key, document_text);
 

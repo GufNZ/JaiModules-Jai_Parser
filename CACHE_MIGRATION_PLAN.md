@@ -4243,6 +4243,7 @@ Exit: user decision recorded.
 		- [x] Validate a proposed source head and manifest against the current commit, exact predecessor and descriptor, with writer/sequence ordering and exact replay detection.
 		- [x] Resolve committed manifest document roots and reject missing records and duplicate or out-of-order document identities.
 		- [x] Resolve disk, recovery and history blob references, bind each recovery candidate to its document and slot stamp, and require readable graphs for source readiness and replay.
+		- [x] Publish a prepared Windows source successor with installed referenced blobs, no-replace manifest installation and identity-checked head replacement; recognise an exact retry.
 	- [ ] Service wiring.
 		- [ ] Store policy admission (`SessionOptions.store_policy`) and store status in `DescribeSession`.
 	- [ ] S1-S8.
