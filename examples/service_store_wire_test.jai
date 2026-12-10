@@ -7,7 +7,7 @@ operator == :: Service.operator ==;
 	#import "Windows";
 
 	test_store_windows_owner_lock :: () {
-		root_name := tprint("%/store-wire-lock-%", get_working_directory(), GetCurrentProcessId());
+		root_name := tprint("%/.build/store-wire-lock-%", get_working_directory(), GetCurrentProcessId());
 		root_path := tprint("%\0", root_name);
 		lock_path := tprint("%/owner.lock\0", root_name);
 		assert(!!CreateDirectoryA(root_path.data, null));
@@ -147,7 +147,7 @@ operator == :: Service.operator ==;
 	}
 
 	test_store_windows_read :: () {
-		name := tprint("store-wire-read-%.tmp\0", GetCurrentProcessId());
+		name := tprint(".build/store-wire-read-%.tmp\0", GetCurrentProcessId());
 		handle := CreateFileA(name.data, FILE_GENERIC_READ | FILE_GENERIC_WRITE, 0, null, CREATE_NEW, FILE_ATTRIBUTE_NORMAL);
 		assert(handle != INVALID_HANDLE_VALUE);
 		defer {
