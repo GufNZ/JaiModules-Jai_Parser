@@ -95,6 +95,7 @@ operator == :: Service.operator ==;
 		assert(failure == .NONE && manifest.blob_key == records.manifest_key);
 		Service.free_store_wire_decoded(*manifest);
 		assert(Service.test_store_reconcile_head(root, xx records.head, {}, *binding, {}) == .PROPOSAL);
+		test_store_windows_proposal(root, *binding, records.descriptor.count, records.descriptor_key);
 		assert(!!DeleteFileA(tprint("%/acl-false/head.txt\0", root_name).data));
 		assert(!!DeleteFileA(tprint("%/acl-false/descriptor.txt\0", root_name).data));
 		assert(!!RemoveDirectoryA(tprint("%/acl-false/staging\0", root_name).data));
@@ -116,6 +117,34 @@ operator == :: Service.operator ==;
 		}
 
 		assert(!!RemoveDirectoryA(tprint("%\0", prefix).data));
+	}
+
+	test_store_windows_proposal :: (root: *Service.Store_Windows_Root, binding: *Service.Store_Record_Binding, descriptor_length: s64, descriptor_key: Service.Digest_128) {
+		epoch: [8]u8 = [9, 0, 0, 0, 0, 0, 0, 0];
+		first: [8]u8 = [1, 0, 0, 0, 0, 0, 0, 0];
+		second: [8]u8 = [2, 0, 0, 0, 0, 0, 0, 0];
+		previous := Service.make_key("store-commit", binding.store_namespace, epoch, first);
+		commit := Service.make_key("store-commit", binding.store_namespace, epoch, second);
+		session: Service.Session_ID = xx Service.make_key("session", xx "incarnation", first);
+		frontier := Service.provider_frontier_id(binding.provider_namespace, session, 1);
+		defer free(previous.data);
+		defer free(commit.data);
+		defer free(session.([]u8).data);
+		defer free(frontier.data);
+
+		namespace := fixture_field_bytes("store_namespace", binding.store_namespace);
+		commit_field := fixture_field_bytes("commit", commit);
+		previous_field := fixture_field_bytes("previous_commit", previous);
+		frontier_field := fixture_field_bytes("accepted_frontier", frontier);
+		descriptor := fixture_ref("descriptor", .DESCRIPTOR, descriptor_length, descriptor_key);
+		manifest := record_fixture(.MANIFEST, tprint("R 9\n%%%%F writer_epoch\nU 9\nF source_sequence\nU 1\n%F documents\nA 0\nF history\nA 0\n", namespace, descriptor, commit_field, previous_field, frontier_field));
+		manifest_key := Service.digest_128(xx manifest);
+		head_prefix := tprint("R 4\n%%F generation\nU 2\n", namespace, commit_field);
+		head := record_fixture(.HEAD, tprint("%%", head_prefix, fixture_ref("manifest", .MANIFEST, manifest.count, manifest_key)));
+		order, predecessor := Service.test_store_compare_source_proposal(root, head, manifest, binding, {}, 9, false);
+		assert(order == .READY && predecessor.volume_serial == root.identity.volume_serial);
+		wrong := record_fixture(.HEAD, tprint("%%", head_prefix, fixture_ref("manifest", .MANIFEST, manifest.count + 1, manifest_key)));
+		assert(Service.test_store_compare_source_proposal(root, wrong, manifest, binding, {}, 9, false) == .INVALID);
 	}
 
 	test_store_windows_read_blob :: (root_name: string, root: *Service.Store_Windows_Root) {
@@ -623,6 +652,7 @@ main :: () {
 	test_wire_catalogue();
 	test_store_records();
 	test_store_policy();
+	test_store_source_commit_order();
 	#if OS == .WINDOWS {
 		test_store_windows_read();
 		test_store_windows_owner_lock();
@@ -783,6 +813,45 @@ test_store_records :: () {
 	assert(!Service.test_store_encode_bootstrap(*binding, 0, {}));
 	assert(!Service.store_document_order_valid(document, document));
 	assert(Service.store_document_order_valid(xx "a", xx "b"));
+}
+
+test_store_source_commit_order :: () {
+	current := Service.Store_Source_Commit.{
+		commit = xx "commit 2",
+		predecessor = xx "commit 1",
+		head = xx "head 2",
+		manifest = Service.digest_128(xx "manifest 2"),
+		frontier = xx "frontier 2",
+		generation = 2,
+		writer_epoch = 1,
+		sequence = 2
+	};
+	proposal := Service.Store_Source_Commit.{
+		commit = xx "commit 3",
+		predecessor = xx "commit 2",
+		head = xx "head 3",
+		manifest = Service.digest_128(xx "manifest 3"),
+		frontier = xx "frontier 3",
+		generation = 3,
+		writer_epoch = 1,
+		sequence = 3
+	};
+	assert(Service.test_store_source_commit_order(current, proposal, 1, false) == .READY);
+	assert(Service.test_store_source_commit_order(current, current, 1, false) == .ALREADY_COMMITTED);
+	assert(Service.test_store_source_commit_order(current, proposal, 2, false) == .INVALID);
+	modified := current;
+	modified.head = xx "different head";
+	assert(Service.test_store_source_commit_order(current, modified, 1, false) == .CONFLICT);
+	modified = proposal;
+	modified.sequence = 2;
+	assert(Service.test_store_source_commit_order(current, modified, 1, false) == .CONFLICT);
+	modified.sequence = 1;
+	assert(Service.test_store_source_commit_order(current, modified, 1, false) == .STALE);
+	modified.writer_epoch = 2;
+	assert(Service.test_store_source_commit_order(current, modified, 2, false) == .STALE);
+	assert(Service.test_store_source_commit_order(current, modified, 2, true) == .READY);
+	modified.predecessor = xx "commit 1";
+	assert(Service.test_store_source_commit_order(current, modified, 2, true) == .STALE);
 }
 
 test_store_policy :: () {

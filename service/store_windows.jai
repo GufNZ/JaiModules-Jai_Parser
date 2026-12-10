@@ -16,6 +16,7 @@
 	test_store_read_committed_manifest :: store_read_committed_manifest;
 	test_store_root_accepts_bootstrap :: store_root_accepts_bootstrap;
 	test_store_bootstrap_windows :: store_bootstrap_windows;
+	test_store_compare_source_proposal :: store_compare_source_proposal;
 }
 
 #scope_module
@@ -572,7 +573,17 @@ store_read_committed_manifest :: (
 
 	defer store_free_windows_head(*head, allocator);
 
-	values := head.record.values;
+	failure, manifest := store_read_manifest_for_head(root, head.record.values, binding, limits, allocator);
+	return failure, manifest;
+}
+
+store_read_manifest_for_head :: (
+	root: *Store_Windows_Root,
+	values: []Store_Wire_Value,
+	binding: *Store_Record_Binding,
+	limits: Store_Wire_Limits,
+	allocator: Allocator
+) -> (failure: Store_Read_Failure, manifest: Store_Wire_Decoded) {
 	key: Digest_128;
 	memcpy(key.bytes.data, values[7].bytes.data, key.bytes.count);
 	failure, manifest := store_read_blob_record(root, key, .MANIFEST, values[8].number, limits, binding, allocator);
@@ -595,6 +606,79 @@ store_read_committed_manifest :: (
 
 
 	return .NONE, manifest;
+}
+
+store_compare_source_proposal :: (
+	root: *Store_Windows_Root,
+	head_text: string,
+	manifest_text: string,
+	binding: *Store_Record_Binding,
+	limits: Store_Wire_Limits,
+	writer_epoch: u64,
+	authorised_takeover: bool,
+	allocator: Allocator = context.allocator
+) -> (order: Store_Commit_Order, predecessor: Store_File_Identity) {
+	head_failure, head := store_read_owned_head(root, binding, limits, allocator);
+	if head_failure != .NONE {
+		return .INVALID, {};
+	}
+
+
+	defer store_free_windows_head(*head, allocator);
+
+	manifest_failure, manifest := store_read_manifest_for_head(root, head.record.values, binding, limits, allocator);
+	if manifest_failure != .NONE {
+		return .INVALID, {};
+	}
+
+
+	defer free_store_wire_decoded(*manifest);
+
+	next_head_ok, next_head := decode_store_record(head_text, .HEAD, limits, allocator, binding);
+	if !next_head_ok {
+		return .INVALID, {};
+	}
+
+
+	defer free_store_wire_decoded(*next_head);
+
+	next_manifest_ok, next_manifest := decode_store_record(manifest_text, .MANIFEST, limits, allocator, binding);
+	if !next_manifest_ok {
+		return .INVALID, {};
+	}
+
+
+	defer free_store_wire_decoded(*next_manifest);
+
+	manifest_ref := ([]Store_Wire_Value).{5, next_head.values.data + 4};
+	if (
+		!store_reference_matches(manifest_ref, .MANIFEST, manifest_text.count.(u64), next_manifest.blob_key)
+		|| !bytes_equal(next_head.values[2].bytes, next_manifest.values[7].bytes)
+		|| !bytes_equal(manifest.values[5].bytes, next_manifest.values[5].bytes)
+		|| manifest.values[6].number != next_manifest.values[6].number
+	) {
+		return .INVALID, {};
+	}
+
+
+	current := store_source_commit_snapshot(head.bytes, head.record.values, *manifest);
+	proposal := store_source_commit_snapshot(xx head_text, next_head.values, *next_manifest);
+	order := store_source_commit_order(current, proposal, writer_epoch, authorised_takeover);
+	return order, head.identity;
+}
+
+store_source_commit_snapshot :: (head_bytes: []u8, head: []Store_Wire_Value, manifest: *Store_Wire_Decoded) -> Store_Source_Commit {
+	values := manifest.values;
+	return .{
+		commit = head[2].bytes,
+		predecessor = values[8].bytes,
+		head = head_bytes,
+		manifest = manifest.blob_key,
+		frontier = values[11].bytes,
+		generation = head[3].number,
+		writer_epoch = values[9].number,
+		sequence = values[10].number
+	};
 }
 
 store_check_committed_descriptor :: (

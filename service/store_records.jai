@@ -130,7 +130,85 @@ store_head_values :: (
 	#scope_export
 	test_store_encode_bootstrap :: store_encode_bootstrap;
 	test_store_free_bootstrap :: store_free_bootstrap;
+	test_store_source_commit_order :: store_source_commit_order;
 	#scope_module
+}
+
+Store_Source_Commit :: struct {
+	commit:			[]u8;
+	predecessor:	[]u8;
+	head:			[]u8;
+	manifest:		Digest_128;
+	frontier:		[]u8;
+	generation:		u64;
+	writer_epoch:	u64;
+	sequence:		u64;
+}
+
+Store_Commit_Order :: enum u8 {
+	READY;
+	ALREADY_COMMITTED;
+	STALE;
+	CONFLICT;
+	INVALID;
+}
+
+store_source_commit_order :: (
+	current: Store_Source_Commit,
+	proposal: Store_Source_Commit,
+	active_writer_epoch: u64,
+	authorised_takeover: bool
+) -> Store_Commit_Order {
+	if (
+		!current.generation || !current.writer_epoch || !current.commit.count || !current.head.count
+		|| !proposal.generation || !proposal.sequence || !proposal.frontier.count
+		|| !proposal.commit.count || !proposal.head.count || !active_writer_epoch
+		|| proposal.writer_epoch != active_writer_epoch
+	) {
+		return .INVALID;
+	}
+
+
+	if (
+		proposal.writer_epoch < current.writer_epoch
+		|| (proposal.writer_epoch > current.writer_epoch && !authorised_takeover)
+	) {
+		return .STALE;
+	}
+
+
+	if bytes_equal(proposal.commit, current.commit) {
+		if bytes_equal(proposal.head, current.head) && proposal.manifest == current.manifest {
+			return .ALREADY_COMMITTED;
+		}
+
+
+		return .CONFLICT;
+	}
+
+
+	if proposal.writer_epoch == current.writer_epoch {
+		if proposal.sequence < current.sequence {
+			return .STALE;
+		}
+
+
+		if proposal.sequence == current.sequence {
+			return .CONFLICT;
+		}
+	}
+
+	if current.generation == U64_MAX || proposal.generation != current.generation + 1 {
+		return .STALE;
+	}
+
+
+	if !bytes_equal(proposal.predecessor, current.commit) {
+		return .STALE;
+	}
+
+
+	return .READY;
 }
 
 Store_Bootstrap_Records :: struct {
