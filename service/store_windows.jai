@@ -244,7 +244,7 @@ store_windows_separator :: (unit: u16) -> bool {
 	return unit == #char "\\" || unit == #char "/";
 }
 
-store_root_accepts_bootstrap :: (root: *Store_Windows_Root) -> bool {
+store_root_accepts_bootstrap :: (root: *Store_Windows_Root, allow_quarantine := false) -> bool {
 	if !root.lock {
 		return false;
 	}
@@ -262,13 +262,14 @@ store_root_accepts_bootstrap :: (root: *Store_Windows_Root) -> bool {
 	class := FILE_INFO_BY_HANDLE_CLASS.FileFullDirectoryRestartInfo;
 	lock_name := u16.[#char "o", #char "w", #char "n", #char "e", #char "r", #char ".", #char "l", #char "o", #char "c", #char "k"];
 	seen_lock := false;
+	seen_quarantine := false;
 	entries := 0;
 	while GetFileInformationByHandleEx(root.directory, class, buffer.data, capacity.(u32)) {
 		class = .FileFullDirectoryInfo;
 		offset: s64;
 		while true {
 			entries += 1;
-			if entries > 3 || offset > capacity - header {
+			if entries > (ifx allow_quarantine then 4 else 3) || offset > capacity - header {
 				return false;
 			}
 
@@ -284,13 +285,21 @@ store_root_accepts_bootstrap :: (root: *Store_Windows_Root) -> bool {
 			dot := length == 2 && name[0] == #char ".";
 			dot_dot := length == 4 && name[0] == #char "." && (name + 1).* == #char ".";
 			if !dot && !dot_dot {
-				if seen_lock || length != size_of(type_of(lock_name)) || memcmp(name, lock_name.data, length) {
+				units := ([]u16).{length / 2, name};
+				if allow_quarantine && !seen_quarantine && store_usage_name_is(units, "quarantine") {
+					if !(entry.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) || entry.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT {
+						return false;
+					}
+
+
+					seen_quarantine = true;
+				} else if !seen_lock && length == size_of(type_of(lock_name)) && !memcmp(name, lock_name.data, length) {
+					seen_lock = true;
+				} else {
 					return false;
 				}
-
-
-				seen_lock = true;
 			}
+
 
 			next := entry.NextEntryOffset.(s64);
 			if !next {
@@ -317,32 +326,47 @@ Store_Usage :: struct {
 }
 
 Store_Usage_Scan :: struct {
-	usage:	Store_Usage;
-	limits:	Store_Limits;
-	parent:	HANDLE;
-	identity:	Store_File_Identity;
-	level:	enum { ROOT; STAGING; BLOBS; SHARD; };
-	collection:	*Store_Collection_Scan;
-	shard:	u8;
+	usage:				Store_Usage;
+	limits:				Store_Limits;
+	parent:				HANDLE;
+	identity:			Store_File_Identity;
+	level:				enum { ROOT; STAGING; BLOBS; SHARD; QUARANTINE; PRESERVED; };
+	collection:			*Store_Collection_Scan;
+	shard:				u8;
+	quarantine_epochs:	u64;
+	seen_staging:		bool;
+	seen_blobs:			bool;
+	validate_files:		bool;
+	delete_preserved:	bool;
 }
 
 store_measure_usage :: (
 	root: *Store_Windows_Root,
 	limits: Store_Limits,
-	collection: *Store_Collection_Scan = null
+	collection: *Store_Collection_Scan = null,
+	allow_incomplete := false,
+	validate_files := false
 ) -> (ok: bool, usage: Store_Usage) {
 	if !root.lock {
 		return false, {};
 	}
 
 
-	scan := Store_Usage_Scan.{limits = limits, collection = collection};
+	scan := Store_Usage_Scan.{limits = limits, collection = collection, parent = root.directory, identity = root.identity, validate_files = validate_files};
 	if !store_visit_usage_entries(root.directory, *scan) {
 		return false, {};
 	}
 
 
 	for Store_Directory_Kind.[.STAGING, .BLOBS] {
+		seen := ifx it == .STAGING
+			then scan.seen_staging
+			else scan.seen_blobs;
+		if !seen && allow_incomplete {
+			continue;
+		}
+
+
 		failure, directory, identity := store_open_directory(root.directory, root.identity, it, false);
 		if failure != .NONE {
 			return false, {};
@@ -423,7 +447,24 @@ store_count_usage_entry :: (scan: *Store_Usage_Scan, name: []u16, attributes: u3
 	directory := !!(attributes & FILE_ATTRIBUTE_DIRECTORY);
 	if scan.level == .ROOT {
 		if directory {
-			return store_usage_name_is(name, "staging") || store_usage_name_is(name, "blobs");
+			if store_usage_name_is(name, "quarantine") {
+				return store_scan_preserved_directory(scan, name, .QUARANTINE);
+			}
+
+
+			if store_usage_name_is(name, "staging") {
+				scan.seen_staging = true;
+				return true;
+			}
+
+
+			if store_usage_name_is(name, "blobs") {
+				scan.seen_blobs = true;
+				return true;
+			}
+
+
+			return false;
 		}
 
 
@@ -436,6 +477,39 @@ store_count_usage_entry :: (scan: *Store_Usage_Scan, name: []u16, attributes: u3
 			return false;
 		}
 
+	} else if scan.level == .QUARANTINE {
+		if !directory || name.count != 16 || scan.quarantine_epochs >= scan.limits.elements {
+			return false;
+		}
+
+
+		epoch_ok, epoch := store_read_name_hex(name);
+		if !epoch_ok || !epoch {
+			return false;
+		}
+
+
+		scan.quarantine_epochs += 1;
+		return store_scan_preserved_directory(scan, name, .PRESERVED);
+	} else if scan.level == .PRESERVED {
+		if directory {
+			if store_usage_name_is(name, "staging") {
+				return store_scan_preserved_directory(scan, name, .STAGING);
+			}
+
+
+			if store_usage_name_is(name, "blobs") {
+				return store_scan_preserved_directory(scan, name, .BLOBS);
+			}
+
+
+			return false;
+		}
+
+
+		if !store_usage_name_is(name, "descriptor.txt") && !store_usage_name_is(name, "head.txt") {
+			return false;
+		}
 	} else if scan.level == .BLOBS {
 		if !directory || name.count != 2 {
 			return false;
@@ -452,6 +526,11 @@ store_count_usage_entry :: (scan: *Store_Usage_Scan, name: []u16, attributes: u3
 				return false;
 			}
 		}
+
+		if scan.delete_preserved {
+			return store_scan_preserved_directory(scan, name, .SHARD);
+		}
+
 
 		failure, child, identity := store_open_directory(scan.parent, scan.identity, .SHARD, false, shard);
 		if failure != .NONE {
@@ -490,7 +569,92 @@ store_count_usage_entry :: (scan: *Store_Usage_Scan, name: []u16, attributes: u3
 		return store_visit_collection_file(scan, name, length);
 	}
 
+
+	if scan.validate_files {
+		return store_check_inventory_file(scan.parent, scan.identity, name, length, scan.delete_preserved);
+	}
+
+
 	return true;
+}
+
+store_scan_preserved_directory :: (scan: *Store_Usage_Scan, name: []u16, level: type_of(Store_Usage_Scan.level)) -> bool {
+	access: u32;
+	if scan.delete_preserved {
+		access = STORE_DELETE;
+	}
+	use_disposition := scan.delete_preserved && level != .QUARANTINE;
+	failure, directory, identity := store_open_named_directory(scan.parent, scan.identity, name, STORE_FILE_OPEN, access);
+	if failure != .NONE {
+		return false;
+	}
+
+
+	defer CloseHandle(directory);
+
+	if !store_private_acl(directory, false) {
+		return false;
+	}
+
+
+	parent := scan.parent;
+	parent_identity := scan.identity;
+	previous_level := scan.level;
+	collection := scan.collection;
+	scan.parent = directory;
+	scan.identity = identity;
+	scan.level = level;
+	scan.collection = null;
+	ok := store_visit_usage_entries(directory, scan);
+	scan.parent = parent;
+	scan.identity = parent_identity;
+	scan.level = previous_level;
+	scan.collection = collection;
+	if !ok || !use_disposition {
+		return ok;
+	}
+
+
+	delete_directory: BOOL = 1;
+	return !!SetFileInformationByHandle(directory, .FileDispositionInfo, *delete_directory, size_of(BOOL));
+}
+
+store_delete_quarantine_epochs :: (root: *Store_Windows_Root, epochs: []u64, limits: Store_Limits) -> (complete: bool, attempted: bool) {
+	if !root.lock || root.pending.proposal.count || !epochs.count || epochs.count.(u64) > limits.elements {
+		return false, false;
+	}
+
+	previous: u64;
+	for epochs {
+		if it <= previous {
+			return false, false;
+		}
+		previous = it;
+	}
+
+	quarantine_name := u16.[#char "q", #char "u", #char "a", #char "r", #char "a", #char "n", #char "t", #char "i", #char "n", #char "e"];
+	failure, quarantine, identity := store_open_named_directory(root.directory, root.identity, quarantine_name, STORE_FILE_OPEN);
+	if failure != .NONE {
+		return false, false;
+	}
+
+	defer CloseHandle(quarantine);
+	if !store_private_acl(quarantine, false) {
+		return false, false;
+	}
+
+	for deleting: bool.[false, true] {
+		scan := Store_Usage_Scan.{limits = limits, parent = quarantine, identity = identity, validate_files = true, delete_preserved = deleting};
+		for epoch: epochs {
+			name: [16]u16;
+			store_write_staging_hex(name.data, epoch);
+			if !store_scan_preserved_directory(*scan, name, .PRESERVED) {
+				return false, deleting;
+			}
+		}
+	}
+
+	return true, true;
 }
 
 Store_Collection_Scan :: struct {
@@ -544,12 +708,25 @@ store_visit_collection_file :: (scan: *Store_Usage_Scan, name: []u16, length: s6
 		eligible = epoch < collection.writer_epoch;
 	}
 
-	access: u32 = FILE_GENERIC_READ | STORE_SYNCHRONIZE;
-	if eligible && collection.sweep {
-		access |= STORE_DELETE;
+	delete_entry := eligible && collection.sweep;
+	if !store_check_inventory_file(scan.parent, scan.identity, name, length, delete_entry) {
+		return false;
 	}
 
-	status, file := store_open_relative_file(scan.parent, name, access, STORE_FILE_OPEN);
+
+	if delete_entry {
+		collection.removed += 1;
+	}
+
+	return true;
+}
+
+store_check_inventory_file :: (parent: HANDLE, parent_identity: Store_File_Identity, name: []u16, length: s64, delete_entry: bool) -> bool {
+	access: u32 = FILE_GENERIC_READ | STORE_SYNCHRONIZE;
+	if delete_entry {
+		access |= STORE_DELETE;
+	}
+	status, file := store_open_relative_file(parent, name, access, STORE_FILE_OPEN);
 	if status < 0 {
 		return false;
 	}
@@ -558,19 +735,16 @@ store_visit_collection_file :: (scan: *Store_Usage_Scan, name: []u16, length: s6
 	defer CloseHandle(file);
 	identity_ok, identity := store_open_file_identity(file);
 	size_failure, size := store_open_file_size(file);
-	if !identity_ok || identity.volume_serial != scan.identity.volume_serial || size_failure != .NONE || size != length || !store_private_acl(file, false) {
+	if !identity_ok || identity.volume_serial != parent_identity.volume_serial || size_failure != .NONE || size != length || !store_private_acl(file, false) {
 		return false;
 	}
 
 
-	if eligible && collection.sweep {
+	if delete_entry {
 		delete_file: BOOL = 1;
 		if !SetFileInformationByHandle(file, .FileDispositionInfo, *delete_file, size_of(BOOL)) {
 			return false;
 		}
-
-
-		collection.removed += 1;
 	}
 
 	return true;
@@ -925,39 +1099,9 @@ store_read_owned_record :: (
 	limits: Store_Wire_Limits,
 	allocator: Allocator
 ) -> (failure: Store_Read_Failure, head: Store_Windows_Head) {
-	if !root.lock {
-		return .UNSAFE_FILE, {};
-	}
-
-
-	root_failure, identity := store_check_open_root(root.directory);
-	if root_failure != .NONE || !store_same_file(identity, root.identity) {
-		return .UNSAFE_FILE, {};
-	}
-
-
-	status, file := store_open_relative_file(root.directory, name, FILE_GENERIC_READ | STORE_SYNCHRONIZE, STORE_FILE_OPEN, FILE_SHARE_READ);
-	if status < 0 {
-		if status.(u32, no_check) == STORE_STATUS_OBJECT_NAME_NOT_FOUND {
-			return .NOT_FOUND, {};
-		}
-
-
-		return .IO_ERROR, {};
-	}
-
-
-	defer CloseHandle(file);
-
-	identity_ok, head_identity := store_open_file_identity(file);
-	if !identity_ok || head_identity.volume_serial != identity.volume_serial || !store_private_acl(file, false) {
-		return .UNSAFE_FILE, {};
-	}
-
-
-	read_failure, bytes := store_read_open_file(file, min(min(limits.file_bytes, limits.manifest_bytes), limits.transaction_bytes), allocator);
-	if read_failure != .NONE {
-		return read_failure, {};
+	failure, bytes, identity := store_read_owned_bytes(root, name, limits, allocator);
+	if failure != .NONE {
+		return failure, {};
 	}
 
 
@@ -970,7 +1114,52 @@ store_read_owned_record :: (
 	}
 
 
-	return .NONE, {bytes, decoded, head_identity};
+	return .NONE, {bytes, decoded, identity};
+}
+
+store_read_owned_bytes :: (
+	root: *Store_Windows_Root,
+	name: []u16,
+	limits: Store_Wire_Limits,
+	allocator: Allocator
+) -> (failure: Store_Read_Failure, bytes: []u8, identity: Store_File_Identity) {
+	if !root.lock {
+		return .UNSAFE_FILE, {}, {};
+	}
+
+
+	root_failure, identity := store_check_open_root(root.directory);
+	if root_failure != .NONE || !store_same_file(identity, root.identity) {
+		return .UNSAFE_FILE, {}, {};
+	}
+
+
+	status, file := store_open_relative_file(root.directory, name, FILE_GENERIC_READ | STORE_SYNCHRONIZE, STORE_FILE_OPEN, FILE_SHARE_READ);
+	if status < 0 {
+		if status.(u32, no_check) == STORE_STATUS_OBJECT_NAME_NOT_FOUND {
+			return .NOT_FOUND, {}, {};
+		}
+
+
+		return .IO_ERROR, {}, {};
+	}
+
+
+	defer CloseHandle(file);
+
+	identity_ok, head_identity := store_open_file_identity(file);
+	if !identity_ok || head_identity.volume_serial != identity.volume_serial || !store_private_acl(file, false) {
+		return .UNSAFE_FILE, {}, {};
+	}
+
+
+	read_failure, bytes := store_read_open_file(file, min(min(limits.file_bytes, limits.manifest_bytes), limits.transaction_bytes), allocator);
+	if read_failure != .NONE {
+		return read_failure, {}, {};
+	}
+
+
+	return .NONE, bytes, head_identity;
 }
 
 store_read_owned_head :: (
@@ -2753,7 +2942,8 @@ store_bootstrap_windows :: (
 	writer_epoch: u64,
 	limits: Store_Limits,
 	authorised: bool,
-	allocator: Allocator = context.allocator
+	allocator: Allocator = context.allocator,
+	allow_quarantine := false
 ) -> Store_Bootstrap_Outcome {
 	if !authorised {
 		return .NOT_AUTHORISED;
@@ -2767,7 +2957,7 @@ store_bootstrap_windows :: (
 
 
 	defer store_free_bootstrap(*records, allocator);
-	if !store_root_accepts_bootstrap(root) {
+	if !store_root_accepts_bootstrap(root, allow_quarantine) {
 		return .NOT_EMPTY;
 	}
 
@@ -3083,17 +3273,6 @@ store_open_directory :: (
 	create: bool,
 	shard: u8 = 0
 ) -> (failure: Store_Lock_Failure, directory: HANDLE, identity: Store_File_Identity) {
-	parent_failure, parent_identity := store_check_open_root(parent);
-	if parent_failure != .NONE {
-		return parent_failure, INVALID_HANDLE_VALUE, {};
-	}
-
-
-	if !store_same_file(parent_identity, expected_parent) {
-		return .UNSAFE_FILE, INVALID_HANDLE_VALUE, {};
-	}
-
-
 	staging := u16.[#char "s", #char "t", #char "a", #char "g", #char "i", #char "n", #char "g"];
 	blobs := u16.[#char "b", #char "l", #char "o", #char "b", #char "s"];
 	digits :: "0123456789ABCDEF";
@@ -3109,10 +3288,32 @@ store_open_directory :: (
 
 
 	disposition := (ifx create then STORE_FILE_OPEN_IF else STORE_FILE_OPEN).(u32);
+	failure, directory, identity := store_open_named_directory(parent, expected_parent, filename, disposition);
+	return failure, directory, identity;
+}
+
+store_open_named_directory :: (
+	parent: HANDLE,
+	expected_parent: Store_File_Identity,
+	filename: []u16,
+	disposition: u32,
+	extra_access: u32 = 0
+) -> (failure: Store_Lock_Failure, directory: HANDLE, identity: Store_File_Identity) {
+	parent_failure, parent_identity := store_check_open_root(parent);
+	if parent_failure != .NONE {
+		return parent_failure, INVALID_HANDLE_VALUE, {};
+	}
+
+
+	if !store_same_file(parent_identity, expected_parent) {
+		return .UNSAFE_FILE, INVALID_HANDLE_VALUE, {};
+	}
+
+
 	status, directory := store_open_relative_file(
 		parent,
 		filename,
-		FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE | STORE_SYNCHRONIZE,
+		FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE | STORE_SYNCHRONIZE | extra_access,
 		disposition,
 		FILE_SHARE_READ | FILE_SHARE_WRITE,
 		STORE_FILE_DIRECTORY_FILE
@@ -3130,6 +3331,84 @@ store_open_directory :: (
 
 
 	return .NONE, directory, identity;
+}
+
+store_quarantine_windows_layout :: (root: *Store_Windows_Root, epoch: u64, head_identity: Store_File_Identity) -> (complete: bool, moved: bool) {
+	quarantine_name := u16.[#char "q", #char "u", #char "a", #char "r", #char "a", #char "n", #char "t", #char "i", #char "n", #char "e"];
+	failure, quarantine, identity := store_open_named_directory(root.directory, root.identity, quarantine_name, STORE_FILE_OPEN_IF);
+	if failure != .NONE {
+		return false, false;
+	}
+
+
+	defer CloseHandle(quarantine);
+	if !store_private_acl(quarantine, false) {
+		return false, false;
+	}
+
+
+	epoch_name: [16]u16;
+	store_write_staging_hex(epoch_name.data, epoch);
+	destination_failure, destination, _ := store_open_named_directory(quarantine, identity, epoch_name, STORE_FILE_CREATE);
+	if destination_failure != .NONE {
+		return false, false;
+	}
+
+
+	defer CloseHandle(destination);
+	if !store_private_acl(destination, false) {
+		return false, true;
+	}
+
+
+	head := u16.[#char "h", #char "e", #char "a", #char "d", #char ".", #char "t", #char "x", #char "t"];
+	descriptor := u16.[#char "d", #char "e", #char "s", #char "c", #char "r", #char "i", #char "p", #char "t", #char "o", #char "r", #char ".", #char "t", #char "x", #char "t"];
+	blobs := u16.[#char "b", #char "l", #char "o", #char "b", #char "s"];
+	staging := u16.[#char "s", #char "t", #char "a", #char "g", #char "i", #char "n", #char "g"];
+	entries: [4][]u16 = [head, descriptor, blobs, staging];
+	for name: entries {
+		directory := it_index >= 2;
+		kind := (ifx directory then STORE_FILE_DIRECTORY_FILE else STORE_FILE_NON_DIRECTORY_FILE).(u32);
+		status, file := store_open_relative_file(root.directory, name, FILE_GENERIC_READ | STORE_SYNCHRONIZE | STORE_DELETE, STORE_FILE_OPEN, 0, kind);
+		if status.(u32, no_check) == STORE_STATUS_OBJECT_NAME_NOT_FOUND {
+			if it_index == 0 && head_identity.volume_serial {
+				return false, true;
+			}
+			continue;
+		}
+		if status < 0 {
+			return false, true;
+		}
+
+
+		defer CloseHandle(file);
+		ok, identity := store_open_file_identity(file);
+		if !ok || identity.volume_serial != root.identity.volume_serial || !store_private_acl(file, false) {
+			return false, true;
+		}
+		if it_index == 0 && !store_same_file(identity, head_identity) {
+			return false, true;
+		}
+		if directory {
+			if store_check_open_root(file) != .NONE {
+				return false, true;
+			}
+		} else if store_open_file_size(file) != .NONE {
+			return false, true;
+		}
+
+
+		rename: Store_Native_Blob_Rename;
+		rename.root = destination;
+		rename.name_bytes = xx (name.count * size_of(u16));
+		memcpy(rename.name.data, name.data, rename.name_bytes);
+		io_status: Store_Native_IO_Status;
+		if NtSetInformationFile(file, *io_status, *rename, size_of(Store_Native_Blob_Rename), STORE_FILE_RENAME_INFORMATION) < 0 {
+			return false, true;
+		}
+	}
+
+	return true, true;
 }
 
 store_open_relative_file :: (

@@ -260,11 +260,94 @@ operator == :: Service.operator ==;
 		configuration.policy.limits.files = -1;
 		issuer.next = 21;
 		test_store_clear_recovery(configuration, *issuer, units, *store_binding, *binding);
+		issuer.next = 22;
+		test_store_reinitialise(root_name, configuration, *issuer, units, *store_binding);
 
 		assert(!!DeleteFileA(tprint("%/acl-false/head.txt\0", root_name).data));
 		assert(!!DeleteFileA(tprint("%/acl-false/descriptor.txt\0", root_name).data));
 		assert(delete_directory(tprint("%/acl-false/staging", root_name)));
 		assert(delete_directory(tprint("%/acl-false/blobs", root_name)));
+		assert(delete_directory(tprint("%/acl-false/quarantine", root_name)));
+	}
+
+	verify_fixture_reinitialise :: (request: *Service.Store_Maintenance_Request, data: *void) -> bool {
+		return request.action == .REINITIALISE && Service.bytes_equal(request.host_confirmation, xx "preserve this damage");
+	}
+
+	verify_fixture_quarantine_deletion :: (request: *Service.Store_Maintenance_Request, data: *void) -> bool {
+		return request.action == .DELETE_QUARANTINE && Service.bytes_equal(request.host_confirmation, xx "remove only these epochs");
+	}
+
+	test_store_reinitialise :: (
+		root_name: string,
+		configuration: Service.Store_Policy_Registration,
+		issuer: *Writer_Epoch_Fixture,
+		units: []u16,
+		binding: *Service.Store_Record_Binding
+	) {
+		head := tprint("%/acl-false/head.txt\0", root_name);
+		write_store_fixture(head, "first damaged head", CREATE_ALWAYS);
+		request := Service.Store_Maintenance_Request.{version = Service.STORE_MAINTENANCE_SCHEMA, store_namespace = binding.store_namespace};
+		first := Service.maintain_store(configuration, 7, *request);
+		assert(first.state == .NO_CHANGE && first.damage_fingerprint.count && !first.commit.count);
+		defer assert(Service.free_store_maintenance(*first));
+
+		damage :: "different damaged head";
+		write_store_fixture(head, damage, CREATE_ALWAYS);
+		calls := issuer.calls;
+		request.action = .REINITIALISE;
+		request.damage_fingerprint = first.damage_fingerprint;
+		request.host_confirmation = xx "preserve this damage";
+		stale := Service.maintain_store(configuration, 7, *request, verify_fixture_reinitialise);
+		assert(stale.state == .REJECTED && issuer.calls == calls);
+
+		request.action = .INSPECT;
+		request.damage_fingerprint = {};
+		current := Service.maintain_store(configuration, 7, *request);
+		assert(current.state == .NO_CHANGE && !Service.bytes_equal(first.damage_fingerprint, current.damage_fingerprint));
+		defer assert(Service.free_store_maintenance(*current));
+
+		request.action = .REINITIALISE;
+		request.damage_fingerprint = current.damage_fingerprint;
+		repaired := Service.maintain_store(configuration, 7, *request, verify_fixture_reinitialise);
+		assert(repaired.state == .COMMITTED && repaired.quarantine_epoch == 22 && issuer.calls == calls + 1);
+		defer assert(Service.free_store_maintenance(*repaired));
+
+		preserved := tprint("%/acl-false/quarantine/0000000000000016/head.txt\0", root_name);
+		file := CreateFileA(preserved.data, FILE_GENERIC_READ, FILE_SHARE_READ, null, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL);
+		assert(file != INVALID_HANDLE_VALUE);
+		failure, original := Service.test_store_read_open_file(file, 1024, context.allocator);
+		CloseHandle(file);
+		assert(failure == .NONE && Service.bytes_equal(original, xx damage));
+		free(original.data);
+
+		root: Service.Store_Windows_Root;
+		assert(Service.test_store_admit_windows_root(units, *root) == .NONE);
+		defer assert(Service.test_store_close_windows_root(*root));
+		read_failure, manifest := Service.test_store_read_committed_manifest(*root, binding, {});
+		assert(read_failure == .NONE && !manifest.values[12].number && manifest.values[9].number == 22);
+		Service.free_store_wire_decoded(*manifest);
+		measured, usage := Service.test_store_measure_usage(*root, {});
+		assert(measured && usage.files > 4);
+		assert(Service.test_store_close_windows_root(*root));
+		unselected := tprint("%/acl-false/quarantine/0000000000000015\0", root_name);
+		assert(!!CreateDirectoryA(unselected.data, null));
+		issuer.next = 23;
+		request.action = .DELETE_QUARANTINE;
+		request.expected_commit = repaired.commit;
+		request.damage_fingerprint = {};
+		request.host_confirmation = xx "remove only these epochs";
+		request.quarantine_epochs = u64.[22, 22];
+		duplicate := Service.maintain_store(configuration, 7, *request, verify_fixture_quarantine_deletion);
+		assert(duplicate.state == .REJECTED && GetFileAttributesA(preserved.data) != 0xFFFFFFFF);
+		request.quarantine_epochs = u64.[22, 24];
+		missing := Service.maintain_store(configuration, 7, *request, verify_fixture_quarantine_deletion);
+		assert(missing.state == .REJECTED && GetFileAttributesA(preserved.data) != 0xFFFFFFFF);
+		issuer.next = 24;
+		request.quarantine_epochs = u64.[22];
+		deleted := Service.maintain_store(configuration, 7, *request, verify_fixture_quarantine_deletion);
+		assert(deleted.state == .COMMITTED && deleted.cleanup_complete);
+		assert(GetFileAttributesA(preserved.data) == 0xFFFFFFFF && GetFileAttributesA(unselected.data) != 0xFFFFFFFF);
 	}
 
 	verify_fixture_maintenance :: (request: *Service.Store_Maintenance_Request, data: *void) -> bool {

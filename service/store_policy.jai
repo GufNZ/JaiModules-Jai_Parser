@@ -137,7 +137,9 @@ Store_Maintenance_Request :: struct {
 Store_Maintenance_Result :: struct {
 	state:				Store_Maintenance_State;
 	commit:				[]u8;
+	damage_fingerprint:	[]u8;
 	cleanup_complete:	bool;
+	quarantine_epoch:	u64;
 	diagnostics:		Store_Diagnostics;
 	pending_owner:		*void;
 	allocator:			Allocator;
@@ -173,7 +175,9 @@ free_store_maintenance :: (result: *Store_Maintenance_Result) -> bool {
 		return false;
 	}
 
+
 	free(result.commit.data,, result.allocator);
+	free(result.damage_fingerprint.data,, result.allocator);
 	result.* = {};
 	return true;
 }

@@ -5,6 +5,7 @@ Windows_Maintenance_Owner :: struct {
 	binding:		Store_Record_Binding;
 	limits:			Store_Limits;
 	clean_epoch:	u64;
+	reinitialising:	bool;
 	allocator:		Allocator;
 }
 
@@ -30,8 +31,9 @@ maintain_windows_store :: (
 	if (
 		!request || !policy.enabled || request.version != STORE_MAINTENANCE_SCHEMA
 		|| !bytes_equal(request.store_namespace, policy.store_namespace)
-		|| request.quarantine_epochs.count || request.damage_fingerprint.count
-		|| request.action > .CLEAR_ALL
+		|| request.action > .DELETE_QUARANTINE
+		|| (!!request.quarantine_epochs.count != (request.action == .DELETE_QUARANTINE))
+		|| (request.damage_fingerprint.count && request.action != .REINITIALISE)
 	) {
 		return rejected;
 	}
@@ -84,8 +86,18 @@ maintain_windows_store :: (
 	}
 
 
+	if request.action == .REINITIALISE {
+		result := reinitialise_windows_store(owner, configuration, request, verify, verification_data, available);
+		retained = !!result.pending_owner;
+		return result;
+	}
+
+
 	head_failure, head := store_read_owned_head(*owner.root, *owner.binding, available, allocator);
 	if head_failure != .NONE {
+		if request.action == .INSPECT {
+			return inspect_windows_store_damage(owner, available);
+		}
 		return rejected;
 	}
 
@@ -99,6 +111,10 @@ maintain_windows_store :: (
 
 	manifest_failure, manifest := store_read_manifest_for_head(*owner.root, head.record.values, *owner.binding, available, allocator);
 	if manifest_failure != .NONE {
+		if request.action == .INSPECT {
+			store_free_windows_head(*head, allocator);
+			return inspect_windows_store_damage(owner, available);
+		}
 		return rejected;
 	}
 
@@ -109,6 +125,11 @@ maintain_windows_store :: (
 		!store_reserve_decoded_bytes(*available, *manifest)
 		|| store_check_manifest_graph(*owner.root, manifest.values, *owner.binding, available, allocator) != .NONE
 	) {
+		if request.action == .INSPECT {
+			free_store_wire_decoded(*manifest);
+			store_free_windows_head(*head, allocator);
+			return inspect_windows_store_damage(owner, available);
+		}
 		return rejected;
 	}
 
@@ -130,6 +151,19 @@ maintain_windows_store :: (
 	}
 
 
+	if request.action == .DELETE_QUARANTINE {
+		if request.quarantine_epochs.count.(u64) > limits.elements {
+			return rejected;
+		}
+		previous: u64;
+		for request.quarantine_epochs {
+			if it <= previous {
+				return rejected;
+			}
+			previous = it;
+		}
+	}
+
 	floor := manifest.values[9].number;
 	epoch := configuration.reserve_writer_epoch(floor, configuration.epoch_data);
 	if epoch <= floor {
@@ -138,6 +172,16 @@ maintain_windows_store :: (
 
 
 	owner.clean_epoch = epoch;
+	if request.action == .DELETE_QUARANTINE {
+		complete, attempted := store_delete_quarantine_epochs(*owner.root, request.quarantine_epochs, limits);
+		if !complete {
+			return {
+				state = ifx attempted then .PARTIAL else .REJECTED,
+				diagnostics = store_diagnostics(.CLEANUP_INCOMPLETE),
+			};
+		}
+		return {state = .COMMITTED, cleanup_complete = true};
+	}
 
 	mergable, merge := store_plan_clear(owner, request, manifest.values, epoch, *available, allocator);
 	if !mergable {
@@ -196,6 +240,171 @@ maintain_windows_store :: (
 	free_store_intent_successor(*proposal);
 	store_free_windows_head(*head, allocator);
 	return finish_windows_maintenance(owner, commit);
+}
+
+inspect_windows_store_damage :: (owner: *Windows_Maintenance_Owner, limits: Store_Wire_Limits) -> Store_Maintenance_Result {
+	ok, fingerprint, _ := store_damage_fingerprint(owner, limits);
+	return {
+		state = ifx ok then .NO_CHANGE else .REJECTED,
+		damage_fingerprint = fingerprint,
+		diagnostics = store_diagnostics(.UNAVAILABLE),
+		allocator = owner.allocator,
+	};
+}
+
+store_damage_fingerprint :: (
+	owner: *Windows_Maintenance_Owner,
+	limits: Store_Wire_Limits
+) -> (ok: bool, fingerprint: []u8, identity: Store_File_Identity) {
+	name := u16.[#char "h", #char "e", #char "a", #char "d", #char ".", #char "t", #char "x", #char "t"];
+	failure, bytes, identity := store_read_owned_bytes(*owner.root, name, limits, owner.allocator);
+	if failure != .NONE && failure != .NOT_FOUND {
+		return false, {}, {};
+	}
+
+
+	defer free(bytes.data,, owner.allocator);
+	marker := ifx failure == .NOT_FOUND then "MISSING" else "PRESENT";
+	bound := limits.transaction_bytes - bytes.count.(u64);
+	if bytes.count.(u64) > bound || owner.binding.store_namespace.count.(u64) + 128 > bound - bytes.count.(u64) {
+		return false, {}, {};
+	}
+
+
+	if failure == .NOT_FOUND {
+		ok, fingerprint := try_output_key(owner.allocator, "store-damage", owner.binding.store_namespace, xx marker);
+		return ok, fingerprint, identity;
+	}
+
+	ok, fingerprint := try_output_key(owner.allocator, "store-damage", owner.binding.store_namespace, xx marker, bytes);
+	return ok, fingerprint, identity;
+}
+
+reinitialise_windows_store :: (
+	owner: *Windows_Maintenance_Owner,
+	configuration: Store_Policy_Registration,
+	request: *Store_Maintenance_Request,
+	verify: Store_Maintenance_Verifier,
+	verification_data: *void,
+	limits: Store_Wire_Limits
+) -> Store_Maintenance_Result {
+	rejected := Store_Maintenance_Result.{diagnostics = store_diagnostics(.UNAVAILABLE)};
+	if (
+		!verify || !configuration.reserve_writer_epoch || !request.host_confirmation.count
+		|| request.host_confirmation.count.(u64) > limits.value_bytes
+		|| (!request.expected_commit.count == !request.damage_fingerprint.count)
+	) {
+		return rejected;
+	}
+
+
+	allocator := owner.allocator;
+	observed, fingerprint, head_identity := store_damage_fingerprint(owner, limits);
+	if !observed {
+		return rejected;
+	}
+
+
+	defer free(fingerprint.data,, allocator);
+	if request.damage_fingerprint.count && !bytes_equal(fingerprint, request.damage_fingerprint) {
+		return rejected;
+	}
+
+
+	floor: u64;
+	valid, manifest := store_read_committed_manifest(*owner.root, *owner.binding, limits, allocator);
+	if valid == .NONE {
+		current := request.expected_commit.count && bytes_equal(request.expected_commit, manifest.values[7].bytes);
+		floor = manifest.values[9].number;
+		free_store_wire_decoded(*manifest);
+		if !current {
+			return rejected;
+		}
+	} else {
+		if !request.damage_fingerprint.count {
+			return rejected;
+		}
+
+
+		head_failure, head := store_read_owned_head(*owner.root, *owner.binding, limits, allocator);
+		if head_failure == .NONE {
+			floor = stored_commit_epoch(head.record.values[2].bytes, owner.binding.store_namespace);
+			store_free_windows_head(*head, allocator);
+		}
+	}
+
+	measured, usage := store_measure_usage(*owner.root, owner.limits, allow_incomplete = true, validate_files = true);
+	if !measured || !verify(request, verification_data) {
+		return rejected;
+	}
+
+
+	epoch := configuration.reserve_writer_epoch(floor, configuration.epoch_data);
+	if epoch <= floor {
+		return rejected;
+	}
+
+
+	bootstrap_limits := owner.limits;
+	bootstrap_limits.wire = limits;
+	bootstrap_limits.files -= usage.files;
+	bootstrap_limits.disk_bytes -= usage.bytes;
+	prepared, records := store_encode_bootstrap(*owner.binding, epoch, bootstrap_limits, allocator);
+	if !prepared {
+		return {diagnostics = store_diagnostics(.PRESSURE)};
+	}
+
+
+	store_free_bootstrap(*records, allocator);
+	current, current_fingerprint, current_identity := store_damage_fingerprint(owner, limits);
+	if !current {
+		return rejected;
+	}
+
+
+	same := bytes_equal(fingerprint, current_fingerprint) && store_same_file(head_identity, current_identity);
+	free(current_fingerprint.data,, allocator);
+	if !same {
+		return rejected;
+	}
+
+
+	epoch_material := epoch_bytes_le(epoch);
+	nonce := epoch_bytes_le(1);
+	commit_ok, commit := try_output_key(allocator, "store-commit", owner.binding.store_namespace, epoch_material, nonce);
+	if !commit_ok {
+		return rejected;
+	}
+
+
+	quarantined, moved := store_quarantine_windows_layout(*owner.root, epoch, head_identity);
+	if !quarantined {
+		free(commit.data,, allocator);
+		return {
+			state = ifx moved then .PARTIAL else .REJECTED,
+			quarantine_epoch = ifx moved then epoch else 0,
+			diagnostics = store_diagnostics(.CLEANUP_INCOMPLETE),
+		};
+	}
+
+
+	publication := store_bootstrap_windows(*owner.root, *owner.binding, epoch, bootstrap_limits, true, allocator, allow_quarantine = true);
+	if publication == .UNCERTAIN {
+		owner.reinitialising = true;
+		return {
+			state = .PARTIAL, commit = commit, quarantine_epoch = epoch,
+			diagnostics = store_diagnostics(.PUBLICATION_UNCERTAIN), pending_owner = owner, allocator = allocator
+		};
+	}
+
+
+	if publication != .COMMITTED {
+		free(commit.data,, allocator);
+		return {state = .PARTIAL, quarantine_epoch = epoch, diagnostics = store_diagnostics(.WRITE_FAILED)};
+	}
+
+
+	return {state = .COMMITTED, commit = commit, cleanup_complete = true, quarantine_epoch = epoch, allocator = allocator};
 }
 
 store_plan_clear :: (
@@ -355,11 +564,22 @@ reconcile_windows_maintenance :: (result: *Store_Maintenance_Result) -> bool {
 
 	seen := store_reconcile_pending(*owner.root, *owner.binding, owner.limits.wire, owner.allocator);
 	if seen == .PROPOSAL {
-		result.* = finish_windows_maintenance(owner, result.commit);
+		if owner.reinitialising {
+			result.state = .COMMITTED;
+			result.cleanup_complete = true;
+			result.diagnostics = {};
+			result.pending_owner = null;
+		} else {
+			result.* = finish_windows_maintenance(owner, result.commit);
+		}
 	} else if seen == .PREDECESSOR {
 		allocator := result.allocator;
 		free(result.commit.data,, allocator);
-		result.* = {diagnostics = store_diagnostics(.WRITE_FAILED)};
+		result.* = {
+			state = ifx owner.reinitialising then .PARTIAL else .REJECTED,
+			quarantine_epoch = result.quarantine_epoch,
+			diagnostics = store_diagnostics(.WRITE_FAILED),
+		};
 	} else {
 		return false;
 	}
