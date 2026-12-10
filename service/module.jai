@@ -84,5 +84,6 @@ Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
 #if OS == .WINDOWS {
 	#load "store_windows.jai";
 	#load "store_lane.jai";
+	#load "store_maintenance.jai";
 }
 #load "worker.jai";

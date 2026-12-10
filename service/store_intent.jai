@@ -150,9 +150,34 @@ encode_store_intent_successor :: (
 	limits: Store_Wire_Limits,
 	allocator: Allocator = context.allocator
 ) -> (ok: bool, proposal: Store_Intent_Successor) {
+	if !intent.sequence || !intent.frontier.count {
+		return false, {};
+	}
+
+
+	ok, proposal := encode_store_successor(
+		intent.writer_epoch, intent.sequence, .{type = .KEY, bytes = intent.frontier}, previous,
+		generation, commit_nonce, documents, false, binding, limits, allocator
+	);
+	return ok, proposal;
+}
+
+encode_store_successor :: (
+	writer_epoch: u64,
+	sequence: u64,
+	frontier: Store_Wire_Value,
+	previous: []Store_Wire_Value,
+	generation: u64,
+	commit_nonce: u64,
+	documents: []Store_Intent_Document_Ref,
+	clear_history: bool,
+	binding: *Store_Record_Binding,
+	limits: Store_Wire_Limits,
+	allocator: Allocator
+) -> (ok: bool, proposal: Store_Intent_Successor) {
 	if (
 		previous.count < 14 || previous[12].number > ((previous.count - 14) / 5).(u64)
-		|| !generation || generation == U64_MAX || !commit_nonce || !intent.writer_epoch || !intent.sequence || !intent.frontier.count
+		|| !generation || generation == U64_MAX || !commit_nonce || !writer_epoch
 		|| documents.count.(u64) > limits.elements || documents.count > (S64_MAX - previous.count) / 5
 	) {
 		return false, {};
@@ -163,6 +188,10 @@ encode_store_intent_successor :: (
 	value_limit := min(available.transaction_bytes / size_of(Store_Wire_Value), S64_MAX.(u64));
 	history_start := 13 + 5 * previous[12].number.(s64);
 	history := ([]Store_Wire_Value).{previous.count - history_start, previous.data + history_start};
+	empty_history := Store_Wire_Value.{type = .ARRAY};
+	if clear_history {
+		history = {1, *empty_history};
+	}
 	value_count := 13 + 5 * documents.count + history.count;
 	if value_count.(u64) > value_limit {
 		return false, {};
@@ -170,7 +199,7 @@ encode_store_intent_successor :: (
 
 
 	available.transaction_bytes -= value_count.(u64) * size_of(Store_Wire_Value);
-	epoch := epoch_bytes_le(intent.writer_epoch);
+	epoch := epoch_bytes_le(writer_epoch);
 	nonce := epoch_bytes_le(commit_nonce);
 	commit_ok, commit := try_output_key(allocator, "store-commit", binding.store_namespace, epoch, nonce);
 	if !commit_ok {
@@ -198,9 +227,9 @@ encode_store_intent_successor :: (
 	append_store_intent_fields(*values, {5, previous.data + 2});
 	append_store_intent_values(*values, .{type = .KEY, bytes = commit});
 	append_store_intent_values(*values, .{type = .KEY, bytes = previous[7].bytes});
-	append_store_intent_values(*values, .{type = .UNSIGNED, number = intent.writer_epoch});
-	append_store_intent_values(*values, .{type = .UNSIGNED, number = intent.sequence});
-	append_store_intent_values(*values, .{type = .KEY, bytes = intent.frontier});
+	append_store_intent_values(*values, .{type = .UNSIGNED, number = writer_epoch});
+	append_store_intent_values(*values, .{type = .UNSIGNED, number = sequence});
+	append_store_intent_values(*values, frontier);
 	append_store_intent_values(*values, .{type = .ARRAY, number = documents.count.(u64)});
 	for * documents {
 		append_store_intent_ref_values(*values, .DOCUMENT, *it.key, it.length);

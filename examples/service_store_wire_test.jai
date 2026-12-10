@@ -257,11 +257,60 @@ operator == :: Service.operator ==;
 		assert(Service.bytes_equal(offer.source_bytes, xx "value :: 43;"));
 		test_store_collection(root_name, units, *store_binding, *binding, offer.candidate_key);
 		Service.free_recovery_offer(*offer);
+		configuration.policy.limits.files = -1;
+		issuer.next = 21;
+		test_store_clear_recovery(configuration, *issuer, units, *store_binding, *binding);
 
 		assert(!!DeleteFileA(tprint("%/acl-false/head.txt\0", root_name).data));
 		assert(!!DeleteFileA(tprint("%/acl-false/descriptor.txt\0", root_name).data));
 		assert(delete_directory(tprint("%/acl-false/staging", root_name)));
 		assert(delete_directory(tprint("%/acl-false/blobs", root_name)));
+	}
+
+	verify_fixture_maintenance :: (request: *Service.Store_Maintenance_Request, data: *void) -> bool {
+		return data.(*bool).* && request.action == .CLEAR_RECOVERY && Service.bytes_equal(request.host_confirmation, xx "clear exact recovery");
+	}
+
+	test_store_clear_recovery :: (
+		configuration: Service.Store_Policy_Registration,
+		issuer: *Writer_Epoch_Fixture,
+		units: []u16,
+		binding: *Service.Store_Record_Binding,
+		document: *Service.Document_Binding
+	) {
+		request := Service.Store_Maintenance_Request.{version = Service.STORE_MAINTENANCE_SCHEMA, store_namespace = binding.store_namespace};
+		observed := Service.maintain_store(configuration, 7, *request);
+		assert(observed.state == .NO_CHANGE && observed.commit.count);
+		defer assert(Service.free_store_maintenance(*observed));
+		calls := issuer.calls;
+		allowed := true;
+		request.action = .CLEAR_RECOVERY;
+		request.expected_commit = xx "stale";
+		request.host_confirmation = xx "clear exact recovery";
+		stale := Service.maintain_store(configuration, 7, *request, verify_fixture_maintenance, *allowed);
+		assert(stale.state == .REJECTED && issuer.calls == calls);
+		request.expected_commit = observed.commit;
+		allowed = false;
+		denied := Service.maintain_store(configuration, 7, *request, verify_fixture_maintenance, *allowed);
+		assert(denied.state == .REJECTED && issuer.calls == calls);
+		allowed = true;
+		cleared := Service.maintain_store(configuration, 7, *request, verify_fixture_maintenance, *allowed);
+		assert(cleared.state == .COMMITTED && cleared.cleanup_complete && issuer.calls == calls + 1);
+		defer assert(Service.free_store_maintenance(*cleared));
+
+		root: Service.Store_Windows_Root;
+		assert(Service.test_store_admit_windows_root(units, *root) == .NONE);
+		defer assert(Service.test_store_close_windows_root(*root));
+		assert(Service.test_store_read_recovery(*root, binding, document, {}) == .NOT_FOUND);
+		failure, manifest := Service.test_store_read_committed_manifest(*root, binding, {});
+		assert(failure == .NONE && manifest.values[12].number == 1 && manifest.values[9].number == 21);
+		defer Service.free_store_wire_decoded(*manifest);
+		assert(Service.bytes_equal(manifest.values[7].bytes, cleared.commit));
+		key: Service.Digest_128;
+		memcpy(key.bytes.data, manifest.values[16].bytes.data, key.bytes.count);
+		read_failure, stored := Service.test_store_read_blob_record(*root, key, .DOCUMENT, manifest.values[17].number, {}, binding);
+		assert(read_failure == .NONE && stored.values[8].number == 19 && stored.values[9].number == 1);
+		Service.free_store_wire_decoded(*stored);
 	}
 
 	test_store_collection :: (

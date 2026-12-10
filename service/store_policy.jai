@@ -119,6 +119,65 @@ store_free_recovery :: (recovery: *Store_Owned_Recovery) {
 	free_store_wire_decoded(*recovery.source_context);
 }
 
+STORE_MAINTENANCE_SCHEMA :: "jai-cache-store-admin/1";
+
+Store_Maintenance_Action :: enum u8 { INSPECT; CLEAR_HISTORY; CLEAR_RECOVERY; CLEAR_ALL; REINITIALISE; DELETE_QUARANTINE; }
+Store_Maintenance_State :: enum u8 { REJECTED; NO_CHANGE; COMMITTED; PARTIAL; }
+
+Store_Maintenance_Request :: struct {
+	version:			string;
+	store_namespace:	[]u8;
+	expected_commit:	[]u8;
+	damage_fingerprint:	[]u8;
+	action:				Store_Maintenance_Action;
+	quarantine_epochs:	[]u64;
+	host_confirmation:	[]u8;
+}
+
+Store_Maintenance_Result :: struct {
+	state:				Store_Maintenance_State;
+	commit:				[]u8;
+	cleanup_complete:	bool;
+	diagnostics:		Store_Diagnostics;
+	pending_owner:		*void;
+	allocator:			Allocator;
+}
+
+Store_Maintenance_Verifier :: #type (request: *Store_Maintenance_Request, data: *void) -> bool;
+
+maintain_store :: (
+	configuration: Store_Policy_Registration,
+	policy_version: u32,
+	request: *Store_Maintenance_Request,
+	verify: Store_Maintenance_Verifier = null,
+	verification_data: *void = null,
+	allocator: Allocator = context.allocator
+) -> Store_Maintenance_Result {
+	#if OS == .WINDOWS {
+		return maintain_windows_store(configuration, policy_version, request, verify, verification_data, allocator);
+	} else {
+		return {diagnostics = store_diagnostics(.UNAVAILABLE)};
+	}
+}
+
+reconcile_store_maintenance :: (result: *Store_Maintenance_Result) -> bool {
+	#if OS == .WINDOWS {
+		return reconcile_windows_maintenance(result);
+	} else {
+		return !result.pending_owner;
+	}
+}
+
+free_store_maintenance :: (result: *Store_Maintenance_Result) -> bool {
+	if result.pending_owner {
+		return false;
+	}
+
+	free(result.commit.data,, result.allocator);
+	result.* = {};
+	return true;
+}
+
 Store_Policy_Registry :: struct {
 	resolve:	(policy_key: []u8, data: *void) -> (found: bool, registration: Store_Policy_Registration);
 	data:	*void;

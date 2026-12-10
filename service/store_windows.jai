@@ -2158,7 +2158,24 @@ store_publish_source_proposal :: (
 
 
 	defer free_store_wire_decoded(*manifest);
-	sequence := manifest.values[10].number;
+	return store_install_prepared_head(
+		root, *predecessor, head_text, manifest_text, manifest.blob_key, binding, limits,
+		writer_epoch, manifest.values[10].number, allocator
+	);
+}
+
+store_install_prepared_head :: (
+	root: *Store_Windows_Root,
+	predecessor: *Store_Windows_Head,
+	head_text: string,
+	manifest_text: string,
+	manifest_key: Digest_128,
+	binding: *Store_Record_Binding,
+	limits: Store_Wire_Limits,
+	writer_epoch: u64,
+	sequence: u64,
+	allocator: Allocator
+) -> Store_Source_Publication {
 	staging_failure, staging, _ := store_open_directory(root.directory, root.identity, .STAGING, false);
 	if staging_failure != .NONE {
 		return .IO_ERROR;
@@ -2185,7 +2202,7 @@ store_publish_source_proposal :: (
 	}
 
 
-	if !store_stage_manifest_blob(staging, blobs, identity, writer_epoch, sequence, 1, manifest_text, manifest.blob_key) {
+	if !store_stage_manifest_blob(staging, blobs, identity, writer_epoch, sequence, 1, manifest_text, manifest_key) {
 		return .IO_ERROR;
 	}
 
@@ -2205,7 +2222,7 @@ store_publish_source_proposal :: (
 
 	defer free(evidence.data,, allocator);
 
-	publication := store_publish_head(staging, root.directory, writer_epoch, sequence, 2, staged, *expected);
+	publication := store_publish_head(staging, root.directory, writer_epoch, sequence, 2, staged, *predecessor.identity);
 	if publication == .NONE {
 		return .COMMITTED;
 	}
@@ -2225,6 +2242,7 @@ store_publish_source_proposal :: (
 			return .UNCERTAIN;
 		}
 	}
+
 
 	store_discard_staging(staging, writer_epoch, sequence, 2, staged);
 	return .IO_ERROR;

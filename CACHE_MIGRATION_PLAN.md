@@ -4256,6 +4256,8 @@ Exit: user decision recorded.
 		- [x] Read a current committed recovery candidate under native ownership after host continuity verification; return owned source, context and provenance without installing provider state.
 		- [x] Mark validated disk, recovery and history references, preflight the managed inventory, and collect unmarked blobs and former-epoch staging only after an exact head recheck.
 		- [x] Retry pressure-rejected publication after safe collection; verify source acceptance and previous recovery survive an unrecoverable file-quota denial.
+		- [x] Inspect a valid committed head and support host-confirmed offline clear transactions with exact commit preconditions; verify recovery tombstones leave the acknowledged disk stamp unchanged.
+		- [ ] Qualify damaged-head reinitialisation, quarantine preservation and explicit quarantine removal.
 	- [ ] Service wiring.
 		- [ ] Store policy admission (`SessionOptions.store_policy`) and store status in `DescribeSession`.
 			- [x] Require a versioned opaque selector, reject missing and unrecognised configuration, and admit an explicitly disabled store without filesystem access.
