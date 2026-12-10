@@ -317,13 +317,6 @@ copy_store_root :: (project: Path_Value, override: Path_Value, allocator: Alloca
 }
 
 store_minimum_fits :: (binding: *Store_Record_Binding, limits: Store_Limits, allocator: Allocator) -> Store_Policy_Status {
-	_, descriptor_name := store_wire_names(.DESCRIPTOR);
-	_, manifest_name := store_wire_names(.MANIFEST);
-	if !descriptor_name.count || !manifest_name.count {
-		return .INVALID;
-	}
-
-
 	if limits.files < 4 {
 		return .LIMIT;
 	}
@@ -349,49 +342,14 @@ store_minimum_fits :: (binding: *Store_Record_Binding, limits: Store_Limits, all
 
 	defer free(commit.data,, allocator);
 
-	descriptor := Store_Wire_Value.[
-		{type = .RECORD},
-		{type = .BYTES, bytes = xx STORE_PROFILE},
-		{type = .BYTES, bytes = binding.store_namespace},
-		{type = .KEY, bytes = binding.workspace},
-		{type = .BYTES, bytes = binding.provider_namespace},
-		{type = .UNSIGNED, number = binding.document_policy_version},
-		{type = .ENUM},
-		{type = .BYTES, bytes = xx STORE_TEXT_SCHEMA},
-	];
+	descriptor := store_descriptor_values(binding);
 	source := Store_Wire_Value.[
 		{type = .RECORD},
 		{type = .KEY, bytes = revision},
 		{type = .BYTES}
 	];
-	manifest := Store_Wire_Value.[
-		{type = .RECORD},
-		{type = .BYTES, bytes = binding.store_namespace},
-		{type = .RECORD},
-		{type = .ENUM, number = Store_Wire_Kind.DESCRIPTOR.(u64)},
-		{type = .BYTES, bytes = xx descriptor_name},
-		{type = .KEY, bytes = digest.bytes},
-		{type = .UNSIGNED, number = 1},
-		{type = .KEY, bytes = commit},
-		{type = .NULL},
-		{type = .UNSIGNED, number = 1},
-		{type = .UNSIGNED},
-		{type = .NULL},
-		{type = .ARRAY},
-		{type = .ARRAY},
-	];
-
-	head := Store_Wire_Value.[
-		{type = .RECORD},
-		{type = .BYTES, bytes = binding.store_namespace},
-		{type = .KEY, bytes = commit},
-		{type = .UNSIGNED, number = 1},
-		{type = .RECORD},
-		{type = .ENUM, number = Store_Wire_Kind.MANIFEST.(u64)},
-		{type = .BYTES, bytes = xx manifest_name},
-		{type = .KEY, bytes = digest.bytes},
-		{type = .UNSIGNED, number = 1},
-	];
+	manifest := store_empty_manifest_values(binding, commit, 1, *digest, 1);
+	head := store_head_values(binding, commit, 1, *digest, 1);
 	total: u64;
 	for kind: Store_Wire_Kind.[.DESCRIPTOR, .SOURCE, .MANIFEST, .HEAD] {
 		values: []Store_Wire_Value;

@@ -713,6 +713,30 @@ test_store_records :: () {
 	history := tprint("R 5\n%%%F origin\nE DISK\nF created_unix_seconds\nS -1\n", document_field, source_ref, context_ref);
 	fixture_record_roundtrip(.MANIFEST, tprint("%A 1\n%", manifest_prefix, history), *binding);
 	fixture_record_roundtrip(.MANIFEST, tprint("%A 2\n%%", manifest_prefix, history, history), *binding, false);
+	bootstrap_ok, bootstrap := Service.test_store_encode_bootstrap(*binding, 1, {});
+	assert(bootstrap_ok);
+	defer Service.test_store_free_bootstrap(*bootstrap);
+
+	expected_descriptor := record_fixture(.DESCRIPTOR, descriptor);
+	descriptor_key := Service.digest_128(xx expected_descriptor);
+	expected_descriptor_ref := fixture_ref("descriptor", .DESCRIPTOR, expected_descriptor.count, descriptor_key);
+	expected_manifest := record_fixture(
+		.MANIFEST,
+		tprint("R 9\n%%%F previous_commit\nN\nF writer_epoch\nU 1\nF source_sequence\nU 0\nF accepted_frontier\nN\nF documents\nA 0\nF history\nA 0\n", namespace, expected_descriptor_ref, commit)
+	);
+	manifest_key := Service.digest_128(xx expected_manifest);
+	expected_manifest_ref := fixture_ref("manifest", .MANIFEST, expected_manifest.count, manifest_key);
+	expected_head := record_fixture(.HEAD, tprint("%U 1\n%", head, expected_manifest_ref));
+	assert(bootstrap.descriptor == expected_descriptor && bootstrap.descriptor_key == descriptor_key);
+	assert(bootstrap.manifest == expected_manifest && bootstrap.manifest_key == manifest_key);
+	assert(bootstrap.head == expected_head);
+	disk_bytes := (2 * expected_descriptor.count + expected_manifest.count + expected_head.count).(u64);
+	exact_ok, exact := Service.test_store_encode_bootstrap(*binding, 1, {disk_bytes = disk_bytes, files = 4});
+	assert(exact_ok && exact.head == expected_head);
+	Service.test_store_free_bootstrap(*exact);
+	assert(!Service.test_store_encode_bootstrap(*binding, 1, {disk_bytes = disk_bytes - 1}));
+	assert(!Service.test_store_encode_bootstrap(*binding, 1, {files = 3}));
+	assert(!Service.test_store_encode_bootstrap(*binding, 0, {}));
 	assert(!Service.store_document_order_valid(document, document));
 	assert(Service.store_document_order_valid(xx "a", xx "b"));
 }

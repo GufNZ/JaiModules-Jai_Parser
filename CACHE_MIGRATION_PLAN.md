@@ -4238,6 +4238,7 @@ Exit: user decision recorded.
 		- [x] Resolve the committed manifest from a bounded validated head and reject missing manifests or mismatched commit identities.
 		- [x] Require the committed manifest's descriptor reference to resolve to exact copies in the root and blob tree and match the configured binding.
 		- [x] Prove an owned private Windows root contains only the stable owner lock before permitting initialisation.
+		- [x] Encode the empty descriptor, manifest and initial head with exact linked references and bounded aggregate bootstrap storage.
 	- [ ] Service wiring.
 		- [ ] Store policy admission (`SessionOptions.store_policy`) and store status in `DescribeSession`.
 	- [ ] S1-S8.

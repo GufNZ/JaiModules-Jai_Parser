@@ -66,6 +66,167 @@ STORE_TEXT_SCHEMA :: "jai-cache-store-text/1";
 
 #scope_module
 
+store_descriptor_values :: (binding: *Store_Record_Binding) -> [8]Store_Wire_Value {
+	return Store_Wire_Value.[
+		{type = .RECORD},
+		{type = .BYTES, bytes = xx STORE_PROFILE},
+		{type = .BYTES, bytes = binding.store_namespace},
+		{type = .KEY, bytes = binding.workspace},
+		{type = .BYTES, bytes = binding.provider_namespace},
+		{type = .UNSIGNED, number = binding.document_policy_version},
+		{type = .ENUM},
+		{type = .BYTES, bytes = xx STORE_TEXT_SCHEMA},
+	];
+}
+
+store_empty_manifest_values :: (
+	binding: *Store_Record_Binding,
+	commit: []u8,
+	writer_epoch: u64,
+	key: *Digest_128,
+	length: u64
+) -> [14]Store_Wire_Value {
+	_, schema := store_wire_names(.DESCRIPTOR);
+	return Store_Wire_Value.[
+		{type = .RECORD},
+		{type = .BYTES, bytes = binding.store_namespace},
+		{type = .RECORD},
+		{type = .ENUM, number = Store_Wire_Kind.DESCRIPTOR.(u64)},
+		{type = .BYTES, bytes = xx schema},
+		{type = .KEY, bytes = key.bytes},
+		{type = .UNSIGNED, number = length},
+		{type = .KEY, bytes = commit},
+		{type = .NULL},
+		{type = .UNSIGNED, number = writer_epoch},
+		{type = .UNSIGNED},
+		{type = .NULL},
+		{type = .ARRAY},
+		{type = .ARRAY},
+	];
+}
+
+store_head_values :: (
+	binding: *Store_Record_Binding,
+	commit: []u8,
+	generation: u64,
+	key: *Digest_128,
+	length: u64
+) -> [9]Store_Wire_Value {
+	_, schema := store_wire_names(.MANIFEST);
+	return Store_Wire_Value.[
+		{type = .RECORD},
+		{type = .BYTES, bytes = binding.store_namespace},
+		{type = .KEY, bytes = commit},
+		{type = .UNSIGNED, number = generation},
+		{type = .RECORD},
+		{type = .ENUM, number = Store_Wire_Kind.MANIFEST.(u64)},
+		{type = .BYTES, bytes = xx schema},
+		{type = .KEY, bytes = key.bytes},
+		{type = .UNSIGNED, number = length},
+	];
+}
+
+#if TEST_HOOKS {
+	#scope_export
+	test_store_encode_bootstrap :: store_encode_bootstrap;
+	test_store_free_bootstrap :: store_free_bootstrap;
+	#scope_module
+}
+
+Store_Bootstrap_Records :: struct {
+	descriptor:		string;
+	descriptor_key:	Digest_128;
+	manifest:		string;
+	manifest_key:	Digest_128;
+	head:			string;
+}
+
+store_free_bootstrap :: (records: *Store_Bootstrap_Records, allocator: Allocator = context.allocator) {
+	free(records.descriptor.data,, allocator);
+	free(records.manifest.data,, allocator);
+	free(records.head.data,, allocator);
+	records.* = {};
+}
+
+store_encode_bootstrap :: (
+	binding: *Store_Record_Binding,
+	writer_epoch: u64,
+	limits: Store_Limits,
+	allocator: Allocator = context.allocator
+) -> (ok: bool, records: Store_Bootstrap_Records) {
+	if !writer_epoch || limits.files < 4 || !valid_store_binding(binding) {
+		return false, {};
+	}
+
+
+	epoch := epoch_bytes_le(writer_epoch);
+	nonce := epoch_bytes_le(1);
+	key_ok, commit := try_output_key(allocator, "store-commit", binding.store_namespace, epoch, nonce);
+	if !key_ok {
+		return false, {};
+	}
+
+
+	defer free(commit.data,, allocator);
+
+	wire := limits.wire;
+	if commit.count.(u64) > wire.transaction_bytes {
+		return false, {};
+	}
+
+
+	wire.transaction_bytes -= commit.count.(u64);
+	wire.file_bytes = min(wire.file_bytes, wire.manifest_bytes);
+	records: Store_Bootstrap_Records;
+	defer {
+		if !records.head.count {
+			store_free_bootstrap(*records, allocator);
+		}
+	}
+
+	descriptor := store_descriptor_values(binding);
+	descriptor_ok, descriptor_text, descriptor_key := encode_store_record(.DESCRIPTOR, descriptor, wire, allocator, binding);
+	if !descriptor_ok {
+		return false, {};
+	}
+
+
+	records.descriptor = descriptor_text;
+	records.descriptor_key = descriptor_key;
+	wire.transaction_bytes -= descriptor_text.count.(u64);
+	manifest := store_empty_manifest_values(binding, commit, writer_epoch, *descriptor_key, descriptor_text.count.(u64));
+	manifest_ok, manifest_text, manifest_key := encode_store_record(.MANIFEST, manifest, wire, allocator, binding);
+	if !manifest_ok {
+		return false, {};
+	}
+
+
+	records.manifest = manifest_text;
+	records.manifest_key = manifest_key;
+	wire.transaction_bytes -= manifest_text.count.(u64);
+	head := store_head_values(binding, commit, 1, *manifest_key, manifest_text.count.(u64));
+	head_ok, head_text := encode_store_record(.HEAD, head, wire, allocator, binding);
+	if !head_ok {
+		return false, {};
+	}
+
+
+	sizes := u64.[descriptor_text.count.(u64), descriptor_text.count.(u64), manifest_text.count.(u64), head_text.count.(u64)];
+	remaining := limits.disk_bytes;
+	for sizes {
+		if it > remaining {
+			free(head_text.data,, allocator);
+			return false, {};
+		}
+
+
+		remaining -= it;
+	}
+
+	records.head = head_text;
+	return true, records;
+}
+
 store_key_schema := Store_Wire_Schema.{type = .KEY};
 store_bytes_schema := Store_Wire_Schema.{type = .BYTES};
 store_u64_schema := Store_Wire_Schema.{type = .UNSIGNED};
