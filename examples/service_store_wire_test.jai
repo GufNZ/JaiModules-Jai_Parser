@@ -6,6 +6,59 @@ operator == :: Service.operator ==;
 #if OS == .WINDOWS {
 	#import "Windows";
 
+	test_store_windows_owner_lock :: () {
+		root_name := tprint("%/store-wire-lock-%", get_working_directory(), GetCurrentProcessId());
+		root_path := tprint("%\0", root_name);
+		lock_path := tprint("%/owner.lock\0", root_name);
+		assert(!!CreateDirectoryA(root_path.data, null));
+		defer RemoveDirectoryA(root_path.data);
+		defer DeleteFileA(lock_path.data);
+
+		root := CreateFileA(
+			root_path.data,
+			FILE_GENERIC_READ,
+			FILE_SHARE_READ | FILE_SHARE_WRITE,
+			null,
+			OPEN_EXISTING,
+			FILE_FLAG_BACKUP_SEMANTICS
+		);
+		assert(root != INVALID_HANDLE_VALUE);
+		defer CloseHandle(root);
+
+		first_identity: Service.Store_File_Identity;
+		{
+			failure, lock := Service.test_store_acquire_owner_lock(root);
+			assert(failure == .NONE && lock != INVALID_HANDLE_VALUE);
+			defer CloseHandle(lock);
+
+			identity_ok, identity := Service.test_store_open_file_identity(lock);
+			assert(identity_ok);
+			first_identity = identity;
+			contender_failure, contender := Service.test_store_acquire_owner_lock(root);
+			assert(contender_failure == .CONTENDED && contender == INVALID_HANDLE_VALUE);
+		}
+
+		{
+			failure, reopened := Service.test_store_acquire_owner_lock(root);
+			assert(failure == .NONE && reopened != INVALID_HANDLE_VALUE);
+			defer CloseHandle(reopened);
+
+			identity_ok, identity := Service.test_store_open_file_identity(reopened);
+			assert(identity_ok && Service.test_store_same_file(first_identity, identity));
+		}
+
+		alias_path := tprint("%/owner-alias.lock\0", root_name);
+		if !CreateHardLinkA(alias_path.data, lock_path.data, null) {
+			error := GetLastError();
+			assert(false, "CreateHardLinkA failed for % with Windows error %", lock_path, error);
+		}
+
+		defer DeleteFileA(alias_path.data);
+
+		linked_failure, linked := Service.test_store_acquire_owner_lock(root);
+		assert(linked_failure == .UNSAFE_FILE && linked == INVALID_HANDLE_VALUE);
+	}
+
 	test_store_windows_read :: () {
 		name := tprint("store-wire-read-%.tmp\0", GetCurrentProcessId());
 		handle := CreateFileA(name.data, FILE_GENERIC_READ | FILE_GENERIC_WRITE, 0, null, CREATE_NEW, FILE_ATTRIBUTE_NORMAL);
@@ -114,7 +167,10 @@ main :: () {
 	test_wire_catalogue();
 	test_store_records();
 	test_store_policy();
-	#if OS == .WINDOWS test_store_windows_read();
+	#if OS == .WINDOWS {
+		test_store_windows_read();
+		test_store_windows_owner_lock();
+	}
 	print("Service store wire \e[92mPASS.\e[0m\n");
 }
 
