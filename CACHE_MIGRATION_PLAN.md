@@ -1,3 +1,4 @@
+/^(\t+)([^\t|][^\n]+)  /$1$2\n$1/g
 # Cache Migration Plan
 
 How the current parser becomes the signed-off syntax-first cache service.
