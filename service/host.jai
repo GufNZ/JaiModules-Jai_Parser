@@ -968,6 +968,13 @@ open_host_disk_file :: (path: string) -> (path_ready: bool, file: File, opened: 
 		} else {
 			handle := fopen(native, "rb");
 			if handle {
+				info: stat_t;
+				if fstat(fileno(handle), *info) != 0 || !S_ISREG(info.st_mode) {
+					fclose(handle);
+					return true, .{}, false, true;
+				}
+
+
 				return true, .{handle = handle}, true, true;
 			}
 

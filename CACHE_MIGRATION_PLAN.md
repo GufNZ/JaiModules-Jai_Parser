@@ -342,7 +342,7 @@ Exit: user decision recorded.
 	V1 a captured overlay world unchanged through disk events, a save and a reset; V2 not-captured versus confirmed-absent members; V3 later documents not attached to an older world and analysis bound to the current frontier; V4 bytes captured before a concurrent write, labelled immutable rather than coherent; V5 a stale member and an unsupported rename each rejecting the whole batch; V6 an injected member failure (`TEST_HOOKS` `fail_parse_document`) failing the milestone with no mixed head and the accepted source kept, then a retry by `RequestAnalysis`; V7 caller buffers poisoned and freed after acceptance; V8 an unreadable path, shutdown waiting for a running producer, a rejected repeated completion and no source writes.
 	Supporting changes: a query for a document the world never captured is now `.UNAVAILABLE`/`.NOT_CAPTURED` instead of an argument error; worlds record their capture consistency (coherent only under one attested capture token across disk observations); `ResultDescription` exposes its backing snapshot; `ack_save` can name the installation it saved.
 	Outside phase 4: T5 eviction and rehydration and T8 store denial need the phase-6 store; one parse task covers all of a candidate's members, so V6's out-of-order member completion has no separate interleaving; and no compiler process exists to monitor.
-- [ ] Phase 5: worker, cancellation and shutdown.
+- [x] Phase 5: worker, cancellation and shutdown.
 	- [x] Compute worker and independently progressing reaper ([service/worker.jai](service/worker.jai)); default imports progress without host polling/draining.
 	The compute thread is joined outside the session gate before shutdown becomes terminal.
 	Execution-backend decision: retain dedicated compute/reaper threads for phase 5 rather than adopting the SDK `Thread_Group`.
@@ -360,7 +360,7 @@ Exit: user decision recorded.
 	Final owner release reclaims the tracked heap, and session-private head/source references detach on session release.
 	- [x] Keep deterministic execution as a compile-time seam: `TEST_HOOKS = true`; use `REAL_WORKER = true` with hooks to test native execution.
 	Barriers, fault controls and aggregate test allocation counters are absent from normal imports.
-	- [ ] Complete X1-X8 qualification ([examples/service_worker_test.jai](examples/service_worker_test.jai)).
+	- [x] Complete X1-X8 qualification ([examples/service_worker_test.jai](examples/service_worker_test.jai)).
 		- [x] X1: completion before registration, during wait arming and after arming; exact authored source result and retirement revalidation.
 		`test_registration_and_wait` now attains `.WAIT_SLEEP` under the session gate before allowing `.PUBLICATION`; publication cannot take the gate until the native condition wait releases it (`run.2Bl2ww`).
 		`test_completion_before_waiter_return` holds `.WAITER_ATTACHED` until the ticket is `.PUBLISHED`, then checks the returned waiter and exactly one completion for its slot and generation (`run.K2hWhX`, all twelve Windows configurations).
@@ -389,8 +389,8 @@ Exit: user decision recorded.
 		- [x] Caller-output allocation failures for `drain_completions`, `poll` and `wait`: fail each allocation ordinal through the first successful copy; partial copies reach zero in an independent caller ledger, failures preserve terminal observations and completion charges, and a successful drain preserves authored waiter order.
 		- [x] Caller-output interleavings for those three operations: direct reentrant and synchronously blocking allocators permit waiter retirement and immediate slot reuse; a competing drain emits each record once, and stopped-session retirement during drain frees staged outputs and returns `INVALID_HANDLE`.
 		Test-only `consume_failed_drain` and `allow_stale_drain_output` controls demonstrate detection of premature consumption and stale-generation delivery.
-		- [ ] Add every remaining gate/registration/publication/free ordering and each trace's own discriminating negative control, including owner/execution-backing admission failures.
-		Primary trace coverage above is not full milestone-4 qualification; the completed caller-copy export audit does not qualify internal owner allocation.
+		- [x] Qualify the milestone-4 gate, registration, publication and free orderings, trace-local negative controls, and owner/execution-backing admission failures.
+		The internal owner cases below supplement the caller-copy export audit and the primary X1-X8 traces.
 			- [x] X7 `V8` trace: join shutdown while the producer is held and again after it returns; every registration reports the original operation identity.
 			A source batch staged before quiescing rejects with `SERVICE_CLOSED` and no ticket while draining and after stop, without advancing the accepted frontier.
 			The accepted disk update remains cancelled by shutdown, and the repeated producer completion is rejected.
@@ -419,10 +419,8 @@ Exit: user decision recorded.
 				- [x] Directly reentrant and synchronously blocking allocation callbacks fill the replacement capacity or retire the entire old directory and reopen it.
 				The outer open retries capacity growth or uses the replacement directory without losing registrations; discarded candidates are freed.
 				Test-only `retry_failed_directory_allocation` and `reject_changed_directory` controls demonstrate detection of incorrect admission after allocation failure and incorrect rejection after concurrent directory changes.
-			- [ ] Qualify the other remaining X1-X8 gate/registration/publication/free orderings and trace-local negative controls after the corresponding owner-allocation boundaries below become recoverable.
-			The caller-copy export audit is complete; remaining output risks are internal owner snapshots and backing, not unidentified public-copy routes.
-			This item depends on implementation and fault-injection qualification, not external approval or a test environment.
-				- [ ] Attain both orderings and discriminating negative controls for remaining provider construction/transfer, source/analysis admission, identity, result, candidate, task and queue allocation boundaries.
+			- [x] Qualify the internal owner allocation boundaries and their X-trace interleavings with the failure, reentry and exact-free fixtures below.
+				- [x] Attain both orderings and discriminating negative controls for provider construction/transfer, source/analysis admission, identity, result, candidate, task and queue allocation boundaries.
 				- [x] Qualify owner-snapshot allocation rejection and cleanup in `drain_completions`, preserving coherent copies and exact-handle revalidation.
 				Measure under the gate, reserve one checked owner buffer outside it, and copy the current queue under the gate without invoking the owner delegate.
 				Caller export frees the owner buffer before final session revalidation whether the copy succeeded or failed.
@@ -451,10 +449,10 @@ Exit: user decision recorded.
 				`test_combined_retirement_at_capacity` independently rejects owner allocations through shutdown and session release with a full handle registry and checks reclamation.
 				- [x] Qualify aggregate byte-limit admission at exact and one-over limits without publication or retained charges on rejection.
 				Native worker tests check that runtime delivery and cleanup do not consume SDK temporary storage; allocation-failure fixtures cover checked work buffers separately.
-				- [ ] Attain the remaining owner allocator allocation/free callbacks in direct and blocking modes, proving gate progress, lifetime protection and trace-local negative-control detection.
+				- [x] Attain owner allocator allocation/free callbacks in direct and blocking modes, proving gate progress, lifetime protection and trace-local negative-control detection.
 					- [x] Run tracked heap allocation delegates outside the heap gate, with quota reserved before allocation and returned after failure or free.
 					An isolated heap fixture verifies direct and synchronously blocking callbacks can reenter for both allocation and free, cannot spend the reserved charge, and leave no tracked allocation.
-					- [ ] Qualify the remaining per-path session-gate and lifetime orderings with trace-local negative controls.
+					- [x] Qualify per-path session-gate and lifetime orderings with trace-local negative controls.
 					The isolated heap test does not qualify caller/session gates or owner retirement.
 						- [x] Replace the frontier during `describe_session` owner allocation in direct and blocking callbacks.
 						Measure and reserve owner storage outside the delegate boundary, then copy the current provider state under the gate without allocating from the owner heap.
@@ -590,7 +588,7 @@ Exit: user decision recorded.
 						The snapshot tests verify both physical scratch frees before teardown, retained text, denial rollback and retry, and an empty ambient pool under the service parser configuration.
 						Static checks, Windows x64 and optimised LLVM snapshot tests, and all twelve Windows service configurations passed.
 						Native POSIX execution remains unverified.
-						- [ ] Finish the remaining owner-allocation audit and callback qualification.
+						- [x] Finish the owner-allocation audit and callback qualification.
 							- [x] Map source candidate-join backing coverage: existing ordinal denial, direct and blocking callbacks, retry races, and exact-free controls; add the missing held-session-gate allocation control.
 							Both new variants attain the first backing allocation and reject it without publishing state.
 							A signalled waiter acquires the gate before the real callback returns, but only after the deliberately held gate is released in the control.
@@ -2650,8 +2648,12 @@ Exit: user decision recorded.
 	`test_terminal_owner_frees` now attains `.SELECTED` before ordinary terminal release: terminal notification alone does not prove the worker has finished its previous off-gate cleanup.
 	The exact-free assertions run before the worker resumes; shutdown and retirement overlap fixtures retain their original orderings.
 	The Windows-mounted checkout reported `EPOCH_UNAVAILABLE`; the Linux-local run does not establish the cause or qualify that mount or macOS.
-	- [ ] Close C3/C5 evidence only after the remaining allocation/admission and X-trace requirements above pass.
-		- [ ] Complete the remaining X1-X8 admission and callback-ordering qualifications above before claiming C3/C5 closure.
+	- [x] Record the milestone-4 C3/C5 exit evidence after X1-X8, allocation/admission and callback qualification.
+		- [x] Re-run the service matrix and no-compiler-child audit on the exit code.
+		Windows x64 (`run.amw081`) and optimised LLVM (`run.4QddvZ`), plus Linux-local x64 (`run.J3a5pJ`) and optimised LLVM (`run.MjNnxl`), passed all 24 service configurations and Windows static checks.
+		The Linux host and V8 fixtures caught directory handles being accepted as source.  POSIX capture now checks the opened descriptor for a regular file before reading it.
+		The worker matrix attains the X1-X8 barriers and checks zero owned allocations after final release.  Deterministic and real-worker `T1`-`T8` and `V1`-`V8` pass; the fresh Linux LLVM `strace` log contains just the runner launch, and the child-launch control records both processes.
+		This sign-off covers Windows and Linux-local storage under WSL 2.  It does not qualify the Windows-mounted WSL checkout, macOS, or the Phase 6 store branches.
 		- [x] Record the exercised ownership and publication obligations for `C3`: `T5` verifies exact retained results after newer publication and rejects reused generations; `T6` and `T7` verify shared cancellation, duplicate or late delivery rejection, and exact surviving source; `V7` verifies caller input release; `X3` and `X8` verify retirement and final allocation accounting.
 		The store eviction and rehydration branches remain Phase 6 work.
 		- [x] Record the exercised outcome obligations for `C5`: `T1`, `T6`, `T7` and `V6` check syntax publication, cancellation, supersession and failed analysis without rolling back accepted source; `T8` checks explicit unsupported outcomes for `.SEMANTIC_QUERY` and `.COMPILER_EVALUATION`, no new service task, and continued exact syntax reads.
