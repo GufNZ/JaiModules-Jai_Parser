@@ -7,8 +7,13 @@ Session_Store :: struct {
 	writer_epoch:	u64;
 	nonce:			u64 = 1;
 	initialise:		bool;
+	ready:			bool;
+	verify_continuity: type_of(Store_Policy_Registration.verify_continuity);
+	continuity_data:	*void;
 	sequence:		u64;
 	thread:			Thread;
+	native_gate:		Mutex;
+	readers:			s64;
 	started:		bool;
 	done:			bool;
 	accepting:		bool;
@@ -26,6 +31,7 @@ Store_Intent_Node :: struct {
 
 prepare_session_store :: (session: *Session, configuration: Store_Policy_Registration) -> (ok: bool, error: Operation_Error) {
 	session.store_mode = .DEGRADED;
+	session.store_diagnostic = .UNAVAILABLE;
 	allocator := owner_allocator(session);
 	allocated, storage := try_output_array(allocator, 1, Session_Store);
 	if !allocated {
@@ -81,6 +87,9 @@ prepare_session_store :: (session: *Session, configuration: Store_Policy_Registr
 
 	store.writer_epoch = epoch;
 	store.initialise = layout == .INITIALISATION_REQUIRED;
+	store.ready = layout == .READY;
+	store.verify_continuity = configuration.verify_continuity;
+	store.continuity_data = configuration.continuity_data;
 	configured = true;
 	return true, {};
 }
@@ -98,12 +107,14 @@ start_session_store :: (session: *Session) -> bool {
 	}
 
 
+	init(*store.native_gate);
 	lock(
 		*session.gate,
 		#code {
 			store.started = true;
 			store.accepting = true;
 			session.store_mode = ifx store.initialise then .DEGRADED else .ENABLED;
+			session.store_diagnostic = ifx store.initialise then .INITIALISING else .NONE;
 		}
 	);
 	thread_start(*store.thread);
@@ -120,10 +131,11 @@ destroy_session_store :: (session: *Session) {
 	if store.started {
 		thread_is_done(*store.thread, -1);
 		thread_deinit(*store.thread);
+		destroy(*store.native_gate);
 	}
 
 	closed := store_close_windows_root(*store.root);
-	assert(!store.first && !store.charged_bytes && closed);
+	assert(!store.first && !store.charged_bytes && !store.readers && closed);
 	free(store.binding.store_namespace.data);
 	free(store);
 	session.store = null;
@@ -142,6 +154,7 @@ enqueue_session_store_intent :: (session: *Session, node: *Store_Intent_Node, op
 	) {
 		store.accepting = false;
 		session.store_mode = .DEGRADED;
+		session.store_diagnostic = ifx node then .PRESSURE else .CAPTURE_FAILED;
 		return false;
 	}
 
@@ -235,6 +248,146 @@ free_session_store_intent :: (node: *Store_Intent_Node) {
 	free(node,, allocator);
 }
 
+find_windows_recovery_offer :: (
+	service: *Service,
+	handle: Handle(.SESSION),
+	proof: *Store_Continuity_Proof,
+	document: []u8
+) -> (outcome: Store_Recovery_Outcome, offer: Recovery_Offer) {
+	session := use_call(service, handle);
+	if !validate_session(session, handle) || !proof || !document.count {
+		return .MISS, {};
+	}
+
+
+	store := session.store;
+	if !store || !store.ready || !store.verify_continuity || session.lifecycle != .OPEN {
+		return .MISS, {};
+	}
+
+
+	if (
+		!bytes_equal(proof.workspace, store.binding.workspace)
+		|| !bytes_equal(proof.provider_namespace, store.binding.provider_namespace)
+		|| proof.document_policy_version != store.binding.document_policy_version
+		|| !store_provider_descriptor_equal(proof.provider_descriptor, session.provider.descriptor)
+		|| proof.document_bindings.count.(u64) > store.limits.elements
+	) {
+		return .MISS, {};
+	}
+
+
+	expected: *Document_Binding;
+	previous: []u8;
+	for * proof.document_bindings {
+		if !it.document.count || (previous.count && compare_canonical(previous, it.document) >= 0) {
+			return .MISS, {};
+		}
+		if bytes_equal(it.document, document) {
+			expected = it;
+		}
+		previous = it.document;
+	}
+
+	if !expected || expected.provider_policy_version != proof.document_policy_version {
+		return .MISS, {};
+	}
+
+
+	verified: bool;
+	unlock(*session.gate, #code { verified = store.verify_continuity(proof, store.continuity_data); });
+	if !verified || !validate_session(session, handle) || session.lifecycle != .OPEN {
+		return .MISS, {};
+	}
+
+
+	current := find_document(session.provider, document);
+	if current && (
+		current.binding.absolute_path.encoding != expected.absolute_path.encoding
+		|| !bytes_equal(current.binding.absolute_path.code_units, expected.absolute_path.code_units)
+	) {
+		return .MISS, {};
+	}
+
+
+	if store.readers {
+		return .BUSY, {};
+	}
+
+
+	store.readers += 1;
+	defer {
+		store.readers -= 1;
+		wake_all(*session.changed);
+	}
+
+	allocator := output_allocator();
+	unlock(
+		*session.gate,
+		#code {
+			lock(
+				*store.native_gate,
+				#code {
+					limits := store.limits.wire;
+					limits.transaction_bytes -= limits.transaction_bytes / 2;
+					if store.binding.store_namespace.count.(u64) > limits.transaction_bytes {
+						return .FAULT, {};
+					}
+
+
+					limits.transaction_bytes -= store.binding.store_namespace.count.(u64);
+					failure, recovery := store_read_recovery(*store.root, *store.binding, expected, limits, allocator);
+					if failure == .NOT_FOUND {
+						return .MISS, {};
+					}
+
+
+					if failure != .NONE {
+						return .FAULT, {};
+					}
+
+
+					copied, namespace := try_output_bytes(allocator, store.binding.store_namespace);
+					if !copied {
+						store_free_recovery(*recovery);
+						return .FAULT, {};
+					}
+
+
+					return .OFFERED, .{
+						candidate_key = recovery.candidate.blob_key,
+						store_namespace = namespace,
+						document = recovery.candidate.values[2].bytes,
+						source_revision = recovery.source.values[1].bytes,
+						source_bytes = recovery.source.values[2].bytes,
+						context_identity = recovery.source_context.values[1].bytes,
+						context_descriptor = recovery.source_context.values[2].bytes,
+						provenance = {recovery.candidate.values.count - 14, recovery.candidate.values.data + 13},
+						storage = recovery,
+						allocator = allocator,
+					};
+				}
+			);
+		}
+	);
+	return .FAULT, {};
+}
+
+store_provider_descriptor_equal :: (left: Provider_Adapter_Descriptor, right: Provider_Adapter_Descriptor) -> bool {
+	return (
+		left.adapter_schema == right.adapter_schema
+		&& bytes_equal(left.authority_identity, right.authority_identity)
+		&& left.document_policy_version == right.document_policy_version
+		&& left.path_platform == right.path_platform
+		&& left.case_alias_link_policy.kind == right.case_alias_link_policy.kind
+		&& left.case_alias_link_policy.policy_identity == right.case_alias_link_policy.policy_identity
+		&& left.reappearance_policy == right.reappearance_policy
+		&& left.consistency_capabilities == right.consistency_capabilities
+		&& left.lease_capabilities.kind == right.lease_capabilities.kind
+		&& left.lease_capabilities.lease_schema == right.lease_capabilities.lease_schema
+	);
+}
+
 session_store_job :: (thread: *Thread) -> s64 {
 	session := thread.data.(*Session);
 	store := session.store;
@@ -244,11 +397,14 @@ session_store_job :: (thread: *Thread) -> s64 {
 		lock(
 			*session.gate,
 			#code {
+				store.ready = layout == .READY;
 				if layout == .READY && store.accepting {
 					session.store_mode = .ENABLED;
+					session.store_diagnostic = .NONE;
 				} else if layout != .READY {
 					store.accepting = false;
 					store.write_failed = true;
+					session.store_diagnostic = ifx store.root.pending.proposal.count then .PUBLICATION_UNCERTAIN else .WRITE_FAILED;
 				}
 				wake_all(*session.changed);
 			}
@@ -261,7 +417,7 @@ session_store_job :: (thread: *Thread) -> s64 {
 		lock(
 			*session.gate,
 			#code {
-				while !store.first && (session.lifecycle == .OPEN || session.active_admissions) {
+				while !store.first && (session.lifecycle == .OPEN || session.active_admissions || store.readers) {
 					wait(*session.changed, *session.gate);
 				}
 
@@ -283,11 +439,24 @@ session_store_job :: (thread: *Thread) -> s64 {
 
 
 		outcome := Store_Source_Publication.REJECTED;
+		cleanup_incomplete := false;
 		if !store.write_failed && store.nonce != U64_MAX {
 			store.nonce += 1;
 			work_limits := store.limits;
 			work_limits.transaction_bytes -= work_limits.transaction_bytes / 2;
-			outcome = store_commit_intent(*store.root, *node.intent, store.nonce, *store.binding, work_limits, true);
+			lock(
+				*store.native_gate,
+				#code {
+					outcome = store_commit_intent(*store.root, *node.intent, store.nonce, *store.binding, work_limits, true);
+					if outcome == .PRESSURE {
+						collected, removed := store_collect_windows(*store.root, *store.binding, work_limits, store.writer_epoch);
+						cleanup_incomplete = !collected;
+						if collected && removed {
+							outcome = store_commit_intent(*store.root, *node.intent, store.nonce, *store.binding, work_limits, true);
+						}
+					}
+				}
+			);
 		}
 
 		charge := node.charge;
@@ -296,10 +465,15 @@ session_store_job :: (thread: *Thread) -> s64 {
 			*session.gate,
 			#code {
 				store.charged_bytes -= charge;
-				if outcome != .COMMITTED && outcome != .ALREADY_COMMITTED {
+				if cleanup_incomplete {
+					session.store_cleanup_diagnostic = .CLEANUP_INCOMPLETE;
+				}
+				if !store.write_failed && outcome != .COMMITTED && outcome != .ALREADY_COMMITTED {
 					store.accepting = false;
 					store.write_failed = true;
 					session.store_mode = .DEGRADED;
+					session.store_diagnostic = ifx store.root.pending.proposal.count then .PUBLICATION_UNCERTAIN
+						else ifx outcome == .PRESSURE then .PRESSURE else .WRITE_FAILED;
 				}
 
 				wake_all(*session.changed);

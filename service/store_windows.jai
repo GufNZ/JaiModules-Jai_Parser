@@ -16,6 +16,12 @@
 	test_store_reconcile_pending :: store_reconcile_pending;
 	test_store_read_blob_record :: store_read_blob_record;
 	test_store_read_committed_manifest :: store_read_committed_manifest;
+	test_store_read_recovery :: store_read_recovery;
+	test_store_free_recovery :: store_free_recovery;
+	test_store_mark_committed :: store_mark_committed;
+	test_store_free_marks :: store_free_marks;
+	test_store_blob_marked :: store_blob_marked;
+	test_store_collect_windows :: store_collect_windows;
 	test_store_root_accepts_bootstrap :: store_root_accepts_bootstrap;
 	test_store_bootstrap_windows :: store_bootstrap_windows;
 	test_store_prepare_windows_layout :: store_prepare_windows_layout;
@@ -301,6 +307,7 @@ store_root_accepts_bootstrap :: (root: *Store_Windows_Root) -> bool {
 		}
 	}
 
+
 	return GetLastError() == 18 && seen_lock;
 }
 
@@ -315,15 +322,21 @@ Store_Usage_Scan :: struct {
 	parent:	HANDLE;
 	identity:	Store_File_Identity;
 	level:	enum { ROOT; STAGING; BLOBS; SHARD; };
+	collection:	*Store_Collection_Scan;
+	shard:	u8;
 }
 
-store_measure_usage :: (root: *Store_Windows_Root, limits: Store_Limits) -> (ok: bool, usage: Store_Usage) {
+store_measure_usage :: (
+	root: *Store_Windows_Root,
+	limits: Store_Limits,
+	collection: *Store_Collection_Scan = null
+) -> (ok: bool, usage: Store_Usage) {
 	if !root.lock {
 		return false, {};
 	}
 
 
-	scan := Store_Usage_Scan.{limits = limits};
+	scan := Store_Usage_Scan.{limits = limits, collection = collection};
 	if !store_visit_usage_entries(root.directory, *scan) {
 		return false, {};
 	}
@@ -349,6 +362,7 @@ store_measure_usage :: (root: *Store_Windows_Root, limits: Store_Limits) -> (ok:
 			return false, {};
 		}
 	}
+
 
 	return true, scan.usage;
 }
@@ -396,6 +410,7 @@ store_visit_usage_entries :: (directory: HANDLE, scan: *Store_Usage_Scan) -> boo
 		}
 	}
 
+
 	return GetLastError() == 18;
 }
 
@@ -438,7 +453,7 @@ store_count_usage_entry :: (scan: *Store_Usage_Scan, name: []u16, attributes: u3
 			}
 		}
 
-		failure, child, _ := store_open_directory(scan.parent, scan.identity, .SHARD, false, shard);
+		failure, child, identity := store_open_directory(scan.parent, scan.identity, .SHARD, false, shard);
 		if failure != .NONE {
 			return false;
 		}
@@ -450,11 +465,19 @@ store_count_usage_entry :: (scan: *Store_Usage_Scan, name: []u16, attributes: u3
 		}
 
 
+		parent := scan.parent;
+		parent_identity := scan.identity;
 		scan.level = .SHARD;
+		scan.parent = child;
+		scan.identity = identity;
+		scan.shard = shard;
 		ok := store_visit_usage_entries(child, scan);
 		scan.level = .BLOBS;
+		scan.parent = parent;
+		scan.identity = parent_identity;
 		return ok;
 	}
+
 
 	if directory || length < 0 || scan.usage.files >= scan.limits.files || length.(u64) > scan.limits.disk_bytes - scan.usage.bytes {
 		return false;
@@ -463,7 +486,173 @@ store_count_usage_entry :: (scan: *Store_Usage_Scan, name: []u16, attributes: u3
 
 	scan.usage.files += 1;
 	scan.usage.bytes += length.(u64);
+	if scan.collection && (scan.level == .STAGING || scan.level == .SHARD) {
+		return store_visit_collection_file(scan, name, length);
+	}
+
 	return true;
+}
+
+Store_Collection_Scan :: struct {
+	marks:			*Store_Blob_Marks;
+	writer_epoch:	u64;
+	sweep:			bool;
+	removed:		u64;
+}
+
+store_visit_collection_file :: (scan: *Store_Usage_Scan, name: []u16, length: s64) -> bool {
+	collection := scan.collection;
+	eligible: bool;
+	if scan.level == .SHARD {
+		if name.count != 36 || !store_usage_name_is(.{4, name.data + 32}, ".txt") {
+			return false;
+		}
+
+
+		key: Digest_128;
+		for * key.bytes {
+			ok, byte := store_read_name_hex(.{2, name.data + 2 * it_index});
+			if !ok {
+				return false;
+			}
+			it.* = byte.(u8);
+		}
+
+		if key.bytes[0] != scan.shard {
+			return false;
+		}
+
+
+		eligible = !store_blob_marked(collection.marks, key);
+	} else {
+		if (
+			name.count != 54 || name[16] != #char "-" || name[33] != #char "-"
+			|| !store_usage_name_is(.{4, name.data + 50}, ".tmp")
+		) {
+			return false;
+		}
+
+
+		epoch_ok, epoch := store_read_name_hex(.{16, name.data});
+		sequence_ok, _ := store_read_name_hex(.{16, name.data + 17});
+		ordinal_ok, ordinal := store_read_name_hex(.{16, name.data + 34});
+		if !epoch_ok || !epoch || !sequence_ok || !ordinal_ok || !ordinal {
+			return false;
+		}
+
+
+		eligible = epoch < collection.writer_epoch;
+	}
+
+	access: u32 = FILE_GENERIC_READ | STORE_SYNCHRONIZE;
+	if eligible && collection.sweep {
+		access |= STORE_DELETE;
+	}
+
+	status, file := store_open_relative_file(scan.parent, name, access, STORE_FILE_OPEN);
+	if status < 0 {
+		return false;
+	}
+
+
+	defer CloseHandle(file);
+	identity_ok, identity := store_open_file_identity(file);
+	size_failure, size := store_open_file_size(file);
+	if !identity_ok || identity.volume_serial != scan.identity.volume_serial || size_failure != .NONE || size != length || !store_private_acl(file, false) {
+		return false;
+	}
+
+
+	if eligible && collection.sweep {
+		delete_file: BOOL = 1;
+		if !SetFileInformationByHandle(file, .FileDispositionInfo, *delete_file, size_of(BOOL)) {
+			return false;
+		}
+
+
+		collection.removed += 1;
+	}
+
+	return true;
+}
+
+store_read_name_hex :: (units: []u16) -> (ok: bool, value: u64) {
+	value: u64;
+	for units {
+		if it >= #char "0" && it <= #char "9" {
+			value = (value << 4) + (it - #char "0");
+		} else if it >= #char "A" && it <= #char "F" {
+			value = (value << 4) + (it - #char "A" + 10);
+		} else {
+			return false, 0;
+		}
+	}
+
+	return true, value;
+}
+
+store_collect_windows :: (
+	root: *Store_Windows_Root,
+	binding: *Store_Record_Binding,
+	limits: Store_Limits,
+	writer_epoch: u64,
+	allocator: Allocator = context.allocator
+) -> (complete: bool, removed: u64) {
+	if !writer_epoch || root.pending.proposal.count {
+		return false, 0;
+	}
+
+
+	failure, head := store_read_owned_head(root, binding, limits.wire, allocator);
+	if failure != .NONE {
+		return false, 0;
+	}
+
+
+	defer store_free_windows_head(*head, allocator);
+	available := limits.wire;
+	if !store_reserve_decoded_bytes(*available, *head.record, head.bytes.count.(u64)) {
+		return false, 0;
+	}
+
+
+	mark_failure, marks, manifest_key := store_mark_committed(root, binding, available, allocator);
+	if mark_failure != .NONE {
+		return false, 0;
+	}
+
+
+	defer store_free_marks(*marks);
+	if (
+		!store_charge_intent_items(*available, marks.keys.count, size_of(Digest_128))
+		|| manifest_key != store_reference_key(head.record.values, 4)
+	) {
+		return false, 0;
+	}
+
+
+	collection := Store_Collection_Scan.{marks = *marks, writer_epoch = writer_epoch};
+	if !store_measure_usage(root, limits, *collection) {
+		return false, 0;
+	}
+
+
+	observed_failure, observed := store_read_owned_head(root, binding, available, allocator);
+	if observed_failure != .NONE {
+		return false, 0;
+	}
+
+
+	same := store_same_file(head.identity, observed.identity) && bytes_equal(head.bytes, observed.bytes);
+	store_free_windows_head(*observed, allocator);
+	if !same {
+		return false, 0;
+	}
+
+
+	collection.sweep = true;
+	complete := store_measure_usage(root, limits, *collection);
+	return complete, collection.removed;
 }
 
 store_usage_name_is :: (units: []u16, ascii: string) -> bool {
@@ -477,6 +666,7 @@ store_usage_name_is :: (units: []u16, ascii: string) -> bool {
 			return false;
 		}
 	}
+
 
 	return true;
 }
@@ -758,19 +948,22 @@ store_read_owned_record :: (
 
 
 	defer CloseHandle(file);
+
 	identity_ok, head_identity := store_open_file_identity(file);
 	if !identity_ok || head_identity.volume_serial != identity.volume_serial || !store_private_acl(file, false) {
 		return .UNSAFE_FILE, {};
 	}
 
 
-	read_failure, bytes := store_read_open_file(file, min(limits.file_bytes, limits.manifest_bytes), allocator);
+	read_failure, bytes := store_read_open_file(file, min(min(limits.file_bytes, limits.manifest_bytes), limits.transaction_bytes), allocator);
 	if read_failure != .NONE {
 		return read_failure, {};
 	}
 
 
-	ok, decoded := decode_store_record(bytes.(string), kind, limits, allocator, binding);
+	available := limits;
+	available.transaction_bytes -= bytes.count.(u64);
+	ok, decoded := decode_store_record(bytes.(string), kind, available, allocator, binding);
 	if !ok {
 		free(bytes.data,, allocator);
 		return .UNSAFE_FILE, {};
@@ -841,6 +1034,7 @@ store_reserve_decoded_bytes :: (limits: *Store_Wire_Limits, record: *Store_Wire_
 
 		limits.transaction_bytes -= it;
 	}
+
 
 	return true;
 }
@@ -918,6 +1112,188 @@ store_check_manifest_graph :: (
 		cursor += 14;
 	}
 
+
+	return .NONE;
+}
+
+Store_Blob_Marks :: struct {
+	keys:		[]Digest_128;
+	count:		s64;
+	allocator:	Allocator;
+}
+
+store_free_marks :: (marks: *Store_Blob_Marks) {
+	free(marks.keys.data,, marks.allocator);
+	marks.* = {};
+}
+
+store_mark_reference :: (marks: *Store_Blob_Marks, values: []Store_Wire_Value, cursor: s64) {
+	assert(marks.count < marks.keys.count);
+	marks.keys[marks.count] = store_reference_key(values, cursor);
+	marks.count += 1;
+}
+
+store_reference_key :: (values: []Store_Wire_Value, cursor: s64) -> Digest_128 {
+	key: Digest_128;
+	memcpy(key.bytes.data, values[cursor + 3].bytes.data, key.bytes.count);
+	return key;
+}
+
+store_compare_blob_keys :: (left: Digest_128, right: Digest_128) -> s32 {
+	return memcmp(left.bytes.data, right.bytes.data, left.bytes.count);
+}
+
+store_blob_marked :: (marks: *Store_Blob_Marks, key: Digest_128) -> bool {
+	first: s64;
+	end := marks.count;
+	while first < end {
+		middle := first + (end - first) / 2;
+		order := store_compare_blob_keys(marks.keys[middle], key);
+		if !order {
+			return true;
+		}
+		if order < 0 {
+			first = middle + 1;
+		} else {
+			end = middle;
+		}
+	}
+
+	return false;
+}
+
+store_mark_committed :: (
+	root: *Store_Windows_Root,
+	binding: *Store_Record_Binding,
+	limits: Store_Wire_Limits,
+	allocator: Allocator = context.allocator
+) -> (failure: Store_Read_Failure, marks: Store_Blob_Marks, manifest_key: Digest_128) {
+	if root.pending.proposal.count {
+		return .UNSAFE_FILE, {}, {};
+	}
+
+
+	failure, manifest := store_read_committed_manifest(root, binding, limits, allocator);
+	if failure != .NONE {
+		return failure, {}, {};
+	}
+
+
+	defer free_store_wire_decoded(*manifest);
+	values := manifest.values;
+	documents := values[12].number.(s64);
+	history := 13 + 5 * documents;
+	histories := values[history].number.(s64);
+	if documents > (S64_MAX - 2) / 6 || histories > (S64_MAX - 2 - 6 * documents) / 2 {
+		return .INVALID_SIZE, {}, {};
+	}
+
+
+	capacity := 2 + 6 * documents + 2 * histories;
+	available := limits;
+	if !store_reserve_decoded_bytes(*available, *manifest) || !store_charge_intent_items(*available, capacity, size_of(Digest_128)) {
+		return .INVALID_SIZE, {}, {};
+	}
+
+
+	allocated, keys := try_output_array(allocator, capacity, Digest_128);
+	if !allocated {
+		return .OUT_OF_MEMORY, {}, {};
+	}
+
+
+	marks := Store_Blob_Marks.{keys, 1, allocator};
+	marks.keys[0] = manifest.blob_key;
+	complete := false;
+	defer {
+		if !complete {
+			store_free_marks(*marks);
+		}
+	}
+
+	store_mark_reference(*marks, values, 2);
+	for index: 0..documents - 1 {
+		cursor := 13 + 5 * index;
+		store_mark_reference(*marks, values, cursor);
+		failure := store_mark_document(root, *marks, values, cursor, binding, available, allocator);
+		if failure != .NONE {
+			return failure, {}, {};
+		}
+	}
+
+	for index: 0..histories - 1 {
+		cursor := history + 3 + 14 * index;
+		store_mark_reference(*marks, values, cursor);
+		store_mark_reference(*marks, values, cursor + 5);
+	}
+
+	quick_sort(([]Digest_128).{marks.count, marks.keys.data}, store_compare_blob_keys);
+	complete = true;
+	return .NONE, marks, manifest.blob_key;
+}
+
+store_mark_document :: (
+	root: *Store_Windows_Root,
+	marks: *Store_Blob_Marks,
+	manifest: []Store_Wire_Value,
+	reference: s64,
+	binding: *Store_Record_Binding,
+	limits: Store_Wire_Limits,
+	allocator: Allocator
+) -> Store_Read_Failure {
+	failure, document := store_read_reference(root, manifest, reference, .DOCUMENT, binding, limits, allocator);
+	if failure != .NONE {
+		return failure;
+	}
+
+	defer free_store_wire_decoded(*document);
+	values := document.values;
+	cursor := 7;
+	if !stored_stamp_matches(values, *cursor) {
+		return .UNSAFE_FILE;
+	}
+
+
+	state := values[cursor].number;
+	cursor += 1;
+	if state == 2 {
+		store_mark_reference(marks, values, cursor);
+		cursor += 5;
+	}
+	if state {
+		store_mark_reference(marks, values, cursor);
+		cursor += 5;
+		if !stored_observation_matches(values, *cursor, binding) {
+			return .UNSAFE_FILE;
+		}
+	}
+
+	if !values[cursor].number {
+		return .NONE;
+	}
+
+
+	cursor += 1;
+	if !stored_stamp_matches(values, *cursor) {
+		return .UNSAFE_FILE;
+	}
+
+
+	available := limits;
+	if !store_reserve_decoded_bytes(*available, *document) {
+		return .INVALID_SIZE;
+	}
+
+
+	store_mark_reference(marks, values, cursor);
+	candidate_failure, candidate := store_read_reference(root, values, cursor, .RECOVERY, binding, available, allocator);
+	if candidate_failure != .NONE {
+		return candidate_failure;
+	}
+
+	defer free_store_wire_decoded(*candidate);
+	store_mark_reference(marks, candidate.values, 3);
+	store_mark_reference(marks, candidate.values, 8);
 	return .NONE;
 }
 
@@ -993,6 +1369,7 @@ store_merge_intent :: (
 		}
 	}
 
+
 	refs_ok, refs := try_output_array(allocator, capacity, Store_Intent_Document_Ref);
 	if !refs_ok {
 		return false, {};
@@ -1045,6 +1422,7 @@ store_merge_intent :: (
 			changed_cursor += 1;
 		}
 
+
 		if changed_cursor < changed.count && bytes_equal(changed[changed_cursor].identity, identity) {
 			if !store_merge_append_edit(*merge, changed_cursor, intent, changed[changed_cursor], previous.values, binding, *working, allocator) {
 				return false, {};
@@ -1059,8 +1437,10 @@ store_merge_intent :: (
 			merge.count += 1;
 		}
 
+
 		available.transaction_bytes -= merge.bytes - retained_before;
 	}
+
 
 	while changed_cursor < changed.count {
 		if !store_merge_append_edit(*merge, changed_cursor, intent, changed[changed_cursor], [], binding, *available, allocator) {
@@ -1070,6 +1450,7 @@ store_merge_intent :: (
 
 		changed_cursor += 1;
 	}
+
 
 	if merge.count.(u64) > limits.elements {
 		return false, {};
@@ -1134,6 +1515,7 @@ store_merge_append_edit :: (
 			}
 		}
 
+
 		if !(document.changes & .DISK) {
 			preserved_disk = {cursor - disk_start, previous.data + disk_start};
 		}
@@ -1142,6 +1524,7 @@ store_merge_append_edit :: (
 			preserved_recovery = {previous.count - cursor, previous.data + cursor};
 		}
 	}
+
 
 	encoded, artifacts := encode_store_intent_document(intent, document, binding, limits.*, preserved_disk, preserved_recovery, allocator);
 	if !encoded {
@@ -1171,8 +1554,7 @@ store_read_reference :: (
 	limits: Store_Wire_Limits,
 	allocator: Allocator
 ) -> (failure: Store_Read_Failure, record: Store_Wire_Decoded) {
-	key: Digest_128;
-	memcpy(key.bytes.data, values[cursor + 3].bytes.data, key.bytes.count);
+	key := store_reference_key(values, cursor);
 	failure, record := store_read_blob_record(root, key, kind, values[cursor + 4].number, limits, binding, allocator);
 	return failure, record;
 }
@@ -1192,6 +1574,137 @@ store_check_reference :: (
 	}
 
 	return failure;
+}
+
+store_read_recovery :: (
+	root: *Store_Windows_Root,
+	binding: *Store_Record_Binding,
+	expected: *Document_Binding,
+	limits: Store_Wire_Limits,
+	allocator: Allocator = context.allocator
+) -> (failure: Store_Read_Failure, recovery: Store_Owned_Recovery) {
+	if expected.provider_policy_version != binding.document_policy_version || !expected.document.count {
+		return .NOT_FOUND, {};
+	}
+
+
+	failure, manifest := store_read_committed_manifest(root, binding, limits, allocator);
+	if failure != .NONE {
+		return failure, {};
+	}
+
+
+	defer free_store_wire_decoded(*manifest);
+	available := limits;
+	if !store_reserve_decoded_bytes(*available, *manifest) {
+		return .INVALID_SIZE, {};
+	}
+
+
+	for index: 0..manifest.values[12].number.(s64) - 1 {
+		failure, document := store_read_reference(root, manifest.values, 13 + 5 * index, .DOCUMENT, binding, available, allocator);
+		if failure != .NONE {
+			return failure, {};
+		}
+
+
+		defer free_store_wire_decoded(*document);
+		order := compare_canonical(document.values[1].bytes, expected.document);
+		if order < 0 {
+			continue;
+		}
+
+
+		if order > 0 {
+			break;
+		}
+
+
+		path_fields: [2][]u8;
+		path_ok, _ := parse_key_into(document.values[4].bytes, path_fields);
+		encoding := ifx expected.absolute_path.encoding == .POSIX_BYTES then POSIX_BYTES else WINDOWS_UTF16LE;
+		if (
+			!path_ok || !bytes_equal(path_fields[0], xx encoding)
+			|| !bytes_equal(path_fields[1], expected.absolute_path.code_units)
+		) {
+			return .NOT_FOUND, {};
+		}
+
+
+		cursor := 7;
+		if !stored_stamp_matches(document.values, *cursor) {
+			return .UNSAFE_FILE, {};
+		}
+
+
+		state := document.values[cursor].number;
+		cursor += 1;
+		if state {
+			cursor += ifx state == 2 then 10 else 5;
+			if !stored_observation_matches(document.values, *cursor, binding) {
+				return .UNSAFE_FILE, {};
+			}
+		}
+
+
+		if !document.values[cursor].number {
+			return .NOT_FOUND, {};
+		}
+
+
+		cursor += 1;
+		if !stored_stamp_matches(document.values, *cursor) {
+			return .UNSAFE_FILE, {};
+		}
+
+
+		if !store_reserve_decoded_bytes(*available, *document) {
+			return .INVALID_SIZE, {};
+		}
+
+
+		recovery: Store_Owned_Recovery;
+		complete := false;
+		defer {
+			if !complete {
+				store_free_recovery(*recovery);
+			}
+		}
+
+		failure, recovery.candidate = store_read_reference(root, document.values, cursor, .RECOVERY, binding, available, allocator);
+		if failure != .NONE {
+			return failure, {};
+		}
+
+
+		if !store_reserve_decoded_bytes(*available, *recovery.candidate) {
+			return .INVALID_SIZE, {};
+		}
+
+
+		failure, recovery.source = store_read_reference(root, recovery.candidate.values, 3, .SOURCE, binding, available, allocator);
+		if failure != .NONE {
+			return failure, {};
+		}
+
+
+		if !store_reserve_decoded_bytes(*available, *recovery.source) {
+			return .INVALID_SIZE, {};
+		}
+
+
+		failure, recovery.source_context = store_read_reference(root, recovery.candidate.values, 8, .CONTEXT, binding, available, allocator);
+		if failure != .NONE {
+			return failure, {};
+		}
+
+
+		complete = true;
+		return .NONE, recovery;
+	}
+
+
+	return .NOT_FOUND, {};
 }
 
 store_check_source_context :: (
@@ -1279,6 +1792,7 @@ store_check_document_graph :: (
 			return .UNSAFE_FILE;
 		}
 	}
+
 
 	available := limits;
 	if !store_reserve_decoded_bytes(*available, *recovery) {
@@ -1537,6 +2051,7 @@ store_reserve_intent_disk :: (usage: *Store_Usage, limits: Store_Limits, merge: 
 		bytes -= it;
 	}
 
+
 	if files < 2 {
 		return false;
 	}
@@ -1552,6 +2067,7 @@ store_reserve_intent_disk :: (usage: *Store_Usage, limits: Store_Limits, merge: 
 		files -= it.count.(u64);
 	}
 
+
 	return true;
 }
 
@@ -1563,6 +2079,7 @@ store_install_intent_artifacts :: (root: *Store_Windows_Root, intent: *Store_Int
 
 
 	defer CloseHandle(staging);
+
 	if !store_private_acl(staging, false) {
 		return false;
 	}
@@ -1649,6 +2166,7 @@ store_publish_source_proposal :: (
 
 
 	defer CloseHandle(staging);
+
 	if !store_private_acl(staging, false) {
 		return .IO_ERROR;
 	}
@@ -1661,6 +2179,7 @@ store_publish_source_proposal :: (
 
 
 	defer CloseHandle(blobs);
+
 	if !store_private_acl(blobs, false) {
 		return .IO_ERROR;
 	}
@@ -1685,6 +2204,7 @@ store_publish_source_proposal :: (
 
 
 	defer free(evidence.data,, allocator);
+
 	publication := store_publish_head(staging, root.directory, writer_epoch, sequence, 2, staged, *expected);
 	if publication == .NONE {
 		return .COMMITTED;
@@ -1719,6 +2239,7 @@ store_discard_staging :: (staging: HANDLE, epoch: u64, sequence: u64, ordinal: u
 
 
 	defer CloseHandle(file);
+
 	ok, identity := store_open_file_identity(file);
 	if ok && store_same_file(identity, expected) {
 		delete_file: BOOL = 1;
@@ -2129,10 +2650,12 @@ store_select_windows_writer :: (
 		return layout, 0;
 	}
 
+
 	epoch := configuration.reserve_writer_epoch(floor, configuration.epoch_data);
 	if epoch <= floor {
 		return .CONFIGURATION_REQUIRED, 0;
 	}
+
 
 	return layout, epoch;
 }
@@ -2185,6 +2708,7 @@ store_prepare_windows_layout :: (
 			return .UNAVAILABLE;
 		}
 	}
+
 
 	failure, manifest := store_read_committed_manifest(root, binding, limits.wire, allocator);
 	if failure != .NONE {
@@ -2393,6 +2917,7 @@ store_read_blob_record :: (
 
 
 	defer CloseHandle(blobs);
+
 	if !store_private_acl(blobs, false) {
 		return .UNSAFE_FILE, {};
 	}
@@ -2405,7 +2930,8 @@ store_read_blob_record :: (
 
 
 	defer CloseHandle(shard);
-	if !store_private_acl(shard, false) {
+
+	if !store_private_acl(shard, false) {//LATER: whenever we are passing a primative literal, name that arg.
 		return .UNSAFE_FILE, {};
 	}
 
@@ -2418,6 +2944,7 @@ store_read_blob_record :: (
 
 
 	defer CloseHandle(file);
+
 	identity_ok, identity := store_open_file_identity(file);
 	if !identity_ok || identity.volume_serial != shard_identity.volume_serial || !store_private_acl(file, false) {
 		return .UNSAFE_FILE, {};
@@ -2431,6 +2958,7 @@ store_read_blob_record :: (
 
 
 	defer free(bytes.data,, allocator);
+
 	if bytes.count.(u64) != wire_bytes {
 		return .INVALID_SIZE, {};
 	}
@@ -2554,12 +3082,9 @@ store_open_directory :: (
 	shard_name := u16.[digits[shard >> 4], digits[shard & 0xF]];
 	filename: []u16;
 	if kind == {
-		case .STAGING;
-			filename = staging;
-		case .BLOBS;
-			filename = blobs;
-		case .SHARD;
-			filename = shard_name;
+		case .STAGING;	filename = staging;
+		case .BLOBS;	filename = blobs;
+		case .SHARD;	filename = shard_name;
 		case;
 			return .UNSAFE_FILE, INVALID_HANDLE_VALUE, {};
 	}

@@ -60,6 +60,63 @@ Store_Policy_Registration :: struct {
 	authorise_initialisation:	bool;
 	reserve_writer_epoch:		(floor: u64, data: *void) -> u64;
 	epoch_data:				*void;
+	verify_continuity:		(proof: *Store_Continuity_Proof, data: *void) -> bool;
+	continuity_data:		*void;
+}
+
+Store_Continuity_Proof :: struct {
+	workspace:					[]u8;
+	provider_namespace:			[]u8;
+	document_policy_version:	u32;
+	provider_descriptor:		Provider_Adapter_Descriptor;
+	document_bindings:			[]Document_Binding;
+}
+
+Store_Recovery_Outcome :: enum u8 { MISS; OFFERED; BUSY; FAULT; }
+
+Store_Owned_Recovery :: struct {
+	candidate:		Store_Wire_Decoded;
+	source:			Store_Wire_Decoded;
+	source_context:	Store_Wire_Decoded;
+}
+
+Recovery_Offer :: struct {
+	candidate_key:			Digest_128;
+	store_namespace:		[]u8;
+	document:				[]u8;
+	source_revision:		[]u8;
+	source_bytes:			[]u8;
+	context_identity:		[]u8;
+	context_descriptor:	[]u8;
+	provenance:				[]Store_Wire_Value;
+	storage:				Store_Owned_Recovery;
+	allocator:				Allocator;
+}
+
+free_recovery_offer :: (offer: *Recovery_Offer) {
+	store_free_recovery(*offer.storage);
+	free(offer.store_namespace.data,, offer.allocator);
+	offer.* = {};
+}
+
+find_recovery_offer :: (
+	service: *Service,
+	handle: Handle(.SESSION),
+	proof: *Store_Continuity_Proof,
+	document: []u8
+) -> (outcome: Store_Recovery_Outcome, offer: Recovery_Offer) {
+	#if OS == .WINDOWS {
+		outcome, offer := find_windows_recovery_offer(service, handle, proof, document);
+		return outcome, offer;
+	} else {
+		return .MISS, {};
+	}
+}
+
+store_free_recovery :: (recovery: *Store_Owned_Recovery) {
+	free_store_wire_decoded(*recovery.candidate);
+	free_store_wire_decoded(*recovery.source);
+	free_store_wire_decoded(*recovery.source_context);
 }
 
 Store_Policy_Registry :: struct {

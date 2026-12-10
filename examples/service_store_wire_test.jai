@@ -115,9 +115,22 @@ operator == :: Service.operator ==;
 		return Service.bytes_equal(key, xx "native"), data.(*Service.Store_Policy_Registration).*;
 	}
 
+	verify_fixture_continuity :: (proof: *Service.Store_Continuity_Proof, data: *void) -> bool {
+		return proof.document_bindings.count == 1 && data.(*bool).*;
+	}
+
 	test_store_session_lane :: (root_name: string, project: Service.Path_Value, policy: Service.Store_Policy, units: []u16) {
 		issuer := Writer_Epoch_Fixture.{next = 19};
-		configuration := Service.Store_Policy_Registration.{policy, project, true, reserve_fixture_writer_epoch, *issuer};
+		attested := false;
+		configuration := Service.Store_Policy_Registration.{
+			policy = policy,
+			project_root = project,
+			authorise_initialisation = true,
+			reserve_writer_epoch = reserve_fixture_writer_epoch,
+			epoch_data = *issuer,
+			verify_continuity = verify_fixture_continuity,
+			continuity_data = *attested,
+		};
 		ceilings: Service.Limits;
 		for * ceilings.values it.* = 1 << 20;
 		service := Service.open_service(xx "store-lane-test", 1, ceilings, {}, {resolve_fixture_store, *configuration});
@@ -172,6 +185,21 @@ operator == :: Service.operator ==;
 			events = [event],
 		});
 		assert(submitted && accepted.frontier.count, "disk observation: %", submit_error);
+		overlay := Service.Document_Event.{
+			kind = .SET_OVERLAY,
+			document = document,
+			expected_provider_state = {kind = .REVISION, revision = provider_revision},
+			source_context = context_registration.identity,
+			resulting_provider_revision = Service.provider_revision_id(policy.provider_namespace, session.identities.session, document, xx "two"),
+			source = {kind = .INLINE_BYTES, bytes = xx "value :: 43;"},
+		};
+		edited_ok, edited, edit_error := Service.submit_source_batch(service, opened.session, .{
+			version = Service.INTERFACE_VERSION,
+			session = session.identities.session,
+			expected_frontier = accepted.frontier,
+			events = [overlay],
+		});
+		assert(edited_ok, "overlay submission: %", edit_error);
 		requested, shutdown := Service.request_shutdown(service, opened.session);
 		assert(requested);
 		FOREVER :: 0xFFFFFFFFFFFFFFFF;
@@ -179,20 +207,95 @@ operator == :: Service.operator ==;
 		assert(waited_ok && !waited.timed_out && waited.observation.kind == .SHUTDOWN);
 		assert(waited.observation.persistence_status.mode == .ENABLED && !waited.observation.persistence_status.acknowledged_frontier);
 		assert(Service.release(service, accepted.ticket));
+		assert(Service.release(service, edited.ticket));
 		assert(Service.release(service, shutdown));
 		assert(Service.release(service, opened.session));
 
 		assert(Service.test_store_admit_windows_root(units, *contender) == .NONE);
-		defer assert(Service.test_store_close_windows_root(*contender));
 		store_binding := Service.Store_Record_Binding.{policy.store_namespace, policy.workspace, policy.provider_namespace, 7};
 		failure, manifest := Service.test_store_read_committed_manifest(*contender, *store_binding, {});
-		assert(failure == .NONE && manifest.values[9].number == 19 && manifest.values[10].number == 1);
-		assert(manifest.values[12].number == 1 && Service.bytes_equal(manifest.values[11].bytes, accepted.frontier));
+		assert(failure == .NONE && manifest.values[9].number == 19 && manifest.values[10].number == 2);
+		assert(manifest.values[12].number == 1 && Service.bytes_equal(manifest.values[11].bytes, edited.frontier));
 		Service.free_store_wire_decoded(*manifest);
+		assert(Service.test_store_close_windows_root(*contender));
+
+		issuer.next = 20;
+		configuration.policy.limits.files = 4;
+		reopened_ok, reopened := Service.open_session(service, options);
+		assert(reopened_ok && issuer.floor == 19 && reopened.description.store_status.mode == .ENABLED);
+		proof := Service.Store_Continuity_Proof.{policy.workspace, policy.provider_namespace, 7, options.provider_capabilities, [binding]};
+		assert(Service.find_recovery_offer(service, reopened.session, *proof, document) == .MISS);
+		attested = true;
+		outcome, offer := Service.find_recovery_offer(service, reopened.session, *proof, document);
+		assert(outcome == .OFFERED && Service.bytes_equal(offer.source_bytes, xx "value :: 43;"));
+		assert(Service.bytes_equal(offer.context_descriptor, descriptor) && Service.bytes_equal(offer.document, document));
+		restarted := Service.session_of(service, reopened.session);
+		assert(!Service.find_document(restarted.provider, document));
+		overlay.binding = *binding;
+		overlay.expected_provider_state = {};
+		overlay.resulting_provider_revision = Service.provider_revision_id(policy.provider_namespace, restarted.identities.session, document, xx "pressure");
+		overlay.source.bytes = xx "value :: 44;";
+		advanced_ok, advanced, pressure_error := Service.submit_source_batch(service, reopened.session, .{
+			version = Service.INTERFACE_VERSION,
+			session = restarted.identities.session,
+			expected_frontier = restarted.provider.accepted_frontier,
+			events = [overlay],
+		});
+		assert(advanced_ok && advanced.frontier.count, "source admission under store pressure: %", pressure_error);
+		live := Service.find_document(restarted.provider, document);
+		assert(live && live.has_overlay && Service.bytes_equal(live.overlay.source.bytes, overlay.source.bytes));
+		closing, close_handle := Service.request_shutdown(service, reopened.session);
+		assert(closing);
+		stopped, terminal := Service.wait(service, close_handle, .{clock_identity = service.clock_identity, nanoseconds = FOREVER});
+		assert(stopped && terminal.observation.kind == .SHUTDOWN);
+		pressure := terminal.observation.persistence_status;
+		assert(pressure.mode == .DEGRADED && !pressure.acknowledged_frontier);
+		assert(pressure.diagnostics.count == 1 && pressure.diagnostics.codes[0] == .PRESSURE);
+		assert(Service.release(service, advanced.ticket));
+		assert(Service.release(service, close_handle));
+		assert(Service.release(service, reopened.session));
+		assert(Service.bytes_equal(offer.source_bytes, xx "value :: 43;"));
+		test_store_collection(root_name, units, *store_binding, *binding, offer.candidate_key);
+		Service.free_recovery_offer(*offer);
+
 		assert(!!DeleteFileA(tprint("%/acl-false/head.txt\0", root_name).data));
 		assert(!!DeleteFileA(tprint("%/acl-false/descriptor.txt\0", root_name).data));
 		assert(delete_directory(tprint("%/acl-false/staging", root_name)));
 		assert(delete_directory(tprint("%/acl-false/blobs", root_name)));
+	}
+
+	test_store_collection :: (
+		root_name: string,
+		units: []u16,
+		binding: *Service.Store_Record_Binding,
+		document: *Service.Document_Binding,
+		candidate_key: Service.Digest_128
+	) {
+		root: Service.Store_Windows_Root;
+		assert(Service.test_store_admit_windows_root(units, *root) == .NONE);
+		defer assert(Service.test_store_close_windows_root(*root));
+		orphan_text :: "unreferenced fixture";
+		orphan_key := Service.digest_128(xx orphan_text);
+		orphan, _ := make_store_fixture_blob(root_name, orphan_key, orphan_text);
+		former := tprint("%/acl-false/staging/0000000000000013-0000000000000001-0000000000000001.tmp\0", root_name);
+		current := tprint("%/acl-false/staging/0000000000000014-0000000000000001-0000000000000001.tmp\0", root_name);
+		unknown := tprint("%/acl-false/staging/unknown.tmp\0", root_name);
+		for string.[former, current, unknown] {
+			write_store_fixture(it, "staged fixture", CREATE_NEW);
+		}
+
+		rejected, rejected_removed := Service.test_store_collect_windows(*root, binding, {}, 20);
+		assert(!rejected && !rejected_removed);
+		assert(GetFileAttributesA(orphan.data) != 0xFFFFFFFF && GetFileAttributesA(former.data) != 0xFFFFFFFF);
+		assert(!!DeleteFileA(unknown.data));
+
+		collected, removed := Service.test_store_collect_windows(*root, binding, {}, 20);
+		assert(collected && removed >= 2);
+		assert(GetFileAttributesA(orphan.data) == 0xFFFFFFFF && GetFileAttributesA(former.data) == 0xFFFFFFFF);
+		assert(GetFileAttributesA(current.data) != 0xFFFFFFFF);
+		failure, copied := Service.test_store_read_recovery(*root, binding, document, {});
+		assert(failure == .NONE && copied.candidate.blob_key == candidate_key);
+		Service.test_store_free_recovery(*copied);
 	}
 
 	test_store_windows_bootstrap :: (root_name: string, units: []u16, root: *Service.Store_Windows_Root) {
@@ -485,6 +588,20 @@ operator == :: Service.operator ==;
 				failure, read := Service.test_store_read_committed_manifest(root, binding, {});
 				assert(failure == .NONE && read.blob_key == graph_key, "Recovery and history graph read failed: %", failure);
 				Service.free_store_wire_decoded(*read);
+				expected := Service.Document_Binding.{document = document, provider_policy_version = 7, absolute_path = path};
+				recovered, offer := Service.test_store_read_recovery(root, binding, *expected, {});
+				assert(recovered == .NONE && offer.candidate.blob_key == recovery_key);
+				assert(Service.bytes_equal(offer.source.values[2].bytes, xx "source") && offer.source_context.blob_key == context_key);
+				Service.test_store_free_recovery(*offer);
+				_, expected.absolute_path = Service.posix_path_value("/different.jai");
+				assert(Service.test_store_read_recovery(root, binding, *expected, {}) == .NOT_FOUND);
+				mark_failure, marks, marked_manifest := Service.test_store_mark_committed(root, binding, {});
+				assert(mark_failure == .NONE && marked_manifest == graph_key);
+				for Service.Digest_128.[descriptor_key, graph_key, candidate_key, recovery_key, source_key, context_key] {
+					assert(Service.test_store_blob_marked(*marks, it));
+				}
+				assert(!Service.test_store_blob_marked(*marks, absent_key));
+				Service.test_store_free_marks(*marks);
 			}
 		}
 	}

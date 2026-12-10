@@ -93,6 +93,7 @@ Observation :: struct {
 	query_kind:			Query_Kind;
 	query:				Query_Terminal;
 	persistence_status:	Store_Status;
+	cleanup_diagnostics:	Store_Diagnostics;
 	phase:				Pending_Phase;
 }
 
@@ -140,6 +141,28 @@ Session_Description :: struct {
 Store_Status :: struct {
 	mode:					Store_Mode;
 	acknowledged_frontier:	*[]u8;
+	diagnostics:			Store_Diagnostics;
+}
+
+Store_Diagnostic :: enum u8 {
+	NONE;
+	UNAVAILABLE;
+	INITIALISING;
+	WORKER_UNAVAILABLE;
+	PRESSURE;
+	CAPTURE_FAILED;
+	WRITE_FAILED;
+	PUBLICATION_UNCERTAIN;
+	CLEANUP_INCOMPLETE;
+}
+
+Store_Diagnostics :: struct {
+	count:	s64;
+	codes:	[1]Store_Diagnostic;
+}
+
+store_diagnostics :: (code: Store_Diagnostic) -> Store_Diagnostics {
+	return ifx code != .NONE then Store_Diagnostics.{1, [code]} else .{};
 }
 
 Opened :: struct {
@@ -447,6 +470,8 @@ Session :: struct {
 	lifecycle:				Lifecycle;
 	provider:				*Provider_Model;
 	store_mode:				Store_Mode = .DISABLED;
+	store_diagnostic:			Store_Diagnostic;
+	store_cleanup_diagnostic:	Store_Diagnostic;
 	#if OS == .WINDOWS {
 		store:				*Session_Store;
 	}
@@ -896,12 +921,13 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 		if session.store {
 			if !start_session_store(session) {
 				destroy_session_store(session);
+				session.store_diagnostic = .WORKER_UNAVAILABLE;
 			}
 			lock(
 				*session.gate,
 				#code {
 					description.store_mode = session.store_mode;
-					description.store_status.mode = session.store_mode;
+					description.store_status = session_store_status(session);
 				}
 			);
 		}
@@ -4488,7 +4514,7 @@ try_describe :: (session: *Session, allocator: Allocator, measure: *Description_
 		clock_identity = session.service.clock_identity,
 		effective_limits = session.ledger.limits,
 		store_mode = session.store_mode,
-		store_status = {mode = session.store_mode},
+		store_status = session_store_status(session),
 	};
 
 	ok, description := try_output_description(allocator, source, session.provider.documents, measure);
@@ -4989,12 +5015,17 @@ waiter_observation :: (session: *Session, registration: *Registration) -> Observ
 		else pending_observation(registration.operation);
 }
 
+session_store_status :: (session: *Session) -> Store_Status {
+	return {mode = session.store_mode, diagnostics = store_diagnostics(session.store_diagnostic)};
+}
+
 shutdown_observation :: (session: *Session) -> Observation {
 	if session.lifecycle == .STOPPED {
 		return {
 			kind = .SHUTDOWN,
 			operation_identity = session.shutdown.identity,
-			persistence_status = {mode = session.store_mode},
+			persistence_status = session_store_status(session),
+			cleanup_diagnostics = store_diagnostics(session.store_cleanup_diagnostic),
 		};
 	}
 
