@@ -51,6 +51,7 @@ operator == :: Service.operator ==;
 
 		second_stage_path := tprint("%/000000000000000A-0000000000000000-0000000000000010.tmp\0", root_name);
 		defer DeleteFileA(second_stage_path.data);
+
 		third_stage_path := tprint("%/000000000000000A-0000000000000000-0000000000000011.tmp\0", root_name);
 		defer DeleteFileA(third_stage_path.data);
 
@@ -73,6 +74,39 @@ operator == :: Service.operator ==;
 			assert(identity_ok && Service.test_store_same_file(staged_identity, identity));
 			read_failure, contents := Service.test_store_read_open_file(blob, payload.count.(u64), context.allocator);
 			assert(read_failure == .NONE && contents.(string) == payload);
+			free(contents.data);
+		}
+
+		head_path := tprint("%/head.txt\0", root_name);
+		defer DeleteFileA(head_path.data);
+
+		head_stage_path := tprint("%/000000000000000A-0000000000000000-0000000000000012.tmp\0", root_name);
+		defer DeleteFileA(head_stage_path.data);
+
+		assert(Service.test_store_publish_head(root, root, 10, 0, 17, third_identity, null) == .NONE);
+		new_head :: "new head bytes";
+		head_failure, head_identity := Service.test_store_write_staging(root, 10, 0, 18, xx new_head, new_head.count.(u64));
+		assert(head_failure == .NONE);
+		assert(Service.test_store_publish_head(root, root, 10, 0, 18, head_identity, null) == .STALE);
+		assert(Service.test_store_publish_head(root, root, 10, 0, 18, head_identity, *wrong_identity) == .STALE);
+		old_head := CreateFileA(head_path.data, FILE_GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE);
+		assert(old_head != INVALID_HANDLE_VALUE);
+		defer CloseHandle(old_head);
+
+		assert(Service.test_store_publish_head(root, root, 10, 0, 18, head_identity, *third_identity) == .NONE);
+		old_bytes: [payload.count]u8;
+		old_read: DWORD;
+		assert(ReadFile(old_head, old_bytes.data, old_bytes.count, *old_read) && old_read == old_bytes.count);
+		assert(old_bytes.(string) == payload);
+		{
+			head := CreateFileA(head_path.data, FILE_GENERIC_READ, 0);
+			assert(head != INVALID_HANDLE_VALUE);
+			defer CloseHandle(head);
+
+			identity_ok, identity := Service.test_store_open_file_identity(head);
+			assert(identity_ok && Service.test_store_same_file(head_identity, identity));
+			read_failure, contents := Service.test_store_read_open_file(head, new_head.count.(u64), context.allocator);
+			assert(read_failure == .NONE && contents.(string) == new_head);
 			free(contents.data);
 		}
 

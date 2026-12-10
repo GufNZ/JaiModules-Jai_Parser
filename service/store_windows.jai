@@ -5,6 +5,7 @@
 	test_store_acquire_owner_lock :: store_acquire_owner_lock;
 	test_store_write_staging :: store_write_staging;
 	test_store_install_blob :: store_install_blob;
+	test_store_publish_head :: store_publish_head;
 }
 
 #scope_module
@@ -151,6 +152,110 @@ Store_Staging_Failure :: enum u8 {
 	UNSAFE_DIRECTORY;
 	COLLISION;
 	IO_ERROR;
+}
+
+Store_Head_Failure :: enum u8 {
+	NONE;
+	INVALID;
+	UNSAFE_DIRECTORY;
+	STALE;
+	IO_ERROR;
+	UNCERTAIN;
+}
+
+store_publish_head :: (
+	staging: HANDLE,
+	root: HANDLE,
+	owner_epoch: u64,
+	sequence: u64,
+	ordinal: u64,
+	staged_identity: Store_File_Identity,
+	expected_head: *Store_File_Identity
+) -> Store_Head_Failure {
+	if !owner_epoch || !ordinal {
+		return .INVALID;
+	}
+
+
+	staging_failure, staging_identity := store_check_open_root(staging);
+	root_failure, root_identity := store_check_open_root(root);
+	if (
+		staging_failure != .NONE || root_failure != .NONE
+		|| staging_identity.volume_serial != root_identity.volume_serial
+		|| staged_identity.volume_serial != root_identity.volume_serial
+	) {
+		return .UNSAFE_DIRECTORY;
+	}
+
+
+	filename := store_staging_filename(owner_epoch, sequence, ordinal);
+	status, file := store_open_relative_file(staging, filename, STORE_STAGING_ACCESS, STORE_FILE_OPEN);
+	if status < 0 {
+		return .IO_ERROR;
+	}
+
+
+	defer CloseHandle(file);
+
+	file_failure, file_size := store_open_file_size(file);
+	identity_ok, identity := store_open_file_identity(file);
+	if file_failure != .NONE || file_size <= 0 || !identity_ok || !store_same_file(identity, staged_identity) {
+		return .STALE;
+	}
+
+
+	head_name := u16.[#char "h", #char "e", #char "a", #char "d", #char ".", #char "t", #char "x", #char "t"];
+	rename: Store_Native_Blob_Rename;
+	rename.root = root;
+	rename.name_bytes = size_of(type_of(head_name));
+	memcpy(rename.name.data, head_name.data, rename.name_bytes);
+	information_class: u32 = STORE_FILE_RENAME_INFORMATION;
+	previous: HANDLE;
+	defer {
+		if previous {
+			CloseHandle(previous);
+		}
+	}
+
+	if expected_head {
+		probe_status, probe := store_open_relative_file(
+			root,
+			head_name,
+			FILE_GENERIC_READ | STORE_SYNCHRONIZE,
+			STORE_FILE_OPEN,
+			FILE_SHARE_READ | FILE_SHARE_DELETE
+		);
+		if probe_status < 0 {
+			return .STALE;
+		}
+
+
+		previous = probe;
+		previous_failure, previous_size := store_open_file_size(previous);
+		previous_ok, previous_identity := store_open_file_identity(previous);
+		if previous_failure != .NONE || previous_size <= 0 || !previous_ok || !store_same_file(previous_identity, expected_head.*) {
+			return .STALE;
+		}
+
+
+		rename.flags = STORE_RENAME_REPLACE_IF_EXISTS | STORE_RENAME_POSIX_SEMANTICS;
+		information_class = STORE_FILE_RENAME_INFORMATION_EX;
+	}
+
+
+	io_status: Store_Native_IO_Status;
+	rename_status := NtSetInformationFile(file, *io_status, *rename, size_of(Store_Native_Blob_Rename), information_class);
+	if rename_status < 0 {
+		if !expected_head && rename_status.(u32, no_check) == STORE_STATUS_OBJECT_NAME_COLLISION {
+			return .STALE;
+		}
+
+
+		return .UNCERTAIN;
+	}
+
+
+	return .NONE;
 }
 
 store_write_staging :: (
@@ -363,7 +468,13 @@ store_staging_filename :: (owner_epoch: u64, sequence: u64, ordinal: u64) -> [54
 	return filename;
 }
 
-store_open_relative_file :: (directory: HANDLE, filename: []u16, access: u32, disposition: u32) -> (status: s32, file: HANDLE) {
+store_open_relative_file :: (
+	directory: HANDLE,
+	filename: []u16,
+	access: u32,
+	disposition: u32,
+	sharing: u32 = 0
+) -> (status: s32, file: HANDLE) {
 	name_bytes := (filename.count * size_of(u16)).(u16);
 	name := Store_Native_Name.{length = name_bytes, maximum_length = name_bytes, buffer = filename.data};
 	attributes := Store_Native_Object_Attributes.{
@@ -382,7 +493,7 @@ store_open_relative_file :: (directory: HANDLE, filename: []u16, access: u32, di
 		*io_status,
 		null,
 		FILE_ATTRIBUTE_NORMAL,
-		0,
+		sharing,
 		disposition,
 		STORE_FILE_SYNCHRONOUS_IO_NONALERT | STORE_FILE_NON_DIRECTORY_FILE | STORE_FILE_OPEN_REPARSE_POINT,
 		null,
@@ -499,6 +610,9 @@ STORE_FILE_OPEN_IF					:: 3;
 STORE_FILE_FS_DEVICE_INFORMATION	:: 4;
 STORE_FILE_DEVICE_DISK				:: 7;
 STORE_FILE_RENAME_INFORMATION		:: 10;
+STORE_FILE_RENAME_INFORMATION_EX	:: 65;
+STORE_RENAME_REPLACE_IF_EXISTS		:: 0x1;
+STORE_RENAME_POSIX_SEMANTICS			:: 0x2;
 STORE_FILE_REMOTE_DEVICE			:: 0x10;
 STORE_FILE_SYNCHRONOUS_IO_NONALERT	:: 0x20;
 STORE_FILE_NON_DIRECTORY_FILE		:: 0x40;

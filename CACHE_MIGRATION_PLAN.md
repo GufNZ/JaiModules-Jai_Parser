@@ -4226,7 +4226,8 @@ Exit: user decision recorded.
 		- [ ] Admit only a trusted private root and open its children relative to validated directory handles.
 		- [ ] Verify contention with a second process and retain the lock through store shutdown.
 		- [x] Install staged immutable blobs without replacement and compare complete existing bytes before reuse.
-		- [ ] Publish the first head without replacement and replace later heads atomically.
+		- [x] Publish the first head without replacement and atomically replace an identity-checked head on the qualified Windows test volume.
+		- [ ] Reconcile uncertain head publication before releasing the owning store and its staging state.
 	- [ ] Commit, read, recovery, GC and maintenance.
 	- [ ] Service wiring.
 		- [ ] Store policy admission (`SessionOptions.store_policy`) and store status in `DescribeSession`.
