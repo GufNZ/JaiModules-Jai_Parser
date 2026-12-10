@@ -55,7 +55,25 @@ operator == :: Service.operator ==;
 		unsafe_units := ([]u16).{unsafe_count - 1, unsafe_wide.data};
 		assert(Service.test_store_admit_windows_root(unsafe_units, *admitted) == .UNSAFE_FILE);
 		assert(!admitted.count && !admitted.lock && GetFileAttributesA(lock_path.data) == 0xFFFFFFFF);
-		failure := Service.test_store_admit_windows_root(units, *admitted);
+		project_wide: [4096]u16;
+		project_count := MultiByteToWideChar(0, 0, tprint("%\0", root_name).data, -1, project_wide.data, project_wide.count);
+		assert(project_count > 1);
+		project := Service.Path_Value.{.WINDOWS_UTF16LE, {2 * (project_count - 1), xx project_wide.data}};
+		workspace := Service.make_key("workspace", xx "host", xx "project");
+		defer free(workspace.data);
+		policy := Service.Store_Policy.{
+			store_namespace = xx "store",
+			workspace = workspace,
+			provider_namespace = xx "provider",
+			root = {.WINDOWS_UTF16LE, {2 * units.count, xx units.data}},
+			enabled = false
+		};
+		disabled, disabled_failure, _ := Service.test_store_admit_windows_policy(policy, project, 7, *admitted);
+		assert(disabled == .DISABLED && disabled_failure == .NONE && !admitted.count && !admitted.lock);
+		assert(GetFileAttributesA(lock_path.data) == 0xFFFFFFFF);
+		policy.enabled = true;
+		status, failure, _ := Service.test_store_admit_windows_policy(policy, project, 7, *admitted);
+		assert(status == .READY);
 		defer Service.test_store_close_windows_root(*admitted);
 
 		if broad {

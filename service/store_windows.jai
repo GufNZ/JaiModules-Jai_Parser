@@ -10,6 +10,7 @@
 	test_store_private_acl :: store_private_acl;
 	test_store_process_user :: store_process_user;
 	test_store_admit_windows_root :: store_admit_windows_root;
+	test_store_admit_windows_policy :: store_admit_windows_policy;
 	test_store_close_windows_root :: store_close_windows_root;
 	test_store_reconcile_head :: store_reconcile_head;
 	test_store_read_blob_record :: store_read_blob_record;
@@ -56,6 +57,35 @@ Store_Windows_Root :: struct {
 	identity:	Store_File_Identity;
 	lock:		HANDLE;
 	uncertain:	bool;
+}
+
+store_admit_windows_policy :: (
+	policy: Store_Policy,
+	project: Path_Value,
+	policy_version: u32,
+	root: *Store_Windows_Root,
+	allocator: Allocator = context.allocator
+) -> (status: Store_Policy_Status, failure: Store_Lock_Failure, limits: Store_Limits) {
+	status, resolved, limits := resolve_store_policy(policy, project, policy_version, allocator);
+	if status != .READY {
+		return status, .NONE, limits;
+	}
+
+
+	defer free(resolved.root.code_units.data,, allocator);
+	count := resolved.root.code_units.count / 2;
+	if count > 32767 {
+		return .READY, .UNSAFE_FILE, limits;
+	}
+
+
+	units: [32767]u16;
+	bytes := resolved.root.code_units;
+	for 0..count - 1 {
+		units[it] = bytes[it * 2].(u16) | (bytes[it * 2 + 1].(u16) << 8);
+	}
+
+	return .READY, store_admit_windows_root({count, units.data}, root), limits;
 }
 
 store_close_windows_root :: (root: *Store_Windows_Root) {
