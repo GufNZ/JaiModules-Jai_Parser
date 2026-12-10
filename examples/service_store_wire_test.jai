@@ -206,6 +206,15 @@ operator == :: Service.operator ==;
 		manifest_key := Service.digest_128(xx manifest);
 		head_prefix := tprint("R 4\n%%F generation\nU 2\n", namespace, commit_field);
 		head := record_fixture(.HEAD, tprint("%%", head_prefix, fixture_ref("manifest", .MANIFEST, manifest.count, manifest_key)));
+		prior_failure, prior := Service.test_store_read_committed_manifest(root, binding, {});
+		assert(prior_failure == .NONE);
+		defer Service.free_store_wire_decoded(*prior);
+		intent := Service.Store_Intent.{writer_epoch = 9, sequence = 1, session = session, frontier = frontier};
+		encoded, successor := Service.test_encode_store_intent_successor(*intent, prior.values, 1, 2, [], binding, {});
+		assert(encoded && successor.head == head && successor.manifest == manifest);
+		Service.test_free_store_intent_successor(*successor);
+		assert(!Service.test_encode_store_intent_successor(*intent, prior.values, 0xFFFF_FFFF_FFFF_FFFF, 2, [], binding, {}));
+		assert(!Service.test_encode_store_intent_successor(*intent, prior.values, 1, 2, [], binding, {transaction_bytes = 16}));
 		order, predecessor := Service.test_store_compare_source_proposal(root, head, manifest, binding, {}, 9, false);
 		assert(order == .READY && predecessor.volume_serial == root.identity.volume_serial);
 		wrong := record_fixture(.HEAD, tprint("%%", head_prefix, fixture_ref("manifest", .MANIFEST, manifest.count + 1, manifest_key)));
@@ -280,6 +289,10 @@ operator == :: Service.operator ==;
 			graph_ref := fixture_ref("manifest", .MANIFEST, graph.count, graph_key);
 			graph_head := record_fixture(.HEAD, tprint("%%", head_prefix, graph_ref));
 			if it == 1 {
+				links := Service.Store_Intent_Document_Ref.[{document_key, document_text.count.(u64)}];
+				linked, next := Service.test_encode_store_intent_successor(*intent, prior.values, 1, 2, links, binding, {});
+				assert(linked && next.head == graph_head && next.manifest == graph);
+				Service.test_free_store_intent_successor(*next);
 				assert(Service.test_store_compare_source_proposal(root, graph_head, graph, binding, {}, 9, false) == .INVALID);
 				assert(Service.test_store_publish_source_proposal(root, graph_head, graph, binding, {}, 9, false) == .REJECTED);
 				document_file, document_shard = make_store_fixture_blob(root_name, document_key, document_text);
@@ -301,6 +314,7 @@ operator == :: Service.operator ==;
 
 				failure, read := Service.test_store_read_committed_manifest(root, binding, {});
 				assert(failure == .NONE && read.blob_key == graph_key, "Document graph read failed: %", failure);
+				test_store_windows_intent_merge(root, binding, read.values, path, session, xx operation, frontier, document_key);
 				Service.free_store_wire_decoded(*read);
 				assert(Service.test_store_compare_source_proposal(root, graph_head, graph, binding, {}, 9, false) == .ALREADY_COMMITTED);
 			} else if it == 2 {
@@ -329,6 +343,53 @@ operator == :: Service.operator ==;
 				Service.free_store_wire_decoded(*read);
 			}
 		}
+	}
+
+	test_store_windows_intent_merge :: (
+		root: *Service.Store_Windows_Root,
+		binding: *Service.Store_Record_Binding,
+		manifest: []Service.Store_Wire_Value,
+		path: Service.Path_Value,
+		session: Service.Session_ID,
+		operation: Service.Operation_ID,
+		frontier: []u8,
+		untouched: Service.Digest_128
+	) {
+		later := Service.document_id(binding.provider_namespace, 7, xx "z-document");
+		earlier := Service.document_id(binding.provider_namespace, 7, xx "a-document");
+		defer free(later.data);
+		defer free(earlier.data);
+
+		documents := Service.Store_Intent_Document.[
+			{identity = later, changes = .RECOVERY, path = path, policy_version = 7},
+			{identity = earlier, changes = .RECOVERY, path = path, policy_version = 7},
+		];
+		intent := Service.Store_Intent.{
+			writer_epoch = 9,
+			sequence = 2,
+			session = session,
+			operation = operation,
+			frontier = frontier,
+			documents = documents
+		};
+		ok, merged := Service.test_store_merge_intent(root, *intent, manifest, binding, {});
+		assert(ok && merged.references.count == 3 && merged.edits.count == 2);
+		defer Service.test_store_free_intent_merge(*merged);
+
+		retained := false;
+		for merged.references {
+			retained ||= it.key == untouched;
+		}
+		assert(retained);
+		for merged.edits {
+			assert(it.count == 1);
+			decoded, record := Service.decode_store_record(it.items[0].text, .DOCUMENT, binding = binding);
+			assert(decoded && Service.bytes_equal(record.values[1].bytes, ifx it_index == 0 then earlier else later));
+			Service.free_store_wire_decoded(*record);
+		}
+
+		documents[0].identity = earlier;
+		assert(!Service.test_store_merge_intent(root, *intent, manifest, binding, {}));
 	}
 
 	make_store_fixture_blob :: (root_name: string, key: Service.Digest_128, text: string) -> (file: string, created_shard: string) {

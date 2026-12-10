@@ -22,6 +22,8 @@
 	test_store_prepare_windows_writer :: store_prepare_windows_writer;
 	test_store_compare_source_proposal :: store_compare_source_proposal;
 	test_store_publish_source_proposal :: store_publish_source_proposal;
+	test_store_merge_intent :: store_merge_intent;
+	test_store_free_intent_merge :: store_free_intent_merge;
 }
 
 #scope_module
@@ -738,6 +740,247 @@ store_check_manifest_graph :: (
 	}
 
 	return .NONE;
+}
+
+Store_Intent_Merge :: struct {
+	references:	[]Store_Intent_Document_Ref;
+	edits:		[]Store_Intent_Artifacts;
+	count:		s64;
+	bytes:		u64;
+	allocator:	Allocator;
+}
+
+store_free_intent_merge :: (merge: *Store_Intent_Merge) {
+	for * merge.edits {
+		free_store_intent_artifacts(it);
+	}
+
+	free(merge.edits.data,, merge.allocator);
+	free(merge.references.data,, merge.allocator);
+	merge.* = {};
+}
+
+store_merge_intent :: (
+	root: *Store_Windows_Root,
+	intent: *Store_Intent,
+	manifest: []Store_Wire_Value,
+	binding: *Store_Record_Binding,
+	limits: Store_Wire_Limits,
+	allocator: Allocator = context.allocator
+) -> (ok: bool, merge: Store_Intent_Merge) {
+	old_count := manifest[12].number.(s64);
+	changed_count: s64;
+	for intent.documents {
+		if it.changes {
+			changed_count += 1;
+		}
+	}
+
+	if old_count > S64_MAX - changed_count {
+		return false, {};
+	}
+
+
+	capacity := old_count + changed_count;
+	available := limits;
+	if (
+		!store_charge_intent_items(*available, changed_count, size_of(*Store_Intent_Document))
+		|| !store_charge_intent_items(*available, changed_count, size_of(Store_Intent_Artifacts))
+		|| !store_charge_intent_items(*available, capacity, size_of(Store_Intent_Document_Ref))
+	) {
+		return false, {};
+	}
+
+
+	changed_ok, changed := try_output_array(allocator, changed_count, *Store_Intent_Document);
+	if !changed_ok {
+		return false, {};
+	}
+
+
+	defer free(changed.data,, allocator);
+	changed_cursor: s64;
+	for * intent.documents {
+		if it.changes {
+			changed[changed_cursor] = it;
+			changed_cursor += 1;
+		}
+	}
+
+	quick_sort(changed, store_compare_intent_documents);
+	for index: 1..changed.count - 1 {
+		if !store_document_order_valid(changed[index - 1].identity, changed[index].identity) {
+			return false, {};
+		}
+	}
+
+	refs_ok, refs := try_output_array(allocator, capacity, Store_Intent_Document_Ref);
+	if !refs_ok {
+		return false, {};
+	}
+
+
+	edits_ok, edits := try_output_array(allocator, changed_count, Store_Intent_Artifacts);
+	if !edits_ok {
+		free(refs.data,, allocator);
+		return false, {};
+	}
+
+
+	for * edits {
+		it.* = {};
+	}
+
+	merge := Store_Intent_Merge.{references = refs, edits = edits, allocator = allocator};
+	complete := false;
+	defer {
+		if !complete {
+			store_free_intent_merge(*merge);
+		}
+	}
+
+	changed_cursor = 0;
+	for index: 0..old_count - 1 {
+		cursor := 13 + 5 * index;
+		failure, previous := store_read_reference(root, manifest, cursor, .DOCUMENT, binding, available, allocator);
+		if failure != .NONE {
+			return false, {};
+		}
+
+
+		defer free_store_wire_decoded(*previous);
+		working := available;
+		if !store_reserve_decoded_bytes(*working, *previous) {
+			return false, {};
+		}
+
+
+		retained_before := merge.bytes;
+		identity := previous.values[1].bytes;
+		while changed_cursor < changed.count && compare_canonical(changed[changed_cursor].identity, identity) < 0 {
+			if !store_merge_append_edit(*merge, changed_cursor, intent, changed[changed_cursor], [], binding, *working, allocator) {
+				return false, {};
+			}
+
+
+			changed_cursor += 1;
+		}
+
+		if changed_cursor < changed.count && bytes_equal(changed[changed_cursor].identity, identity) {
+			if !store_merge_append_edit(*merge, changed_cursor, intent, changed[changed_cursor], previous.values, binding, *working, allocator) {
+				return false, {};
+			}
+
+
+			changed_cursor += 1;
+		} else {
+			key: Digest_128;
+			memcpy(key.bytes.data, manifest[cursor + 3].bytes.data, key.bytes.count);
+			merge.references[merge.count] = {key, manifest[cursor + 4].number};
+			merge.count += 1;
+		}
+
+		available.transaction_bytes -= merge.bytes - retained_before;
+	}
+
+	while changed_cursor < changed.count {
+		if !store_merge_append_edit(*merge, changed_cursor, intent, changed[changed_cursor], [], binding, *available, allocator) {
+			return false, {};
+		}
+
+
+		changed_cursor += 1;
+	}
+
+	if merge.count.(u64) > limits.elements {
+		return false, {};
+	}
+
+
+	merge.references.count = merge.count;
+	complete = true;
+	return true, merge;
+}
+
+store_charge_intent_items :: (limits: *Store_Wire_Limits, count: s64, size: u64) -> bool {
+	if count.(u64) > limits.transaction_bytes / size {
+		return false;
+	}
+
+
+	limits.transaction_bytes -= count.(u64) * size;
+	return true;
+}
+
+store_compare_intent_documents :: (left: *Store_Intent_Document, right: *Store_Intent_Document) -> s64 {
+	return compare_canonical(left.identity, right.identity);
+}
+
+store_merge_append_edit :: (
+	merge: *Store_Intent_Merge,
+	index: s64,
+	intent: *Store_Intent,
+	document: *Store_Intent_Document,
+	previous: []Store_Wire_Value,
+	binding: *Store_Record_Binding,
+	limits: *Store_Wire_Limits,
+	allocator: Allocator
+) -> bool {
+	preserved_disk, preserved_recovery: []Store_Wire_Value;
+	if previous.count {
+		path_fields: [2][]u8;
+		parsed, path := parse_key_into(previous[4].bytes, path_fields);
+		encoding := ifx document.path.encoding == .POSIX_BYTES then POSIX_BYTES else WINDOWS_UTF16LE;
+		if (
+			!parsed || path.fields.count != 2 || !bytes_equal(path_fields[0], xx encoding)
+			|| !bytes_equal(path_fields[1], document.path.code_units) || previous[5].number != document.policy_version
+		) {
+			return false;
+		}
+
+
+		disk_start :: 6;
+		cursor := disk_start + 1;
+		if !stored_stamp_matches(previous, *cursor) {
+			return false;
+		}
+
+
+		state := previous[cursor].number;
+		cursor += 1;
+		if state {
+			cursor += ifx state == 2 then 10 else 5;
+			if !stored_observation_matches(previous, *cursor, binding) {
+				return false;
+			}
+		}
+
+		if !(document.changes & .DISK) {
+			preserved_disk = {cursor - disk_start, previous.data + disk_start};
+		}
+
+		if !(document.changes & .RECOVERY) {
+			preserved_recovery = {previous.count - cursor, previous.data + cursor};
+		}
+	}
+
+	encoded, artifacts := encode_store_intent_document(intent, document, binding, limits.*, preserved_disk, preserved_recovery, allocator);
+	if !encoded {
+		return false;
+	}
+
+
+	merge.edits[index] = artifacts;
+	for 0..artifacts.count - 1 {
+		bytes := artifacts.items[it].text.count.(u64);
+		limits.transaction_bytes -= bytes;
+		merge.bytes += bytes;
+	}
+
+	last := artifacts.items[artifacts.count - 1];
+	merge.references[merge.count] = {last.key, last.text.count.(u64)};
+	merge.count += 1;
+	return true;
 }
 
 store_read_reference :: (

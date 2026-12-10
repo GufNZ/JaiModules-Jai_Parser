@@ -6,6 +6,8 @@
 	test_encode_store_intent_document :: encode_store_intent_document;
 	test_free_store_intent_artifacts :: free_store_intent_artifacts;
 	test_store_intent_event_slots :: store_intent_event_slots;
+	test_encode_store_intent_successor :: encode_store_intent_successor;
+	test_free_store_intent_successor :: free_store_intent_successor;
 }
 
 #scope_module
@@ -56,6 +58,7 @@ encode_store_intent_context :: (
 
 Store_Intent_Document :: struct {
 	identity:			[]u8;
+	changes:			Store_Slot_Changes;
 	path:				Path_Value;
 	policy_version:		u32;
 	disk_kind:			type_of(Disk_State.kind);
@@ -118,6 +121,116 @@ Store_Intent_Artifacts :: struct {
 	items:		[6]Store_Intent_Artifact;
 	count:		s64;
 	allocator:	Allocator;
+}
+
+Store_Intent_Document_Ref :: struct {
+	key:	Digest_128;
+	length:	u64;
+}
+
+Store_Intent_Successor :: struct {
+	head:		string;
+	manifest:	string;
+	allocator:	Allocator;
+}
+
+free_store_intent_successor :: (proposal: *Store_Intent_Successor) {
+	free(proposal.head.data,, proposal.allocator);
+	free(proposal.manifest.data,, proposal.allocator);
+	proposal.* = {};
+}
+
+encode_store_intent_successor :: (
+	intent: *Store_Intent,
+	previous: []Store_Wire_Value,
+	generation: u64,
+	commit_nonce: u64,
+	documents: []Store_Intent_Document_Ref,
+	binding: *Store_Record_Binding,
+	limits: Store_Wire_Limits,
+	allocator: Allocator = context.allocator
+) -> (ok: bool, proposal: Store_Intent_Successor) {
+	if (
+		previous.count < 14 || previous[12].number > ((previous.count - 14) / 5).(u64)
+		|| !generation || generation == U64_MAX || !commit_nonce || !intent.writer_epoch || !intent.sequence || !intent.frontier.count
+		|| documents.count.(u64) > limits.elements || documents.count > (S64_MAX - previous.count) / 5
+	) {
+		return false, {};
+	}
+
+
+	available := limits;
+	value_limit := min(available.transaction_bytes / size_of(Store_Wire_Value), S64_MAX.(u64));
+	history_start := 13 + 5 * previous[12].number.(s64);
+	history := ([]Store_Wire_Value).{previous.count - history_start, previous.data + history_start};
+	value_count := 13 + 5 * documents.count + history.count;
+	if value_count.(u64) > value_limit {
+		return false, {};
+	}
+
+
+	available.transaction_bytes -= value_count.(u64) * size_of(Store_Wire_Value);
+	epoch := epoch_bytes_le(intent.writer_epoch);
+	nonce := epoch_bytes_le(commit_nonce);
+	commit_ok, commit := try_output_key(allocator, "store-commit", binding.store_namespace, epoch, nonce);
+	if !commit_ok {
+		return false, {};
+	}
+
+
+	defer free(commit.data,, allocator);
+	if commit.count.(u64) > available.transaction_bytes {
+		return false, {};
+	}
+
+
+	available.transaction_bytes -= commit.count.(u64);
+	values_ok, storage := try_output_array(allocator, value_count, Store_Wire_Value);
+	if !values_ok {
+		return false, {};
+	}
+
+
+	defer free(storage.data,, allocator);
+	values: []Store_Wire_Value = {0, storage.data};
+	append_store_intent_values(*values, .{type = .RECORD});
+	append_store_intent_values(*values, .{type = .BYTES, bytes = binding.store_namespace});
+	append_store_intent_fields(*values, {5, previous.data + 2});
+	append_store_intent_values(*values, .{type = .KEY, bytes = commit});
+	append_store_intent_values(*values, .{type = .KEY, bytes = previous[7].bytes});
+	append_store_intent_values(*values, .{type = .UNSIGNED, number = intent.writer_epoch});
+	append_store_intent_values(*values, .{type = .UNSIGNED, number = intent.sequence});
+	append_store_intent_values(*values, .{type = .KEY, bytes = intent.frontier});
+	append_store_intent_values(*values, .{type = .ARRAY, number = documents.count.(u64)});
+	for * documents {
+		append_store_intent_ref_values(*values, .DOCUMENT, *it.key, it.length);
+	}
+
+	append_store_intent_fields(*values, history);
+	manifest_ok, manifest, manifest_key := encode_store_record(.MANIFEST, values, available, allocator, binding);
+	if !manifest_ok {
+		return false, {};
+	}
+
+
+	proposal := Store_Intent_Successor.{manifest = manifest, allocator = allocator};
+	if manifest.count.(u64) > available.transaction_bytes {
+		free_store_intent_successor(*proposal);
+		return false, {};
+	}
+
+
+	available.transaction_bytes -= manifest.count.(u64);
+	head_values := store_head_values(binding, commit, generation + 1, *manifest_key, manifest.count.(u64));
+	head_ok, head, _ := encode_store_record(.HEAD, head_values, available, allocator, binding);
+	if !head_ok {
+		free_store_intent_successor(*proposal);
+		return false, {};
+	}
+
+
+	proposal.head = head;
+	return true, proposal;
 }
 
 free_store_intent_artifacts :: (artifacts: *Store_Intent_Artifacts) {
@@ -318,13 +431,17 @@ append_store_intent_fields :: (target: *[]Store_Wire_Value, values: []Store_Wire
 }
 
 append_store_intent_reference :: (target: *[]Store_Wire_Value, artifact: *Store_Intent_Artifact) {
-	_, schema := store_wire_names(artifact.kind);
+	append_store_intent_ref_values(target, artifact.kind, *artifact.key, artifact.text.count.(u64));
+}
+
+append_store_intent_ref_values :: (target: *[]Store_Wire_Value, kind: Store_Wire_Kind, key: *Digest_128, length: u64) {
+	_, schema := store_wire_names(kind);
 	values := Store_Wire_Value.[
 		{type = .RECORD},
-		{type = .ENUM, number = artifact.kind.(u64)},
+		{type = .ENUM, number = kind.(u64)},
 		{type = .BYTES, bytes = xx schema},
-		{type = .KEY, bytes = artifact.key.bytes},
-		{type = .UNSIGNED, number = artifact.text.count.(u64)},
+		{type = .KEY, bytes = key.bytes},
+		{type = .UNSIGNED, number = length},
 	];
 	append_store_intent_fields(target, values);
 }
