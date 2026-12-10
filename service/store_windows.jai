@@ -17,6 +17,7 @@
 	test_store_read_committed_manifest :: store_read_committed_manifest;
 	test_store_root_accepts_bootstrap :: store_root_accepts_bootstrap;
 	test_store_bootstrap_windows :: store_bootstrap_windows;
+	test_store_prepare_windows_layout :: store_prepare_windows_layout;
 	test_store_compare_source_proposal :: store_compare_source_proposal;
 	test_store_publish_source_proposal :: store_publish_source_proposal;
 }
@@ -1413,6 +1414,73 @@ store_install_immutable :: (
 
 
 	return .NONE;
+}
+
+Store_Layout_Outcome :: enum u8 {
+	READY;
+	INITIALISATION_REQUIRED;
+	UNAVAILABLE;
+	UNCERTAIN;
+}
+
+store_prepare_windows_layout :: (
+	root: *Store_Windows_Root,
+	binding: *Store_Record_Binding,
+	writer_epoch: u64,
+	limits: Store_Limits,
+	authorised_initialisation: bool,
+	allocator: Allocator = context.allocator
+) -> Store_Layout_Outcome {
+	if root.uncertain {
+		return .UNCERTAIN;
+	}
+
+
+	if !root.lock {
+		return .UNAVAILABLE;
+	}
+
+
+	if store_root_accepts_bootstrap(root) {
+		if !authorised_initialisation {
+			return .INITIALISATION_REQUIRED;
+		}
+
+
+		bootstrap := store_bootstrap_windows(root, binding, writer_epoch, limits, true, allocator);
+		if bootstrap == .UNCERTAIN {
+			root.uncertain = true;
+			return .UNCERTAIN;
+		}
+
+
+		if bootstrap != .COMMITTED {
+			return .UNAVAILABLE;
+		}
+	}
+
+	for Store_Directory_Kind.[.STAGING, .BLOBS] {
+		failure, directory, _ := store_open_directory(root.directory, root.identity, it, false);
+		if failure != .NONE {
+			return .UNAVAILABLE;
+		}
+
+
+		private := store_private_acl(directory, false);
+		CloseHandle(directory);
+		if !private {
+			return .UNAVAILABLE;
+		}
+	}
+
+	failure, manifest := store_read_committed_manifest(root, binding, limits.wire, allocator);
+	if failure != .NONE {
+		return .UNAVAILABLE;
+	}
+
+
+	free_store_wire_decoded(*manifest);
+	return .READY;
 }
 
 Store_Bootstrap_Outcome :: enum u8 {

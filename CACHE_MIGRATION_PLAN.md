@@ -4226,7 +4226,7 @@ Exit: user decision recorded.
 		- [x] Verify private ACLs on opened Windows root handles, rejecting inherited or broadly granted fixture ACLs.
 		- [x] Open an existing local drive-rooted directory without following reparses, retain the opened ancestors, and verify its private ACL before ownership acquisition.
 		- [x] Pass the resolved policy root into native admission and leave the filesystem untouched for a disabled policy.
-		- [ ] Establish the trusted layout before starting store jobs.
+		- [x] Establish or verify the trusted layout before store jobs: require authorisation for an empty root, reject interrupted initialisation, and check the reopened graph and binding.
 		- [x] Open or create fixed store directories relative to identity-checked parent handles, without following reparse points.
 		- [x] Verify contention with a second process and acquisition after the owner closes its handle.
 		- [ ] Retain the lock through store shutdown and until all store jobs and pins stop.
