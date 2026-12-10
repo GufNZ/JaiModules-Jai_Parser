@@ -4236,6 +4236,7 @@ Exit: user decision recorded.
 	- [ ] Commit, read, recovery, GC and maintenance.
 		- [x] Resolve one Windows immutable blob through private shard handles, checking the exact wire length, registered kind, logical record and full-file digest.
 		- [x] Resolve the committed manifest from a bounded validated head and reject missing manifests or mismatched commit identities.
+		- [x] Require the committed manifest's descriptor reference to resolve to exact copies in the root and blob tree and match the configured binding.
 	- [ ] Service wiring.
 		- [ ] Store policy admission (`SessionOptions.store_policy`) and store status in `DescribeSession`.
 	- [ ] S1-S8.

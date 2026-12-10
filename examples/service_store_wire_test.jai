@@ -134,7 +134,14 @@ operator == :: Service.operator ==;
 		token: [8]u8 = [1, 0, 0, 0, 0, 0, 0, 0];
 		namespace := fixture_field_bytes("store_namespace", binding.store_namespace);
 		commit := fixture_field_bytes("commit", Service.make_key("store-commit", binding.store_namespace, token, token));
-		descriptor := fixture_ref("descriptor", .DESCRIPTOR, 500, Service.digest_128(xx "descriptor"));
+		profile := fixture_field_bytes("profile", xx Service.STORE_PROFILE);
+		workspace := fixture_field_bytes("workspace", binding.workspace);
+		provider := fixture_field_bytes("provider_namespace", binding.provider_namespace);
+		schema := fixture_field_bytes("wire_schema", xx Service.STORE_TEXT_SCHEMA);
+		descriptor_body := tprint("R 7\n%%%%F document_policy_version\nU 7\nF ownership\nE WORKSPACE_EXCLUSIVE\n%", profile, namespace, workspace, provider, schema);
+		descriptor_text := record_fixture(.DESCRIPTOR, descriptor_body);
+		descriptor_key := Service.digest_128(xx descriptor_text);
+		descriptor := fixture_ref("descriptor", .DESCRIPTOR, descriptor_text.count, descriptor_key);
 		manifest_body := tprint("R 9\n%%%F previous_commit\nN\nF writer_epoch\nU 1\nF source_sequence\nU 0\nF accepted_frontier\nN\nF documents\nA 0\nF history\nA 0\n", namespace, descriptor, commit);
 		manifest_text := record_fixture(.MANIFEST, manifest_body);
 		manifest_key := Service.digest_128(xx manifest_text);
@@ -182,13 +189,49 @@ operator == :: Service.operator ==;
 		}
 
 		defer assert(!!DeleteFileA(manifest_path.data));
+		assert(Service.test_store_read_committed_manifest(root, *binding, {}) == .NOT_FOUND);
+		descriptor_path := tprint("%/acl-false/descriptor.txt\0", root_name);
+		defer assert(!!DeleteFileA(descriptor_path.data));
+		write_store_fixture(descriptor_path, descriptor_text, CREATE_NEW);
+		assert(Service.test_store_read_committed_manifest(root, *binding, {}) != .NONE);
+		for descriptor_key.bytes {
+			hex[it_index * 2] = digits[it / 16];
+			hex[it_index * 2 + 1] = digits[it % 16];
+		}
+
+		descriptor_shard := tprint("%/%", prefix, string.{2, hex.data});
+		descriptor_shard_path := tprint("%\0", descriptor_shard);
+		created_shard := !!CreateDirectoryA(descriptor_shard_path.data, null);
+		assert(created_shard || GetLastError() == ERROR_ALREADY_EXISTS);
+		defer {
+			if created_shard {
+				assert(!!RemoveDirectoryA(descriptor_shard_path.data));
+			}
+		}
+
+		descriptor_blob_path := tprint("%/%.txt\0", descriptor_shard, hex.(string));
+		defer assert(!!DeleteFileA(descriptor_blob_path.data));
+		write_store_fixture(descriptor_blob_path, descriptor_text, CREATE_NEW);
 		read_failure, committed := Service.test_store_read_committed_manifest(root, *binding, {});
 		assert(read_failure == .NONE && committed.blob_key == manifest_key);
 		Service.free_store_wire_decoded(*committed);
+		other_descriptor := record_fixture(.DESCRIPTOR, tprint("R 7\n%%%%F document_policy_version\nU 8\nF ownership\nE WORKSPACE_EXCLUSIVE\n%", profile, namespace, workspace, provider, schema));
+		write_store_fixture(descriptor_path, other_descriptor, TRUNCATE_EXISTING);
+		assert(Service.test_store_read_committed_manifest(root, *binding, {}) == .UNSAFE_FILE);
+		write_store_fixture(descriptor_path, descriptor_text, TRUNCATE_EXISTING);
 		other_failure, other_staged := Service.test_store_write_staging(root.directory, 1, 0, 1, xx second, second.count.(u64));
 		assert(other_failure == .NONE);
 		assert(Service.test_store_publish_head(root.directory, root.directory, 1, 0, 1, other_staged, *staged) == .NONE);
 		assert(Service.test_store_read_committed_manifest(root, *binding, {}) == .UNSAFE_FILE);
+	}
+
+	write_store_fixture :: (path: string, text: string, disposition: u32) {
+		file := CreateFileA(path.data, FILE_GENERIC_WRITE, 0, null, disposition);
+		assert(file != INVALID_HANDLE_VALUE);
+		defer CloseHandle(file);
+
+		written: DWORD;
+		assert(WriteFile(file, text.data, text.count.(u32), *written, null) && written == text.count);
 	}
 
 	store_lock_child :: (root_name: string) {

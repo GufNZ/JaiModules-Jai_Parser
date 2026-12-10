@@ -415,8 +415,10 @@ store_free_windows_head :: (head: *Store_Windows_Head, allocator: Allocator) {
 	head.* = {};
 }
 
-store_read_owned_head :: (
+store_read_owned_record :: (
 	root: *Store_Windows_Root,
+	name: []u16,
+	kind: Store_Wire_Kind,
 	binding: *Store_Record_Binding,
 	limits: Store_Wire_Limits,
 	allocator: Allocator
@@ -432,7 +434,6 @@ store_read_owned_head :: (
 	}
 
 
-	name := u16.[#char "h", #char "e", #char "a", #char "d", #char ".", #char "t", #char "x", #char "t"];
 	status, file := store_open_relative_file(root.directory, name, FILE_GENERIC_READ | STORE_SYNCHRONIZE, STORE_FILE_OPEN, FILE_SHARE_READ);
 	if status < 0 {
 		if status.(u32, no_check) == STORE_STATUS_OBJECT_NAME_NOT_FOUND {
@@ -457,7 +458,7 @@ store_read_owned_head :: (
 	}
 
 
-	ok, decoded := decode_store_record(bytes.(string), .HEAD, limits, allocator, binding);
+	ok, decoded := decode_store_record(bytes.(string), kind, limits, allocator, binding);
 	if !ok {
 		free(bytes.data,, allocator);
 		return .UNSAFE_FILE, {};
@@ -465,6 +466,17 @@ store_read_owned_head :: (
 
 
 	return .NONE, {bytes, decoded, head_identity};
+}
+
+store_read_owned_head :: (
+	root: *Store_Windows_Root,
+	binding: *Store_Record_Binding,
+	limits: Store_Wire_Limits,
+	allocator: Allocator
+) -> (failure: Store_Read_Failure, head: Store_Windows_Head) {
+	name := u16.[#char "h", #char "e", #char "a", #char "d", #char ".", #char "t", #char "x", #char "t"];
+	failure, head := store_read_owned_record(root, name, .HEAD, binding, limits, allocator);
+	return failure, head;
 }
 
 store_read_committed_manifest :: (
@@ -496,7 +508,46 @@ store_read_committed_manifest :: (
 	}
 
 
+	descriptor_failure := store_check_committed_descriptor(root, manifest.values, binding, limits, allocator);
+	if descriptor_failure != .NONE {
+		free_store_wire_decoded(*manifest);
+		return descriptor_failure, {};
+	}
+
+
 	return .NONE, manifest;
+}
+
+store_check_committed_descriptor :: (
+	root: *Store_Windows_Root,
+	manifest: []Store_Wire_Value,
+	binding: *Store_Record_Binding,
+	limits: Store_Wire_Limits,
+	allocator: Allocator
+) -> Store_Read_Failure {
+	name := u16.[#char "d", #char "e", #char "s", #char "c", #char "r", #char "i", #char "p", #char "t", #char "o", #char "r", #char ".", #char "t", #char "x", #char "t"];
+	failure, descriptor := store_read_owned_record(root, name, .DESCRIPTOR, binding, limits, allocator);
+	if failure != .NONE {
+		return failure;
+	}
+
+
+	defer store_free_windows_head(*descriptor, allocator);
+
+	reference := ([]Store_Wire_Value).{5, manifest.data + 2};
+	length := descriptor.bytes.count.(u64);
+	key := descriptor.record.blob_key;
+	if !store_reference_matches(reference, .DESCRIPTOR, length, key) {
+		return .UNSAFE_FILE;
+	}
+
+
+	blob_failure, blob := store_read_blob_record(root, key, .DESCRIPTOR, length, limits, binding, allocator, descriptor.bytes);
+	if blob_failure == .NONE {
+		free_store_wire_decoded(*blob);
+	}
+
+	return blob_failure;
 }
 
 store_reconcile_head :: (
@@ -796,7 +847,8 @@ store_read_blob_record :: (
 	wire_bytes: u64,
 	limits: Store_Wire_Limits,
 	binding: *Store_Record_Binding = null,
-	allocator: Allocator = context.allocator
+	allocator: Allocator = context.allocator,
+	expected_bytes: []u8 = {}
 ) -> (failure: Store_Read_Failure, record: Store_Wire_Decoded) {
 	if !root.lock || kind == .HEAD || !store_record_schema(kind) {
 		return .UNSAFE_FILE, {};
@@ -860,6 +912,11 @@ store_read_blob_record :: (
 	defer free(bytes.data,, allocator);
 	if bytes.count.(u64) != wire_bytes {
 		return .INVALID_SIZE, {};
+	}
+
+
+	if expected_bytes.count && !bytes_equal(bytes, expected_bytes) {
+		return .UNSAFE_FILE, {};
 	}
 
 
