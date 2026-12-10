@@ -4241,6 +4241,7 @@ Exit: user decision recorded.
 		- [x] Encode the empty descriptor, manifest and initial head with exact linked references and bounded aggregate bootstrap storage.
 		- [x] Initialise an explicitly authorised empty Windows root with immutable descriptor and manifest files before publishing the first head; reopen and read the initial commit.
 		- [x] Validate a proposed source head and manifest against the current commit, exact predecessor and descriptor, with writer/sequence ordering and exact replay detection.
+		- [x] Resolve committed manifest document roots and reject missing records and duplicate or out-of-order document identities.
 	- [ ] Service wiring.
 		- [ ] Store policy admission (`SessionOptions.store_policy`) and store status in `DescribeSession`.
 	- [ ] S1-S8.

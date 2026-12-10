@@ -574,7 +574,89 @@ store_read_committed_manifest :: (
 	defer store_free_windows_head(*head, allocator);
 
 	failure, manifest := store_read_manifest_for_head(root, head.record.values, binding, limits, allocator);
-	return failure, manifest;
+	if failure != .NONE {
+		return failure, {};
+	}
+
+
+	available := limits;
+	if (
+		!store_reserve_decoded_bytes(*available, *head.record, head.bytes.count.(u64))
+		|| !store_reserve_decoded_bytes(*available, *manifest)
+	) {
+		free_store_wire_decoded(*manifest);
+		return .INVALID_SIZE, {};
+	}
+
+
+	documents_failure := store_check_manifest_documents(root, manifest.values, binding, available, allocator);
+	if documents_failure != .NONE {
+		free_store_wire_decoded(*manifest);
+		return documents_failure, {};
+	}
+
+
+	return .NONE, manifest;
+}
+
+store_reserve_decoded_bytes :: (limits: *Store_Wire_Limits, record: *Store_Wire_Decoded, wire_bytes: u64 = 0) -> bool {
+	values_bytes := record.values.count.(u64) * size_of(Store_Wire_Value).(u64);
+	for u64.[wire_bytes, values_bytes, record.backing.count.(u64)] {
+		if it > limits.transaction_bytes {
+			return false;
+		}
+
+
+		limits.transaction_bytes -= it;
+	}
+
+	return true;
+}
+
+store_check_manifest_documents :: (
+	root: *Store_Windows_Root,
+	manifest: []Store_Wire_Value,
+	binding: *Store_Record_Binding,
+	limits: Store_Wire_Limits,
+	allocator: Allocator
+) -> Store_Read_Failure {
+	previous: Store_Wire_Decoded;
+	defer {
+		if previous.values.count {
+			free_store_wire_decoded(*previous);
+		}
+	}
+
+	cursor := 13;
+	for 0..manifest[12].number.(s64) - 1 {
+		available := limits;
+		if !store_reserve_decoded_bytes(*available, *previous) {
+			return .INVALID_SIZE;
+		}
+
+
+		key: Digest_128;
+		memcpy(key.bytes.data, manifest[cursor + 3].bytes.data, key.bytes.count);
+		failure, document := store_read_blob_record(root, key, .DOCUMENT, manifest[cursor + 4].number, available, binding, allocator);
+		if failure != .NONE {
+			return failure;
+		}
+
+
+		if previous.values.count {
+			ordered := store_document_order_valid(previous.values[1].bytes, document.values[1].bytes);
+			free_store_wire_decoded(*previous);
+			if !ordered {
+				free_store_wire_decoded(*document);
+				return .UNSAFE_FILE;
+			}
+		}
+
+		previous = document;
+		cursor += 5;
+	}
+
+	return .NONE;
 }
 
 store_read_manifest_for_head :: (
@@ -1211,7 +1293,7 @@ store_read_blob_record :: (
 	}
 
 
-	read_failure, bytes := store_read_open_file(file, wire_bytes, allocator);
+	read_failure, bytes := store_read_open_file(file, min(wire_bytes, limits.transaction_bytes), allocator);
 	if read_failure != .NONE {
 		return read_failure, {};
 	}

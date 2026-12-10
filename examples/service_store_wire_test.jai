@@ -95,7 +95,7 @@ operator == :: Service.operator ==;
 		assert(failure == .NONE && manifest.blob_key == records.manifest_key);
 		Service.free_store_wire_decoded(*manifest);
 		assert(Service.test_store_reconcile_head(root, xx records.head, {}, *binding, {}) == .PROPOSAL);
-		test_store_windows_proposal(root, *binding, records.descriptor.count, records.descriptor_key);
+		test_store_windows_proposal(root_name, root, *binding, records.descriptor.count, records.descriptor_key);
 		assert(!!DeleteFileA(tprint("%/acl-false/head.txt\0", root_name).data));
 		assert(!!DeleteFileA(tprint("%/acl-false/descriptor.txt\0", root_name).data));
 		assert(!!RemoveDirectoryA(tprint("%/acl-false/staging\0", root_name).data));
@@ -119,7 +119,13 @@ operator == :: Service.operator ==;
 		assert(!!RemoveDirectoryA(tprint("%\0", prefix).data));
 	}
 
-	test_store_windows_proposal :: (root: *Service.Store_Windows_Root, binding: *Service.Store_Record_Binding, descriptor_length: s64, descriptor_key: Service.Digest_128) {
+	test_store_windows_proposal :: (
+		root_name: string,
+		root: *Service.Store_Windows_Root,
+		binding: *Service.Store_Record_Binding,
+		descriptor_length: s64,
+		descriptor_key: Service.Digest_128
+	) {
 		epoch: [8]u8 = [9, 0, 0, 0, 0, 0, 0, 0];
 		first: [8]u8 = [1, 0, 0, 0, 0, 0, 0, 0];
 		second: [8]u8 = [2, 0, 0, 0, 0, 0, 0, 0];
@@ -145,6 +151,81 @@ operator == :: Service.operator ==;
 		assert(order == .READY && predecessor.volume_serial == root.identity.volume_serial);
 		wrong := record_fixture(.HEAD, tprint("%%", head_prefix, fixture_ref("manifest", .MANIFEST, manifest.count + 1, manifest_key)));
 		assert(Service.test_store_compare_source_proposal(root, wrong, manifest, binding, {}, 9, false) == .INVALID);
+
+		document := Service.document_id(binding.provider_namespace, 7, xx "document");
+		defer free(document.data);
+
+		path_ok, path := Service.posix_path_value("/sample.jai");
+		assert(path_ok);
+		identity := fixture_field_bytes("document", document);
+		path_field := fixture_field_bytes("absolute_path", Service.path_key(path));
+		stamp :: "F stamp\nR 3\nF writer_epoch\nU 9\nF source_sequence\nU 0\nF origin\nV BOOTSTRAP 0\n";
+		document_body := tprint("R 4\n%F binding\nR 3\n%%F provider_policy_version\nU 7\nF disk\nR 2\n%F state\nV UNKNOWN 0\nF recovery\nV EMPTY 1\n%", identity, identity, path_field, stamp, stamp);
+		document_text := record_fixture(.DOCUMENT, document_body);
+		document_key := Service.digest_128(xx document_text);
+		named_ref := fixture_ref("", .DOCUMENT, document_text.count, document_key);
+		ref := slice(named_ref, 3, named_ref.count - 3);
+		manifest_prefix := tprint("R 9\n%%%%F writer_epoch\nU 9\nF source_sequence\nU 1\n%F documents\n", namespace, descriptor, commit_field, previous_field, frontier_field);
+		staging_failure, staging, _ := Service.test_store_open_directory(root.directory, root.identity, .STAGING, false);
+		assert(staging_failure == .NONE);
+		defer CloseHandle(staging);
+
+		document_file, document_shard: string;
+		defer {
+			if document_file.count {
+				delete_store_fixture_blob(document_file, document_shard);
+			}
+		}
+
+		previous_head := predecessor;
+		for 1..2 {
+			entries := ifx it == 1 then ref else tprint("%%", ref, ref);
+			graph := record_fixture(.MANIFEST, tprint("%A %\n%F history\nA 0\n", manifest_prefix, it, entries));
+			graph_key := Service.digest_128(xx graph);
+			graph_file, graph_shard := make_store_fixture_blob(root_name, graph_key, graph);
+			defer delete_store_fixture_blob(graph_file, graph_shard);
+
+			graph_ref := fixture_ref("manifest", .MANIFEST, graph.count, graph_key);
+			graph_head := record_fixture(.HEAD, tprint("%%", head_prefix, graph_ref));
+			stage_failure, staged := Service.test_store_write_staging(staging, 9, 1, it.(u64), xx graph_head, graph_head.count.(u64));
+			assert(stage_failure == .NONE);
+			assert(Service.test_store_publish_head(staging, root.directory, 9, 1, it.(u64), staged, *previous_head) == .NONE);
+			previous_head = staged;
+			if it == 1 {
+				assert(Service.test_store_read_committed_manifest(root, binding, {}) != .NONE);
+				document_file, document_shard = make_store_fixture_blob(root_name, document_key, document_text);
+
+				failure, read := Service.test_store_read_committed_manifest(root, binding, {});
+				assert(failure == .NONE && read.blob_key == graph_key, "Document graph read failed: %", failure);
+				Service.free_store_wire_decoded(*read);
+			} else {
+				assert(Service.test_store_read_committed_manifest(root, binding, {}) == .UNSAFE_FILE);
+			}
+		}
+	}
+
+	make_store_fixture_blob :: (root_name: string, key: Service.Digest_128, text: string) -> (file: string, created_shard: string) {
+		digits :: "0123456789ABCDEF";
+		hex: [32]u8;
+		for key.bytes {
+			hex[it_index * 2] = digits[it / 16];
+			hex[it_index * 2 + 1] = digits[it % 16];
+		}
+
+		prefix := tprint("%/acl-false/blobs/%", root_name, string.{2, hex.data});
+		shard := tprint("%\0", prefix);
+		created := !!CreateDirectoryA(shard.data, null);
+		assert(created || GetLastError() == ERROR_ALREADY_EXISTS);
+		file := tprint("%/%.txt\0", prefix, hex.(string));
+		write_store_fixture(file, text, CREATE_NEW);
+		return file, (ifx created then shard else "");
+	}
+
+	delete_store_fixture_blob :: (file: string, created_shard: string) {
+		assert(!!DeleteFileA(file.data));
+		if created_shard.count {
+			assert(!!RemoveDirectoryA(created_shard.data));
+		}
 	}
 
 	test_store_windows_read_blob :: (root_name: string, root: *Service.Store_Windows_Root) {
