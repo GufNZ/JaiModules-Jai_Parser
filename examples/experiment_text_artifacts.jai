@@ -193,7 +193,7 @@ read_decimal :: (cursor: *string, value: *s64) -> bool {
 
 
 	for byte: token {
-		if byte < #char "0" || byte > #char "9" {
+		if byte < "0" || byte > "9" {
 			return false;
 		}
 	}
@@ -204,12 +204,12 @@ read_decimal :: (cursor: *string, value: *s64) -> bool {
 }
 
 hex_digit :: (byte: u8) -> (bool, u64) {
-	if byte >= #char "0" && byte <= #char "9" {
+	if byte >= "0" && byte <= "9" {
 		return true, (byte - #char "0").(u64);
 	}
 
 
-	valid := (byte >= #char "A" && byte <= #char "F");
+	valid := (byte >= "A" && byte <= "F");
 	value := ifx valid then (byte - #char "A" + 10).(u64);
 	return valid, value;
 }
@@ -340,7 +340,7 @@ validate :: (artifact: *Artifact) -> Decode_Status {
 }
 
 decode :: (data: string, destination: *Artifact) -> Decode_Status {
-	destination.* = .{};
+	destination.* = {};
 	if data.count > MAX_FILE_BYTES {
 		return .LIMIT;
 	}
@@ -373,7 +373,7 @@ decode :: (data: string, destination: *Artifact) -> Decode_Status {
 
 	header_cursor := data;
 	header, found := consume_next_line(*header_cursor);
-	if !found || header.count < 3 || header[0] != #char "[" || header[header.count - 1] != #char "]" {
+	if !found || header.count < 3 || header[0] != "[" || header[header.count - 1] != "]" {
 		return .HEADER;
 	}
 
@@ -604,7 +604,7 @@ FLOAT_PATTERNS :: u64.[
 fixture_text :: (index: s64, maximum: bool) -> string {
 	if maximum {
 		value := string.{count = MAX_STRING_BYTES, data = alloc(MAX_STRING_BYTES)};
-		memset(value.data, #char "X", value.count);
+		memset(value.data, "X", value.count);
 		return value;
 	}
 
@@ -678,7 +678,7 @@ make_fixture :: (kind: Fixture_Kind) -> Artifact {
 	for 0..count - 1 {
 		bits := FLOAT_PATTERNS[it % FLOAT_PATTERNS.count];
 		text := ifx kind == .NUMBERS then "" else fixture_text(it, kind == .LIMITS);
-		artifact.nodes[it] = .{
+		artifact.nodes[it] = {
 			id = it + 1,
 			kind = (ifx kind == .RECOVERY then Node_Kind.RECOVERY else Node_Kind.DECLARATION),
 			parent = it,
@@ -686,7 +686,7 @@ make_fixture :: (kind: Fixture_Kind) -> Artifact {
 			text = text
 		};
 
-		artifact.queries[it] = .{
+		artifact.queries[it] = {
 			id = it + 1,
 			node = it + 1,
 			status = (it % (#run enum_names(Query_Status).count)).(Query_Status),
@@ -697,7 +697,7 @@ make_fixture :: (kind: Fixture_Kind) -> Artifact {
 			text = copy_string(text)
 		};
 
-		artifact.diagnostics[it] = .{
+		artifact.diagnostics[it] = {
 			id = it + 1,
 			node = it + 1,
 			severity = it % 2,
@@ -705,7 +705,7 @@ make_fixture :: (kind: Fixture_Kind) -> Artifact {
 			message = (ifx kind == .LIMITS then fixture_text(it, true) else copy_string("unexpected token # note\r\n\t"))
 		};
 
-		artifact.dependencies[it] = .{
+		artifact.dependencies[it] = {
 			parent = it + 1,
 			target = (it + 1) % count + 1,
 			artifact = artifact.identity,
@@ -950,23 +950,23 @@ run_invalid_case :: (test: Invalid_Case, summary: *String_Builder) {
 
 run_rejections :: (summary: *String_Builder, prefixes: *String_Builder) -> (s64, s64) {
 	cases := Invalid_Case.[
-		.{name = "HEADER",				data = "[1]garbage\n",														expected = .HEADER},
-		.{name = "SCHEMA",				data = "[2]\n",																expected = .SCHEMA},
-		.{name = "VERSION_OVERFLOW",	data = "[999999999999999999999]\n",											expected = .HEADER},
-		.{name = "MISSING_END",			data = MINIMAL_PREFIX,														expected = .TRUNCATED},
-		.{name = "UNKNOWN_ROW",			data = tprint("%bogus\n", MINIMAL_PREFIX),									expected = .ROW},
-		.{name = "EXTRA_FIELD",			data = tprint("%end 0 0 0 0 extra\n", MINIMAL_PREFIX),						expected = .ROW},
-		.{name = "TRAILING_ROW",		data = tprint("%end 0 0 0 0\njunk\n", MINIMAL_PREFIX),						expected = .ROW},
-		.{name = "BAD_COUNTS",			data = tprint("%end 1 0 0 0\n", MINIMAL_PREFIX),							expected = .ROW},
-		.{name = "DUPLICATE_SOURCE",	data = tprint("%source 0 -\n", MINIMAL_PREFIX),								expected = .ROW},
-		.{name = "MISSING_ARTIFACT",	data = "[1]\nsource 0 -\n",													expected = .ROW},
-		.{name = "INVALID_HEX",			data = "[1]\nartifact FFFFFFFFFFFFFFFG 0000000000000001\n",					expected = .ROW},
-		.{name = "SHORT_HEX",			data = "[1]\nartifact 1234 0000000000000001\n",								expected = .ROW},
-		.{name = "NEGATIVE_ID",			data = tprint("%node -1 0 0 0 0 0 -\n",	MINIMAL_PREFIX),					expected = .ROW},
-		.{name = "DECIMAL_OVERFLOW",	data = tprint("%node 999999999999999999999 0 0 0 0 0 -\n", MINIMAL_PREFIX),	expected = .ROW},
-		.{name = "BLOB_LENGTH",			data = tprint("%node 1 0 0 0 0 2 41\n", MINIMAL_PREFIX),					expected = .ROW},
-		.{name = "BLOB_HEX",			data = tprint("%node 1 0 0 0 0 1 GG\n", MINIMAL_PREFIX),					expected = .ROW},
-		.{name = "STRING_LIMIT",		data = tprint("%node 1 0 0 0 0 513 -\n", MINIMAL_PREFIX),					expected = .LIMIT}
+		{name = "HEADER",				data = "[1]garbage\n",														expected = .HEADER},
+		{name = "SCHEMA",				data = "[2]\n",																expected = .SCHEMA},
+		{name = "VERSION_OVERFLOW",	data = "[999999999999999999999]\n",											expected = .HEADER},
+		{name = "MISSING_END",			data = MINIMAL_PREFIX,														expected = .TRUNCATED},
+		{name = "UNKNOWN_ROW",			data = tprint("%bogus\n", MINIMAL_PREFIX),									expected = .ROW},
+		{name = "EXTRA_FIELD",			data = tprint("%end 0 0 0 0 extra\n", MINIMAL_PREFIX),						expected = .ROW},
+		{name = "TRAILING_ROW",		data = tprint("%end 0 0 0 0\njunk\n", MINIMAL_PREFIX),						expected = .ROW},
+		{name = "BAD_COUNTS",			data = tprint("%end 1 0 0 0\n", MINIMAL_PREFIX),							expected = .ROW},
+		{name = "DUPLICATE_SOURCE",	data = tprint("%source 0 -\n", MINIMAL_PREFIX),								expected = .ROW},
+		{name = "MISSING_ARTIFACT",	data = "[1]\nsource 0 -\n",													expected = .ROW},
+		{name = "INVALID_HEX",			data = "[1]\nartifact FFFFFFFFFFFFFFFG 0000000000000001\n",					expected = .ROW},
+		{name = "SHORT_HEX",			data = "[1]\nartifact 1234 0000000000000001\n",								expected = .ROW},
+		{name = "NEGATIVE_ID",			data = tprint("%node -1 0 0 0 0 0 -\n",	MINIMAL_PREFIX),					expected = .ROW},
+		{name = "DECIMAL_OVERFLOW",	data = tprint("%node 999999999999999999999 0 0 0 0 0 -\n", MINIMAL_PREFIX),	expected = .ROW},
+		{name = "BLOB_LENGTH",			data = tprint("%node 1 0 0 0 0 2 41\n", MINIMAL_PREFIX),					expected = .ROW},
+		{name = "BLOB_HEX",			data = tprint("%node 1 0 0 0 0 1 GG\n", MINIMAL_PREFIX),					expected = .ROW},
+		{name = "STRING_LIMIT",		data = tprint("%node 1 0 0 0 0 513 -\n", MINIMAL_PREFIX),					expected = .LIMIT}
 	];
 
 	count: s64;
@@ -986,7 +986,7 @@ run_rejections :: (summary: *String_Builder, prefixes: *String_Builder) -> (s64,
 
 		artifact: Artifact;
 		expected := mutate(*artifact, mutation);
-		run_invalid_case(.{name = tprint("%", mutation), data = data, expected = expected}, summary);
+		run_invalid_case({name = tprint("%", mutation), data = data, expected = expected}, summary);
 		count += 1;
 	}
 
@@ -1012,7 +1012,7 @@ run_rejections :: (summary: *String_Builder, prefixes: *String_Builder) -> (s64,
 		data := builder_to_string(*builder);
 		defer free(data);
 
-		run_invalid_case(.{name = tprint("%_LIMIT", category), data = data, expected = .LIMIT}, summary);
+		run_invalid_case({name = tprint("%_LIMIT", category), data = data, expected = .LIMIT}, summary);
 		count += 1;
 	}
 
@@ -1040,7 +1040,7 @@ run_rejections :: (summary: *String_Builder, prefixes: *String_Builder) -> (s64,
 		data := builder_to_string(*builder);
 		defer free(data);
 
-		run_invalid_case(.{name = limit, data = data, expected = .LIMIT}, summary);
+		run_invalid_case({name = limit, data = data, expected = .LIMIT}, summary);
 		count += 1;
 	}
 

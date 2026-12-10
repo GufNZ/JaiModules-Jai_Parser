@@ -178,7 +178,7 @@ Table_String :: #type,isa string;
 	}
 
 	make_trivia_iterator :: inline (source: string) -> Trivia_Iterator {
-		return .{source = source};
+		return {source = source};
 	}
 
 	for_expansion :: (iterator: Trivia_Iterator, body: Code, $flags: For_Flags) #expand {
@@ -200,7 +200,7 @@ Table_String :: #type,isa string;
 
 	next_trivia :: (iterator: *Trivia_Iterator) -> bool, Trivia {
 		if iterator.cursor >= iterator.source.count {
-			return false, .{};
+			return false, {};
 		}
 
 
@@ -232,30 +232,30 @@ Table_String :: #type,isa string;
 
 		// Handle comments and shebangs.
 		second := iterator.source[iterator.cursor + 1];
-		if first == #char "/" {
-			if second == #char "/" {
+		if first == "/" {
+			if second == "/" {
 				trivia.kind = .LINE_COMMENT;
 				iterator.cursor += 2;
 				while (iterator.cursor < iterator.source.count
-					&& iterator.source[iterator.cursor] != #char "\r"
-					&& iterator.source[iterator.cursor] != #char "\n"
+					&& iterator.source[iterator.cursor] != "\r"
+					&& iterator.source[iterator.cursor] != "\n"
 				) {
 					iterator.cursor += 1;
 				}
-			} else if second == #char "*" {
+			} else if second == "*" {
 				trivia.kind = .BLOCK_COMMENT;
 				iterator.cursor += 2;
 				depth: s64 = 1;
 				while iterator.cursor < iterator.source.count && depth {
 					if (iterator.cursor + 1 < iterator.source.count
-						&& iterator.source[iterator.cursor] == #char "/"
-						&& iterator.source[iterator.cursor + 1] == #char "*"
+						&& iterator.source[iterator.cursor] == "/"
+						&& iterator.source[iterator.cursor + 1] == "*"
 					) {
 						depth += 1;
 						iterator.cursor += 2;
 					} else if (iterator.cursor + 1 < iterator.source.count
-						&& iterator.source[iterator.cursor] == #char "*"
-						&& iterator.source[iterator.cursor + 1] == #char "/"
+						&& iterator.source[iterator.cursor] == "*"
+						&& iterator.source[iterator.cursor + 1] == "/"
 					) {
 						depth -= 1;
 						iterator.cursor += 2;
@@ -267,12 +267,12 @@ Table_String :: #type,isa string;
 				assert(false, "Unexpected '/' in trivia.");
 				trivia.kind = .IGNORED;
 			}
-		} else if first == #char "#" && second == #char "!" {
+		} else if first == "#" && second == "!" {
 			trivia.kind = .SHEBANG;
 			iterator.cursor += 2;
 			while (iterator.cursor < iterator.source.count
-				&& iterator.source[iterator.cursor] != #char "\r"
-				&& iterator.source[iterator.cursor] != #char "\n"
+				&& iterator.source[iterator.cursor] != "\r"
+				&& iterator.source[iterator.cursor] != "\n"
 			) {
 				iterator.cursor += 1;
 			}
@@ -286,13 +286,13 @@ Table_String :: #type,isa string;
 			while iterator.cursor < iterator.source.count {
 				cursor := iterator.cursor;
 				character := iterator.source[cursor];
-				starts_comment := (character == #char "/"
+				starts_comment := (character == "/"
 					&& cursor + 1 < iterator.source.count
-					&& (iterator.source[cursor + 1] == #char "/" || iterator.source[cursor + 1] == #char "*")
+					&& (iterator.source[cursor + 1] == "/" || iterator.source[cursor + 1] == "*")
 				);
-				starts_shebang := (character == #char "#"
+				starts_shebang := (character == "#"
 					&& cursor + 1 < iterator.source.count
-					&& iterator.source[cursor + 1] == #char "!"
+					&& iterator.source[cursor + 1] == "!"
 				);
 				if is_space(character) || starts_comment || starts_shebang {
 					break;
@@ -417,7 +417,7 @@ get_last_token :: (lexer: *Lexer) -> Token {
 
 
 starts_identifier :: inline (c: u8) -> bool {
-	return is_alpha(c) || c == #char "_";
+	return is_alpha(c) || c == "_";
 }
 
 
@@ -493,7 +493,7 @@ try_reserve_interned_identifier :: (backing: *Materialisation_Backing, storage: 
 
 	memset(entries.data, 0, entries.count * size_of(names.Entry));
 	previous := names.*;
-	names.* = .{allocated = capacity, entries = entries};
+	names.* = {allocated = capacity, entries = entries};
 	storage.materialised_names = true;
 	for previous {
 		table_add(names, it_index, it);
@@ -520,7 +520,7 @@ set_identifier_storage :: (lexer: *Lexer, storage: *Identifier_Storage) {
 
 release_identifier_storage :: (storage: *Identifier_Storage) {
 	if storage.materialised_names {
-		storage.names = .{};
+		storage.names = {};
 		storage.materialised_names = false;
 	} else {
 		deinit(*storage.names);
@@ -537,7 +537,7 @@ copy_token_name :: (lexer: *Lexer, name: string, token_to_fill: *Token) {
 #scope_export
 
 eat_character :: inline (using lexer: *Lexer) {
-	if input.data[input_cursor] == #char "\n" {
+	if input.data[input_cursor] == "\n" {
 		// :DoThisOnNewline
 		current_line_number += 1;
 		total_lines_processed += 1;
@@ -576,7 +576,7 @@ format_checked_lexer_message :: (backing: *Materialisation_Backing, builder: *St
 
 
 	buffer := get_base_buffer(builder);
-	return .{data = get_buffer_data(buffer), count = buffer.count};
+	return {data = get_buffer_data(buffer), count = buffer.count};
 }
 
 report_parse_error :: (lexer: *Lexer, format: string, arguments: ..Any) {
@@ -1003,7 +1003,7 @@ parse_ident :: (lexer: *Lexer, result: *Token) -> string {
 	length := (scratch_pos - buffer).(s32);
 	assert(length <= MAX_IDENTIFIER_LENGTH);
 
-	return .{data = buffer, count = length - 1};		// Don't count the zero!
+	return {data = buffer, count = length - 1};		// Don't count the zero!
 }
 
 eat_comment_if_present :: (lexer: *Lexer) -> bool {
@@ -1012,13 +1012,13 @@ eat_comment_if_present :: (lexer: *Lexer) -> bool {
 	}
 
 
-	if lexer.input.data[lexer.input_cursor] != #char "/" {
+	if lexer.input.data[lexer.input_cursor] != "/" {
 		return false;
 	}
 
 
 	second := lexer.input.data[lexer.input_cursor + 1];
-	if second == #char "/" {
+	if second == "/" {
 		eat_character(lexer);
 		eat_character(lexer);
 		eat_until_newline(lexer);
@@ -1026,7 +1026,7 @@ eat_comment_if_present :: (lexer: *Lexer) -> bool {
 	}
 
 
-	if second == #char "*" {
+	if second == "*" {
 		eat_character(lexer);
 		eat_character(lexer);
 		eat_input_due_to_block_comment(lexer);
@@ -1127,7 +1127,7 @@ parse_here_string_body :: (lexer: *Lexer, terminator: string, want_cr := false, 
 		// IC: I'd like to skip whitespaces at the beginning of the line that contains the terminator so that it can be indented.
 		while cursor < lexer.input.count {
 			c := lexer.input.data[cursor];
-			if c == #char "\n"	break;	// exit the loop at the first newline to ensure current_line_number gets updated!
+			if c == "\n"	break;	// exit the loop at the first newline to ensure current_line_number gets updated!
 			if !is_space(xx c)	break;
 
 
@@ -1214,12 +1214,12 @@ parse_here_string_body :: (lexer: *Lexer, terminator: string, want_cr := false, 
 
 		while chunk_cur < end {
 			c := chunk_cur.*;
-			if (c == #char "\n") && (chunk_cur == chunk_start || (chunk_cur - 1).* != #char "\r") {
+			if (c == "\n") && (chunk_cur == chunk_start || (chunk_cur - 1).* != "\r") {
 				chunk_size := chunk_cur - chunk_start;
 				memcpy(dest, chunk_start, chunk_size);
 				dest += chunk_size + 2;
-				(dest - 2).* = #char "\r";
-				(dest - 1).* = #char "\n";
+				(dest - 2).* = "\r";
+				(dest - 1).* = "\n";
 				chunk_cur += 1;
 				chunk_start = chunk_cur;
 				len += 1;
@@ -1264,7 +1264,7 @@ parse_here_string_body :: (lexer: *Lexer, terminator: string, want_cr := false, 
 		dest := result_string.data;
 		end := source + len;
 		while source < end {
-			if source.* == #char "\\" && source + 1 < end && (source + 1).* == #char "%" {
+			if source.* == "\\" && source + 1 < end && (source + 1).* == "%" {
 				dest.* = 31;
 				source += 2;
 			} else {
@@ -1321,7 +1321,7 @@ parse_note :: (lexer: *Lexer) -> string {
 
 	while lexer.input_cursor < lexer.input.count {
 		c := lexer.input.data[lexer.input_cursor];
-		if c == #char " " || c == 9 || c == 10 || c == 13 || c == 0 || c == #char ";" {		// Any whitespace, null or semicolon.
+		if c == " " || c == 9 || c == 10 || c == 13 || c == 0 || c == ";" {		// Any whitespace, null or semicolon.
 			break;
 		}
 
@@ -1524,7 +1524,7 @@ make_number :: (lexer: *Lexer) -> *Token {
 	while cursor < buffer + buffer_len - 1 {
 		c := peek_next_character(lexer);
 
-		if (cursor == buffer + 1) && (buffer.* == #char "0") && !numeric_flags {	// if numeric_flags is nonzero, we already did a prefix!
+		if (cursor == buffer + 1) && (buffer.* == "0") && !numeric_flags {	// if numeric_flags is nonzero, we already did a prefix!
 			if c == {
 				case #char "x"; #through;
 				case #char "X";
@@ -1584,7 +1584,7 @@ make_number :: (lexer: *Lexer) -> *Token {
 					report_parse_error(lexer, "Cannot use a decimal point in a binary number!\n");
 				}
 
-				cursor.* = #char ".";
+				cursor.* = ".";
 				cursor += 1;
 
 				after_decimal_cursor = cursor;
@@ -1611,7 +1611,7 @@ make_number :: (lexer: *Lexer) -> *Token {
 
 
 						exponent_cursor = cursor;
-						cursor.* = #char "e";
+						cursor.* = "e";
 						cursor += 1;
 
 						eat_character(lexer);
@@ -1707,7 +1707,7 @@ make_number :: (lexer: *Lexer) -> *Token {
 		cursor += 1;
 	}
 
-	cursor.* = #char "\0";
+	cursor.* = "\0";
 
 	if after_decimal_cursor {
 		// @Incomplete: Sizing for float numbers!
@@ -1730,7 +1730,7 @@ make_number :: (lexer: *Lexer) -> *Token {
 
 		while end > after_decimal_cursor {
 			p := (end - 1).*;
-			if (p != #char "0") && (p != #char "_") {
+			if (p != "0") && (p != "_") {
 				break;
 			}
 
@@ -1741,7 +1741,7 @@ make_number :: (lexer: *Lexer) -> *Token {
 		begin := buffer;
 		while begin < end {
 			b := begin.*;
-			if (b != #char "0") && (b != #char "_") && (b != #char ".") {
+			if (b != "0") && (b != "_") && (b != ".") {
 				break;	// We don't worry about +, -, etc.
 			}
 
@@ -1752,7 +1752,7 @@ make_number :: (lexer: *Lexer) -> *Token {
 		s := begin;
 		while s < end {
 			c := s.*;
-			if (c >= #char "0") && (c <= #char "9") {
+			if (c >= "0") && (c <= "9") {
 				significant_figures += 1;
 			}
 
@@ -1984,7 +1984,7 @@ make_string_constant :: (lexer: *Lexer) -> *Token {
 				}
 
 
-				data = .{data = decoded.data, count = decoded.count - 1};
+				data = {data = decoded.data, count = decoded.count - 1};
 			}
 		} else {
 			append(*builder, 0);
@@ -2330,9 +2330,9 @@ compose_new_token :: (lexer: *Lexer) -> *Token {
 				// Check for prefix dereference pattern (.*)
 				remaining := lexer.input.count - lexer.input_cursor;
 				if (remaining >= 3
-					&& lexer.input.data[lexer.input_cursor]		== #char "."
-					&& lexer.input.data[lexer.input_cursor + 1]	== #char "*"
-					&& lexer.input.data[lexer.input_cursor + 2]	== #char ")"
+					&& lexer.input.data[lexer.input_cursor]		== "."
+					&& lexer.input.data[lexer.input_cursor + 1]	== "*"
+					&& lexer.input.data[lexer.input_cursor + 2]	== ")"
 				) {
 					eat_character(lexer);
 					eat_character(lexer);

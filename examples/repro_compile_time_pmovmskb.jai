@@ -78,10 +78,10 @@ avx2_stop_mask :: no_inline (data: *u8) -> u32 {
 }
 
 continues_identifier :: (byte: u8) -> bool {
-	return (byte >= #char "a" && byte <= #char "z")
-		|| (byte >= #char "A" && byte <= #char "Z")
-		|| (byte >= #char "0" && byte <= #char "9")
-		|| byte == #char "_";
+	return (byte >= "a" && byte <= "z")
+		|| (byte >= "A" && byte <= "Z")
+		|| (byte >= "0" && byte <= "9")
+		|| byte == "_";
 }
 
 scalar_stop_mask :: () -> u32 {
@@ -110,7 +110,7 @@ scan_identifier :: () -> Scan_Result {
 		}
 	}
 
-	return .{mask = mask.(u32), length = advance};
+	return {mask = mask.(u32), length = advance};
 }
 
 check_scan :: (label: string, result: Scan_Result, expected_mask: u32) -> bool {

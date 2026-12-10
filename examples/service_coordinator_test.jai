@@ -34,7 +34,7 @@ test_take_without_allocation :: () {
 	Service.give(*session, .LIVE_HANDLES, .IN_FLIGHT_OPERATIONS);
 	duplicate_ok, duplicate_limit := Service.take(*session, .LIVE_HANDLES, .LIVE_HANDLES);
 	assert(!duplicate_ok && duplicate_limit == .LIVE_HANDLES);
-	assert(Service.reserve(*session.ledger, .{name = .IN_FLIGHT_OPERATIONS, amount = 1}));
+	assert(Service.reserve(*session.ledger, {name = .IN_FLIGHT_OPERATIONS, amount = 1}));
 	reserved_ok, reserved_limit := Service.take(*session, .LIVE_HANDLES, .IN_FLIGHT_OPERATIONS);
 	assert(!reserved_ok && reserved_limit == .IN_FLIGHT_OPERATIONS);
 	assert(!session.ledger.live[Service.Limit_Name.LIVE_HANDLES]);
@@ -130,25 +130,25 @@ registration :: (filename := "D:/project/main.jai") -> Service.Context_Registrat
 	_, paths.visible_directory = Service.windows_path_value("D:/project");
 	_, paths.relative_base = Service.windows_path_value("D:/project");
 	_, descriptor := Service.syntax_context_descriptor(paths);
-	return .{identity = Service.context_id(descriptor), descriptor = descriptor};
+	return {identity = Service.context_id(descriptor), descriptor = descriptor};
 }
 
 options :: () -> Service.Session_Options {
 	contexts := NewArray(1, Service.Context_Registration);
 	contexts[0] = registration();
-	return .{
+	return {
 		version = Service.INTERFACE_VERSION,
 		workspace = xx WORKSPACE,
 		provider_namespace = xx NAMESPACE,
 		host_authority = xx HOST,
-		provider_capabilities = .{
+		provider_capabilities = {
 			adapter_schema = Service.SOURCE_PROVIDER_SCHEMA,
 			authority_identity = xx NAMESPACE,
 			document_policy_version = 1,
 			path_platform = .WINDOWS_UTF16LE,
 			consistency_capabilities = .IMMUTABLE_CAPTURE,
 		},
-		supported_tuples = .[Service.IMPLEMENTED_SCHEMA_TUPLE],
+		supported_tuples = [Service.IMPLEMENTED_SCHEMA_TUPLE],
 		contexts = contexts,
 	};
 }
@@ -198,7 +198,7 @@ set_text :: (fixture: *Fixture, key: string, text: string) -> Service.Handle(.TI
 		source_context = registration().identity,
 		binding = ifx !state then binding,
 		kind = .SET_OVERLAY,
-		source = .{
+		source = {
 			kind = .INLINE_BYTES,
 			bytes = xx text,
 		},
@@ -208,7 +208,7 @@ set_text :: (fixture: *Fixture, key: string, text: string) -> Service.Handle(.TI
 		version = Service.INTERFACE_VERSION,
 		session = session.identities.session,
 		expected_frontier = session.provider.accepted_frontier,
-		events = .[event],
+		events = [event],
 	};
 	ok, accepted, error := Service.submit_source_batch(fixture.service, fixture.handle, batch);
 	assert(ok, "\e[91mSubmitSourceBatch failed: %.\e[0m", error);
@@ -216,13 +216,13 @@ set_text :: (fixture: *Fixture, key: string, text: string) -> Service.Handle(.TI
 }
 
 world_of :: (fixture: *Fixture, ticket: Service.Handle(.TICKET)) -> Service.Handle(.WORLD) {
-	ok, acquisition := Service.acquire_world(fixture.service, .{kind = .PUBLISHED_UPDATE, update = .{ticket = ticket}});
+	ok, acquisition := Service.acquire_world(fixture.service, {kind = .PUBLISHED_UPDATE, update = {ticket = ticket}});
 	assert(ok && acquisition.kind == .ACQUIRED, "\e[91mAcquireWorld: %.\e[0m", acquisition.kind);
 	return acquisition.world;
 }
 
 query :: (fixture: *Fixture, world: Service.Handle(.WORLD), key: string, kind: Service.Query_Kind) -> Service.Query_Start {
-	ok, start, error := Service.query(fixture.service, .{version = Service.INTERFACE_VERSION, world = world, document = doc(key), kind = kind});
+	ok, start, error := Service.query(fixture.service, {version = Service.INTERFACE_VERSION, world = world, document = doc(key), kind = kind});
 	assert(ok, "\e[91mQuery failed: %.\e[0m", error);
 	return start;
 }
@@ -262,7 +262,7 @@ test_open_session :: () {
 	expect(service, wrong_version, .INVALID_VERSION, "version");
 
 	no_workspace := options();
-	no_workspace.workspace = .[];
+	no_workspace.workspace = [];
 	expect(service, no_workspace, .INVALID_ARGUMENT, "workspace");
 
 	lease := options();
@@ -272,7 +272,7 @@ test_open_session :: () {
 	changed := Service.IMPLEMENTED_SCHEMA_TUPLE;
 	changed.nodes = "jai-cache-authored-nodes/2";
 	tuple := options();
-	tuple.supported_tuples = .[changed];
+	tuple.supported_tuples = [changed];
 	expect(service, tuple, .ADMISSION_DENIED, "schema tuple");
 
 	tiny := options();
@@ -280,9 +280,9 @@ test_open_session :: () {
 	expect(service, tiny, .ADMISSION_DENIED, "below the handle minimum");
 
 	forged := options();
-	forged.contexts = .[
+	forged.contexts = [
 		registration(),
-		.{identity = registration("D:/project/other.jai").identity, descriptor = registration().descriptor},
+		{identity = registration("D:/project/other.jai").identity, descriptor = registration().descriptor},
 	];
 	forged_ok, _, forged_error := Service.open_session(service, forged);
 	assert(!forged_ok && forged_error.code == .INVALID_ARGUMENT && forged_error.rule == .INVALID_ENCODING);
@@ -361,12 +361,12 @@ test_edit_and_query :: () {
 	assert(!again.count, "\e[91mA completion was delivered twice.\e[0m");
 
 	ticket_b, frontier_b := set_text(*fixture, "main", "b :: 2;\nc :: 3;");
-	head_ok, head := Service.acquire_world(fixture.service, .{kind = .HEAD, head = .{session = fixture.handle, workspace = xx WORKSPACE, expected_frontier = frontier_b}});
+	head_ok, head := Service.acquire_world(fixture.service, {kind = .HEAD, head = {session = fixture.handle, workspace = xx WORKSPACE, expected_frontier = frontier_b}});
 	assert(head_ok && head.kind == .PENDING);
 	Service.executor_run(fixture.session);
-	head_ok, head = Service.acquire_world(fixture.service, .{kind = .HEAD, head = .{session = fixture.handle, workspace = xx WORKSPACE, expected_frontier = frontier_b}});
+	head_ok, head = Service.acquire_world(fixture.service, {kind = .HEAD, head = {session = fixture.handle, workspace = xx WORKSPACE, expected_frontier = frontier_b}});
 	assert(head_ok && head.kind == .ACQUIRED);
-	stale_head_ok, stale_head := Service.acquire_world(fixture.service, .{kind = .HEAD, head = .{session = fixture.handle, workspace = xx WORKSPACE, expected_frontier = published.provider_frontier}});
+	stale_head_ok, stale_head := Service.acquire_world(fixture.service, {kind = .HEAD, head = {session = fixture.handle, workspace = xx WORKSPACE, expected_frontier = published.provider_frontier}});
 	assert(stale_head_ok && stale_head.kind == .UNAVAILABLE && stale_head.unavailable == .FRONTIER_MISMATCH);
 
 	snapshot_b := query(*fixture, head.world, "main", .SYNTAX_SNAPSHOT);
@@ -503,7 +503,7 @@ test_analysis_requests :: () {
 	_, published := Service.poll(fixture.service, ticket);
 
 	request :: (fixture: *Fixture, frontier: []u8, documents: .. []u8) -> bool, Service.Accepted, Service.Operation_Error {
-		ok, accepted, error := Service.request_analysis(fixture.service, fixture.handle, .{version = Service.INTERFACE_VERSION, expected_frontier = frontier, documents = documents});
+		ok, accepted, error := Service.request_analysis(fixture.service, fixture.handle, {version = Service.INTERFACE_VERSION, expected_frontier = frontier, documents = documents});
 		return ok, accepted, error;
 	}
 
@@ -515,7 +515,7 @@ test_analysis_requests :: () {
 	assert(!same(observation.operation_identity, published.operation_identity), "\e[91mA joined request reused another caller's operation.\e[0m");
 
 	error: Service.Operation_Error;
-	ok, _, error = request(*fixture, .[1, 2, 3], doc("main"));
+	ok, _, error = request(*fixture, [1, 2, 3], doc("main"));
 	assert(!ok && error.code == .BASE_MISMATCH && error.scope == .FRONTIER);
 	ok, _, error = request(*fixture, frontier, doc("main"), doc("main"));
 	assert(!ok && error.rule == .DUPLICATE);
@@ -545,12 +545,12 @@ test_shutdown_and_limits :: () {
 		version = Service.INTERFACE_VERSION,
 		session = fixture.session.identities.session,
 		expected_frontier = frontier,
-		events = .[.{
+		events = [{
 			document = doc("main"),
-			expected_provider_state = .{kind = .REVISION, revision = state.provider_revision},
+			expected_provider_state = {kind = .REVISION, revision = state.provider_revision},
 			source_context = registration().identity,
 			kind = .SET_OVERLAY,
-			source = .{kind = .INLINE_BYTES, bytes = xx "b :: 1;"},
+			source = {kind = .INLINE_BYTES, bytes = xx "b :: 1;"},
 			resulting_provider_revision = Service.provider_revision_id(xx NAMESPACE, fixture.session.identities.session, doc("main"), xx "full"),
 		}],
 	};
@@ -573,7 +573,7 @@ test_shutdown_and_limits :: () {
 	deadline := Service.Deadline.{clock_identity = fixture.service.clock_identity, nanoseconds = 1000};
 	_, waited := Service.wait(fixture.service, shutdown, deadline);
 	assert(waited.timed_out && waited.observation.phase == .DRAINING && fixture.session.now == 1000);
-	foreign_ok := Service.wait(fixture.service, shutdown, .{clock_identity = xx "other-clock", nanoseconds = 2000});
+	foreign_ok := Service.wait(fixture.service, shutdown, {clock_identity = xx "other-clock", nanoseconds = 2000});
 	assert(!foreign_ok, "\e[91mA foreign clock was accepted.\e[0m");
 
 	assert(Service.executor_deliver(fixture.session, running) == .DISCARDED);
@@ -608,10 +608,10 @@ test_negative_controls :: () {
 	}
 
 	// Either the stop request or the publication frontier check alone keeps a late obsolete result out.
-	assert(late_delivery(.{skip_running_stop = true, keep_unconsumed_work = true}) == .DISCARDED, "\e[91mThe publication frontier check alone let a late result through.\e[0m");
-	assert(late_delivery(.{skip_publication_frontier_check = true, keep_unconsumed_work = true}) == .DISCARDED, "\e[91mThe stop request alone let a late result through.\e[0m");
-	assert(late_delivery(.{skip_running_stop = true, skip_publication_frontier_check = true}) == .DISCARDED, "\e[91mUnconsumed output was retained.\e[0m");
-	all_disabled := late_delivery(.{
+	assert(late_delivery({skip_running_stop = true, keep_unconsumed_work = true}) == .DISCARDED, "\e[91mThe publication frontier check alone let a late result through.\e[0m");
+	assert(late_delivery({skip_publication_frontier_check = true, keep_unconsumed_work = true}) == .DISCARDED, "\e[91mThe stop request alone let a late result through.\e[0m");
+	assert(late_delivery({skip_running_stop = true, skip_publication_frontier_check = true}) == .DISCARDED, "\e[91mUnconsumed output was retained.\e[0m");
+	all_disabled := late_delivery({
 		skip_running_stop = true,
 		skip_publication_frontier_check = true,
 		keep_unconsumed_work = true,

@@ -90,7 +90,7 @@ add_task :: (
 
 	index := scheduler.task_count;
 	scheduler.task_count += 1;
-	scheduler.tasks[index] = .{
+	scheduler.tasks[index] = {
 		world = world,
 		declaration = declaration,
 		milestone = milestone,

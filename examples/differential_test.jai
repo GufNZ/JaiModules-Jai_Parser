@@ -73,7 +73,7 @@ push_fixture_allocator :: (caller_scope := #scope_caller) -> Scope #expand {
 	defer,scope(caller_scope) release(*fixture_storage);
 
 	original_allocator := context.allocator;
-	context.allocator = .{proc = pool_allocator_proc, data = *fixture_storage};
+	context.allocator = {proc = pool_allocator_proc, data = *fixture_storage};
 	defer,scope(caller_scope) context.allocator = original_allocator;
 
 	bindings :: #scope_make(null);
@@ -196,14 +196,14 @@ Differential_Batch :: struct {
 COMPILED_BATCH :: #run -> Differential_Batch {
 	arguments := get_differential_arguments();
 	if arguments.count != 3 {
-		return .{};
+		return {};
 	}
 
 
 	first, first_valid, first_remainder := string_to_int(arguments[1], T = s64);
 	last, last_valid, last_remainder := string_to_int(arguments[2], T = s64);
 	assert(first_valid && last_valid && !first_remainder && !last_remainder && first >= 1 && last >= first, "\e[91mInvalid fixture batch bounds.\e[0m");
-	return .{first = first, last = last};
+	return {first = first, last = last};
 };
 
 SYNTAX_TEST_TOTAL :: #run,stallable count_syntax_tests();
@@ -264,7 +264,7 @@ section_is_selected :: (selection: string, section: string, index: s64) -> bool 
 
 prepare_differential_run :: (selection: string) -> bool {
 	PADDING := "                            ";
-	differential_progress = .{selection = selection};
+	differential_progress = {selection = selection};
 
 	if selection == "list-machine" {
 		print("Index\tNameBase64\tTotal\tRuntime\tBatchable\n");
@@ -320,7 +320,7 @@ begin_differential_section :: (section: string, total: s64, batchable := false) 
 	differential_progress.test_total = total;
 	if differential_progress.planning {
 		assert(differential_progress.section_index <= DIFFERENTIAL_SECTION_TOTAL);
-		differential_progress.sections[differential_progress.section_index - 1] = .{name = section, total = total, batchable = batchable};
+		differential_progress.sections[differential_progress.section_index - 1] = {name = section, total = total, batchable = batchable};
 		return false;
 	}
 
@@ -435,7 +435,7 @@ delete_differential_build_artifact :: (info: *File_Visit_Info, stem: string) {
 	}
 
 
-	if basename.count != stem.count && basename[stem.count] != #char "_" {
+	if basename.count != stem.count && basename[stem.count] != "_" {
 		return;
 	}
 
@@ -764,7 +764,7 @@ release_compiler_diagnostic_result :: (result: *Compiler_Diagnostic_Result) {
 
 	release(storage);
 	free(storage,, allocator);
-	result.* = .{};
+	result.* = {};
 }
 
 capture_compiler_error :: (code: string, log_output := false, require_error_diagnostic := true) -> Compiler_Diagnostic_Result {
@@ -820,7 +820,7 @@ append_compiler_diagnostics :: (output: string, diagnostics: *[..]Compiler_Diagn
 	for line: lines {
 		found_error, location, message := parse_compiler_message_line(line, ": Error: ");
 		if found_error {
-			array_add(diagnostics, .{location = location, message = message});
+			array_add(diagnostics, {location = location, message = message});
 			current = *diagnostics.*[diagnostics.count - 1];
 			pending_location = *current.location;
 			continue;
@@ -829,7 +829,7 @@ append_compiler_diagnostics :: (output: string, diagnostics: *[..]Compiler_Diagn
 
 		found_info, info_location, info_message := parse_compiler_message_line(line, ": Info: ");
 		if found_info && current {
-			array_add(*current.related_information, .{location = info_location, message = info_message});
+			array_add(*current.related_information, {location = info_location, message = info_message});
 			pending_location = *current.related_information[current.related_information.count - 1].location;
 			continue;
 		}
@@ -838,7 +838,7 @@ append_compiler_diagnostics :: (output: string, diagnostics: *[..]Compiler_Diagn
 		caret_start := find_index_from_left(line, #char "^");
 		if caret_start >= 0 && pending_location {
 			caret_count: s64;
-			while caret_start + caret_count < line.count && line[caret_start + caret_count] == #char "^" {
+			while caret_start + caret_count < line.count && line[caret_start + caret_count] == "^" {
 				caret_count += 1;
 			}
 
@@ -852,28 +852,28 @@ append_compiler_diagnostics :: (output: string, diagnostics: *[..]Compiler_Diagn
 parse_compiler_message_line :: (line: string, marker: string) -> bool, Compiler_Source_Location, string {
 	marker_index := find_index_from_left(line, marker);
 	if marker_index < 0 {
-		return false, .{}, "";
+		return false, {}, "";
 	}
 
 
 	location_text := slice(line, 0, marker_index);
 	comma_index := find_index_from_right(location_text, #char ",");
 	if comma_index < 0 {
-		return false, .{}, "";
+		return false, {}, "";
 	}
 
 
 	line_prefix := slice(location_text, 0, comma_index);
 	line_separator := find_index_from_right(line_prefix, #char ":");
 	if line_separator < 0 {
-		return false, .{}, "";
+		return false, {}, "";
 	}
 
 
 	line_number, valid_line, line_remainder := string_to_int(advance(line_prefix, line_separator + 1), T = s64);
 	column_number, valid_column, column_remainder := string_to_int(advance(location_text, comma_index + 1), T = s64);
 	if !valid_line || line_remainder || !valid_column || column_remainder {
-		return false, .{}, "";
+		return false, {}, "";
 	}
 
 
@@ -1951,7 +1951,7 @@ explicit_export_name :: (export_name: string, name: string) -> string {
 }
 
 add_normalised_field :: (tree: *Normalised_Tree, path: string, name: string, value: string) {
-	array_add(*tree.fields, .{path = tprint("%.%", path, name), value = value});
+	array_add(*tree.fields, {path = tprint("%.%", path, name), value = value});
 }
 
 find_normalised_field :: (fields: []Normalised_Field, path: string) -> *Normalised_Field {
@@ -1971,15 +1971,15 @@ compare_normalised_trees :: (actual: Normalised_Tree, expected: Normalised_Tree)
 	for expected.fields {
 		actual_field := find_normalised_field(actual.fields, it.path);
 		if !actual_field {
-			array_add(*result.differences, .{path = it.path, expected = it.value, actual = "<missing>"});
+			array_add(*result.differences, {path = it.path, expected = it.value, actual = "<missing>"});
 		} else if actual_field.value != it.value {
-			array_add(*result.differences, .{path = it.path, expected = it.value, actual = actual_field.value});
+			array_add(*result.differences, {path = it.path, expected = it.value, actual = actual_field.value});
 		}
 	}
 
 	for actual.fields {
 		if !find_normalised_field(expected.fields, it.path) {
-			array_add(*result.differences, .{path = it.path, expected = "<missing>", actual = it.value});
+			array_add(*result.differences, {path = it.path, expected = "<missing>", actual = it.value});
 		}
 	}
 
@@ -2546,10 +2546,10 @@ test_member_access_fixtures :: () {
 	}
 
 	member_access_cases := Member_Access_Case.[
-		.{declaration_name = "fixture_member_type", expression = "Container.{Nested=Child.{Clear=1}}.Nested.Clear"},
-		.{"fixture_typed_member", "container: Container = .{Nested=Child.{Clear=1}};", "container.Nested.Clear"},
-		.{"fixture_inferred_member", "container := Container.{Nested=Child.{Clear=1}};", "container.Nested.Clear"},
-		.{"fixture_aliased_member", "original := Container.{Nested=Child.{Clear=1}};\n\tcontainer := original;", "container.Nested.Clear"},
+		{declaration_name = "fixture_member_type", expression = "Container.{Nested=Child.{Clear=1}}.Nested.Clear"},
+		{"fixture_typed_member", "container: Container = .{Nested=Child.{Clear=1}};", "container.Nested.Clear"},
+		{"fixture_inferred_member", "container := Container.{Nested=Child.{Clear=1}};", "container.Nested.Clear"},
+		{"fixture_aliased_member", "original := Container.{Nested=Child.{Clear=1}};\n\tcontainer := original;", "container.Nested.Clear"},
 	];
 	if !begin_differential_section("Member access", member_access_cases.count) {
 		return;
@@ -2959,7 +2959,7 @@ test_aggregate_member_fixtures :: () {
 					for output: string.[rejected.standard_error, rejected.standard_output] {
 						for source_line: split(output, "\n") {
 							line := source_line;
-							if line.count && line[line.count - 1] == #char "\r" {
+							if line.count && line[line.count - 1] == "\r" {
 								line.count -= 1;
 							}
 
@@ -4180,7 +4180,7 @@ JAI
 
 count_syntax_tests :: () -> s64 {
 	previous_progress := differential_progress;
-	differential_progress = .{counting = true};
+	differential_progress = {counting = true};
 	test_syntax_fixtures();
 	total := differential_progress.test_total;
 	differential_progress = previous_progress;
@@ -4189,7 +4189,7 @@ count_syntax_tests :: () -> s64 {
 
 collect_differential_sections :: () -> [DIFFERENTIAL_SECTION_TOTAL]Differential_Section {
 	previous_progress := differential_progress;
-	differential_progress = .{planning = true};
+	differential_progress = {planning = true};
 	run_compile_time_sections();
 	begin_differential_section("Runtime checks", RUNTIME_TEST_TOTAL);
 	assert(differential_progress.section_index == DIFFERENTIAL_SECTION_TOTAL);
@@ -4236,7 +4236,7 @@ run_compile_time_sections :: () {
 
 #run,stallable {
 	if COMPILED_RUN_DIRECTORY {
-		set_build_options_dc(.{output_path = tprint("%/", COMPILED_RUN_DIRECTORY), write_added_strings = false});
+		set_build_options_dc({output_path = tprint("%/", COMPILED_RUN_DIRECTORY), write_added_strings = false});
 	}
 
 	previous_assertion_handler = context.assertion_failed;
@@ -4254,6 +4254,6 @@ run_compile_time_sections :: () {
 		assert(differential_progress.global_index == expected_total);
 		print("\e[92mPASS\e[0m compile-time checks (%/% total tests)\n", differential_progress.global_index, differential_progress.global_total);
 	} else {
-		set_build_options_dc(.{do_output = false});
+		set_build_options_dc({do_output = false});
 	}
 }

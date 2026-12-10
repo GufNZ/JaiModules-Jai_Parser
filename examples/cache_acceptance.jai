@@ -33,12 +33,12 @@ Case_Family :: struct {
 }
 
 FAMILIES :: Case_Family.[
-	.{prefix = "A", count = 15, scope = .INITIAL_FEATURE},
-	.{prefix = "T", count = 8, scope = .INITIAL_FEATURE},
-	.{prefix = "V", count = 8, scope = .INITIAL_FEATURE},
-	.{prefix = "X", count = 8, scope = .INITIAL_FEATURE},
-	.{prefix = "S", count = 8, scope = .INITIAL_FEATURE},
-	.{prefix = "D", count = 8, scope = .DEFERRED_FEATURE},
+	{prefix = "A", count = 15, scope = .INITIAL_FEATURE},
+	{prefix = "T", count = 8, scope = .INITIAL_FEATURE},
+	{prefix = "V", count = 8, scope = .INITIAL_FEATURE},
+	{prefix = "X", count = 8, scope = .INITIAL_FEATURE},
+	{prefix = "S", count = 8, scope = .INITIAL_FEATURE},
+	{prefix = "D", count = 8, scope = .DEFERRED_FEATURE},
 ];
 
 build_ledger :: () -> [..]Acceptance_Case {
@@ -51,7 +51,7 @@ build_ledger :: () -> [..]Acceptance_Case {
 
 			array_add(
 				*cases,
-				.{
+				{
 					id = sprint("%1%2", family.prefix, it),
 					scope = family.scope,
 					verdict = verdict

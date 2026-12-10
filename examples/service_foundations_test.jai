@@ -73,7 +73,7 @@ test_key_encoding :: () {
 
 	// Negative control: the oracle comparison must notice a one-byte difference.
 	mutated := expected_key("t", "ab");
-	mutated[mutated.count - 1] = #char "c";
+	mutated[mutated.count - 1] = "c";
 	assert(!Service.bytes_equal(Service.make_key("t", xx "ab"), mutated));
 
 	// Nested keys are framed fields, so field boundaries cannot be confused.
@@ -101,7 +101,7 @@ test_value_encodings :: () {
 	}
 
 	assert(Service.bytes_equal(Service.v_null(), expected_key("null")));
-	assert(!Service.bytes_equal(Service.v_null(), Service.v_bytes(.[])));
+	assert(!Service.bytes_equal(Service.v_null(), Service.v_bytes([])));
 	schema := "jai-cache-interface/1/Example".([]u8);
 	record := Service.v_record(schema, Service.v_bool(false), Service.v_bytes(xx "x"));
 	assert(Service.bytes_equal(record, Service.make_key("record", schema, Service.v_bool(false), Service.v_bytes(xx "x"))));
@@ -124,7 +124,7 @@ test_parse_key :: () {
 	assert(Service.bytes_equal(view.fields[0], xx "one") && !view.fields[1].count && Service.bytes_equal(view.fields[2], xx "three"));
 
 	for prefix: 0..key.count - 1 {
-		truncated_ok := Service.parse_key(.{count = prefix, data = key.data}, 8);
+		truncated_ok := Service.parse_key({count = prefix, data = key.data}, 8);
 		assert(!truncated_ok, "\e[91mTruncated key of % bytes accepted.\e[0m", prefix);
 	}
 
@@ -143,7 +143,7 @@ test_parse_key :: () {
 	assert(!version_ok);
 
 	wrong_magic := array_copy(key);
-	wrong_magic[8] = #char "J";
+	wrong_magic[8] = "J";
 	magic_ok := Service.parse_key(wrong_magic, 8);
 	assert(!magic_ok);
 
@@ -167,7 +167,7 @@ test_digest :: () {
 	}
 
 	for size: sizes {
-		input: []u8 = .{count = size, data = data.data};
+		input: []u8 = {count = size, data = data.data};
 		one_shot := Service.digest_128(input);
 		assert(one_shot == Service.digest_128(input), "\e[91mDigest is not deterministic for % bytes.\e[0m", size);
 		for chunk: chunks {
@@ -176,7 +176,7 @@ test_digest :: () {
 			offset := 0;
 			while offset < size {
 				length := min(chunk, size - offset);
-				Service.digest_absorb(*state, .{count = length, data = data.data + offset});
+				Service.digest_absorb(*state, {count = length, data = data.data + offset});
 				offset += length;
 			}
 
@@ -191,7 +191,7 @@ test_digest :: () {
 	}
 
 	// Regression pins for this meow_hash build, not independent published vectors.
-	empty := Service.digest_128(.[]);
+	empty := Service.digest_128([]);
 	abc := Service.digest_128(xx "abc");
 	assert(hex(empty) == "45C059582AA07C655E26830355B5A775", "\e[91mEmpty-input digest changed: %.\e[0m", hex(empty));
 	assert(hex(abc) == "3BCC0A43EC73F719B49A4C426B236D5F", "\e[91m\"abc\" digest changed: %.\e[0m", hex(abc));
@@ -219,7 +219,7 @@ test_identities :: () {
 	ok_b, session_b := Service.issue_session(*incarnation);
 	assert(ok_a && ok_b && !Service.bytes_equal(xx session_a.session, xx session_b.session));
 	{
-		push_allocator(.{proc = reject_identity_allocation});
+		push_allocator({proc = reject_identity_allocation});
 		world_ok, rejected := Service.issue_world(*session_a);
 		assert(!world_ok && !rejected.count && session_a.world_counter.next == 2);
 	}
@@ -230,7 +230,7 @@ test_identities :: () {
 	assert(Service.bytes_equal(world.([]u8), key));
 	free(key.data);
 	{
-		push_allocator(.{proc = reject_identity_allocation});
+		push_allocator({proc = reject_identity_allocation});
 		result_ok, rejected := Service.issue_result(*session_a);
 		assert(!result_ok && !rejected.count && session_a.result_counter.next == 2);
 	}
@@ -261,7 +261,7 @@ test_handle_registry :: () {
 	defer array_free(registry.slots);
 
 	{
-		push_allocator(.{proc = reject_identity_allocation});
+		push_allocator({proc = reject_identity_allocation});
 		allocated, rejected := Service.register_handle(*registry, .WORLD);
 		assert(!allocated && !rejected.generation && !registry.slots.count && !registry.slots.data);
 	}
@@ -280,7 +280,7 @@ test_handle_registry :: () {
 	assert(!Service.handle_is_live(*registry, foreign));
 
 	{
-		push_allocator(.{proc = reject_registry_allocation});
+		push_allocator({proc = reject_registry_allocation});
 		assert(Service.release_handle(*registry, world));
 	}
 	assert(!Service.release_handle(*registry, world), "\e[91mDouble release must fail.\e[0m");
@@ -299,7 +299,7 @@ test_handle_registry :: () {
 	assert(fresh.slot == 2 && fresh.generation == 1, "\e[91mAn exhausted slot must be retired, never reused.\e[0m");
 
 	{
-		push_allocator(.{proc = reject_registry_allocation});
+		push_allocator({proc = reject_registry_allocation});
 		assert(Service.release_handle(*registry, ticket));
 		assert(Service.release_handle(*registry, fresh));
 		assert(registry.free_slots.count == 2);
@@ -315,7 +315,7 @@ test_handle_registry :: () {
 	}
 
 	before := registry.slots;
-	registry.slots.allocator = .{proc = reject_identity_allocation};
+	registry.slots.allocator = {proc = reject_identity_allocation};
 	allocated, rejected := Service.register_handle(*registry, .RESULT);
 	registry.slots.allocator = before.allocator;
 	assert(!allocated && !rejected.generation && !registry.free_slots.count);
@@ -335,7 +335,7 @@ test_limits :: () {
 
 	minima.values[Service.Limit_Name.LIVE_HANDLES] = 2;
 
-	failure, defaults := Service.negotiate_limits(.{}, ceilings, minima);
+	failure, defaults := Service.negotiate_limits({}, ceilings, minima);
 	assert(failure == .NONE && defaults.values[Service.Limit_Name.OWNED_BYTES] == 1000);
 
 	request: Service.Limit_Request;
@@ -367,19 +367,19 @@ test_ledger :: () {
 	ledger.limits.values[Service.Limit_Name.LIVE_HANDLES] = 4;
 	ledger.limits.values[Service.Limit_Name.OWNED_BYTES] = 100;
 
-	assert(Service.reserve(*ledger, .{.LIVE_HANDLES, 2}, .{.OWNED_BYTES, 60}));
-	assert(!Service.reserve(*ledger, .{.LIVE_HANDLES, 1}, .{.OWNED_BYTES, 41}), "\e[91mOne over the byte limit must reject.\e[0m");
+	assert(Service.reserve(*ledger, {.LIVE_HANDLES, 2}, {.OWNED_BYTES, 60}));
+	assert(!Service.reserve(*ledger, {.LIVE_HANDLES, 1}, {.OWNED_BYTES, 41}), "\e[91mOne over the byte limit must reject.\e[0m");
 	assert(ledger.reserved[Service.Limit_Name.LIVE_HANDLES] == 2, "\e[91mA rejected reservation must not leave partial charges.\e[0m");
-	assert(Service.reserve(*ledger, .{.LIVE_HANDLES, 1}, .{.OWNED_BYTES, 40}), "\e[91mExactly reaching the limit is allowed.\e[0m");
+	assert(Service.reserve(*ledger, {.LIVE_HANDLES, 1}, {.OWNED_BYTES, 40}), "\e[91mExactly reaching the limit is allowed.\e[0m");
 
 	Service.commit_reserved(*ledger, .LIVE_HANDLES, 3);
 	assert(ledger.live[Service.Limit_Name.LIVE_HANDLES] == 3 && !ledger.reserved[Service.Limit_Name.LIVE_HANDLES]);
-	assert(!Service.reserve(*ledger, .{.LIVE_HANDLES, 2}));
+	assert(!Service.reserve(*ledger, {.LIVE_HANDLES, 2}));
 	Service.release_live(*ledger, .LIVE_HANDLES, 1);
-	assert(Service.reserve(*ledger, .{.LIVE_HANDLES, 2}));
+	assert(Service.reserve(*ledger, {.LIVE_HANDLES, 2}));
 
-	assert(!Service.reserve(*ledger, .{.OWNED_BYTES, -1}));
-	assert(!Service.reserve(*ledger, .{.OWNED_BYTES, Service.S64_MAX}, .{.OWNED_BYTES, 1}), "\e[91mAmount overflow must reject.\e[0m");
+	assert(!Service.reserve(*ledger, {.OWNED_BYTES, -1}));
+	assert(!Service.reserve(*ledger, {.OWNED_BYTES, Service.S64_MAX}, {.OWNED_BYTES, 1}), "\e[91mAmount overflow must reject.\e[0m");
 	Service.release_reserved(*ledger, .OWNED_BYTES, 100);
 	assert(!ledger.reserved[Service.Limit_Name.OWNED_BYTES]);
 }
@@ -402,7 +402,7 @@ test_canonical_allocation_denial :: () {
 	assert(!Service.provider_frontier_id(field, xx field, 0xFEDCBA9876543210).count);
 	assert(!Service.provider_revision_id(field, xx field, field, field).count);
 	assert(!Service.make_service_incarnation(field, 0xFEDCBA9876543210).namespace.count);
-	assert(!Service.clock_identity(.{namespace = field}).count && !Service.context_id(field).count);
+	assert(!Service.clock_identity({namespace = field}).count && !Service.context_id(field).count);
 	assert(!Service.encode_epoch_file(field, 23).count);
 }
 

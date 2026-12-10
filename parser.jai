@@ -240,7 +240,7 @@ render_diagnostic_line :: (source_line: string, c0: s64, c1: s64, tab_size: s64 
 		if source_column == c1	visual_c1 = visual_column;
 
 
-		if it == #char "\t" {
+		if it == "\t" {
 			spaces := tab_size - ((visual_column - 1) % tab_size);
 			for 0..spaces-1		append(*source_builder, " ");
 			visual_column += spaces;
@@ -534,7 +534,7 @@ Parser :: struct {
 }
 
 parser_node_allocator :: inline (parsed: *Parsed_Source) -> Allocator {
-	return .{ proc = pool_allocator_proc, data = *parsed.node_pool };
+	return { proc = pool_allocator_proc, data = *parsed.node_pool };
 }
 
 new_parser_node :: inline (parser: *Parser, $T: Type, checked := false) -> *T {
@@ -612,7 +612,7 @@ try_new_prepared_node :: (parser: *Parser, $T: Type) -> *T {
 	}
 
 
-	result.* = .{};
+	result.* = {};
 	return result;
 }
 
@@ -687,7 +687,7 @@ release_parser_names :: (parsed: *Parsed_Source) {
 make_token_span :: inline (first: s64, one_past_last: s64) -> Token_Span {
 	assert(first >= 0);
 	assert(one_past_last >= first);
-	return .{ first = xx first, one_past_last = xx one_past_last };
+	return { first = xx first, one_past_last = xx one_past_last };
 }
 
 Lexer_Error :: struct {
@@ -711,7 +711,7 @@ collect_lexer_error :: (lexer: *Lexer, message: string, line: s32, column: s32) 
 	}
 
 
-	array_add(*capture.errors, .{message = copied, line = line, column = column});
+	array_add(*capture.errors, {message = copied, line = line, column = column});
 }
 
 collect_lexer_detail :: (lexer: *Lexer, message: string) {
@@ -825,7 +825,7 @@ parseInit :: (
 	parser.parsed.fully_pathed_filename = fully_pathed_filename;
 	if prepared_node_pool {
 		parser.parsed.node_pool = prepared_node_pool.*;
-		prepared_node_pool.* = .{};
+		prepared_node_pool.* = {};
 	} else {
 		set_allocators(*parser.parsed.node_pool);
 	}
@@ -980,7 +980,7 @@ parse_file_edit :: (old: *Parsed_Source, start: s64, end: s64, new_source: strin
 	}
 
 
-	return false, .{};
+	return false, {};
 }
 
 // Keep parsing declarations after an error, but force progress when recovery lands on another possible declaration start.
@@ -1289,7 +1289,7 @@ reuse_simple_declaration :: (parser: *Parser) -> *Parser_Node {
 				finish_node(parser, declaration, start);
 				if !reassignment_compound {
 					for copied_arguments {
-						add_lexical_binding(parser, .{name = it.node.(*Parser_Ident).name, declaration = properties});
+						add_lexical_binding(parser, {name = it.node.(*Parser_Ident).name, declaration = properties});
 					}
 				}
 
@@ -3381,7 +3381,7 @@ set_empty_node_location :: (parser: *Parser, node: *$T/Parser_Node, at: s64) {
 	}
 
 	if node.kind == .BLOCK {
-		add_restart_point(parser, .{kind = .BLOCK, span = make_token_span(at, at)});
+		add_restart_point(parser, {kind = .BLOCK, span = make_token_span(at, at)});
 	}
 }
 
@@ -3936,7 +3936,7 @@ parse_return_statement :: (parser: *Parser, check_node_allocation := false) -> *
 		}
 
 
-		array_add(*arguments, .{expression = expression});
+		array_add(*arguments, {expression = expression});
 		if !parser_eat_if(parser, #char ",") {
 			break;
 		}
@@ -4169,7 +4169,7 @@ parse_compound_declaration :: (
 		arguments.allocator = parser_node_allocator(parser.parsed);
 	}
 
-	array_add(*arguments, .{node = first_target});
+	array_add(*arguments, {node = first_target});
 	parse_compound_modifier(parser, *arguments[0]);
 
 	while parser_peek(parser).type == #char "," {
@@ -4211,7 +4211,7 @@ parse_compound_declaration :: (
 		}
 
 
-		array_add(*arguments, .{node = target});
+		array_add(*arguments, {node = target});
 		parse_compound_modifier(parser, *arguments[arguments.count - 1]);
 	}
 
@@ -4289,7 +4289,7 @@ parse_compound_declaration :: (
 		}
 
 
-		add_lexical_binding(parser, .{name = it.node.(*Parser_Ident).name, declaration = properties});
+		add_lexical_binding(parser, {name = it.node.(*Parser_Ident).name, declaration = properties});
 	}
 
 	return result;
@@ -4591,7 +4591,7 @@ parse_declaration_expression :: (parser: *Parser, allow_multi_value_expression :
 	}
 
 
-	array_add(*arguments, .{ node = first_expression });
+	array_add(*arguments, { node = first_expression });
 
 	while parser_eat_if(parser, #char ",") {
 		expression := parse_value_expression(parser, check_node_allocation = check_node_allocation);
@@ -4606,7 +4606,7 @@ parse_declaration_expression :: (parser: *Parser, allow_multi_value_expression :
 		}
 
 
-		array_add(*arguments, .{ node = expression });
+		array_add(*arguments, { node = expression });
 	}
 
 	result := new_parser_node(parser, Parser_Comma_Separated_Arguments, check_node_allocation);
@@ -5428,7 +5428,7 @@ parse_procedure_body :: (parser: *Parser, header: *Parser_Procedure_Header, firs
 				}
 
 				if !backing || try_reserve_materialised_item(backing, *arguments) {
-					array_add(*arguments, .{expression = expression});
+					array_add(*arguments, {expression = expression});
 					return_node.arguments_unsorted = arguments;
 				}
 			}
@@ -6047,7 +6047,7 @@ parser_expect :: inline (parser: *Parser, expected: ..Token_Type) -> bool {
 }
 
 parser_checkpoint :: inline (parser: *Parser) -> Parser_Checkpoint {
-	return .{cursor = parser.cursor, recovery_count = parser.parsed.recovery_records.count};
+	return {cursor = parser.cursor, recovery_count = parser.parsed.recovery_records.count};
 }
 
 parser_restore :: inline (parser: *Parser, checkpoint: Parser_Checkpoint) {
@@ -6061,7 +6061,7 @@ parser_restore :: inline (parser: *Parser, checkpoint: Parser_Checkpoint) {
 }
 
 parser_progress_guard :: inline (parser: *Parser) -> Parser_Progress_Guard {
-	return .{ cursor = parser.cursor };
+	return { cursor = parser.cursor };
 }
 
 parser_ensure_progress :: inline (parser: *Parser, guard: Parser_Progress_Guard) -> bool {
@@ -7582,7 +7582,7 @@ parse_expression_directive :: (parser: *Parser, first: s64, name: string, check_
 
 			directory_end: s64;
 			for parser.parsed.fully_pathed_filename {
-				if it == #char "/" || it == #char "\\" {
+				if it == "/" || it == "\\" {
 					directory_end = it_index + 1;
 				}
 			}
@@ -8128,7 +8128,7 @@ add_missing_token :: (parser: *Parser, expectedType: Token_Type) {
 	actual := parser_peek(parser);
 
 	synthetic := Synthetic_Token.{
-		.{
+		{
 			type = expectedType,
 			l0 = actual.l0,
 			c0 = actual.c0,
@@ -8149,7 +8149,7 @@ add_missing_token :: (parser: *Parser, expectedType: Token_Type) {
 	array_add(*parser.parsed.diagnostics, diagnostic);
 	array_add(
 		*parser.parsed.recovery_records,
-		.{
+		{
 			kind = .MISSING_TOKEN,
 			span = diagnostic.span,
 			diagnostic_index = parser.parsed.diagnostics.count - 1,
@@ -8185,7 +8185,7 @@ add_expected_expression_at :: (parser: *Parser, span: Token_Span, message: strin
 	array_add(*parser.parsed.diagnostics, diagnostic);
 	array_add(
 		*parser.parsed.recovery_records,
-		.{
+		{
 			kind = .EXPECTED_EXPRESSION,
 			span = diagnostic.span,
 			diagnostic_index = parser.parsed.diagnostics.count - 1,
@@ -8226,7 +8226,7 @@ add_unexpected_token :: (parser: *Parser, synchronise := true) {
 	array_add(*parser.parsed.diagnostics, diagnostic);
 	array_add(
 		*parser.parsed.recovery_records,
-		.{
+		{
 			kind = .SKIPPED_TOKENS,
 			span = diagnostic.span,
 			diagnostic_index = parser.parsed.diagnostics.count - 1,
@@ -8269,7 +8269,7 @@ finish_node :: (parser: *Parser, node: *$T/Parser_Node, first: s64) -> *T {
 	if node.kind == .DECLARATION {
 		declaration := node.(*Parser_Declaration);
 		if declaration.name {
-			add_lexical_binding(parser, .{name = declaration.name, declaration = declaration});
+			add_lexical_binding(parser, {name = declaration.name, declaration = declaration});
 		}
 	}
 
@@ -8278,7 +8278,7 @@ finish_node :: (parser: *Parser, node: *$T/Parser_Node, first: s64) -> *T {
 			then Restart_Point.kind.BLOCK
 			else .DECLARATION;
 
-		add_restart_point(parser, .{kind = kind, span = make_token_span(first, parser.cursor)});
+		add_restart_point(parser, {kind = kind, span = make_token_span(first, parser.cursor)});
 	}
 
 	claim_recoveries(parser, node, first);
@@ -8506,7 +8506,7 @@ materialise_tokens :: (
 			then result.diagnostics[it_index].related_information
 			else NewArray(it.details.count, Parse_Diagnostic_Info);
 		for it.details {
-			related[it_index] = .{span = make_token_span(index, index + 1), message = it};
+			related[it_index] = {span = make_token_span(index, index + 1), message = it};
 		}
 
 		diagnostic := Parse_Diagnostic.{
@@ -8571,13 +8571,13 @@ Materialisation_Backing :: struct {
 
 try_materialised_array :: (backing: *Materialisation_Backing, count: s64, $Item: Type) -> (ok: bool, items: []Item) {
 	if !count {
-		return true, .[];
+		return true, [];
 	}
 
 
 	if count > 0x7FFF_FFFF_FFFF_FFFF / size_of(Item) {
 		backing.failed = true;
-		return false, .[];
+		return false, [];
 	}
 
 
@@ -8585,11 +8585,11 @@ try_materialised_array :: (backing: *Materialisation_Backing, count: s64, $Item:
 	storage := allocator.proc(.ALLOCATE, count * size_of(Item), 0, null, allocator.data);
 	if !storage {
 		backing.failed = true;
-		return false, .[];
+		return false, [];
 	}
 
 
-	return true, .{data = storage.(*Item), count = count};
+	return true, {data = storage.(*Item), count = count};
 }
 
 try_allocate_lexer_diagnostics :: (parsed: *Parsed_Source, errors: []Lexer_Error, backing: *Materialisation_Backing) -> bool {

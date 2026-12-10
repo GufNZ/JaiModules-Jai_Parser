@@ -69,7 +69,7 @@ issue_token :: (counter: *Identity_Counter) -> bool, u64 {
 // One per service bootstrap; `epoch` must come from the trusted issuer and never repeat for this authority.
 make_service_incarnation :: (authority_namespace: []u8, epoch: u64) -> Service_Incarnation {
 	encoded := epoch_bytes_le(epoch);
-	return .{namespace = make_key("service-incarnation", authority_namespace, encoded)};
+	return {namespace = make_key("service-incarnation", authority_namespace, encoded)};
 }
 
 clock_identity :: (incarnation: Service_Incarnation) -> []u8 {
@@ -79,12 +79,12 @@ clock_identity :: (incarnation: Service_Incarnation) -> []u8 {
 issue_session :: (incarnation: *Service_Incarnation) -> bool, Session_Identities {
 	ok, token := issue_token(*incarnation.session_counter);
 	if !ok {
-		return false, .{};
+		return false, {};
 	}
 
 
 	identity_ok, identity := try_session_identity(context.allocator, incarnation.namespace, token);
-	return identity_ok, .{session = identity};
+	return identity_ok, {session = identity};
 }
 
 try_session_identity :: (allocator: Allocator, namespace: []u8, token: u64) -> (bool, Session_ID) {
@@ -105,7 +105,7 @@ try_token_identity :: (allocator: Allocator, tag: string, parent: []u8, token: u
 issue_world :: (identities: *Session_Identities) -> bool, World_ID {
 	ok, token := issue_token(*identities.world_counter);
 	if !ok {
-		return false, .[];
+		return false, [];
 	}
 
 
@@ -116,7 +116,7 @@ issue_world :: (identities: *Session_Identities) -> bool, World_ID {
 issue_result :: (identities: *Session_Identities) -> bool, Result_ID {
 	ok, token := issue_token(*identities.result_counter);
 	if !ok {
-		return false, .[];
+		return false, [];
 	}
 
 
@@ -127,7 +127,7 @@ issue_result :: (identities: *Session_Identities) -> bool, Result_ID {
 issue_operation :: (identities: *Session_Identities) -> bool, Operation_ID {
 	ok, token := issue_token(*identities.operation_counter);
 	if !ok {
-		return false, .[];
+		return false, [];
 	}
 
 
@@ -154,14 +154,14 @@ register_handle :: (registry: *Handle_Registry, $kind: Handle_Kind) -> bool, Han
 		entry.generation += 1;
 		entry.kind = kind;
 		entry.live = true;
-		return true, .{session = registry.session, slot = slot, generation = entry.generation, owner_service = registry.owner_service, owner_token = registry.owner_token};
+		return true, {session = registry.session, slot = slot, generation = entry.generation, owner_service = registry.owner_service, owner_token = registry.owner_token};
 	}
 
 
 	if registry.slots.count == registry.slots.allocated {
 		capacity := registry.slots.allocated;
 		if capacity >= S64_MAX / size_of(Registration_Slot) {
-			return false, .{};
+			return false, {};
 		}
 
 
@@ -169,7 +169,7 @@ register_handle :: (registry: *Handle_Registry, $kind: Handle_Kind) -> bool, Han
 		allocator := ifx registry.slots.allocator.proc then registry.slots.allocator else context.allocator;
 		ok, storage := try_output_array(allocator, capacity, Registration_Slot);
 		if !ok {
-			return false, .{};
+			return false, {};
 		}
 
 
@@ -184,8 +184,8 @@ register_handle :: (registry: *Handle_Registry, $kind: Handle_Kind) -> bool, Han
 		free(previous,, allocator);
 	}
 
-	array_add(*registry.slots, .{generation = 1, kind = kind, live = true});
-	return true, .{session = registry.session, slot = xx (registry.slots.count - 1), generation = 1, owner_service = registry.owner_service, owner_token = registry.owner_token};
+	array_add(*registry.slots, {generation = 1, kind = kind, live = true});
+	return true, {session = registry.session, slot = xx (registry.slots.count - 1), generation = 1, owner_service = registry.owner_service, owner_token = registry.owner_token};
 }
 
 // Slot numbers are local and reusable.

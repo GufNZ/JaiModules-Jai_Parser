@@ -108,12 +108,12 @@ Node_Projection :: struct {
 project_nodes :: (owner: *Owned_Syntax) -> Projection_Fault, *Node_Projection {
 	ok, projections := try_output_array(context.allocator, 1, Node_Projection);
 	if !ok {
-		return .{failure = .RESOURCE_LIMIT, record = "node_projection"}, null;
+		return {failure = .RESOURCE_LIMIT, record = "node_projection"}, null;
 	}
 
 
 	projection := projections.data;
-	projection.* = .{};
+	projection.* = {};
 	projection.owner = owner;
 	set_allocators(*projection.storage, context.allocator);
 
@@ -151,10 +151,10 @@ release_node_projection :: (projection: *Node_Projection) {
 		projector := Node_Projector.{storage = *pool, recording = true};
 		defer free_projection_field_scratch(pool.block_allocator, projector.fields);
 
-		field(*projector, .{}, "first");
+		field(*projector, {}, "first");
 		assert(projector.fields.count == 1);
 		pool.oversized_size = 1;
-		field(*projector, .{}, "second");
+		field(*projector, {}, "second");
 		if projector.fault.failure == .NONE {
 			assert(projector.fields.count == 2 && projector.fields[1].path[0].name == "second");
 			selection := flags_value(*projector, "NODE", NODE_FLAGS[0].bit, NODE_FLAGS);
@@ -248,172 +248,172 @@ Flag_Name :: struct {
 
 // Closed source-flag domains from CACHE_CONTRACTS.md, with the installed SDK's bit values.  Names are in unsigned ASCII order:
 NODE_FLAGS :: Flag_Name.[
-	.{"ALLOWED_BY_CONTEXT",		0x4},
-	.{"EXPRESSION_IS_SPREAD",	0x1},
-	.{"IS_PARENTHESIZED",		0x10},
-	.{"NO_ARRAY_BOUNDS_CHECK",	0x2},
-	.{"STATEMENT_IS_DEFERRED",	0x8}
+	{"ALLOWED_BY_CONTEXT",		0x4},
+	{"EXPRESSION_IS_SPREAD",	0x1},
+	{"IS_PARENTHESIZED",		0x10},
+	{"NO_ARRAY_BOUNDS_CHECK",	0x2},
+	{"STATEMENT_IS_DEFERRED",	0x8}
 ];
 
 CALL_FLAGS :: Flag_Name.[
-	.{"INLINE_NO",						0x2},
-	.{"INLINE_YES",						0x1},
-	.{"IS_MODULE_PARAMETERS",			0x200},
-	.{"NO_DEBUG",						0x100},
-	.{"RETURNS_PROCEDURE_POINTER_ONLY",	0x10}
+	{"INLINE_NO",						0x2},
+	{"INLINE_YES",						0x1},
+	{"IS_MODULE_PARAMETERS",			0x200},
+	{"NO_DEBUG",						0x100},
+	{"RETURNS_PROCEDURE_POINTER_ONLY",	0x10}
 ];
 
 DECLARATION_FLAGS :: Flag_Name.[
-	.{"AUTO_VALUE_BAKE",				0x4000},
-	.{"AUTO_VALUE_BAKE_IS_REQUIRED",	0x8000},
-	.{"ELSEWHERE",						0x40000},
-	.{"HAS_SCOPE_MODIFIER",				0x200000},
-	.{"IS_CONSTANT",					0x1},
-	.{"IS_MARKED_AS_AS",				0x2},
-	.{"IS_MARKED_AS_DISCARD",			0x4},
-	.{"IS_UNINITIALIZED",				0x80},
-	.{"NO_RESET",						0x40},
-	.{"PROGRAM_EXPORT",					0x20000}
+	{"AUTO_VALUE_BAKE",				0x4000},
+	{"AUTO_VALUE_BAKE_IS_REQUIRED",	0x8000},
+	{"ELSEWHERE",						0x40000},
+	{"HAS_SCOPE_MODIFIER",				0x200000},
+	{"IS_CONSTANT",					0x1},
+	{"IS_MARKED_AS_AS",				0x2},
+	{"IS_MARKED_AS_DISCARD",			0x4},
+	{"IS_UNINITIALIZED",				0x80},
+	{"NO_RESET",						0x40},
+	{"PROGRAM_EXPORT",					0x20000}
 ];
 
 BLOCK_FLAGS :: Flag_Name.[
-	.{"NO_ARITHMETIC_OVERFLOW_CHECK",	0x2},
-	.{"NO_ARRAY_BOUNDS_CHECK",			0x1}
+	{"NO_ARITHMETIC_OVERFLOW_CHECK",	0x2},
+	{"NO_ARRAY_BOUNDS_CHECK",			0x1}
 ];
 
 IDENT_FLAGS :: Flag_Name.[
-	.{"DEFINES_POLYMORPH_VARIABLE",	0x1},
-	.{"HAS_SCOPE_MODIFIER",			0x40},
-	.{"IS_RHS_OF_DOT_DEREFERENCE",	0x2}
+	{"DEFINES_POLYMORPH_VARIABLE",	0x1},
+	{"HAS_SCOPE_MODIFIER",			0x40},
+	{"IS_RHS_OF_DOT_DEREFERENCE",	0x2}
 ];
 
 TYPE_INSTANTIATION_FLAGS :: Flag_Name.[
-	.{"ARRAY_VIEW",					0x40},
-	.{"INTERFACE",					0x80},
-	.{"RESIZABLE",					0x2},
-	.{"TYPE_DIRECTIVE",				0x8},
-	.{"TYPE_DIRECTIVE_DISTINCT",	0x10},
-	.{"TYPE_DIRECTIVE_ISA",			0x20},
-	.{"TYPE_OF_PROCEDURE",			0x4},
-	.{"VARARGS",					0x1}
+	{"ARRAY_VIEW",					0x40},
+	{"INTERFACE",					0x80},
+	{"RESIZABLE",					0x2},
+	{"TYPE_DIRECTIVE",				0x8},
+	{"TYPE_DIRECTIVE_DISTINCT",	0x10},
+	{"TYPE_DIRECTIVE_ISA",			0x20},
+	{"TYPE_OF_PROCEDURE",			0x4},
+	{"VARARGS",					0x1}
 ];
 
 LITERAL_FLAGS :: Flag_Name.[
-	.{"BINARY",					0x20},
-	.{"DEFAULTS_TO_FLOAT64",	0x100},
-	.{"FLOAT",					0x4},
-	.{"HERE_STRING",			0x80},
-	.{"HEX",					0x2},
-	.{"IS_A_NUMBER",			0x1},
-	.{"MINUS_SIGN",				0x40},
-	.{"REQUIRES_FLOAT64",		0x200},
-	.{"SIGNIFICANT_DIGITS",		0x400}
+	{"BINARY",					0x20},
+	{"DEFAULTS_TO_FLOAT64",	0x100},
+	{"FLOAT",					0x4},
+	{"HERE_STRING",			0x80},
+	{"HEX",					0x2},
+	{"IS_A_NUMBER",			0x1},
+	{"MINUS_SIGN",				0x40},
+	{"REQUIRES_FLOAT64",		0x200},
+	{"SIGNIFICANT_DIGITS",		0x400}
 ];
 
 BINARY_FLAGS :: Flag_Name.[
-	.{"SHIFT_MARKED_AS_LOGICAL",	0x1},
-	.{"SHIFT_MARKED_AS_SMALL",		0x2}
+	{"SHIFT_MARKED_AS_LOGICAL",	0x1},
+	{"SHIFT_MARKED_AS_SMALL",		0x2}
 ];
 
 CAST_FLAGS :: Flag_Name.[
-	.{"FORCE",					0x80},
-	.{"HAS_FUNCTION_SYNTAX",	0x800},
-	.{"HAS_POSTFIX_SYNTAX",		0x1000},
-	.{"IS_AUTO",				0x4},
-	.{"NO_BOUNDS_CHECK",		0x8},
-	.{"TRUNCATE",				0x10},
-	.{"VERY_FORCE",				0x100}
+	{"FORCE",					0x80},
+	{"HAS_FUNCTION_SYNTAX",	0x800},
+	{"HAS_POSTFIX_SYNTAX",		0x1000},
+	{"IS_AUTO",				0x4},
+	{"NO_BOUNDS_CHECK",		0x8},
+	{"TRUNCATE",				0x10},
+	{"VERY_FORCE",				0x100}
 ];
 
 ARRAY_LITERAL_FLAGS :: Flag_Name.[
-	.{"WAS_UNTYPED",	0x1}
+	{"WAS_UNTYPED",	0x1}
 ];
 
 NOTE_FLAGS :: Flag_Name.[];
 
 IF_FLAGS :: Flag_Name.[
-	.{"IS_IFX",					0x2},
-	.{"IS_STATIC",				0x4},
-	.{"IS_SWITCH_STATEMENT",	0x1},
-	.{"MARKED_AS_COMPLETE",		0x8}
+	{"IS_IFX",					0x2},
+	{"IS_STATIC",				0x4},
+	{"IS_SWITCH_STATEMENT",	0x1},
+	{"MARKED_AS_COMPLETE",		0x8}
 ];
 
 FOR_FLAGS :: Flag_Name.[
-	.{"POINTER",	0x1},
-	.{"REVERSE",	0x2}
+	{"POINTER",	0x1},
+	{"REVERSE",	0x2}
 ];
 
 RETURN_FLAGS :: Flag_Name.[
-	.{"AUTO_INSERTED_FOR_QUICK_LAMBDA",	0x2},
-	.{"INVOKER",						0x4},
-	.{"IS_BACKTICKED",					0x1},
-	.{"MACRO_CONSTANT",					0x8}
+	{"AUTO_INSERTED_FOR_QUICK_LAMBDA",	0x2},
+	{"INVOKER",						0x4},
+	{"IS_BACKTICKED",					0x1},
+	{"MACRO_CONSTANT",					0x8}
 ];
 
 PUSH_CONTEXT_FLAGS :: Flag_Name.[
-	.{"DEFER_POP",		0x2},
-	.{"IS_BACKTICKED",	0x1}
+	{"DEFER_POP",		0x2},
+	{"IS_BACKTICKED",	0x1}
 ];
 
 STRUCT_FLAGS :: Flag_Name.[
-	.{"FOREIGN",								0x1},
-	.{"NO_PADDING",								0x4},
-	.{"TYPE_INFO_NONE",							0x8},
-	.{"TYPE_INFO_NO_SIZE_COMPLAINT",			0x10},
-	.{"TYPE_INFO_PROCEDURES_ARE_VOID_POINTERS",	0x20},
-	.{"UNION",									0x2}
+	{"FOREIGN",								0x1},
+	{"NO_PADDING",								0x4},
+	{"TYPE_INFO_NONE",							0x8},
+	{"TYPE_INFO_NO_SIZE_COMPLAINT",			0x10},
+	{"TYPE_INFO_PROCEDURES_ARE_VOID_POINTERS",	0x20},
+	{"UNION",									0x2}
 ];
 
 BODY_FLAGS :: Flag_Name.[];
 
 RUN_FLAGS :: Flag_Name.[
-	.{"ASSERTION",					0x1},
-	.{"HAS_IMPLICIT_RETURN_TYPES",	0x8},
-	.{"HOST",						0x10},
-	.{"STALLABLE",					0x2},
-	.{"SYNTACTICALLY_IMPLICIT",		0x4}
+	{"ASSERTION",					0x1},
+	{"HAS_IMPLICIT_RETURN_TYPES",	0x8},
+	{"HOST",						0x10},
+	{"STALLABLE",					0x2},
+	{"SYNTACTICALLY_IMPLICIT",		0x4}
 ];
 
 IMPORT_FLAGS :: Flag_Name.[
-	.{"SOURCE_PATH",	0x4},
-	.{"UNSHARED",		0x1}
+	{"SOURCE_PATH",	0x4},
+	{"UNSHARED",		0x1}
 ];
 
 CODE_FLAGS :: Flag_Name.[
-	.{"CALLER_CODE",	0x4},
-	.{"NULL",			0x2},
-	.{"TYPED",			0x8}
+	{"CALLER_CODE",	0x4},
+	{"NULL",			0x2},
+	{"TYPED",			0x8}
 ];
 
 LIBRARY_FLAGS :: Flag_Name.[
-	.{"DYNAMIC_LIBRARY_UNAVAILABLE",	0x2},
-	.{"IS_SYSTEM_LIBRARY",				0x1},
-	.{"LINK_ALWAYS",					0x8},
-	.{"STATIC_LIBRARY_UNAVAILABLE",		0x4}
+	{"DYNAMIC_LIBRARY_UNAVAILABLE",	0x2},
+	{"IS_SYSTEM_LIBRARY",				0x1},
+	{"LINK_ALWAYS",					0x8},
+	{"STATIC_LIBRARY_UNAVAILABLE",		0x4}
 ];
 
 PROCEDURE_FLAGS :: Flag_Name.[
-	.{"COMPILE_TIME_ONLY",						0x2},
-	.{"C_CALL",									0x20},
-	.{"DEBUG_DUMP",								0x10},
-	.{"DEPRECATED",								0x100},
-	.{"ELSEWHERE",								0x1},
-	.{"ENTRY_POINT",							0x10000},
-	.{"ENTRY_POINT_HOOK",						0x100000},
-	.{"INTRINSIC",								0x80},
-	.{"MACRO",									0x4000},
-	.{"NO_CALL",								0x2000},
-	.{"NO_DEBUG",								0x8000},
-	.{"POLYMORPHIC",							0x4},
-	.{"QUICK",									0x400},
-	.{"QUICK_IN_BLOCK_FORM",					0x800},
-	.{"SYMMETRIC",								0x40000},
-	.{"SYNTACTICALLY_MARKED_AS_COMPILER",		0x400000},
-	.{"SYNTACTICALLY_MARKED_AS_COMPILE_TIME",	0x200000},
-	.{"SYNTACTICALLY_MARKED_AS_INLINE_NO",		0x2000000},
-	.{"SYNTACTICALLY_MARKED_AS_INLINE_YES",		0x1000000},
-	.{"SYNTACTICALLY_MARKED_AS_NO_CONTEXT",		0x200},
-	.{"TYPE_ONLY",								0x40}
+	{"COMPILE_TIME_ONLY",						0x2},
+	{"C_CALL",									0x20},
+	{"DEBUG_DUMP",								0x10},
+	{"DEPRECATED",								0x100},
+	{"ELSEWHERE",								0x1},
+	{"ENTRY_POINT",							0x10000},
+	{"ENTRY_POINT_HOOK",						0x100000},
+	{"INTRINSIC",								0x80},
+	{"MACRO",									0x4000},
+	{"NO_CALL",								0x2000},
+	{"NO_DEBUG",								0x8000},
+	{"POLYMORPHIC",							0x4},
+	{"QUICK",									0x400},
+	{"QUICK_IN_BLOCK_FORM",					0x800},
+	{"SYMMETRIC",								0x40000},
+	{"SYNTACTICALLY_MARKED_AS_COMPILER",		0x400000},
+	{"SYNTACTICALLY_MARKED_AS_COMPILE_TIME",	0x200000},
+	{"SYNTACTICALLY_MARKED_AS_INLINE_NO",		0x2000000},
+	{"SYNTACTICALLY_MARKED_AS_INLINE_YES",		0x1000000},
+	{"SYNTACTICALLY_MARKED_AS_NO_CONTEXT",		0x200},
+	{"TYPE_ONLY",								0x40}
 ];
 
 try_push_node_walk_item :: (allocator: Allocator, items: *[..]Walk_Item, item: Walk_Item) -> bool {
@@ -513,7 +513,7 @@ fill_node_projection :: (projection: *Node_Projection) -> Projection_Fault {
 	root := projector.parsed.root;
 	if !root {
 		projection.root = -1;
-		return .{};
+		return {};
 	}
 
 
@@ -537,8 +537,8 @@ fill_node_projection :: (projection: *Node_Projection) -> Projection_Fault {
 		}
 	}
 
-	if !try_push_node_walk_item(scratch, *stack, .{pointer = root}) {
-		return .{.RESOURCE_LIMIT, "node_projection_walk_stack", -1};
+	if !try_push_node_walk_item(scratch, *stack, {pointer = root}) {
+		return {.RESOURCE_LIMIT, "node_projection_walk_stack", -1};
 	}
 
 
@@ -550,20 +550,20 @@ fill_node_projection :: (projection: *Node_Projection) -> Projection_Fault {
 			then *projector.node_ids
 			else *projector.helper_ids;
 		if table_find_pointer(ids, item.pointer) {
-			return .{.UNREGISTERED_SHARING, "nodes", order.count};
+			return {.UNREGISTERED_SHARING, "nodes", order.count};
 		}
 
 
 		if item.layout == .NONE {
 			if !try_add_projection_entry(scratch, ids, item.pointer, node_count) {
-				return .{.RESOURCE_LIMIT, "node_projection_node_ids", -1};
+				return {.RESOURCE_LIMIT, "node_projection_node_ids", -1};
 			}
 
 
 			node_count += 1;
 		} else {
 			if !try_add_projection_entry(scratch, ids, item.pointer, helper_count) {
-				return .{.RESOURCE_LIMIT, "node_projection_helper_ids", -1};
+				return {.RESOURCE_LIMIT, "node_projection_helper_ids", -1};
 			}
 
 
@@ -571,7 +571,7 @@ fill_node_projection :: (projection: *Node_Projection) -> Projection_Fault {
 		}
 
 		if !try_push_node_walk_item(scratch, *order, item) {
-			return .{.RESOURCE_LIMIT, "node_projection_walk_order", -1};
+			return {.RESOURCE_LIMIT, "node_projection_walk_order", -1};
 		}
 
 
@@ -584,7 +584,7 @@ fill_node_projection :: (projection: *Node_Projection) -> Projection_Fault {
 
 		for < projector.children {
 			if !try_push_node_walk_item(scratch, *stack, it) {
-				return .{.RESOURCE_LIMIT, "node_projection_walk_stack", -1};
+				return {.RESOURCE_LIMIT, "node_projection_walk_stack", -1};
 			}
 		}
 	}
@@ -593,13 +593,13 @@ fill_node_projection :: (projection: *Node_Projection) -> Projection_Fault {
 	allocator := Allocator.{proc = source_batch_metadata_pool_allocate, data = *projection.storage};
 	nodes_ok, nodes := try_output_array(allocator, node_count, Node_Record);
 	if !nodes_ok {
-		return .{.RESOURCE_LIMIT, "node_projection_records", -1};
+		return {.RESOURCE_LIMIT, "node_projection_records", -1};
 	}
 
 
 	helpers_ok, helpers := try_output_array(allocator, helper_count, Helper_Record);
 	if !helpers_ok {
-		return .{.RESOURCE_LIMIT, "node_projection_helper_records", -1};
+		return {.RESOURCE_LIMIT, "node_projection_helper_records", -1};
 	}
 
 
@@ -624,23 +624,23 @@ fill_node_projection :: (projection: *Node_Projection) -> Projection_Fault {
 		if item.layout == .NONE {
 			found, id := table_find(*projector.node_ids, item.pointer);
 			if !found {
-				return .{.INVALID_REFERENCE, "nodes", -1};
+				return {.INVALID_REFERENCE, "nodes", -1};
 			}
 
 
 			node := item.pointer.(*Parser.Parser_Node);
 			registered, kind_name := node_kind_name(node.kind);
 			if !registered {
-				return .{.UNREGISTERED_NODE_KIND, kind_name, id};
+				return {.UNREGISTERED_NODE_KIND, kind_name, id};
 			}
 
 
 			span := Token_Span_Observation.{node.first_token.(s64), node.one_past_last_token.(s64)};
 			record := *projection.nodes[id];
-			record.* = .{
+			record.* = {
 				local_node_id = xx id,
 				kind = kind_name,
-				coordinates = .{
+				coordinates = {
 					node.location.l0,
 					node.location.c0,
 					node.location.l1,
@@ -653,11 +653,11 @@ fill_node_projection :: (projection: *Node_Projection) -> Projection_Fault {
 		} else {
 			found, id := table_find(*projector.helper_ids, item.pointer);
 			if !found {
-				return .{.INVALID_REFERENCE, "helpers", -1};
+				return {.INVALID_REFERENCE, "helpers", -1};
 			}
 
 
-			projection.helpers[id] = .{
+			projection.helpers[id] = {
 				local_helper_id = xx id,
 				layout = HELPER_LAYOUT_NAMES[item.layout],
 				fields = fields
@@ -667,13 +667,13 @@ fill_node_projection :: (projection: *Node_Projection) -> Projection_Fault {
 
 
 	projection.node_ids = projector.node_ids;
-	projector.node_ids = .{};
-	return .{};
+	projector.node_ids = {};
+	return {};
 }
 
 fail :: (p: *Node_Projector, failure: Projection_Failure, record: string) {
 	if p.fault.failure == .NONE {
-		p.fault = .{failure, record, p.node_ids.count - 1};
+		p.fault = {failure, record, p.node_ids.count - 1};
 	}
 }
 
@@ -716,10 +716,10 @@ field :: (p: *Node_Projector, value: Field_Value, names: .. string) {
 
 
 	for names {
-		path[it_index] = .{kind = .FIELD, name = it};
+		path[it_index] = {kind = .FIELD, name = it};
 	}
 
-	array_add(*p.fields, .{path, value});
+	array_add(*p.fields, {path, value});
 }
 
 queue_projection_child :: (p: *Node_Projector, item: Walk_Item) {
@@ -729,22 +729,22 @@ queue_projection_child :: (p: *Node_Projector, item: Walk_Item) {
 
 
 	if !try_push_node_walk_item(p.scratch, *p.children, item) {
-		p.fault = .{.RESOURCE_LIMIT, "node_projection_walk_children", -1};
+		p.fault = {.RESOURCE_LIMIT, "node_projection_walk_children", -1};
 	}
 }
 
 // Records an owning edge and queues the child for the walk; returns its ID once known:
 node_value :: (p: *Node_Projector, node: *$T) -> Field_Value {
 	if !node {
-		return .{kind = .NODE, node = .{id = -1}};
+		return {kind = .NODE, node = {id = -1}};
 	}
 
 
-	queue_projection_child(p, .{pointer = node});
+	queue_projection_child(p, {pointer = node});
 	found, id := table_find(*p.node_ids, node);
-	return .{
+	return {
 		kind = .NODE,
-		node = .{
+		node = {
 			id = ifx found
 				then id
 				else -1
@@ -754,13 +754,13 @@ node_value :: (p: *Node_Projector, node: *$T) -> Field_Value {
 
 helper_value :: (p: *Node_Projector, pointer: *void, layout: Helper_Layout) -> Field_Value {
 	if !pointer {
-		return .{kind = .HELPER, helper_id = -1};
+		return {kind = .HELPER, helper_id = -1};
 	}
 
 
-	queue_projection_child(p, .{pointer = pointer, layout = layout});
+	queue_projection_child(p, {pointer = pointer, layout = layout});
 	found, id := table_find(*p.helper_ids, pointer);
-	return .{
+	return {
 		kind = .HELPER,
 		helper_id = ifx found
 			then id
@@ -770,17 +770,17 @@ helper_value :: (p: *Node_Projector, pointer: *void, layout: Helper_Layout) -> F
 
 try_projection_values :: (p: *Node_Projector, count: s64) -> (ok: bool, elements: []Field_Value) {
 	if p.fault.failure != .NONE {
-		return false, .[];
+		return false, [];
 	}
 
 
 	if !p.recording {
-		return true, .[];
+		return true, [];
 	}
 
 
 	ok, elements := try_output_array(
-		.{proc = source_batch_metadata_pool_allocate, data = p.storage},
+		{proc = source_batch_metadata_pool_allocate, data = p.storage},
 		count,
 		Field_Value
 	);
@@ -794,7 +794,7 @@ try_projection_values :: (p: *Node_Projector, count: s64) -> (ok: bool, elements
 node_list :: (p: *Node_Projector, nodes: []*$T) -> Field_Value {
 	ok, elements := try_projection_values(p, nodes.count);
 	if !ok {
-		return .{};
+		return {};
 	}
 
 
@@ -805,12 +805,12 @@ node_list :: (p: *Node_Projector, nodes: []*$T) -> Field_Value {
 		}
 	}
 
-	return .{kind = .LIST, elements = elements};
+	return {kind = .LIST, elements = elements};
 }
 
 flags_value :: (p: *Node_Projector, domain: string, bits: u64, names: []Flag_Name) -> Field_Value {
 	if p.fault.failure != .NONE {
-		return .{};
+		return {};
 	}
 
 
@@ -825,23 +825,23 @@ flags_value :: (p: *Node_Projector, domain: string, bits: u64, names: []Flag_Nam
 
 	if remaining {
 		fail(p, .UNKNOWN_SOURCE_FLAGS, domain);
-		return .{};
+		return {};
 	}
 
 
 	if !p.recording {
-		return .{kind = .FLAGS, flags = .{domain = domain}};
+		return {kind = .FLAGS, flags = {domain = domain}};
 	}
 
 
 	ok, selected := try_output_array(
-		.{proc = source_batch_metadata_pool_allocate, data = p.storage},
+		{proc = source_batch_metadata_pool_allocate, data = p.storage},
 		count,
 		string
 	);
 	if !ok {
 		fail(p, .RESOURCE_LIMIT, "node_projection_flag_selection");
-		return .{};
+		return {};
 	}
 
 
@@ -853,7 +853,7 @@ flags_value :: (p: *Node_Projector, domain: string, bits: u64, names: []Flag_Nam
 		}
 	}
 
-	return .{kind = .FLAGS, flags = .{domain = domain, names = selected}};
+	return {kind = .FLAGS, flags = {domain = domain, names = selected}};
 }
 
 // `domain` names the producer field; every admitted value must be a declared name of its enum type:
@@ -861,13 +861,13 @@ enum_value :: (p: *Node_Projector, domain: string, value: $T) -> Field_Value {
 	info := type_info(T);
 	for info.values {
 		if it == value.(s64) {
-			return .{kind = .ENUM, enumeration = .{domain = domain, name = info.names[it_index]}};
+			return {kind = .ENUM, enumeration = {domain = domain, name = info.names[it_index]}};
 		}
 	}
 
 
 	fail(p, .UNKNOWN_PRODUCER_ENUM, domain);
-	return .{};
+	return {};
 }
 
 // Declared producer names take precedence: they lie in 131-169 and 500, so a value is a byte character only when no name declares it:
@@ -876,37 +876,37 @@ operator_value :: (p: *Node_Projector, operator_type: $T) -> Field_Value {
 	info := type_info(T);
 	for info.values {
 		if it == value {
-			return .{kind = .OPERATOR, operator_tag = .{kind = .NAMED, name = info.names[it_index]}};
+			return {kind = .OPERATOR, operator_tag = {kind = .NAMED, name = info.names[it_index]}};
 		}
 	}
 
 	if value >= 0 && value < 256 {
-		return .{kind = .OPERATOR, operator_tag = .{kind = .BYTE_CHAR, byte = xx value}};
+		return {kind = .OPERATOR, operator_tag = {kind = .BYTE_CHAR, byte = xx value}};
 	}
 
 
 	fail(p, .UNKNOWN_PRODUCER_ENUM, "operator_type");
-	return .{};
+	return {};
 }
 
 bytes_value :: (text: string) -> Field_Value {
-	return .{kind = .BYTES, bytes = xx text};
+	return {kind = .BYTES, bytes = xx text};
 }
 
 signed_value :: (value: s64) -> Field_Value {
-	return .{kind = .SIGNED, signed = value};
+	return {kind = .SIGNED, signed = value};
 }
 
 bool_value :: (value: bool) -> Field_Value {
-	return .{kind = .BOOL, boolean = value};
+	return {kind = .BOOL, boolean = value};
 }
 
 // A non-owning association: never queued for descent, and resolved only once IDs are known:
 alias_value :: (p: *Node_Projector, node: *void) -> Field_Value {
 	found, id := table_find(*p.node_ids, node);
-	return .{
+	return {
 		kind = .NODE,
-		node = .{
+		node = {
 			id = ifx found
 				then id
 				else -1,
@@ -918,7 +918,7 @@ alias_value :: (p: *Node_Projector, node: *void) -> Field_Value {
 argument_list :: (p: *Node_Projector, arguments: []Parser.Parser_Argument) -> Field_Value {
 	ok, elements := try_projection_values(p, arguments.count);
 	if !ok {
-		return .{};
+		return {};
 	}
 
 
@@ -929,7 +929,7 @@ argument_list :: (p: *Node_Projector, arguments: []Parser.Parser_Argument) -> Fi
 		}
 	}
 
-	return .{kind = .LIST, elements = elements};
+	return {kind = .LIST, elements = elements};
 }
 
 // Lists that no reviewed producer route populates; a populated one has no registered owner or order:
@@ -938,7 +938,7 @@ empty_list :: (p: *Node_Projector, list: []$T, field_name: string) -> Field_Valu
 		fail(p, .UNEXPECTED_ACTIVE_FIELD, field_name);
 	}
 
-	return .{kind = .LIST};
+	return {kind = .LIST};
 }
 
 INACTIVE :: Field_Value.{kind = .INACTIVE};
@@ -1062,9 +1062,9 @@ describe :: (p: *Node_Projector, item: Walk_Item) {
 }
 
 span_value :: (span: Parser.Token_Span) -> Field_Value {
-	return .{
+	return {
 		kind = .TOKEN_SPAN,
-		span = .{
+		span = {
 			xx span.first,
 			xx span.one_past_last
 		}
@@ -1074,7 +1074,7 @@ span_value :: (span: Parser.Token_Span) -> Field_Value {
 helper_list :: (p: *Node_Projector, items: []*$T, layout: Helper_Layout) -> Field_Value {
 	ok, elements := try_projection_values(p, items.count);
 	if !ok {
-		return .{};
+		return {};
 	}
 
 
@@ -1085,7 +1085,7 @@ helper_list :: (p: *Node_Projector, items: []*$T, layout: Helper_Layout) -> Fiel
 		}
 	}
 
-	return .{kind = .LIST, elements = elements};
+	return {kind = .LIST, elements = elements};
 }
 
 // An arm the kind does not select must hold no payload; it is recorded as inactive and never followed:
@@ -1350,7 +1350,7 @@ describe_node :: (p: *Node_Projector, pointer: *void) {
 				}
 			}
 
-			field(p, .{kind = .LIST, elements = arguments}, "arguments");
+			field(p, {kind = .LIST, elements = arguments}, "arguments");
 
 		case .LITERAL;
 			describe_literal(p, node.(*Parser.Parser_Literal));
@@ -1615,9 +1615,9 @@ describe_insert :: (p: *Node_Projector, insert: *Parser.Parser_Directive_Insert)
 
 
 	field(p, node_value(p, insert.scope_redirection), "scope_redirection");
-	replacements: [3]*Parser.Parser_Node = .[insert.break_replacement, insert.continue_replacement, insert.remove_replacement];
+	replacements: [3]*Parser.Parser_Node = [insert.break_replacement, insert.continue_replacement, insert.remove_replacement];
 	names :: string.["break_replacement", "continue_replacement", "remove_replacement"];
-	order: [3]s64 = .[0, 1, 2];
+	order: [3]s64 = [0, 1, 2];
 	for i: 1..2 {
 		j := i;
 		while j > 0 && replacements[order[j]] && replacements[order[j - 1]] && replacements[order[j]].first_token < replacements[order[j - 1]].first_token {
@@ -1725,8 +1725,8 @@ describe_procedure_header :: (p: *Node_Projector, header: *Parser.Parser_Procedu
 		}
 	}
 
-	field(p, .{kind = .LIST, elements = argument_values}, "arguments");
-	field(p, .{kind = .LIST, elements = using_values}, "parameter_usings");
+	field(p, {kind = .LIST, elements = argument_values}, "arguments");
+	field(p, {kind = .LIST, elements = using_values}, "parameter_usings");
 	field(p, node_list(p, header.returns), "returns");
 	field(p, node_value(p, header.library_identifier), "library_identifier");
 	field(p, node_list(p, header.modify_directives), "modify_directives");
@@ -1781,13 +1781,13 @@ describe_literal :: (p: *Node_Projector, literal: *Parser.Parser_Literal) {
 	if literal.value_type == {
 		case .NUMBER;
 			if flags & 0x4 {
-				field(p, .{kind = .FLOAT64_BITS,	float64_bits = literal._u64}, "values", "_float64");
+				field(p, {kind = .FLOAT64_BITS,	float64_bits = literal._u64}, "values", "_float64");
 			} else {
-				field(p, .{kind = .UNSIGNED,		unsigned = literal._u64}, "values", "_u64");
+				field(p, {kind = .UNSIGNED,		unsigned = literal._u64}, "values", "_u64");
 			}
 
 		case .BOOLEAN;
-			field(p, .{kind = .UNSIGNED,		unsigned = literal._u64}, "values", "_u64");
+			field(p, {kind = .UNSIGNED,		unsigned = literal._u64}, "values", "_u64");
 
 		case .STRING;
 			field(p, bytes_value(literal._string), "values", "_string");
@@ -1817,7 +1817,7 @@ describe_literal :: (p: *Node_Projector, literal: *Parser.Parser_Literal) {
 			}
 
 
-			field(p, .{kind = .SOURCE_NULL}, "values", "pointer_literal_info");
+			field(p, {kind = .SOURCE_NULL}, "values", "pointer_literal_info");
 
 		case;
 			fail(p, .UNQUALIFIED_ROUTE, "Parser_Literal.value_type");
@@ -1830,7 +1830,7 @@ TYPE_CHILD_FIELDS :: string.["type_valued_expression", "must_implement", "pointe
 describe_type_instantiation :: (p: *Node_Projector, wrapper: *Parser.Parser_Type_Instantiation) {
 	flags := wrapper.inst_flags.(u64);
 	field(p, flags_value(p, "TYPE_INSTANTIATION", flags, TYPE_INSTANTIATION_FLAGS), "inst_flags");
-	children: [6]*Parser.Parser_Node = .[
+	children: [6]*Parser.Parser_Node = [
 		wrapper.type_valued_expression,
 		wrapper.must_implement,
 		xx wrapper.pointer_to,
@@ -1862,7 +1862,7 @@ describe_type_instantiation :: (p: *Node_Projector, wrapper: *Parser.Parser_Type
 		first += 1;
 	}
 
-	active: [2]Child_Slot = .[.NONE, .NONE];
+	active: [2]Child_Slot = [.NONE, .NONE];
 	if flags & 0x1 {
 		active[0] = .ELEMENT;
 	} else if flags & 0x8 {
@@ -1919,11 +1919,11 @@ consumed_constraint :: (p: *Node_Projector, expression: *Parser.Parser_Node) -> 
 
 token_span_origin :: (parsed: *Parser.Parsed_Source, span: Token_Span_Observation) -> bool, Byte_Span {
 	if span.first < 0 || span.first >= span.one_past_last || span.one_past_last > parsed.tokens.count {
-		return false, .{};
+		return false, {};
 	}
 
 
-	return true, .{parsed.tokens[span.first].byte_start, parsed.tokens[span.one_past_last - 1].byte_end};
+	return true, {parsed.tokens[span.first].byte_start, parsed.tokens[span.one_past_last - 1].byte_end};
 }
 
 // Observations sort by the canonical bytes of their complete paths:
@@ -1932,7 +1932,7 @@ sorted_fields :: (p: *Node_Projector) -> []Field_Observation {
 	fields_ok, fields := try_output_array(allocator, p.fields.count, Field_Observation);
 	if !fields_ok {
 		fail(p, .RESOURCE_LIMIT, "node_projection_sorted_fields");
-		return .[];
+		return [];
 	}
 
 

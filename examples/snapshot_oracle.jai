@@ -339,7 +339,7 @@ check_snapshot :: (actual: *Parser.Parsed_Source, expected: *Parser.Parsed_Sourc
 	set_allocators(*storage);
 	defer release(*storage);
 
-	push_allocator(.{proc = pool_allocator_proc, data = *storage});
+	push_allocator({proc = pool_allocator_proc, data = *storage});
 	state: Oracle_State;
 
 	matched := oracle_field(*state, *actual.source, *expected.source, "source")
@@ -375,7 +375,7 @@ test_snapshot_oracle :: () {
 	set_allocators(*storage);
 	defer release(*storage);
 
-	push_allocator(.{proc = pool_allocator_proc, data = *storage});
+	push_allocator({proc = pool_allocator_proc, data = *storage});
 	SOURCE :: "value :: 1; value :: 1; result := value; items :: .[1, 2]; text :: \"hello\"; access := result.member; #if true { inner :: value; }";
 	actual := Parser.parse_file(SOURCE);
 	expected := Parser.parse_file(SOURCE);
@@ -473,8 +473,8 @@ test_snapshot_oracle :: () {
 	check_snapshot(*broken, *broken_fresh, false);
 	broken.synthetic_tokens[0].insertion_index -= 1;
 	check_snapshot(*broken, *broken_fresh);
-	actual_related := Parser.Parse_Diagnostic_Info.[.{span = broken.diagnostics[0].span, message = "related"}];
-	expected_related := Parser.Parse_Diagnostic_Info.[.{span = broken_fresh.diagnostics[0].span, message = "related"}];
+	actual_related := Parser.Parse_Diagnostic_Info.[{span = broken.diagnostics[0].span, message = "related"}];
+	expected_related := Parser.Parse_Diagnostic_Info.[{span = broken_fresh.diagnostics[0].span, message = "related"}];
 	broken.diagnostics[0].related_information = actual_related;
 	broken_fresh.diagnostics[0].related_information = expected_related;
 	check_snapshot(*broken, *broken_fresh);

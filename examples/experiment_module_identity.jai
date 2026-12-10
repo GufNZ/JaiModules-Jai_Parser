@@ -77,26 +77,26 @@ DOUBLE_INSTANCE_PROBES :: string.["explicit_defaults", "one_explicit_default", "
 Pair :: struct { name: string; left: string; right: string; }
 
 PAIRS :: Pair.[
-	.{"parameter_order",			"#import \"Identity_Probe\"(VALUE=4, LABEL=\"other\", FLAG=true)",	"#import \"Identity_Probe\"(FLAG=true, LABEL=\"other\", VALUE=4)"},
-	.{"folded_integer",				"#import \"Identity_Probe\"(VALUE=3)",								"#import \"Identity_Probe\"(VALUE=1+2)"},
-	.{"typed_integer",				"#import \"Identity_Probe\"(VALUE=3)",								"#import \"Identity_Probe\"(VALUE=(3).(s32))"},
-	.{"partial_vs_full_defaults",	"#import \"Identity_Probe\"(VALUE=3)",								"#import \"Identity_Probe\"(VALUE=3, LABEL=\"same\", FLAG=false)"},
-	.{"same_partial_twice",			"#import \"Identity_Probe\"(VALUE=3)",								"#import \"Identity_Probe\"(VALUE=3)"},
-	.{"name_vs_file",				"#import \"Identity_Probe\"",										"#import,file \"../Identity_Probe/module.jai\""},
-	.{"normalised_file_alias",		"#import,file \"../Identity_Probe/module.jai\"",					"#import,file \"../Identity_Probe/../Identity_Probe/module.jai\""},
-	.{"name_vs_dir",				"#import \"Identity_Probe\"",										"#import,dir \"../Identity_Probe\""},
-	.{"same_file_twice",			"#import,file \"../Identity_Probe/module.jai\"",					"#import,file \"../Identity_Probe/module.jai\""},
-	.{"same_dir_twice",				"#import,dir \"../Identity_Probe\"",								"#import,dir \"../Identity_Probe\""},
-	.{"identical_source_copy",		"#import \"Identity_Probe\"",										"#import \"Identity_Copy\""},
-	.{"program_defaults_explicit",	"#import \"Identity_Probe\"",										"#import \"Identity_Probe\"()(MODE=7, TRACE=false)"},
-	.{"program_one_override",		"#import \"Identity_Probe\"",										"#import \"Identity_Probe\"()(MODE=11, TRACE=true)"},
-	.{"program_across_instances",	"#import \"Identity_Probe\"(VALUE=4)(MODE=11, TRACE=true)",			"#import \"Identity_Probe\"(VALUE=5)"},
-	.{"different_program_values",	"#import \"Identity_Probe\"()(MODE=7)",								"#import \"Identity_Probe\"()(MODE=11)"},
-	.{"same_program_values",		"#import \"Identity_Probe\"()(MODE=11, TRACE=true)",				"#import \"Identity_Probe\"()(MODE=11, TRACE=true)"},
+	{"parameter_order",			"#import \"Identity_Probe\"(VALUE=4, LABEL=\"other\", FLAG=true)",	"#import \"Identity_Probe\"(FLAG=true, LABEL=\"other\", VALUE=4)"},
+	{"folded_integer",				"#import \"Identity_Probe\"(VALUE=3)",								"#import \"Identity_Probe\"(VALUE=1+2)"},
+	{"typed_integer",				"#import \"Identity_Probe\"(VALUE=3)",								"#import \"Identity_Probe\"(VALUE=(3).(s32))"},
+	{"partial_vs_full_defaults",	"#import \"Identity_Probe\"(VALUE=3)",								"#import \"Identity_Probe\"(VALUE=3, LABEL=\"same\", FLAG=false)"},
+	{"same_partial_twice",			"#import \"Identity_Probe\"(VALUE=3)",								"#import \"Identity_Probe\"(VALUE=3)"},
+	{"name_vs_file",				"#import \"Identity_Probe\"",										"#import,file \"../Identity_Probe/module.jai\""},
+	{"normalised_file_alias",		"#import,file \"../Identity_Probe/module.jai\"",					"#import,file \"../Identity_Probe/../Identity_Probe/module.jai\""},
+	{"name_vs_dir",				"#import \"Identity_Probe\"",										"#import,dir \"../Identity_Probe\""},
+	{"same_file_twice",			"#import,file \"../Identity_Probe/module.jai\"",					"#import,file \"../Identity_Probe/module.jai\""},
+	{"same_dir_twice",				"#import,dir \"../Identity_Probe\"",								"#import,dir \"../Identity_Probe\""},
+	{"identical_source_copy",		"#import \"Identity_Probe\"",										"#import \"Identity_Copy\""},
+	{"program_defaults_explicit",	"#import \"Identity_Probe\"",										"#import \"Identity_Probe\"()(MODE=7, TRACE=false)"},
+	{"program_one_override",		"#import \"Identity_Probe\"",										"#import \"Identity_Probe\"()(MODE=11, TRACE=true)"},
+	{"program_across_instances",	"#import \"Identity_Probe\"(VALUE=4)(MODE=11, TRACE=true)",			"#import \"Identity_Probe\"(VALUE=5)"},
+	{"different_program_values",	"#import \"Identity_Probe\"()(MODE=7)",								"#import \"Identity_Probe\"()(MODE=11)"},
+	{"same_program_values",		"#import \"Identity_Probe\"()(MODE=11, TRACE=true)",				"#import \"Identity_Probe\"()(MODE=11, TRACE=true)"},
 ];
 
 PROBES :: Probe.[
-	.{
+	{
 		name = "same_module_twice",
 		source = #string JAI
 Left :: #import "Identity_Probe";
@@ -105,7 +105,7 @@ Right :: #import "Identity_Probe";
 #run { left: Left.Nominal; right: Right.Nominal; right = left; }
 JAI
 	},
-	.{
+	{
 		name = "explicit_defaults",
 		source = #string JAI
 Left :: #import "Identity_Probe";
@@ -115,7 +115,7 @@ Right :: #import "Identity_Probe"(VALUE=3, LABEL="same", FLAG=false);
 #assert type_of(Left.value) == type_of(Right.value);
 JAI
 	},
-	.{
+	{
 		name = "repeated_explicit_defaults",
 		source = #string JAI
 Left :: #import "Identity_Probe"(VALUE=3, LABEL="same", FLAG=false);
@@ -123,7 +123,7 @@ Right :: #import "Identity_Probe"(VALUE=3, LABEL="same", FLAG=false);
 #assert Left.Nominal == Right.Nominal;
 JAI
 	},
-	.{
+	{
 		name = "one_explicit_default",
 		source = #string JAI
 Left :: #import "Identity_Probe";
@@ -132,7 +132,7 @@ Right :: #import "Identity_Probe"(VALUE=3);
 #assert Left.value == Right.value;
 JAI
 	},
-	.{
+	{
 		name = "empty_parameter_list",
 		source = #string JAI
 Left :: #import "Identity_Probe";
@@ -140,7 +140,7 @@ Right :: #import "Identity_Probe"();
 #assert Left.Nominal == Right.Nominal;
 JAI
 	},
-	.{
+	{
 		name = "different_value", instances = 2,
 		source = #string JAI
 Left :: #import "Identity_Probe";
@@ -149,7 +149,7 @@ Right :: #import "Identity_Probe"(VALUE=4);
 #assert Left.value == 3 && Right.value == 4;
 JAI
 	},
-	.{
+	{
 		name = "different_label",
 		source = #string JAI
 Left :: #import "Identity_Probe";
@@ -157,7 +157,7 @@ Right :: #import "Identity_Probe"(LABEL="other");
 #assert Left.Nominal != Right.Nominal;
 JAI
 	},
-	.{
+	{
 		name = "different_flag",
 		source = #string JAI
 Left :: #import "Identity_Probe";
@@ -165,7 +165,7 @@ Right :: #import "Identity_Probe"(FLAG=true);
 #assert Left.Nominal != Right.Nominal;
 JAI
 	},
-	.{
+	{
 		name = "different_instance_assignment", accepted = false, instances = -1, error = "Type mismatch: incompatible structs",
 		source = #string JAI
 Left :: #import "Identity_Probe";
@@ -173,7 +173,7 @@ Right :: #import "Identity_Probe"(VALUE=4);
 #run { left: Left.Nominal; right: Right.Nominal; right = left; }
 JAI
 	},
-	.{
+	{
 		name = "nested_import_alias",
 		source = #string JAI
 Left :: #import "Identity_Probe";
@@ -181,7 +181,7 @@ probe :: () { Right :: #import "Identity_Probe"; #assert Left.Nominal == Right.N
 #run,stallable probe();
 JAI
 	},
-	.{
+	{
 		name = "loaded_import_alias",
 		source = #string JAI
 Left :: #import "Identity_Probe";
@@ -189,28 +189,28 @@ Left :: #import "Identity_Probe";
 #assert Left.Nominal == Loaded.Nominal;
 JAI
 	},
-	.{
+	{
 		name = "graph_default", observe = true,
 		source = #string JAI
 Grand :: #import "Identity_Grand";
 Direct :: #import "Identity_Probe";
 JAI
 	},
-	.{
+	{
 		name = "graph_entry_defaults", observe = true,
 		source = #string JAI
 Grand :: #import "Identity_Grand"()(MODE=11, TRACE=true);
 Direct :: #import "Identity_Probe";
 JAI
 	},
-	.{
+	{
 		name = "graph_import_override", observe = true,
 		source = #string JAI
 Grand :: #import "Identity_Grand";
 Direct :: #import "Identity_Probe"()(MODE=19, TRACE=true);
 JAI
 	},
-	.{
+	{
 		name = "graph_child_override", observe = true,
 		source = #string JAI
 Bridge :: #import "Identity_Override";
@@ -218,7 +218,7 @@ Direct :: #import "Identity_Probe";
 #run print("E2_OVERRIDE % % % %\n", Bridge.mode, Bridge.Child.mode, Direct.mode, Bridge.Child.Nominal == Direct.Nominal);
 JAI
 	},
-	.{
+	{
 		name = "default_instance_assignment", accepted = false, instances = -1, error = "Type mismatch: incompatible structs",
 		source = #string JAI
 Left :: #import "Identity_Probe";
@@ -340,7 +340,7 @@ main :: () {
 	}
 
 	for pair: PAIRS {
-		probe: Probe = .{name = pair.name, source = tprint("Left :: %;\nRight :: %;\n%", pair.left, pair.right, PAIR_REPORT), observe = true};
+		probe: Probe = {name = pair.name, source = tprint("Left :: %;\nRight :: %;\n%", pair.left, pair.right, PAIR_REPORT), observe = true};
 		same := false;
 		for name: SAME_INSTANCE_PAIRS {
 			if pair.name == name {
@@ -361,6 +361,6 @@ main :: () {
 }
 
 #run {
-	set_build_options_dc(.{do_output = false, write_added_strings = false});
+	set_build_options_dc({do_output = false, write_added_strings = false});
 	main();
 }

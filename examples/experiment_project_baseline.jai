@@ -26,7 +26,7 @@ Snapshot :: struct {
 make_snapshot :: (source: string, filename: string, digest: u64) -> *Snapshot {
 	snapshot := New(Snapshot);
 	set_allocators(*snapshot.storage);
-	push_allocator(.{proc = pool_allocator_proc, data = *snapshot.storage});
+	push_allocator({proc = pool_allocator_proc, data = *snapshot.storage});
 	snapshot.source = copy_string(source);
 	snapshot.digest = digest;
 	snapshot.parsed = Parser.parse_file(snapshot.source, filename);
@@ -142,12 +142,12 @@ decimal :: (cursor: *string) -> s64 {
 }
 
 hex_value :: (byte: u8) -> u8 {
-	if byte >= #char "0" && byte <= #char "9" {
+	if byte >= "0" && byte <= "9" {
 		return byte - #char "0";
 	}
 
 
-	assert(byte >= #char "A" && byte <= #char "F");
+	assert(byte >= "A" && byte <= "F");
 	return byte - #char "A" + 10;
 }
 
@@ -253,7 +253,7 @@ profile_residency :: (entries: []Entry, output: *String_Builder) {
 	owned: [MAX_FILES]*Snapshot;
 	old: [2]*Snapshot;
 	{
-		push_allocator(.{proc = tracking_allocator, data = *ledger});
+		push_allocator({proc = tracking_allocator, data = *ledger});
 		for entry: entries {
 			owned[it_index] = make_snapshot(entry.current.source, entry.filename, entry.current.digest);
 		}
@@ -370,7 +370,7 @@ run_project :: (manifest: string, output_prefix: string) {
 		defer free(source);
 
 		artifact := sprint("%.%.source", output_prefix, entries.count);
-		array_add(*entries, .{filename = filename, artifact = artifact, current = make_snapshot(source, filename, fnv1a_hash(source.data, source.count))});
+		array_add(*entries, {filename = filename, artifact = artifact, current = make_snapshot(source, filename, fnv1a_hash(source.data, source.count))});
 	}
 
 	assert(!!entries.count);

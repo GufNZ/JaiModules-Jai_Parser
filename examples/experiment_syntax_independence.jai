@@ -78,8 +78,8 @@ Owned_Syntax :: struct {
 
 Fixture :: struct { name: string; source: string; status: Parse_Status; }
 FIXTURES :: Fixture.[
-	.{"scalar_and_decoded",	SOURCE,																		.COMPLETE},
-	.{
+	{"scalar_and_decoded",	SOURCE,																		.COMPLETE},
+	{
 		name = "here_string",
 		status = .COMPLETE,
 		source = #string JAI
@@ -90,12 +90,12 @@ TEXT
 reference :: external;
 JAI
 	},
-	.{"missing_semicolon",	"first :: 1 second :: external;",											.RECOVERED},
-	.{"missing_paren",		"number :: (7;\nreference :: external;",									.RECOVERED},
-	.{"body_recovery",		"main :: () { bad: ; next := 2; }\nafter :: 3;",							.RECOVERED},
-	.{"incomplete",			"broken :: () { next :=",													.INCOMPLETE},
-	.{"empty",				"",																			.COMPLETE},
-	.{"empty_and_wide",		"empty :: \"\";\nwide :: 18446744073709551615;\nreference :: external;",	.COMPLETE},
+	{"missing_semicolon",	"first :: 1 second :: external;",											.RECOVERED},
+	{"missing_paren",		"number :: (7;\nreference :: external;",									.RECOVERED},
+	{"body_recovery",		"main :: () { bad: ; next := 2; }\nafter :: 3;",							.RECOVERED},
+	{"incomplete",			"broken :: () { next :=",													.INCOMPLETE},
+	{"empty",				"",																			.COMPLETE},
+	{"empty_and_wide",		"empty :: \"\";\nwide :: 18446744073709551615;\nreference :: external;",	.COMPLETE},
 ];
 
 
@@ -117,7 +117,7 @@ Semantic_Context :: struct {
 
 project_syntax :: (parsed: *Parsed_Source, storage: *Pool) -> Owned_Syntax {
 	previous := context.allocator;
-	context.allocator = .{proc = pool_allocator_proc, data = storage};
+	context.allocator = {proc = pool_allocator_proc, data = storage};
 	defer context.allocator = previous;
 
 	result: Owned_Syntax;
@@ -127,7 +127,7 @@ project_syntax :: (parsed: *Parsed_Source, storage: *Pool) -> Owned_Syntax {
 	result.tokens = NewArray(parsed.tokens.count, Owned_Token);
 
 	for token: parsed.tokens {
-		result.tokens[it_index] = .{
+		result.tokens[it_index] = {
 			type = token.type,
 			start = token.byte_start,
 			end = token.byte_end,
@@ -154,7 +154,7 @@ project_syntax :: (parsed: *Parsed_Source, storage: *Pool) -> Owned_Syntax {
 		};
 
 		for related, related_index: diagnostic.related_information {
-			owned.related[related_index] = .{related.span, copy_string(related.message)};
+			owned.related[related_index] = {related.span, copy_string(related.message)};
 		}
 
 		result.diagnostics[it_index] = owned;
@@ -172,7 +172,7 @@ project_syntax :: (parsed: *Parsed_Source, storage: *Pool) -> Owned_Syntax {
 
 	result.synthetic = NewArray(parsed.synthetic_tokens.count, Owned_Synthetic);
 	for synthetic: parsed.synthetic_tokens {
-		result.synthetic[it_index] = .{
+		result.synthetic[it_index] = {
 			type = synthetic.token.type,
 			index = synthetic.insertion_index,
 			text = copy_string(synthetic.token.original_text),
@@ -194,7 +194,7 @@ project_syntax :: (parsed: *Parsed_Source, storage: *Pool) -> Owned_Syntax {
 		last := declaration.one_past_last_token.(s64);
 		owned: Owned_Declaration;
 		owned.name = copy_string(parsed.tokens[first].original_text);
-		owned.span = .{first = xx first, one_past_last = xx last};
+		owned.span = {first = xx first, one_past_last = xx last};
 		owned.start = parsed.tokens[first].byte_start;
 		owned.end = ifx last > first
 			then parsed.tokens[last - 1].byte_end
@@ -202,7 +202,7 @@ project_syntax :: (parsed: *Parsed_Source, storage: *Pool) -> Owned_Syntax {
 
 		if declaration.expression {
 			owned.expression_kind = declaration.expression.kind.(s64);
-			owned.expression_span = .{declaration.expression.first_token, declaration.expression.one_past_last_token};
+			owned.expression_span = {declaration.expression.first_token, declaration.expression.one_past_last_token};
 			if declaration.expression.kind == {
 				case .IDENT;
 					owned.kind = .REFERENCE;
@@ -339,13 +339,13 @@ attach_context :: (syntax: *Owned_Syntax, storage: *Pool, value: u64) -> Semanti
 	previous := context.allocator;
 	set_allocators(storage, previous);
 	storage.overwrite_memory = true;
-	context.allocator = .{proc = pool_allocator_proc, data = storage};
+	context.allocator = {proc = pool_allocator_proc, data = storage};
 	defer context.allocator = previous;
 
 	result: Semantic_Context;
 	result.syntax = syntax;
 	result.symbol = New(Semantic_Symbol);
-	result.symbol.* = .{copy_string("external"), value};
+	result.symbol.* = {copy_string("external"), value};
 	result.bindings = NewArray(syntax.declarations.count, Semantic_Binding);
 	context_creations += 1;
 
@@ -366,7 +366,7 @@ attach_context :: (syntax: *Owned_Syntax, storage: *Pool, value: u64) -> Semanti
 
 release_context :: (semantic: *Semantic_Context, storage: *Pool) {
 	release(storage);
-	semantic.* = .{};
+	semantic.* = {};
 	context_releases += 1;
 }
 
@@ -406,7 +406,7 @@ check_shallow_alias_control :: () {
 	set_allocators(*storage, context.allocator);
 	storage.overwrite_memory = true;
 	previous := context.allocator;
-	context.allocator = .{proc = pool_allocator_proc, data = *storage};
+	context.allocator = {proc = pool_allocator_proc, data = *storage};
 	parsed := parse_file("target :: 7; reference :: target;", resolve_identifiers = false);
 	context.allocator = previous;
 
@@ -438,7 +438,7 @@ run_scenario :: (fixture: Fixture, producer_first: bool, right_first: bool, summ
 	filename := copy_string(tprint("e6/%.jai", fixture.name));
 
 	previous := context.allocator;
-	context.allocator = .{proc = pool_allocator_proc, data = *builder_storage};
+	context.allocator = {proc = pool_allocator_proc, data = *builder_storage};
 	parsed := parse_file(input, filename, resolve_identifiers = false);
 	context.allocator = previous;
 
@@ -535,7 +535,7 @@ run_scenario :: (fixture: Fixture, producer_first: bool, right_first: bool, summ
 	oracle_input := copy_string(fixture.source);
 	oracle_filename := copy_string(tprint("e6/%.jai", fixture.name));
 
-	context.allocator = .{proc = pool_allocator_proc, data = *oracle_builder};
+	context.allocator = {proc = pool_allocator_proc, data = *oracle_builder};
 	oracle_parsed := parse_file(oracle_input, oracle_filename, resolve_identifiers = false);
 	context.allocator = previous;
 
@@ -600,4 +600,4 @@ main :: () {
 	);
 }
 
-#run set_build_options_dc(.{write_added_strings = false});
+#run set_build_options_dc({write_added_strings = false});

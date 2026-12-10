@@ -45,7 +45,7 @@ free_description :: (description: *Session_Description) {
 	}
 
 	free(description.tracked_document_states.data);
-	description.* = .{};
+	description.* = {};
 }
 
 #scope_module
@@ -133,7 +133,7 @@ Waiter_Backing :: struct {
 }
 
 owner_allocator :: (session: *Session) -> Allocator {
-	return .{proc = owned_allocate, data = *session.heap};
+	return {proc = owned_allocate, data = *session.heap};
 }
 
 use_owner_memory :: (session: *Session, caller_scope := #scope_caller) #expand {
@@ -149,41 +149,41 @@ use_owner_memory :: (session: *Session, caller_scope := #scope_caller) #expand {
 
 try_output_array :: (allocator: Allocator, count: s64, $T: Type) -> (ok: bool, array: []T) {
 	if count < 0 || count > S64_MAX / size_of(T) {
-		return false, .[];
+		return false, [];
 	}
 
 
 	if !count {
-		return true, .[];
+		return true, [];
 	}
 
 
 	size := count * size_of(T);
 	memory := allocator.proc(.ALLOCATE, size, 0, null, allocator.data);
 	if !memory {
-		return false, .[];
+		return false, [];
 	}
 
 
 	memset(memory, 0, size);
-	return true, .{count = count, data = memory.(*T)};
+	return true, {count = count, data = memory.(*T)};
 }
 
 try_output_key :: (allocator: Allocator, tag: string, fields: ..[]u8) -> (ok: bool, key: []u8) {
-	ok, key := try_output_key_parts(allocator, tag, .[], fields);
+	ok, key := try_output_key_parts(allocator, tag, [], fields);
 	return ok, key;
 }
 
 try_output_key_parts :: (allocator: Allocator, tag: string, leading: [][]u8, fields: [][]u8) -> (ok: bool, key: []u8) {
 	count := measure_key(tag, leading, fields);
 	if count < 0 || leading.count > S64_MAX - fields.count {
-		return false, .[];
+		return false, [];
 	}
 
 
 	ok, storage := try_output_array(allocator, count, u8);
 	if !ok {
-		return false, .[];
+		return false, [];
 	}
 
 
@@ -203,7 +203,7 @@ try_output_key_parts :: (allocator: Allocator, tag: string, leading: [][]u8, fie
 	return true, storage;
 }
 
-measure_key :: (tag: string, leading: [][]u8, fields: [][]u8 = .[]) -> s64 {
+measure_key :: (tag: string, leading: [][]u8, fields: [][]u8 = []) -> s64 {
 	HEADER_BYTES :: 8 + KEY_MAGIC.count + 4 + 8 + 8;
 	if tag.count < 0 || tag.count > S64_MAX - HEADER_BYTES {
 		return -1;
@@ -259,7 +259,7 @@ append_key_header :: (encoded: *[..]u8, tag: string, field_count: s64) {
 prepare_shutdown_backing :: (session: *Session) -> bool {
 	allocator := owner_allocator(session);
 	#if TEST_HOOKS {
-		allocator = .{proc = shutdown_reserve_allocate, data = session};
+		allocator = {proc = shutdown_reserve_allocate, data = session};
 	}
 
 	ok, slots := try_output_array(allocator, 2, Registration_Slot);
@@ -271,8 +271,8 @@ prepare_shutdown_backing :: (session: *Session) -> bool {
 	session.registry.slots.data = slots.data;
 	session.registry.slots.count = slots.count;
 	session.registry.slots.allocated = slots.count;
-	slots[0] = .{generation = 1, kind = .SESSION};
-	slots[1] = .{generation = 1, kind = .SHUTDOWN};
+	slots[0] = {generation = 1, kind = .SESSION};
+	slots[1] = {generation = 1, kind = .SHUTDOWN};
 	registrations_ok, registrations := try_output_array(allocator, 2, *Registration);
 	if !registrations_ok {
 		return false;
@@ -308,7 +308,7 @@ prepare_shutdown_backing :: (session: *Session) -> bool {
 
 
 	session.shutdown_control.identity = xx identity;
-	session.shutdown_registration = .{
+	session.shutdown_registration = {
 		session = session.identities.session,
 		slot = 1,
 		generation = 1,
@@ -326,7 +326,7 @@ try_source_batch_pool :: (allocator: Allocator = context.allocator) -> *Pool {
 	}
 
 
-	storage.data.* = .{};
+	storage.data.* = {};
 	return storage.data;
 }
 
@@ -355,12 +355,12 @@ try_prepare_pool_block :: (pool: *Pool) -> bool {
 
 try_source_batch_metadata_storage :: (pool: *Pool, count: s64) -> (ok: bool, storage: []u8) {
 	if count < 0 {
-		return false, .[];
+		return false, [];
 	}
 
 
 	if !count {
-		return true, .[];
+		return true, [];
 	}
 
 
@@ -369,7 +369,7 @@ try_source_batch_metadata_storage :: (pool: *Pool, count: s64) -> (ok: bool, sto
 		|| (pool.alignment & (pool.alignment - 1))
 		|| count > S64_MAX - header_size - (pool.alignment - 1)
 	) {
-		return false, .[];
+		return false, [];
 	}
 
 
@@ -379,19 +379,19 @@ try_source_batch_metadata_storage :: (pool: *Pool, count: s64) -> (ok: bool, sto
 
 	if count < pool.oversized_size {
 		if count > pool.memblock_size - header_size - (pool.alignment - 1) {
-			return false, .[];
+			return false, [];
 		}
 
 
 		offset := (pool.current_pos.(u64) & (pool.alignment - 1).(u64)).(s64);
 		bump := (pool.alignment - offset) & (pool.alignment - 1);
 		if pool.bytes_left < count + bump && !try_prepare_pool_block(pool) {
-			return false, .[];
+			return false, [];
 		}
 	}
 
 
-	ok, copied := try_output_array(.{proc = pool_allocator_proc, data = pool}, count, u8);
+	ok, copied := try_output_array({proc = pool_allocator_proc, data = pool}, count, u8);
 	return ok, copied;
 }
 
@@ -427,7 +427,7 @@ try_source_batch_frontier :: (model: *Provider_Model, allocator: Allocator = con
 	counter := model.frontier_counter;
 	ok, token := issue_token(*counter);
 	if !ok {
-		return false, .[], model.frontier_counter;
+		return false, [], model.frontier_counter;
 	}
 
 
@@ -438,7 +438,7 @@ try_source_batch_frontier :: (model: *Provider_Model, allocator: Allocator = con
 
 	identity_ok, identity := try_output_key(allocator, "provider-frontier", model.provider_namespace, xx model.session, encoded);
 	if !identity_ok {
-		return false, .[], model.frontier_counter;
+		return false, [], model.frontier_counter;
 	}
 
 
@@ -493,7 +493,7 @@ try_source_batch_commit :: (
 		ok, storage := try_output_array(allocator, capacity, Admitted_Context);
 		if !ok {
 			free(result.documents.data,, allocator);
-			return false, .{};
+			return false, {};
 		}
 
 
@@ -656,7 +656,7 @@ try_source_batch_storage :: (model: *Provider_Model, allocator: Allocator = cont
 prepare_source_provider_backing :: (session: *Session, backing: *Source_Provider_Backing) -> bool {
 	allocator := owner_allocator(session);
 	#if TEST_HOOKS {
-		allocator = .{proc = source_provider_allocate, data = session};
+		allocator = {proc = source_provider_allocate, data = session};
 	}
 
 	ok: bool;
@@ -694,7 +694,7 @@ prepare_source_provider_arrays :: (session: *Session, backing: *Source_Provider_
 
 	allocator := owner_allocator(session);
 	#if TEST_HOOKS {
-		allocator = .{proc = source_provider_arrays_allocate, data = session};
+		allocator = {proc = source_provider_arrays_allocate, data = session};
 	}
 
 	ok := true;
@@ -765,7 +765,7 @@ source_provider_revisions_ready :: (session: *Session, backing: *Source_Provider
 finish_source_provider_revisions :: (session: *Session, backing: *Source_Provider_Backing) {
 	allocator := owner_allocator(session);
 	#if TEST_HOOKS {
-		allocator = .{proc = source_provider_revisions_allocate, data = session};
+		allocator = {proc = source_provider_revisions_allocate, data = session};
 	}
 
 	unlock(
@@ -785,7 +785,7 @@ finish_source_provider_revisions :: (session: *Session, backing: *Source_Provide
 finish_source_provider_revision_storage :: (session: *Session, storage: [][]u8) {
 	allocator := owner_allocator(session);
 	#if TEST_HOOKS {
-		allocator = .{proc = source_provider_revisions_allocate, data = session};
+		allocator = {proc = source_provider_revisions_allocate, data = session};
 	}
 
 	unlock(
@@ -819,7 +819,7 @@ prepare_source_provider_revisions :: (session: *Session, backing: *Source_Provid
 
 	allocator := owner_allocator(session);
 	#if TEST_HOOKS {
-		allocator = .{proc = source_provider_revisions_allocate, data = session};
+		allocator = {proc = source_provider_revisions_allocate, data = session};
 	}
 
 	storage: [][]u8;
@@ -850,7 +850,7 @@ prepare_source_provider_revisions :: (session: *Session, backing: *Source_Provid
 		copy.used_revisions.data = storage.data;
 		copy.used_revisions.allocated = storage.count;
 		copy.used_revisions.allocator = owner_allocator(session);
-		storage = .{data = old_storage, count = old_count};
+		storage = {data = old_storage, count = old_count};
 	}
 
 	return true;
@@ -860,7 +860,7 @@ finish_source_provider_states :: (session: *Session, backing: *Source_Provider_B
 	finish_source_provider_revisions(session, backing);
 	allocator := owner_allocator(session);
 	#if TEST_HOOKS {
-		allocator = .{proc = source_provider_states_allocate, data = session};
+		allocator = {proc = source_provider_states_allocate, data = session};
 	}
 
 	unlock(
@@ -885,8 +885,8 @@ prepare_source_provider_states :: (session: *Session, backing: *Source_Provider_
 	allocator := owner_allocator(session);
 	revisions_allocator := allocator;
 	#if TEST_HOOKS {
-		allocator = .{proc = source_provider_states_allocate, data = session};
-		revisions_allocator = .{proc = source_provider_revisions_allocate, data = session};
+		allocator = {proc = source_provider_states_allocate, data = session};
+		revisions_allocator = {proc = source_provider_revisions_allocate, data = session};
 	}
 
 	ok := true;
@@ -926,7 +926,7 @@ finish_source_provider_backing :: (session: *Session, backing: *Source_Provider_
 	allocator := owner_allocator(session);
 	arrays_allocator := allocator;
 	#if TEST_HOOKS {
-		arrays_allocator = .{proc = source_provider_arrays_allocate, data = session};
+		arrays_allocator = {proc = source_provider_arrays_allocate, data = session};
 	}
 
 	unlock(
@@ -938,7 +938,7 @@ finish_source_provider_backing :: (session: *Session, backing: *Source_Provider_
 		}
 	);
 
-	backing.* = .{};
+	backing.* = {};
 }
 
 source_operation_backing_ready :: (session: *Session) -> bool {
@@ -948,7 +948,7 @@ source_operation_backing_ready :: (session: *Session) -> bool {
 finish_source_operation_backing :: (session: *Session, backing: *Source_Operation_Backing) {
 	allocator := owner_allocator(session);
 	#if TEST_HOOKS {
-		allocator = .{proc = source_operation_allocate, data = session};
+		allocator = {proc = source_operation_allocate, data = session};
 	}
 
 	unlock(
@@ -985,7 +985,7 @@ prepare_source_operation_backing :: (session: *Session) -> bool {
 
 	allocator := owner_allocator(session);
 	#if TEST_HOOKS {
-		allocator = .{proc = source_operation_allocate, data = session};
+		allocator = {proc = source_operation_allocate, data = session};
 	}
 
 	ok: bool;
@@ -1008,10 +1008,10 @@ prepare_source_operation_backing :: (session: *Session) -> bool {
 
 
 	memcpy(backing.storage.data, session.operations.data, count * size_of(*Operation));
-	backing.old_storage = .{data = session.operations.data, count = count};
+	backing.old_storage = {data = session.operations.data, count = count};
 	session.operations.data = backing.storage.data;
 	session.operations.allocated = capacity;
-	backing.storage = .[];
+	backing.storage = [];
 	return true;
 }
 
@@ -1024,13 +1024,13 @@ prepare_source_operation_backing :: (session: *Session) -> bool {
 prepare_source_candidate_join_backing :: (session: *Session, key: []u8, $hold_gate_for_test := false) -> (ok: bool, backing: Source_Candidate_Join_Backing) {
 	world := find_candidate_world(session, key);
 	if !world || world.state == .PUBLISHED {
-		return true, .{};
+		return true, {};
 	}
 
 
 	task := find_candidate_task(session, world);
 	if !task {
-		return true, .{};
+		return true, {};
 	}
 
 
@@ -1050,7 +1050,7 @@ prepare_source_candidate_join_backing :: (session: *Session, key: []u8, $hold_ga
 
 	allocator := owner_allocator(session);
 	#if TEST_HOOKS {
-		allocator = .{proc = source_candidate_join_allocate, data = session};
+		allocator = {proc = source_candidate_join_allocate, data = session};
 	}
 
 	ok: bool;
@@ -1100,7 +1100,7 @@ adopt_source_candidate_join_backing :: (session: *Session, backing: *Source_Cand
 		task.operations.data = backing.operations.data;
 		task.operations.allocated = backing.operations.count;
 		task.operations.allocator = owner_allocator(session);
-		backing.operations = .{data = previous.data, count = previous.allocated};
+		backing.operations = {data = previous.data, count = previous.allocated};
 	}
 
 	if task.optional && task.phase == .READY {
@@ -1118,7 +1118,7 @@ try_source_candidate_join_backing :: (
 	allocator: Allocator = context.allocator
 ) -> (ok: bool, backing: Source_Candidate_Join_Backing) {
 	if operations_capacity < 0 || ready_capacity < 0 {
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -1132,14 +1132,14 @@ try_source_candidate_join_backing :: (
 
 	operations_ok, operations := try_output_array(allocator, operations_capacity, *Operation);
 	if !operations_ok {
-		return false, .{};
+		return false, {};
 	}
 
 
 	result.operations = operations;
 	ready_ok, ready := try_output_array(allocator, ready_capacity, *Task);
 	if !ready_ok {
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -1161,13 +1161,13 @@ finish_analysis_candidate_join_backing :: (session: *Session, backing: *Source_C
 free_source_candidate_join_backing :: (backing: *Source_Candidate_Join_Backing, allocator: Allocator = context.allocator) {
 	free(backing.operations.data,, allocator);
 	free(backing.ready.data,, allocator);
-	backing.* = .{};
+	backing.* = {};
 }
 
 prepare_query_task_key :: (session: *Session, world: *World, member: s64, backing: *Source_Candidate_Task_Backing) -> bool {
 	allocator := owner_allocator(session);
 	#if TEST_HOOKS {
-		allocator = .{proc = source_candidate_task_allocate, data = session};
+		allocator = {proc = source_candidate_task_allocate, data = session};
 	}
 
 	ok: bool;
@@ -1242,7 +1242,7 @@ prepare_query_task_backing :: (
 		else -1;
 	allocator := owner_allocator(session);
 	#if TEST_HOOKS {
-		allocator = .{proc = source_candidate_join_allocate, data = session};
+		allocator = {proc = source_candidate_join_allocate, data = session};
 	}
 
 	ok: bool;
@@ -1265,7 +1265,7 @@ prepare_query_new_task_backing :: (session: *Session, backing: *Source_Candidate
 
 	allocator := owner_allocator(session);
 	#if TEST_HOOKS {
-		allocator = .{proc = source_candidate_task_allocate, data = session};
+		allocator = {proc = source_candidate_task_allocate, data = session};
 	}
 
 	tasks_capacity := ifx session.tasks.count < session.tasks.allocated
@@ -1325,7 +1325,7 @@ try_source_candidate_task_backing :: (
 	allocator: Allocator = context.allocator
 ) -> (ok: bool, backing: Source_Candidate_Task_Backing) {
 	if tasks_capacity < 0 || ready_capacity < 0 {
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -1339,14 +1339,14 @@ try_source_candidate_task_backing :: (
 
 	task_ok, tasks := try_output_array(allocator, 1, Task);
 	if !task_ok {
-		return false, .{};
+		return false, {};
 	}
 
 
 	result.task = tasks.data;
 	key_ok, key := try_output_key(allocator, "execution-task", xx identity, xx world_identity, xx "PARSE_INDEX");
 	if !key_ok {
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -1354,21 +1354,21 @@ try_source_candidate_task_backing :: (
 	result.world_identity_offset = key.count - 8 - "PARSE_INDEX".count - world_identity.count;
 	operations_ok, operations := try_output_array(allocator, 1, *Operation);
 	if !operations_ok {
-		return false, .{};
+		return false, {};
 	}
 
 
 	result.operations = operations;
 	tasks_ok, task_storage := try_output_array(allocator, tasks_capacity, *Task);
 	if !tasks_ok {
-		return false, .{};
+		return false, {};
 	}
 
 
 	result.tasks = task_storage;
 	ready_ok, ready := try_output_array(allocator, ready_capacity, *Task);
 	if !ready_ok {
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -1398,7 +1398,7 @@ adopt_source_candidate_task_list :: (live: *[..] *Task, prepared: *[] *Task, all
 	live.data = prepared.data;
 	live.allocated = prepared.count;
 	live.allocator = allocator;
-	prepared.* = .{data = previous.data, count = previous.allocated};
+	prepared.* = {data = previous.data, count = previous.allocated};
 }
 
 finish_analysis_candidate_task_backing :: (session: *Session, backing: *Source_Candidate_Task_Backing) {
@@ -1418,7 +1418,7 @@ free_source_candidate_task_backing :: (backing: *Source_Candidate_Task_Backing, 
 	free(backing.operations.data);
 	free(backing.tasks.data);
 	free(backing.ready.data);
-	backing.* = .{};
+	backing.* = {};
 }
 
 try_source_candidate_world_backing :: (
@@ -1427,7 +1427,7 @@ try_source_candidate_world_backing :: (
 	allocator: Allocator = context.allocator
 ) -> (ok: bool, backing: Source_Candidate_World_Backing) {
 	if capacity < 0 {
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -1441,7 +1441,7 @@ try_source_candidate_world_backing :: (
 
 	world_ok, worlds := try_output_array(allocator, 1, World);
 	if !world_ok {
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -1449,14 +1449,14 @@ try_source_candidate_world_backing :: (
 	token: [8] u8;
 	identity_ok, encoded := try_output_key(allocator, "world", xx identity, token);
 	if !identity_ok {
-		return false, .{};
+		return false, {};
 	}
 
 
 	result.identity = encoded;
 	storage_ok, storage := try_output_array(allocator, capacity, *World);
 	if !storage_ok {
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -1483,7 +1483,7 @@ free_source_candidate_world_backing :: (backing: *Source_Candidate_World_Backing
 	free(backing.world,, allocator);
 	free(backing.identity.data,, allocator);
 	free(backing.worlds.data,, allocator);
-	backing.* = .{};
+	backing.* = {};
 }
 
 free_analysis_candidate_snapshot :: (snapshot: *Analysis_Candidate_Snapshot, allocator: Allocator = context.allocator) {
@@ -1499,7 +1499,7 @@ free_analysis_candidate_snapshot :: (snapshot: *Analysis_Candidate_Snapshot, all
 	free(snapshot.documents.data,, allocator);
 	free(snapshot.contexts.data,, allocator);
 	free(snapshot.metadata.data,, allocator);
-	snapshot.* = .{};
+	snapshot.* = {};
 }
 
 try_analysis_candidate_snapshot :: (
@@ -1508,7 +1508,7 @@ try_analysis_candidate_snapshot :: (
 	allocator: Allocator = context.allocator
 ) -> (ok: bool, snapshot: Analysis_Candidate_Snapshot) {
 	if count < 0 || metadata_count < 0 {
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -1523,25 +1523,25 @@ try_analysis_candidate_snapshot :: (
 	ok: bool;
 	ok, result.states = try_output_array(allocator, count, Document_State);
 	if !ok {
-		return false, .{};
+		return false, {};
 	}
 
 
 	ok, result.documents = try_output_array(allocator, count, *Document_State);
 	if !ok {
-		return false, .{};
+		return false, {};
 	}
 
 
 	ok, result.contexts = try_output_array(allocator, count, Admitted_Context);
 	if !ok {
-		return false, .{};
+		return false, {};
 	}
 
 
 	ok, result.metadata = try_output_array(allocator, metadata_count, u8);
 	if !ok {
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -1617,7 +1617,7 @@ stage_analysis_candidate_snapshot :: (model: *Provider_Model, documents: [][]u8,
 		consistency: Consistency;
 		provenance := selected_provenance(selected);
 		if provenance {
-			consistency = .{
+			consistency = {
 				kind = provenance.consistency.kind,
 				provider_namespace = analysis_snapshot_bytes(snapshot, *cursor, provenance.consistency.provider_namespace),
 				capture_token = analysis_snapshot_bytes(snapshot, *cursor, provenance.consistency.capture_token),
@@ -1627,13 +1627,13 @@ stage_analysis_candidate_snapshot :: (model: *Provider_Model, documents: [][]u8,
 		source := selected_source(selected);
 		if state.has_overlay {
 			copy.has_overlay = true;
-			copy.overlay = .{source = source, syntax_context = context_identity};
+			copy.overlay = {source = source, syntax_context = context_identity};
 		} else {
-			copy.disk = .{
+			copy.disk = {
 				kind = state.disk.kind,
 				source = source,
 				syntax_context = context_identity,
-				provenance = .{consistency = consistency},
+				provenance = {consistency = consistency},
 			};
 		}
 
@@ -1643,10 +1643,10 @@ stage_analysis_candidate_snapshot :: (model: *Provider_Model, documents: [][]u8,
 
 		snapshot.states[it_index] = copy;
 		snapshot.documents[it_index] = *snapshot.states[it_index];
-		snapshot.contexts[it_index] = .{
+		snapshot.contexts[it_index] = {
 			identity = context_identity,
-			paths = .{
-				visible_filename = .{
+			paths = {
+				visible_filename = {
 					encoding = admitted.paths.visible_filename.encoding,
 					code_units = analysis_snapshot_bytes(snapshot, *cursor, admitted.paths.visible_filename.code_units),
 				},
@@ -1703,7 +1703,7 @@ try_source_candidate_capture :: (
 	result := Source_Candidate_Capture.{capturable = true};
 	members_ok, members := try_output_array(allocator, documents.count, Selected_Member);
 	if !members_ok {
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -1717,7 +1717,7 @@ try_source_candidate_capture :: (
 
 	keys_ok, member_keys := try_output_array(allocator, documents.count, []u8);
 	if !keys_ok {
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -1744,7 +1744,7 @@ try_source_candidate_capture :: (
 		admitted := find_context(model, selected.syntax_context);
 		filename_ok, filename := try_path_spelling(admitted.paths.visible_filename, allocator);
 		if !filename_ok {
-			return false, .{};
+			return false, {};
 		}
 
 
@@ -1762,7 +1762,7 @@ try_source_candidate_capture :: (
 		source_revision := ifx member.source then member.source.revision;
 		key_ok, key := try_output_key(allocator, "member", member.document, member.provider_revision, member.context_identity, source_revision);
 		if !key_ok {
-			return false, .{};
+			return false, {};
 		}
 
 
@@ -1772,14 +1772,14 @@ try_source_candidate_capture :: (
 
 	members_key_ok, members_key := try_output_key(allocator, "members", ..member_keys);
 	if !members_key_ok {
-		return false, .{};
+		return false, {};
 	}
 
 
 	defer free(members_key.data,, allocator);
 	key_ok, key := try_output_key(allocator, "execution-capture", xx identity, frontier, members_key, xx "SYNTAX_INDEX");
 	if !key_ok {
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -1798,7 +1798,7 @@ free_source_candidate_capture :: (capture: *Source_Candidate_Capture, allocator:
 
 	free(capture.members.data,, allocator);
 	free(capture.key.data,, allocator);
-	capture.* = .{};
+	capture.* = {};
 }
 
 #if TEST_HOOKS {
@@ -1808,7 +1808,7 @@ free_source_candidate_capture :: (capture: *Source_Candidate_Capture, allocator:
 prepare_query_operation_identity :: (session: *Session, backing: *Source_Update_Backing) -> bool {
 	allocator := owner_allocator(session);
 	#if TEST_HOOKS {
-		allocator = .{proc = source_update_allocate, data = session};
+		allocator = {proc = source_update_allocate, data = session};
 	}
 
 	prepared := false;
@@ -1826,7 +1826,7 @@ prepare_query_operation_identity :: (session: *Session, backing: *Source_Update_
 prepare_source_update_backing :: (session: *Session, count: s64, backing: *Source_Update_Backing) -> bool {
 	allocator := owner_allocator(session);
 	#if TEST_HOOKS {
-		allocator = .{proc = source_update_allocate, data = session};
+		allocator = {proc = source_update_allocate, data = session};
 	}
 
 	prepared := false;
@@ -1852,7 +1852,7 @@ prepare_source_update_backing :: (session: *Session, count: s64, backing: *Sourc
 prepare_analysis_document_backing :: (session: *Session, request: Analysis_Request, documents: [][]u8, frontier: *[]u8) -> bool {
 	allocator := owner_allocator(session);
 	#if TEST_HOOKS {
-		allocator = .{proc = source_update_allocate, data = session};
+		allocator = {proc = source_update_allocate, data = session};
 	}
 
 	ok := true;
@@ -1888,7 +1888,7 @@ finish_source_update_backing :: (session: *Session, backing: *Source_Update_Back
 		}
 	);
 
-	backing.* = .{};
+	backing.* = {};
 }
 
 finish_query_operation_backing :: (session: *Session, backing: *Source_Update_Backing) {
@@ -1943,7 +1943,7 @@ finish_immediate_result_backing :: (session: *Session, backing: *Immediate_Resul
 		}
 	);
 
-	backing.* = .{};
+	backing.* = {};
 }
 
 registration_backing_ready :: (session: *Session) -> bool {
@@ -1991,7 +1991,7 @@ prepare_registration_backing :: (session: *Session) -> bool {
 
 	allocator := owner_allocator(session);
 	#if TEST_HOOKS {
-		allocator = .{proc = registration_backing_allocate, data = session};
+		allocator = {proc = registration_backing_allocate, data = session};
 	}
 
 	ok := true;
@@ -2042,18 +2042,18 @@ prepare_registration_backing :: (session: *Session) -> bool {
 
 	if count >= session.registry.slots.allocated {
 		memcpy(backing.slots.data, session.registry.slots.data, count * size_of(Registration_Slot));
-		backing.old_slots = .{data = session.registry.slots.data, count = count};
+		backing.old_slots = {data = session.registry.slots.data, count = count};
 		session.registry.slots.data = backing.slots.data;
 		session.registry.slots.allocated = backing.slots.count;
-		backing.slots = .[];
+		backing.slots = [];
 	}
 
 	if count >= session.registrations.allocated {
 		memcpy(backing.registrations.data, session.registrations.data, session.registrations.count * size_of(*Registration));
-		backing.old_registrations = .{data = session.registrations.data, count = session.registrations.count};
+		backing.old_registrations = {data = session.registrations.data, count = session.registrations.count};
 		session.registrations.data = backing.registrations.data;
 		session.registrations.allocated = backing.registrations.count;
-		backing.registrations = .[];
+		backing.registrations = [];
 	}
 
 	if count >= session.registrations.count {
@@ -2073,7 +2073,7 @@ prepare_ticket_waiter_observation :: (session: *Session, operation: *Operation, 
 
 	allocator := owner_allocator(session);
 	#if TEST_HOOKS {
-		allocator = .{proc = ticket_waiter_observation_allocate, data = session};
+		allocator = {proc = ticket_waiter_observation_allocate, data = session};
 	}
 
 	prepared := false;
@@ -2132,7 +2132,7 @@ prepare_ticket_waiter_observation :: (session: *Session, operation: *Operation, 
 prepare_query_waiter_observation :: (session: *Session, operation: *Operation, backing: *Observation) -> bool {
 	allocator := owner_allocator(session);
 	#if TEST_HOOKS {
-		allocator = .{proc = query_waiter_observation_allocate, data = session};
+		allocator = {proc = query_waiter_observation_allocate, data = session};
 	}
 
 	prepared := false;
@@ -2215,7 +2215,7 @@ prepare_completion_backing :: (session: *Session) -> bool {
 
 	allocator := owner_allocator(session);
 	#if TEST_HOOKS {
-		allocator = .{proc = completion_backing_allocate, data = session};
+		allocator = {proc = completion_backing_allocate, data = session};
 	}
 
 	ok: bool;
@@ -2238,10 +2238,10 @@ prepare_completion_backing :: (session: *Session) -> bool {
 
 
 	memcpy(backing.storage.data, session.completions.data, count * size_of(Slot_Reference));
-	backing.old_storage = .{data = session.completions.data, count = count};
+	backing.old_storage = {data = session.completions.data, count = count};
 	session.completions.data = backing.storage.data;
 	session.completions.allocated = capacity;
-	backing.storage = .[];
+	backing.storage = [];
 	return true;
 }
 
@@ -2296,7 +2296,7 @@ prepare_waiter_backing :: (session: *Session, source: Handle($K), operation: *Op
 
 	allocator := owner_allocator(session);
 	#if TEST_HOOKS {
-		allocator = .{proc = registration_backing_allocate, data = session};
+		allocator = {proc = registration_backing_allocate, data = session};
 	}
 
 	ok: bool;
@@ -2333,17 +2333,17 @@ prepare_waiter_backing :: (session: *Session, source: Handle($K), operation: *Op
 
 
 	memcpy(backing.storage.data, operation.waiters.data, count * size_of(Slot_Reference));
-	backing.old_storage = .{data = operation.waiters.data, count = count};
+	backing.old_storage = {data = operation.waiters.data, count = count};
 	operation.waiters.data = backing.storage.data;
 	operation.waiters.allocated = capacity;
-	backing.storage = .[];
+	backing.storage = [];
 	return true;
 }
 
 issue_shutdown_identity :: (session: *Session) -> (ok: bool, identity: Operation_ID) {
 	ok, token := issue_token(*session.identities.operation_counter);
 	if !ok {
-		return false, .[];
+		return false, [];
 	}
 
 
@@ -2373,24 +2373,24 @@ try_output_argument_error :: (
 ) -> Operation_Error {
 	ok, path := try_output_array(allocator, ifx index >= 0 || nested_field.count then 2 else 1, Path_Step);
 	if !ok {
-		return .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 
-	path[0] = .{kind = .FIELD, name = name};
+	path[0] = {kind = .FIELD, name = name};
 	if index >= 0 {
-		path[1] = .{kind = .ELEMENT, index = index};
+		path[1] = {kind = .ELEMENT, index = index};
 	} else if nested_field.count {
-		path[1] = .{kind = .FIELD, name = nested_field};
+		path[1] = {kind = .FIELD, name = nested_field};
 	}
 
-	return .{code = .INVALID_ARGUMENT, rule = rule, path = path};
+	return {code = .INVALID_ARGUMENT, rule = rule, path = path};
 }
 
 try_output_operation_error :: (allocator: Allocator, source: Operation_Error) -> (ok: bool, error: Operation_Error) {
 	path_ok, path := try_output_array(allocator, source.path.count, Path_Step);
 	if !path_ok {
-		return false, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 
@@ -2401,7 +2401,7 @@ try_output_operation_error :: (allocator: Allocator, source: Operation_Error) ->
 	document_ok, document := try_output_bytes(allocator, source.document);
 	if !document_ok {
 		free(path.data,, allocator);
-		return false, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 
@@ -2422,7 +2422,7 @@ open_argument_error :: (service: *Service, rule: Argument_Rule, name: string) ->
 	error := try_output_argument_error(allocator, rule, name);
 	#if TEST_HOOKS {
 		if error.code == .ADMISSION_DENIED && service.allow_failed_open_argument {
-			error = .{code = .INVALID_ARGUMENT, rule = rule};
+			error = {code = .INVALID_ARGUMENT, rule = rule};
 		}
 	}
 
@@ -2451,7 +2451,7 @@ export_argument_error :: (
 	#if TEST_HOOKS {
 		live ||= session.faults.allow_stale_argument_error;
 		if error.code == .ADMISSION_DENIED && session.faults.allow_failed_argument_error {
-			error = .{code = .INVALID_ARGUMENT, rule = rule};
+			error = {code = .INVALID_ARGUMENT, rule = rule};
 		}
 	}
 
@@ -2514,33 +2514,33 @@ export_bytes :: (
 			}
 		);
 
-		return false, .[], stale(K);
+		return false, [], stale(K);
 	}
 
 
 	if !ok {
-		return false, .[], .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false, [], {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 
-	return true, output, .{};
+	return true, output, {};
 }
 
 export_query_terminal :: (session: *Session, handle: Handle(.WORLD), observation: Observation) -> (ok: bool, start: Query_Start, error: Operation_Error) {
 	ok, output, error := export_observation(session, handle, observation);
 	#if TEST_HOOKS {
 		if !ok && error.code == .ADMISSION_DENIED && session.faults.allow_failed_terminal_query {
-			return true, .{kind = .TERMINAL}, .{};
+			return true, {kind = .TERMINAL}, {};
 		}
 	}
 
 
 	if !ok {
-		return false, .{}, error;
+		return false, {}, error;
 	}
 
 
-	return true, .{kind = .TERMINAL, observation = output}, .{};
+	return true, {kind = .TERMINAL, observation = output}, {};
 }
 
 export_world_observation :: (
@@ -2553,11 +2553,11 @@ export_world_observation :: (
 		if observation.kind != .PENDING {
 			ok, output, error := export_observation(session, handle, observation);
 			if !ok {
-				return false, .{}, error;
+				return false, {}, error;
 			}
 
 
-			return true, .{kind = .UNAVAILABLE, unavailable = .UPDATE_TERMINAL, observation = output}, .{};
+			return true, {kind = .UNAVAILABLE, unavailable = .UPDATE_TERMINAL, observation = output}, {};
 		}
 	}
 
@@ -2565,11 +2565,11 @@ export_world_observation :: (
 	assert(observation.kind == .PENDING);
 	ok, identity, error := export_bytes(session, handle, xx observation.operation_identity, operation);
 	if !ok {
-		return false, .{}, error;
+		return false, {}, error;
 	}
 
 
-	return true, .{kind = .PENDING, operation_identity = xx identity}, .{};
+	return true, {kind = .PENDING, operation_identity = xx identity}, {};
 }
 
 try_output_tracked_document :: (
@@ -2578,15 +2578,15 @@ try_output_tracked_document :: (
 	measure: *Description_Storage = null
 ) -> (ok: bool, document: Tracked_Document) {
 	result := source;
-	result.document = .[];
-	result.provider_revision = .[];
-	result.binding.document = .[];
-	result.binding.absolute_path.code_units = .[];
-	result.disk_source_revision = .[];
-	result.disk_context = .[];
-	result.overlay_installation_revision = .[];
-	result.overlay_source_revision = .[];
-	result.overlay_context = .[];
+	result.document = [];
+	result.provider_revision = [];
+	result.binding.document = [];
+	result.binding.absolute_path.code_units = [];
+	result.disk_source_revision = [];
+	result.disk_context = [];
+	result.overlay_installation_revision = [];
+	result.overlay_source_revision = [];
+	result.overlay_context = [];
 	sources := ([]u8).[
 		source.document,
 		source.provider_revision,
@@ -2614,7 +2614,7 @@ try_output_tracked_document :: (
 	for sources {
 		if measure {
 			if it.count && reserve_description_storage(measure, it.count) < 0 {
-				return false, .{};
+				return false, {};
 			}
 
 
@@ -2628,7 +2628,7 @@ try_output_tracked_document :: (
 				free(it.*.data,, allocator);
 			}
 
-			return false, .{};
+			return false, {};
 		}
 
 
@@ -2674,16 +2674,16 @@ description_storage_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64,
 try_output_description :: (
 	allocator: Allocator,
 	source: Session_Description,
-	documents: []*Document_State = .[],
+	documents: []*Document_State = [],
 	measure: *Description_Storage = null
 ) -> (ok: bool, description: Session_Description) {
 	result := source;
-	result.session_identity = .[];
-	result.workspace = .[];
-	result.provider_namespace = .[];
-	result.accepted_frontier = .[];
-	result.clock_identity = .[];
-	result.tracked_document_states = .[];
+	result.session_identity = [];
+	result.workspace = [];
+	result.provider_namespace = [];
+	result.accepted_frontier = [];
+	result.clock_identity = [];
+	result.tracked_document_states = [];
 	sources := ([]u8).[
 		xx source.session_identity,
 		source.workspace,
@@ -2703,7 +2703,7 @@ try_output_description :: (
 	for sources {
 		if measure {
 			if it.count && reserve_description_storage(measure, it.count) < 0 {
-				return false, .{};
+				return false, {};
 			}
 
 
@@ -2714,7 +2714,7 @@ try_output_description :: (
 		ok, bytes := try_output_bytes(allocator, it);
 		if !ok {
 			free_description(*result,, allocator);
-			return false, .{};
+			return false, {};
 		}
 
 
@@ -2727,13 +2727,13 @@ try_output_description :: (
 		else source.tracked_document_states.count;
 	if measure {
 		if count > S64_MAX / size_of(Tracked_Document) || (count && reserve_description_storage(measure, count * size_of(Tracked_Document)) < 0) {
-			return false, .{};
+			return false, {};
 		}
 	} else {
 		ok:, result.tracked_document_states = try_output_array(allocator, count, Tracked_Document);
 		if !ok {
 			free_description(*result,, allocator);
-			return false, .{};
+			return false, {};
 		}
 
 
@@ -2741,7 +2741,7 @@ try_output_description :: (
 			ok, result.tracked_document_states[it_index] = try_output_tracked_document(allocator, it);
 			if !ok {
 				free_description(*result,, allocator);
-				return false, .{};
+				return false, {};
 			}
 		}
 	}
@@ -2768,7 +2768,7 @@ try_output_description :: (
 			if !measure {
 				free_description(*result,, allocator);
 			}
-			return false, .{};
+			return false, {};
 		}
 
 
@@ -2780,7 +2780,7 @@ try_output_description :: (
 
 	if measure {
 		assert(!source.tracked_document_states.count);
-		return true, .{};
+		return true, {};
 	}
 
 
@@ -2805,15 +2805,15 @@ try_output_observation :: (
 	measure: *Description_Storage = null
 ) -> (ok: bool, observation: Observation) {
 	result := source;
-	result.operation_identity = .[];
-	result.provider_frontier = .[];
-	result.documents = .[];
-	result.update.world_identity = .[];
-	result.update.successor = .[];
-	result.world_identity = .[];
-	result.document = .[];
-	result.context_identity = .[];
-	result.query.result_identity = .[];
+	result.operation_identity = [];
+	result.provider_frontier = [];
+	result.documents = [];
+	result.update.world_identity = [];
+	result.update.successor = [];
+	result.world_identity = [];
+	result.document = [];
+	result.context_identity = [];
+	result.query.result_identity = [];
 
 	sources := ([]u8).[
 		xx source.operation_identity,
@@ -2839,25 +2839,25 @@ try_output_observation :: (
 	if measure {
 		for sources {
 			if it.count && reserve_description_storage(measure, it.count) < 0 {
-				return false, .{};
+				return false, {};
 			}
 		}
 
 
 		count := source.documents.count;
 		if count > S64_MAX / size_of([]u8) || (count && reserve_description_storage(measure, count * size_of([]u8)) < 0) {
-			return false, .{};
+			return false, {};
 		}
 
 
 		for source.documents {
 			if it.count && reserve_description_storage(measure, it.count) < 0 {
-				return false, .{};
+				return false, {};
 			}
 		}
 
 
-		return true, .{};
+		return true, {};
 	}
 
 
@@ -2865,7 +2865,7 @@ try_output_observation :: (
 		ok, bytes := try_output_bytes(allocator, it);
 		if !ok {
 			free_observation(*result,, allocator);
-			return false, .{};
+			return false, {};
 		}
 
 
@@ -2876,7 +2876,7 @@ try_output_observation :: (
 	ok:, result.documents = try_output_array(allocator, source.documents.count, []u8);
 	if !ok {
 		free_observation(*result,, allocator);
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -2884,7 +2884,7 @@ try_output_observation :: (
 		ok, result.documents[it_index] = try_output_bytes(allocator, it);
 		if !ok {
 			free_observation(*result,, allocator);
-			return false, .{};
+			return false, {};
 		}
 	}
 
@@ -2903,7 +2903,7 @@ free_output_records :: (allocator: Allocator, records: []Completion_Record) {
 try_output_records :: (allocator: Allocator, snapshots: []Completion_Record) -> (ok: bool, records: []Completion_Record) {
 	ok, records := try_output_array(allocator, snapshots.count, Completion_Record);
 	if !ok {
-		return false, .[];
+		return false, [];
 	}
 
 
@@ -2912,7 +2912,7 @@ try_output_records :: (allocator: Allocator, snapshots: []Completion_Record) -> 
 		ok, records[it_index].observation = try_output_observation(allocator, it.observation);
 		if !ok {
 			free_output_records(allocator, records);
-			return false, .[];
+			return false, [];
 		}
 	}
 
@@ -3022,16 +3022,16 @@ export_observation :: (
 			}
 		);
 
-		return false, .{}, stale(K);
+		return false, {}, stale(K);
 	}
 
 
 	if !ok {
-		return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 
-	return true, output, .{};
+	return true, output, {};
 }
 
 output_allocator :: () -> Allocator {
@@ -3091,7 +3091,7 @@ owned_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *
 			}
 
 			if result {
-				result.* = .{size = size, next = heap.first, heap = heap};
+				result.* = {size = size, next = heap.first, heap = heap};
 				if heap.first {
 					heap.first.previous = result;
 				}

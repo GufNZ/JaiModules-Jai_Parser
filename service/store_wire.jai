@@ -29,15 +29,15 @@ Store_Wire_Frame :: struct {
 	blob_key:	Digest_128;
 }
 
-store_wire_preflight :: (input: string, kind: Store_Wire_Kind, limits: Store_Wire_Limits = .{}) -> bool, Store_Wire_Frame {
+store_wire_preflight :: (input: string, kind: Store_Wire_Kind, limits: Store_Wire_Limits = {}) -> bool, Store_Wire_Frame {
 	kind_name, schema := store_wire_names(kind);
 	if !kind_name.count || input.count <= 0 || input.count.(u64) > min(limits.file_bytes, limits.transaction_bytes) {
-		return false, .{};
+		return false, {};
 	}
 
 
 	if (kind == .DESCRIPTOR || kind == .HEAD || kind == .MANIFEST) && input.count.(u64) > limits.manifest_bytes {
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -49,7 +49,7 @@ store_wire_preflight :: (input: string, kind: Store_Wire_Kind, limits: Store_Wir
 		|| !store_wire_prefixed(store_wire_line(*remaining, limits.line_bytes), "SCHEMA ", schema)
 		|| store_wire_line(*remaining, limits.line_bytes) != "BODY"
 	) {
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -59,7 +59,7 @@ store_wire_preflight :: (input: string, kind: Store_Wire_Kind, limits: Store_Wir
 		line_start := remaining.data;
 		line := store_wire_line(*remaining, limits.line_bytes);
 		if !line.count {
-			return false, .{};
+			return false, {};
 		}
 
 
@@ -67,25 +67,25 @@ store_wire_preflight :: (input: string, kind: Store_Wire_Kind, limits: Store_Wir
 			hashed := wire_slice(input, 0, input.count - remaining.count);
 			hash_line := store_wire_line(*remaining, limits.line_bytes);
 			if !rows || remaining.count || hash_line.count != 37 || wire_slice(hash_line, 0, 5) != "HASH " {
-				return false, .{};
+				return false, {};
 			}
 
 
 			digest := digest_128(xx hashed);
 			for digest.bytes {
 				if hash_line[5 + 2 * it_index] != STORE_WIRE_HEX[it >> 4] || hash_line[6 + 2 * it_index] != STORE_WIRE_HEX[it & 15] {
-					return false, .{};
+					return false, {};
 				}
 			}
 
 
-			body: string = .{data = body_start, count = line_start - body_start};
-			return true, .{body = body, rows = rows, blob_key = digest_128(xx input)};
+			body: string = {data = body_start, count = line_start - body_start};
+			return true, {body = body, rows = rows, blob_key = digest_128(xx input)};
 		}
 
 
 		if rows.(u64) == limits.records {
-			return false, .{};
+			return false, {};
 		}
 
 
@@ -93,7 +93,7 @@ store_wire_preflight :: (input: string, kind: Store_Wire_Kind, limits: Store_Wir
 	}
 
 
-	return false, .{};
+	return false, {};
 }
 
 #scope_module
@@ -102,13 +102,13 @@ STORE_WIRE_HEX :: "0123456789ABCDEF";
 
 store_wire_names :: (kind: Store_Wire_Kind) -> string, string {
 	if kind == {
-		case .DESCRIPTOR; return "DESCRIPTOR", "jai-cache-store-descriptor/1";
-		case .SOURCE; return "SOURCE", "jai-cache-store-source/1";
-		case .CONTEXT; return "CONTEXT", "jai-cache-store-context/1";
-		case .RECOVERY; return "RECOVERY", "jai-cache-store-recovery/1";
-		case .DOCUMENT; return "DOCUMENT", "jai-cache-store-document/1";
-		case .MANIFEST; return "MANIFEST", "jai-cache-store-manifest/1";
-		case .HEAD; return "HEAD", "jai-cache-store-head/1";
+		case .DESCRIPTOR;	return "DESCRIPTOR", "jai-cache-store-descriptor/1";
+		case .SOURCE;		return "SOURCE", "jai-cache-store-source/1";
+		case .CONTEXT;		return "CONTEXT", "jai-cache-store-context/1";
+		case .RECOVERY;		return "RECOVERY", "jai-cache-store-recovery/1";
+		case .DOCUMENT;		return "DOCUMENT", "jai-cache-store-document/1";
+		case .MANIFEST;		return "MANIFEST", "jai-cache-store-manifest/1";
+		case .HEAD;			return "HEAD", "jai-cache-store-head/1";
 	}
 
 
@@ -116,7 +116,7 @@ store_wire_names :: (kind: Store_Wire_Kind) -> string, string {
 }
 
 wire_slice :: (text: string, offset: s64, count: s64) -> string {
-	return .{data = text.data + offset, count = count};
+	return {data = text.data + offset, count = count};
 }
 
 store_wire_prefixed :: (line: string, prefix: string, value: string) -> bool {
@@ -127,11 +127,11 @@ store_wire_prefixed :: (line: string, prefix: string, value: string) -> bool {
 
 store_wire_line :: (remaining: *string, limit: u64) -> string {
 	length: s64;
-	previous: u8 = #char " ";
+	previous: u8 = " ";
 	while length < remaining.count {
 		byte := remaining.*[length];
-		if byte == #char "\n" {
-			if previous == #char " " {
+		if byte == "\n" {
+			if previous == " " {
 				return "";
 			}
 
@@ -144,9 +144,9 @@ store_wire_line :: (remaining: *string, limit: u64) -> string {
 
 		if (
 			length.(u64) == limit
-			|| byte < #char " " || byte > #char "~"
-			|| (byte == #char " " && previous == #char " ")
-			|| (!length && byte == #char "#")
+			|| byte < " " || byte > "~"
+			|| (byte == " " && previous == " ")
+			|| (!length && byte == "#")
 		) {
 			return "";
 		}

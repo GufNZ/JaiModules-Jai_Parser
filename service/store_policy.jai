@@ -1,0 +1,421 @@
+Store_Limits :: struct {
+	using wire:	Store_Wire_Limits;
+	disk_bytes:	u64 = STORE_WIRE_MAX;
+	files:		u64 = STORE_WIRE_MAX;
+}
+
+Store_Limit_Request :: struct {
+	file_bytes:			s64 = -1;
+	manifest_bytes:		s64 = -1;
+	line_bytes:			s64 = -1;
+	value_bytes:		s64 = -1;
+	key_bytes:			s64 = -1;
+	records:			s64 = -1;
+	elements:			s64 = -1;
+	depth:				s64 = -1;
+	decoded_bytes:		s64 = -1;
+	transaction_bytes:	s64 = -1;
+	disk_bytes:			s64 = -1;
+	files:				s64 = -1;
+}
+
+Store_Guarantee :: enum { PROCESS_ATOMIC; POWER_LOSS_DURABLE; }
+Store_Ownership :: enum { WORKSPACE_EXCLUSIVE; }
+Store_Repair :: enum { DISABLED; }
+Store_Retention :: union kind: enum { UNTIL_HOST_DISCARD; EXPIRE; } {
+	.EXPIRE,, max_age_seconds: u64;
+}
+
+STORE_LOCAL_BINDING :: "jai-cache-store-local/1";
+STORE_ROOT_NAME :: ".jaiParserCache";
+
+Store_Policy :: struct {
+	profile:			string = STORE_PROFILE;
+	store_namespace:	[]u8;
+	workspace:			[]u8;
+	provider_namespace:	[]u8;
+	root:				Path_Value;
+	enabled:			bool = true;
+	ownership:			Store_Ownership;
+	required_guarantee:	Store_Guarantee;
+	limits:				Store_Limit_Request;
+	recovery_retention:	Store_Retention;
+	automatic_repair:	Store_Repair;
+	platform_binding:	string = STORE_LOCAL_BINDING;
+}
+
+Store_Policy_Status :: enum {
+	READY;
+	DISABLED;
+	INVALID;
+	LIMIT;
+	UNSUPPORTED;
+	EXHAUSTED;
+}
+
+resolve_store_limits :: (requested: Store_Limit_Request) -> bool, Store_Limits {
+	limits: Store_Limits;
+	#insert #run store_limit_assignments();
+
+	limits.depth = min(limits.depth, STORE_WIRE_DEPTH_MAX.(u64));
+	return true, limits;
+}
+
+resolve_store_policy :: (
+	policy: Store_Policy,
+	project_root: Path_Value,
+	policy_version: u32,
+	allocator: Allocator = context.allocator
+) -> (status: Store_Policy_Status, resolved: Store_Policy, limits: Store_Limits) {
+	ok, limits := resolve_store_limits(policy.limits);
+	if !ok || policy.ownership != .WORKSPACE_EXCLUSIVE || policy.automatic_repair != .DISABLED {
+		return .INVALID, {}, {};
+	}
+
+
+	if !policy.enabled {
+		return .DISABLED, policy, limits;
+	}
+
+
+	if policy.profile != STORE_PROFILE || policy.required_guarantee != .PROCESS_ATOMIC || policy.platform_binding != STORE_LOCAL_BINDING {
+		return .UNSUPPORTED, {}, {};
+	}
+
+
+	if policy.recovery_retention.kind != .UNTIL_HOST_DISCARD && policy.recovery_retention.kind != .EXPIRE {
+		return .INVALID, {}, {};
+	}
+
+
+	if policy.recovery_retention.kind == .EXPIRE && (!policy.recovery_retention.max_age_seconds || policy.recovery_retention.max_age_seconds > STORE_WIRE_MAX) {
+		return .INVALID, {}, {};
+	}
+
+
+	binding := Store_Record_Binding.{policy.store_namespace, policy.workspace, policy.provider_namespace, policy_version};
+	if !valid_store_binding(*binding) {
+		return .INVALID, {}, {};
+	}
+
+
+	if !store_root_is_clean(project_root) || !store_root_native(project_root.encoding)
+		|| (policy.root.code_units.count && !store_root_contained(project_root, policy.root)) {
+		return .INVALID, {}, {};
+	}
+
+
+	minimum := store_minimum_fits(*binding, limits, allocator);
+	if minimum != .READY {
+		return minimum, {}, {};
+	}
+
+
+	resolved := policy;
+	root_ok, root := copy_store_root(project_root, policy.root, allocator);
+	if !root_ok {
+		return .EXHAUSTED, {}, {};
+	}
+
+
+	resolved.root = root;
+	return .READY, resolved, limits;
+}
+
+store_recovery_age :: (retention: Store_Retention, created: s64, now: s64, protected: bool) -> enum { RETAIN; TIME_UNAVAILABLE; ELIGIBLE; } {
+	if protected || retention.kind != .EXPIRE {
+		return .RETAIN;
+	}
+
+
+	if created < 0 || now < created {
+		return .TIME_UNAVAILABLE;
+	}
+
+
+	return ifx retention.max_age_seconds && (now - created).(u64) >= retention.max_age_seconds
+		then .ELIGIBLE
+		else .RETAIN;
+}
+
+#scope_module
+
+valid_store_binding :: (binding: *Store_Record_Binding) -> bool {
+	if !binding || !binding.store_namespace.count || !binding.provider_namespace.count {
+		return false;
+	}
+
+
+	fields: [2][]u8;
+	ok, workspace := parse_key_into(binding.workspace, fields);
+	return ok && workspace.tag.(string) == "workspace" && workspace.fields.count == fields.count && fields[0].count > 0 && fields[1].count > 0;
+}
+
+#scope_file
+
+STORE_LIMIT_MEMBERS :: #run get_store_limit_members();
+
+get_store_limit_members :: () -> [12]string {
+	names: [12]string;
+	members := type_info(Store_Limit_Request).members;
+	assert(members.count == names.count);
+	for members {
+		names[it_index] = it.name;
+	}
+	return names;
+}
+
+store_limit_assignments :: () -> string {
+	text := "";
+	for STORE_LIMIT_MEMBERS {
+		text = tprint(
+			"%1if requested.%2 < -1 then return false, .{};\nif requested.%2 >= 0 then limits.%2 = requested.%2.(u64);\n",
+			text,
+			it
+		);
+	}
+
+	return text;
+}
+
+store_root_native :: (encoding: Path_Encoding) -> bool {
+	#if OS == .WINDOWS
+		then return encoding == .WINDOWS_UTF16LE;
+
+
+	return encoding == .POSIX_BYTES;
+}
+
+store_path_unit :: (path: Path_Value, index: s64) -> u16 {
+	if path.encoding == .POSIX_BYTES
+		then return path.code_units[index];
+	return path.code_units[index * 2].(u16) | (path.code_units[index * 2 + 1].(u16) << 8);
+}
+
+store_path_separator :: (path: Path_Value, index: s64) -> bool {
+	unit := store_path_unit(path, index);
+	return unit == #char "/" || (path.encoding == .WINDOWS_UTF16LE && unit == #char "\\");
+}
+
+store_path_width :: (path: Path_Value) -> s64 {
+	return ifx path.encoding == .POSIX_BYTES then 1 else 2;
+}
+
+store_path_end :: (path: Path_Value) -> s64 {
+	end := path.code_units.count / store_path_width(path);
+	while end > 0 && store_path_separator(path, end - 1) {
+		end -= 1;
+	}
+
+	return end;
+}
+
+store_root_is_clean :: (path: Path_Value) -> bool {
+	tag := ifx path.encoding == .POSIX_BYTES
+		then POSIX_BYTES
+		else WINDOWS_UTF16LE;
+	if !stored_path_is_absolute(xx tag, path.code_units) {
+		return false;
+	}
+
+	end := store_path_end(path);
+	start := ifx path.encoding == .POSIX_BYTES then 1 else 3;
+	if path.encoding == .WINDOWS_UTF16LE && store_path_separator(path, 0) {
+		start = 2;
+		if end <= start || store_path_unit(path, start) == #char "?" {
+			return false;
+		}
+	}
+
+
+	segments := 0;
+	for start..end {
+		if it < end && !store_path_separator(path, it) {
+			unit := store_path_unit(path, it);
+			if path.encoding == .WINDOWS_UTF16LE && (unit == #char ":" || unit == #char "?") {
+				return false;
+			}
+
+
+			continue;
+		}
+
+
+		length := it - start;
+		if length == 0 && it == end && !segments then break;
+		if length <= 0 {
+			return false;
+		}
+
+
+		last := store_path_unit(path, it - 1);
+		if (last == #char "." && (length == 1 || (length == 2 && store_path_unit(path, start) == #char ".")))
+			|| (path.encoding == .WINDOWS_UTF16LE && (last == #char "." || last == #char " ")) {
+			return false;
+		}
+
+
+		segments += 1;
+		start = it + 1;
+	}
+
+
+	return path.encoding != .WINDOWS_UTF16LE || !store_path_separator(path, 0) || segments >= 2;
+}
+
+store_root_contained :: (project: Path_Value, root: Path_Value) -> bool {
+	if root.encoding != project.encoding || !store_root_is_clean(root) {
+		return false;
+	}
+
+
+	end := store_path_end(project);
+	if store_path_end(root) <= end || !store_path_separator(root, end) {
+		return false;
+	}
+
+
+	for 0..end - 1 {
+		if store_path_unit(root, it) != store_path_unit(project, it) && !(store_path_separator(root, it) && store_path_separator(project, it)) {
+			return false;
+		}
+	}
+
+
+	return true;
+}
+
+copy_store_root :: (project: Path_Value, override: Path_Value, allocator: Allocator) -> bool, Path_Value {
+	width := store_path_width(project);
+	prefix := store_path_end(project) * width;
+	suffix := (STORE_ROOT_NAME.count + 1) * width;
+	if !override.code_units.count && prefix > S64_MAX - suffix {
+		return false, {};
+	}
+
+	count := ifx override.code_units.count
+		then override.code_units.count
+		else prefix + suffix;
+	ok, bytes := try_output_array(allocator, count, u8);
+	if !ok {
+		return false, {};
+	}
+
+
+	if override.code_units.count {
+		memcpy(bytes.data, override.code_units.data, count);
+	} else {
+		memcpy(bytes.data, project.code_units.data, prefix);
+		memset(bytes.data + prefix, 0, suffix);
+		bytes[prefix] = xx (ifx width == 1 then #char "/" else #char "\\");
+		for STORE_ROOT_NAME {
+			bytes[prefix + (it_index + 1) * width] = it;
+		}
+	}
+
+	return true, {encoding = project.encoding, code_units = bytes};
+}
+
+store_minimum_fits :: (binding: *Store_Record_Binding, limits: Store_Limits, allocator: Allocator) -> Store_Policy_Status {
+	_, descriptor_name := store_wire_names(.DESCRIPTOR);
+	_, manifest_name := store_wire_names(.MANIFEST);
+	if !descriptor_name.count || !manifest_name.count {
+		return .INVALID;
+	}
+
+
+	if limits.files < 4 {
+		return .LIMIT;
+	}
+
+
+	source_version: [4]u8 = [1, 0, 0, 0];
+	zero: [8]u8;
+	one := epoch_bytes_le(1);
+	digest := digest_128([]);
+	source_ok, revision := try_output_key(allocator, "source", source_version, zero, digest.bytes);
+	if !source_ok {
+		return .EXHAUSTED;
+	}
+
+
+	defer free(revision.data,, allocator);
+
+	commit_ok, commit := try_output_key(allocator, "store-commit", binding.store_namespace, one, one);
+	if !commit_ok {
+		return .EXHAUSTED;
+	}
+
+
+	defer free(commit.data,, allocator);
+
+	descriptor := Store_Wire_Value.[
+		{type = .RECORD},
+		{type = .BYTES, bytes = xx STORE_PROFILE},
+		{type = .BYTES, bytes = binding.store_namespace},
+		{type = .KEY, bytes = binding.workspace},
+		{type = .BYTES, bytes = binding.provider_namespace},
+		{type = .UNSIGNED, number = binding.document_policy_version},
+		{type = .ENUM},
+		{type = .BYTES, bytes = xx STORE_TEXT_SCHEMA},
+	];
+	source := Store_Wire_Value.[
+		{type = .RECORD},
+		{type = .KEY, bytes = revision},
+		{type = .BYTES}
+	];
+	manifest := Store_Wire_Value.[
+		{type = .RECORD},
+		{type = .BYTES, bytes = binding.store_namespace},
+		{type = .RECORD},
+		{type = .ENUM, number = Store_Wire_Kind.DESCRIPTOR.(u64)},
+		{type = .BYTES, bytes = xx descriptor_name},
+		{type = .KEY, bytes = digest.bytes},
+		{type = .UNSIGNED, number = 1},
+		{type = .KEY, bytes = commit},
+		{type = .NULL},
+		{type = .UNSIGNED, number = 1},
+		{type = .UNSIGNED},
+		{type = .NULL},
+		{type = .ARRAY},
+		{type = .ARRAY},
+	];
+
+	head := Store_Wire_Value.[
+		{type = .RECORD},
+		{type = .BYTES, bytes = binding.store_namespace},
+		{type = .KEY, bytes = commit},
+		{type = .UNSIGNED, number = 1},
+		{type = .RECORD},
+		{type = .ENUM, number = Store_Wire_Kind.MANIFEST.(u64)},
+		{type = .BYTES, bytes = xx manifest_name},
+		{type = .KEY, bytes = digest.bytes},
+		{type = .UNSIGNED, number = 1},
+	];
+	total: u64;
+	for kind: Store_Wire_Kind.[.DESCRIPTOR, .SOURCE, .MANIFEST, .HEAD] {
+		values: []Store_Wire_Value;
+		if kind == {
+			case .DESCRIPTOR;	values = descriptor;
+			case .SOURCE;		values = source;
+			case .MANIFEST;		values = manifest;
+			case .HEAD;			values = head;
+		}
+
+		fit, length := measure_store_wire(kind, store_record_schema(kind), values, limits.wire);
+		if !fit || length > limits.disk_bytes - total {
+			return .LIMIT;
+		}
+
+
+		if kind == {
+			case .DESCRIPTOR;	manifest[6].number = length;
+			case .MANIFEST;		head[8].number = length;
+		}
+
+		total += length;
+	}
+
+
+	return .READY;
+}

@@ -89,7 +89,7 @@ v_bytes :: (value: []u8) -> []u8 {
 
 v_ascii :: (text: string) -> bool, []u8 {
 	if !is_canonical_ascii(text) {
-		return false, .[];
+		return false, [];
 	}
 
 
@@ -98,7 +98,7 @@ v_ascii :: (text: string) -> bool, []u8 {
 }
 
 v_bool :: (value: bool) -> []u8 {
-	byte: [1]u8 = .[xx value];
+	byte: [1]u8 = [xx value];
 	return make_key("bool", byte);
 }
 
@@ -150,12 +150,12 @@ Key_View :: struct {
 }
 
 v_record :: (schema: []u8, fields: .. []u8) -> []u8 {
-	ok, key := try_output_key_parts(context.allocator, "record", .[schema], fields);
+	ok, key := try_output_key_parts(context.allocator, "record", [schema], fields);
 	return ifx ok then key;
 }
 
 v_variant :: (schema: []u8, arm: string, fields: .. []u8) -> []u8 {
-	ok, key := try_output_key_parts(context.allocator, "variant", .[schema, xx arm], fields);
+	ok, key := try_output_key_parts(context.allocator, "variant", [schema, xx arm], fields);
 	return ifx ok then key;
 }
 
@@ -164,7 +164,7 @@ v_null :: () -> []u8 {
 }
 
 v_sequence :: (element_schema: []u8, elements: .. []u8) -> []u8 {
-	ok, key := try_output_key_parts(context.allocator, "sequence", .[element_schema], elements);
+	ok, key := try_output_key_parts(context.allocator, "sequence", [element_schema], elements);
 	return ifx ok then key;
 }
 
@@ -218,11 +218,11 @@ read_key_framed :: (bytes: []u8, cursor: *s64) -> bool, []u8 {
 	ok, length := read_key_u64(bytes, cursor);
 	// Check the unsigned length before narrowing it or adding it to the cursor.
 	if !ok || length > xx (bytes.count - cursor.*) {
-		return false, .[];
+		return false, [];
 	}
 
 
-	view: []u8 = .{count = xx length, data = bytes.data + cursor.*};
+	view: []u8 = {count = xx length, data = bytes.data + cursor.*};
 	cursor.* += xx length;
 	return true, view;
 }
@@ -231,7 +231,7 @@ read_key_header :: (bytes: []u8, maximum_fields: u64) -> bool, []u8, u64, s64 {
 	cursor: s64;
 	magic_ok, magic := read_key_framed(bytes, *cursor);
 	if !magic_ok || !bytes_equal(magic, xx KEY_MAGIC) || bytes.count - cursor < 4 {
-		return false, .[], 0, 0;
+		return false, [], 0, 0;
 	}
 
 
@@ -242,7 +242,7 @@ read_key_header :: (bytes: []u8, maximum_fields: u64) -> bool, []u8, u64, s64 {
 
 	cursor += 4;
 	if version != KEY_SCHEMA_VERSION {
-		return false, .[], 0, 0;
+		return false, [], 0, 0;
 	}
 
 
@@ -250,7 +250,7 @@ read_key_header :: (bytes: []u8, maximum_fields: u64) -> bool, []u8, u64, s64 {
 	count_ok, field_count := read_key_u64(bytes, *cursor);
 	// Each field needs at least its 8-byte length prefix, which bounds the count before allocating.
 	if !tag_ok || !count_ok || field_count > maximum_fields || field_count > xx ((bytes.count - cursor) / 8) {
-		return false, .[], 0, 0;
+		return false, [], 0, 0;
 	}
 
 
@@ -273,7 +273,7 @@ parse_key :: (bytes: []u8, maximum_fields: u64) -> bool, Key_View {
 	allocator := context.allocator;
 	ok, fields := try_output_array(allocator, xx field_count, []u8);
 	if !ok {
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -284,7 +284,7 @@ parse_key :: (bytes: []u8, maximum_fields: u64) -> bool, Key_View {
 		field_ok, field := read_key_framed(bytes, *cursor);
 		if !field_ok {
 			array_free(result.fields);
-			return false, .{};
+			return false, {};
 		}
 
 
@@ -293,7 +293,7 @@ parse_key :: (bytes: []u8, maximum_fields: u64) -> bool, Key_View {
 
 	if cursor != bytes.count {
 		array_free(result.fields);
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -304,13 +304,13 @@ parse_key :: (bytes: []u8, maximum_fields: u64) -> bool, Key_View {
 
 parse_key_into :: (bytes: []u8, storage: [][]u8) -> bool, Borrowed_Key_View {
 	if storage.count < 0 {
-		return false, .{};
+		return false, {};
 	}
 
 
 	header_ok, tag, field_count, cursor := read_key_header(bytes, xx storage.count);
 	if !header_ok {
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -319,7 +319,7 @@ parse_key_into :: (bytes: []u8, storage: [][]u8) -> bool, Borrowed_Key_View {
 	for * fields {
 		field_ok, field := read_key_framed(bytes, *cursor);
 		if !field_ok {
-			return false, .{};
+			return false, {};
 		}
 
 
@@ -327,9 +327,9 @@ parse_key_into :: (bytes: []u8, storage: [][]u8) -> bool, Borrowed_Key_View {
 	}
 
 	if cursor != bytes.count {
-		return false, .{};
+		return false, {};
 	}
 
 
-	return true, .{tag = tag, fields = fields};
+	return true, {tag = tag, fields = fields};
 }

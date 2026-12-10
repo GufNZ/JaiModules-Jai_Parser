@@ -83,12 +83,12 @@ read_decimal :: (text: *string) -> s64 {
 }
 
 hex_digit :: (byte: u8) -> u8 {
-	if byte >= #char "0" && byte <= #char "9" {
+	if byte >= "0" && byte <= "9" {
 		return byte - #char "0";
 	}
 
 
-	assert(byte >= #char "A" && byte <= #char "F");
+	assert(byte >= "A" && byte <= "F");
 	return byte - #char "A" + 10;
 }
 
@@ -108,13 +108,13 @@ write_value :: (writer: *Writer, info: *Type_Info, value: *void) {
 	if info.type == {
 		case .STRING;
 			text := value.(*string).*;
-			write_bytes(writer, "S", .{count = text.count, data = text.data});
+			write_bytes(writer, "S", {count = text.count, data = text.data});
 
 		case .INTEGER; #through;
 		case .FLOAT; #through;
 		case .BOOL; #through;
 		case .ENUM;
-			write_bytes(writer, "B", .{count = info.runtime_size, data = value.(*u8)});
+			write_bytes(writer, "B", {count = info.runtime_size, data = value.(*u8)});
 
 		case;
 			assert(false, "Unsupported snapshot value type");
@@ -125,7 +125,7 @@ read_value :: (reader: *Reader, info: *Type_Info, value: *void) {
 	if info.type == {
 		case .STRING;
 			bytes := read_bytes(reader, "S");
-			value.(*string).* = .{count = bytes.count, data = bytes.data};
+			value.(*string).* = {count = bytes.count, data = bytes.data};
 
 		case .INTEGER; #through;
 		case .FLOAT; #through;
@@ -270,7 +270,7 @@ pointer :: (codec: *Codec, info: *Type_Info_Pointer, value: **void) {
 		}
 
 		value.* = reserve(codec, structure.runtime_size);
-		array_add(*codec.reader.objects, .{address = value.*, info = structure});
+		array_add(*codec.reader.objects, {address = value.*, info = structure});
 		transfer(codec, structure, value.*);
 		if layout {
 			assert(value.*.(*Parser.Parser_Node).kind == ORACLE_NODE_TYPES[layout - 1].kind);
@@ -494,8 +494,8 @@ decode_snapshot :: (text: string) -> *Owned_Snapshot {
 	assert(size_of(*void) == 8 && (*endian).(*u8)[0] == 1 && text.count <= MAX_ARTIFACT_BYTES);
 	result := New(Owned_Snapshot);
 	set_allocators(*result.storage);
-	push_allocator(.{proc = pool_allocator_proc, data = *result.storage});
-	codec := Codec.{reading = true, reader = .{remaining = text}};
+	push_allocator({proc = pool_allocator_proc, data = *result.storage});
+	codec := Codec.{reading = true, reader = {remaining = text}};
 	assert(!read_row(*codec.reader, "[15]").count);
 	row := read_row(*codec.reader, "K");
 	schema_high := read_decimal(*row);
@@ -515,7 +515,7 @@ decode_snapshot :: (text: string) -> *Owned_Snapshot {
 parse_owned :: (source: string, filename: string = "E12") -> *Owned_Snapshot {
 	result := New(Owned_Snapshot);
 	set_allocators(*result.storage);
-	push_allocator(.{proc = pool_allocator_proc, data = *result.storage});
+	push_allocator({proc = pool_allocator_proc, data = *result.storage});
 	result.parsed = Parser.parse_file(copy_string(source), copy_string(filename));
 	return result;
 }
@@ -532,7 +532,7 @@ self_tests :: () {
 	set_allocators(*storage);
 	defer release(*storage);
 
-	push_allocator(.{proc = pool_allocator_proc, data = *storage});
+	push_allocator({proc = pool_allocator_proc, data = *storage});
 	defer reset_temporary_storage();
 
 	writer: Writer;
@@ -660,7 +660,7 @@ profile_project :: (manifest: string, prefix: string) {
 			}
 
 			{
-				push_allocator(.{proc = tracking_allocator, data = *ledger});
+				push_allocator({proc = tracking_allocator, data = *ledger});
 				owned[count] = ifx mode == .FRESH
 					then parse_owned(text, filename)
 					else decode_snapshot(text);
@@ -675,13 +675,13 @@ profile_project :: (manifest: string, prefix: string) {
 
 		for extra: 0..1 {
 			if mode == .FRESH {
-				push_allocator(.{proc = tracking_allocator, data = *ledger});
+				push_allocator({proc = tracking_allocator, data = *ledger});
 				owned[count + extra] = parse_owned(owned[0].parsed.source, owned[0].parsed.fully_pathed_filename);
 			} else {
 				text, ok := read_entire_file(tprint("%.0.ast", prefix));
 				assert(ok);
 				{
-					push_allocator(.{proc = tracking_allocator, data = *ledger});
+					push_allocator({proc = tracking_allocator, data = *ledger});
 					owned[count + extra] = decode_snapshot(text);
 				}
 
@@ -692,7 +692,7 @@ profile_project :: (manifest: string, prefix: string) {
 		print(*output, "%\ttwo_extra\t%\t%\t%\t%\n", mode, count + 2, ledger.live, ledger.peak, ledger.requests);
 
 		{
-			push_allocator(.{proc = tracking_allocator, data = *ledger});
+			push_allocator({proc = tracking_allocator, data = *ledger});
 			for 0..count + 1 {
 				release_owned(owned[it]);
 			}
@@ -840,7 +840,7 @@ run_project :: (manifest: string, prefix: string) {
 		fresh := parse_owned(source, filename);
 		check_snapshot(*decoded.parsed, *fresh.parsed);
 		release_owned(decoded);
-		array_add(*entries, .{filename = filename, artifact = artifact, current = fresh, digest = fnv1a_hash(source.data, source.count)});
+		array_add(*entries, {filename = filename, artifact = artifact, current = fresh, digest = fnv1a_hash(source.data, source.count)});
 		reset_temporary_storage();
 	}
 

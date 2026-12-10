@@ -168,12 +168,12 @@ runner_output :: (text: string) {
 			previous = it;
 		}
 
-		output = .{data = plain.data, count = plain.count};
+		output = {data = plain.data, count = plain.count};
 	} else {
 		escape_state: s64;
 		for text {
 			if escape_state == 1 {
-				escape_state = ifx it == #char "[" then 2 else 0;
+				escape_state = ifx it == "[" then 2 else 0;
 			} else if escape_state == 2 {
 				if it >= 0x40 && it <= 0x7E {
 					escape_state = 0;
@@ -185,7 +185,7 @@ runner_output :: (text: string) {
 			}
 		}
 
-		output = .{data = plain.data, count = plain.count};
+		output = {data = plain.data, count = plain.count};
 	}
 
 	if runner_display.capture {
@@ -244,7 +244,7 @@ runner_clip :: (text: string, columns: s64) -> string {
 		index += length;
 	}
 
-	return .{data = text.data, count = index};
+	return {data = text.data, count = index};
 }
 
 runner_summary_launch :: (section_index: s64, name: string, completed: s64, total: s64, launched: s64) {
@@ -434,7 +434,7 @@ runner_message :: (format: string, arguments: ..Any) {
 		escape_state: s64;
 		for text {
 			if escape_state == 1 {
-				escape_state = ifx it == #char "["
+				escape_state = ifx it == "["
 					then 2
 					else 0;
 			} else if escape_state == 2 {
@@ -455,7 +455,7 @@ runner_message :: (format: string, arguments: ..Any) {
 		}
 
 		free(runner_display.notice.data);
-		runner_display.notice = .{data = notice.data, count = notice.count};
+		runner_display.notice = {data = notice.data, count = notice.count};
 		runner_render(runner_display.stopping);
 		return;
 	}
@@ -554,7 +554,7 @@ runner_display_finish :: () {
 	free(runner_display.last_snapshot.data);
 	free(runner_display.notice.data);
 	free(runner_display.category.data);
-	runner_display = .{};
+	runner_display = {};
 }
 
 runner_line_text :: (line: *Runner_Line, colours := false, max_width: s64 = 0x7FFF_FFFF, count_override: s64 = -1) -> string {
@@ -577,7 +577,7 @@ runner_line_text :: (line: *Runner_Line, colours := false, max_width: s64 = 0x7F
 			previous_style = style;
 		}
 
-		runner_append(*output, .{data = cell.bytes.data, count = cell.count});
+		runner_append(*output, {data = cell.bytes.data, count = cell.count});
 		width += cell.width;
 	}
 
@@ -589,14 +589,14 @@ runner_line_text :: (line: *Runner_Line, colours := false, max_width: s64 = 0x7F
 		runner_append(*output, "...");
 	}
 
-	return .{data = output.data, count = output.count};
+	return {data = output.data, count = output.count};
 }
 
 runner_line_progress :: (line: *Runner_Line) -> bool {
 	text := runner_line_text(line);
 	defer free(text.data);
 
-	fixture_progress := text.count > 1 && text[0] == #char "[" && text[1] >= #char "0" && text[1] <= #char "9" && find_index_from_left(text, "] ") >= 0 && find_index_from_left(text, "(total ") >= 0;
+	fixture_progress := text.count > 1 && text[0] == "[" && text[1] >= "0" && text[1] <= "9" && find_index_from_left(text, "] ") >= 0 && find_index_from_left(text, "(total ") >= 0;
 	return find_index_from_left(text, "FAIL") < 0
 		&& (begins_with(text, "Differential ") || begins_with(text, "Checking ") || fixture_progress);
 }
@@ -692,7 +692,7 @@ runner_line_character :: (line: *Runner_Line, bytes: string, codepoint: u32) {
 
 runner_line_escape :: (line: *Runner_Line, final: u8) {
 	sequence := string.{data = line.escape.data, count = line.escape_count};
-	if final == #char "m" {
+	if final == "m" {
 		for 2..sequence.count - 2 {
 			if sequence[it] < 0x30 || sequence[it] > 0x3F {
 				return;
@@ -712,17 +712,17 @@ runner_line_escape :: (line: *Runner_Line, final: u8) {
 				line.style_count += 1;
 			}
 		}
-	} else if final == #char "K" {
+	} else if final == "K" {
 		if sequence == "\e[K" || sequence == "\e[0K" {
 			line.count = min(line.count, line.cursor);
 		} else if sequence == "\e[2K" {
 			line.count = line.cursor;
 			for 0..line.count - 1 {
-				line.cells[it] = .{bytes = .[32, 0, 0, 0], count = 1, width = 1};
+				line.cells[it] = {bytes = [32, 0, 0, 0], count = 1, width = 1};
 			}
 		} else if sequence == "\e[1K" {
 			for 0..min(line.cursor, line.count - 1) {
-				line.cells[it] = .{bytes = .[32, 0, 0, 0], count = 1, width = 1};
+				line.cells[it] = {bytes = [32, 0, 0, 0], count = 1, width = 1};
 			}
 		}
 
@@ -740,9 +740,9 @@ runner_line_feed :: (line: *Runner_Line, bytes: string) {
 
 			if line.escape_state == {
 				case 1;
-					line.escape_state = ifx byte == #char "["
+					line.escape_state = ifx byte == "["
 						then 2
-						else ifx byte == #char "]" || byte == #char "P" || byte == #char "X" || byte == #char "^" || byte == #char "_"
+						else ifx byte == "]" || byte == "P" || byte == "X" || byte == "^" || byte == "_"
 							then 3
 							else 0;
 
@@ -763,7 +763,7 @@ runner_line_feed :: (line: *Runner_Line, bytes: string) {
 					}
 
 				case 4;
-					line.escape_state = ifx byte == #char "\\"
+					line.escape_state = ifx byte == "\\"
 						then 0
 						else 3;
 			}
@@ -792,7 +792,7 @@ runner_line_feed :: (line: *Runner_Line, bytes: string) {
 					if codepoint < minimum || codepoint > 0x10FFFF || codepoint >= 0xD800 && codepoint <= 0xDFFF {
 						runner_line_character(line, "?", 63);
 					} else {
-						runner_line_character(line, .{data = line.utf8.data, count = line.utf8_count}, codepoint);
+						runner_line_character(line, {data = line.utf8.data, count = line.utf8_count}, codepoint);
 					}
 
 					line.utf8_count = 0;
@@ -842,7 +842,7 @@ runner_line_feed :: (line: *Runner_Line, bytes: string) {
 							then 3
 							else 4;
 				} else if byte >= 32 && byte < 127 {
-					runner_line_character(line, .{data = *byte, count = 1}, xx byte);
+					runner_line_character(line, {data = *byte, count = 1}, xx byte);
 				}
 		}
 	}
@@ -1123,7 +1123,7 @@ close_worker :: (worker: *Runner_Worker) {
 		CloseHandle(worker.log);
 	}
 
-	worker.* = .{};
+	worker.* = {};
 	if runner_display.bounded {
 		runner_render(runner_display.stopping);
 	}
@@ -1425,7 +1425,7 @@ runner_memory_status :: (statistics: *Runner_Statistics) -> bool, MEMORYSTATUSEX
 
 runner_wait :: (worker: *Runner_Worker, timeout_ms: u64) -> s32 {
 	deadline := GetTickCount64() + timeout_ms;
-	handles: [2]HANDLE = .[worker.info.hProcess, runner_cancel_event];
+	handles: [2]HANDLE = [worker.info.hProcess, runner_cancel_event];
 	while true {
 		runner_tail(worker);
 		runner_render();
@@ -1519,7 +1519,7 @@ collect_runner_sections :: (output: string, sections: *[..]Runner_Section) -> bo
 		}
 
 
-		section: Runner_Section = .{name = name, total = total, runtime = fields[3] == "true", batchable = fields[4] == "true"};
+		section: Runner_Section = {name = name, total = total, runtime = fields[3] == "true", batchable = fields[4] == "true"};
 		if section.runtime {
 			runtime_count += 1;
 			if section.batchable {
@@ -1637,7 +1637,7 @@ runner_decoder_self_tests :: () {
 	defer array_free(capture);
 
 	previous := runner_display;
-	runner_display = .{capture = *capture};
+	runner_display = {capture = *capture};
 	defer runner_display = previous;
 
 	line := New(Runner_Line);
@@ -1673,7 +1673,7 @@ runner_decoder_self_tests :: () {
 	assert(line.count <= RUNNER_LINE_LIMIT && line.committed == 6);
 	runner_line_finish(line);
 	assert(line.committed == 7);
-	line.* = .{};
+	line.* = {};
 	capture.count = 0;
 	runner_line_feed(line, "Checking ");
 	for 0..RUNNER_LINE_LIMIT * 2 {
@@ -1683,12 +1683,12 @@ runner_decoder_self_tests :: () {
 	assert(line.truncated && line.count == RUNNER_LINE_LIMIT && !capture.count);
 	runner_line_finish(line);
 	assert(!capture.count);
-	line.* = .{};
+	line.* = {};
 	runner_display.vt = true;
 	runner_line_feed(line, "\e[31mred\e[0m\e[4A\n");
 	assert(find_index_from_left(string.{data = capture.data, count = capture.count}, "\e[31m") >= 0);
 	assert(find_index_from_left(string.{data = capture.data, count = capture.count}, "\e[4A") < 0);
-	line.* = .{};
+	line.* = {};
 	capture.count = 0;
 	runner_line_feed(line, "\e[");
 	for 0..511 {
@@ -1698,7 +1698,7 @@ runner_decoder_self_tests :: () {
 	assert(line.escape_count == line.escape.count);
 	runner_line_feed(line, "m\ePdiscard\e\\ok\n");
 	assert(string.{data = capture.data, count = capture.count} == "ok\e[0m\r\n");
-	line.* = .{};
+	line.* = {};
 	capture.count = 0;
 	runner_line_feed(line, "\xE0\x80\x80\n");
 	assert(string.{data = capture.data, count = capture.count} == "?\e[0m\r\n");
@@ -1711,16 +1711,16 @@ runner_test_scrollback :: (text: string, height: s64) -> s64 {
 	while index < text.count {
 		byte := text[index];
 		index += 1;
-		if byte == 27 && index < text.count && text[index] == #char "[" {
+		if byte == 27 && index < text.count && text[index] == "[" {
 			index += 1;
 			amount: s64;
 			while index < text.count {
 				command := text[index];
 				index += 1;
-				if command >= #char "0" && command <= #char "9" {
+				if command >= "0" && command <= "9" {
 					amount = amount * 10 + command - #char "0";
 				} else if command >= 0x40 && command <= 0x7E {
-					if command == #char "A" {
+					if command == "A" {
 						row = max(0, row - max(1, amount));
 					}
 
@@ -1744,7 +1744,7 @@ runner_renderer_self_tests :: () {
 	defer array_free(capture);
 
 	previous := runner_display;
-	runner_display = .{vt = true, capture = *capture, redraw_ms = 0, width = 32, height = 4, slot_count = 2};
+	runner_display = {vt = true, capture = *capture, redraw_ms = 0, width = 32, height = 4, slot_count = 2};
 	defer {
 		free(runner_display.last_snapshot.data);
 		runner_display = previous;
@@ -1779,7 +1779,7 @@ runner_renderer_self_tests :: () {
 	}
 
 	assert(!first.committed && !second.committed);
-	assert(runner_test_scrollback(.{data = capture.data, count = capture.count}, 4) == 0);
+	assert(runner_test_scrollback({data = capture.data, count = capture.count}, 4) == 0);
 	initial_count = capture.count;
 	runner_display.redraw_ms = 100000;
 	runner_line_feed(first, "changed");
@@ -1799,7 +1799,7 @@ runner_renderer_self_tests :: () {
 	runner_line_feed(first, "\r\e[Kdiagnostic\e[4A\n");
 	runner_message("\e[31mparent\e[0m\n");
 	assert(string.{data = capture.data, count = capture.count} == "[job 1 compile] diagnostic\nparent\n");
-	second.* = .{label = "job 3 compile"};
+	second.* = {label = "job 3 compile"};
 	runner_line_feed(second, "fresh");
 	runner_line_finish(second);
 	runner_line_finish(second);
@@ -1817,7 +1817,7 @@ runner_stop_output_self_tests :: (root: string, executable: string) {
 	defer array_free(capture);
 
 	previous := runner_display;
-	runner_display = .{capture = *capture};
+	runner_display = {capture = *capture};
 	defer runner_display = previous;
 
 	workers: [2]Runner_Worker;
@@ -1828,7 +1828,7 @@ runner_stop_output_self_tests :: (root: string, executable: string) {
 	}
 
 	for *worker: workers {
-		arguments: []string = .[executable, "--self-child", "wait"];
+		arguments: []string = [executable, "--self-child", "wait"];
 		assert(start_worker(worker, arguments, 1024 * MIB, root, tprint("%/stop-%.log", root, it_index)));
 		runner_worker_label(worker, tprint("job %/compile", it_index + 1));
 	}
@@ -1872,7 +1872,7 @@ runner_bounded_output_self_tests :: () {
 	defer array_free(capture);
 
 	previous := runner_display;
-	runner_display = .{vt = true, bounded = true, capture = *capture, redraw_ms = 0, width = 80, height = 3, slot_count = 2};
+	runner_display = {vt = true, bounded = true, capture = *capture, redraw_ms = 0, width = 80, height = 3, slot_count = 2};
 	defer {
 		free(runner_display.last_snapshot.data);
 		free(runner_display.notice.data);
@@ -1900,10 +1900,10 @@ runner_bounded_output_self_tests :: () {
 	}
 
 	assert(workers[0].line.committed == 1000 && workers[1].line.committed == 1000);
-	assert(runner_test_scrollback(.{data = capture.data, count = capture.count}, 3) == 0);
+	assert(runner_test_scrollback({data = capture.data, count = capture.count}, 3) == 0);
 	runner_failure("Cancelled; logs retained\n");
 	assert(runner_display.painted == 2);
-	assert(runner_test_scrollback(.{data = capture.data, count = capture.count}, 3) == 0);
+	assert(runner_test_scrollback({data = capture.data, count = capture.count}, 3) == 0);
 }
 
 runner_summary_self_tests :: () {
@@ -1911,7 +1911,7 @@ runner_summary_self_tests :: () {
 	defer array_free(capture);
 
 	previous := runner_display;
-	runner_display = .{
+	runner_display = {
 		vt = true,
 		bounded = true,
 		capture = *capture,
@@ -1933,7 +1933,7 @@ runner_summary_self_tests :: () {
 
 	runner_render();
 	assert(runner_display.painted == 5);
-	assert(runner_test_scrollback(.{data = capture.data, count = capture.count}, 5) == 0);
+	assert(runner_test_scrollback({data = capture.data, count = capture.count}, 5) == 0);
 	runner_summary_launch(2, "Typed integer conversions", 2, 3, 4);
 	runner_summary_complete(1, 5, 1);
 	assert(runner_display.category_index == 2 && runner_display.category_completed == 2);
@@ -1985,7 +1985,7 @@ run_runner_self_tests :: (root: string) -> s32 {
 	defer close_worker(*worker);
 
 	for mode, mode_index: RUNNER_SELF_TEST_NAMES {
-		arguments: []string = .[executable, "--self-child", mode, root];
+		arguments: []string = [executable, "--self-child", mode, root];
 		budget: u64 = xx (
 			ifx mode == "memory"
 				then 64 * MIB
@@ -2282,7 +2282,7 @@ run_runner :: (arguments: []string) -> s32 {
 				then min(last, first + options.batch_size - 1)
 				else last;
 
-			job: Runner_Job = .{
+			job: Runner_Job = {
 				section = index,
 				first = ifx section.batchable
 					then first
@@ -2407,7 +2407,7 @@ run_runner :: (arguments: []string) -> s32 {
 					close_worker(worker);
 
 					if section.runtime && !runtime_phase {
-						runtime_arguments: []string = .[tprint("%/differential_test.exe", job.directory)];
+						runtime_arguments: []string = [tprint("%/differential_test.exe", job.directory)];
 						if !start_worker(worker, runtime_arguments, memory_bytes, job.directory, tprint("%/runtime.log", job.directory)) {
 							runner_failure("\e[91mUnable to launch\e[0m runtime checks. Logs: \e[96m%\e[0m\n", job.directory);
 							return 1;
@@ -2639,7 +2639,7 @@ main :: () {
 				child: Runner_Worker;
 				defer close_worker(*child);
 
-				child_arguments: []string = .[arguments[0], "--self-child", "wait"];
+				child_arguments: []string = [arguments[0], "--self-child", "wait"];
 				assert(start_worker(*child, child_arguments, 1024 * MIB));
 				assert(write_entire_file(tprint("%/descendant.pid", arguments[3]), tprint("%", child.info.dwProcessId)));
 				WaitForSingleObject(child.info.hProcess, INFINITE);

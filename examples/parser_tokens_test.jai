@@ -832,7 +832,7 @@ test_rhs_semicolon_boundaries :: () {
 	storage: Pool;
 	set_allocators(*storage, context.allocator);
 	previous := context.allocator;
-	context.allocator = .{proc = pool_allocator_proc, data = *storage};
+	context.allocator = {proc = pool_allocator_proc, data = *storage};
 	defer {
 		context.allocator = previous;
 		release(*storage);
@@ -877,7 +877,7 @@ test_rhs_semicolon_boundaries :: () {
 
 	for prefix: prefixes {
 		for rhs: optional_rhs {
-			if prefix == "value: " && rhs[0] == #char "(" {
+			if prefix == "value: " && rhs[0] == "(" {
 				continue;
 			}
 
@@ -939,7 +939,7 @@ test_rhs_semicolon_boundaries :: () {
 			assert(parsed.status != .COMPLETE && parsed.diagnostics.count);
 			Extended.release_parser_tree(*parsed);
 			Extended.release_parser_names(*parsed);
-			if prefix == "value: " && rhs[0] == #char "(" && rhs.count > "() -> s64".count {
+			if prefix == "value: " && rhs[0] == "(" && rhs.count > "() -> s64".count {
 				continue;
 			}
 
@@ -5975,7 +5975,7 @@ check_excluded_expression_node :: (expression: string, expected_kind: type_of(Ex
 }
 
 test_lowered_directive_ast_reuse :: () {
-	expressions: []string = .["#char \"A\"", "#procedure_of_call Target(value)"];
+	expressions: []string = ["#char \"A\"", "#procedure_of_call Target(value)"];
 	for expressions {
 		old_source := copy_string(tprint(			  "Target :: 1; value :: 2; result := %;", it));
 		new_source := copy_string(tprint("added :: 0;\nTarget :: 1; value :: 2; result := %;", it));
@@ -6826,7 +6826,7 @@ test_cast_ast_reuse :: () {
 }
 
 test_cast_flags_ast_reuse :: () {
-	expressions: []string = .["cast,no_check(Target) value", "value.(Target)"];
+	expressions: []string = ["cast,no_check(Target) value", "value.(Target)"];
 	for expressions {
 		old_source := copy_string(tprint(			  "Target :: 1; value :: 2; result := %;", it));
 		new_source := copy_string(tprint("added :: 0;\nTarget :: 1; value :: 2; result := %;", it));
@@ -7095,7 +7095,7 @@ test_call_context_fallback :: () {
 }
 
 test_call_cast_fallback :: () {
-	expressions: []string = .["null(value)", "target(null)", "target(value,, null)", "xx value", "cast([#run 4] target) value", "cast((s64) -> s64) value", "cast(target) null"];
+	expressions: []string = ["null(value)", "target(null)", "target(value,, null)", "xx value", "cast([#run 4] target) value", "cast((s64) -> s64) value", "cast(target) null"];
 	for expressions {
 		old_source := copy_string(tprint(			  "target :: 1; value :: 2; result := %; keep := result;", it));
 		new_source := copy_string(tprint("added :: 0;\ntarget :: 1; value :: 2; result := %; keep := result;", it));
@@ -8292,7 +8292,7 @@ test_node_token_spans :: () {
 
 	block := New(Extended.Parser_Block);
 	block.kind = .BLOCK;
-	statements: [1]*Extended.Parser_Node = .[binary.(*Extended.Parser_Node)];
+	statements: [1]*Extended.Parser_Node = [binary.(*Extended.Parser_Node)];
 	block.statements = array_copy(statements);
 	block.first_token = xx 0;
 	block.one_past_last_token = xx 3;
@@ -8312,8 +8312,8 @@ test_assembly_node_model :: () {
 	register_name.name = "destination";
 
 	pinning: Extended.Parser_Asm_Register_Pinning;
-	pinning.source.span = .{first = xx 1, one_past_last = xx 2};
-	pinning.target.span = .{first = xx 4, one_past_last = xx 5};
+	pinning.source.span = {first = xx 1, one_past_last = xx 2};
+	pinning.target.span = {first = xx 4, one_past_last = xx 5};
 
 	declaration: Extended.Parser_Asm_Register_Declaration;
 	declaration.name = *register_name;
@@ -8321,14 +8321,14 @@ test_assembly_node_model :: () {
 	declaration.pinning = *pinning;
 
 	memory: Extended.Parser_Asm_Memory_Operand;
-	memory.base.span = .{first = xx 7, one_past_last = xx 8};
-	memory.index.span = .{first = xx 9, one_past_last = xx 10};
-	memory.scale.span = .{first = xx 11, one_past_last = xx 12};
-	memory.displacement.span = .{first = xx 13, one_past_last = xx 14};
+	memory.base.span = {first = xx 7, one_past_last = xx 8};
+	memory.index.span = {first = xx 9, one_past_last = xx 10};
+	memory.scale.span = {first = xx 11, one_past_last = xx 12};
+	memory.displacement.span = {first = xx 13, one_past_last = xx 14};
 
 	modifier: Extended.Parser_Asm_Operand_Modifier;
 	modifier.kind = .AMPERSAND_STAR;
-	modifier.span = .{first = xx 15, one_past_last = xx 18};
+	modifier.span = {first = xx 15, one_past_last = xx 18};
 
 	operand: Extended.Parser_Asm_Operand;
 	operand.kind = .MEMORY;
@@ -8585,9 +8585,9 @@ test_uninitialized_indicator_and_here_string :: () {
 	assert(percent_here_string.status == .COMPLETE);
 	percent_value := percent_here_string.root.(*Extended.Parser_Literal)._string;
 	assert(percent_value.count == 3);
-	assert(percent_value[0] == #char "%");
+	assert(percent_value[0] == "%");
 	assert(percent_value[1] == 31);
-	assert(percent_value[2] == #char "\n");
+	assert(percent_value[2] == "\n");
 	assert(percent_value == COMPILER_PERCENT_HERE_STRING);
 	assert(Extended.reconstruct_source(*percent_here_string) == PERCENT_SOURCE);
 
@@ -8962,12 +8962,12 @@ test_semantic_field_name: string;
 
 test_using_map_semantic_fields :: (using_node: *Extended.Parser_Using, bindings: *[..]Extended.Parser_Binding) -> bool {
 	assert(using_node.expression.kind == .DECLARATION);
-	array_add(bindings, .{name = test_semantic_field_name, declaration = *test_semantic_field});
+	array_add(bindings, {name = test_semantic_field_name, declaration = *test_semantic_field});
 	return true;
 }
 
 test_using_map_decline_fields :: (using_node: *Extended.Parser_Using, bindings: *[..]Extended.Parser_Binding) -> bool {
-	array_add(bindings, .{name = "Ignored", declaration = *test_semantic_field});
+	array_add(bindings, {name = "Ignored", declaration = *test_semantic_field});
 	return false;
 }
 
@@ -9141,13 +9141,13 @@ JAI;
 call := mess_up_this_string;
 JAI;
 	bare := Extended.parse_file(BARE_SOURCE, filename);
-	bare_skipped := Extended.resolve_file_imports(*bare, .[search_path], follow = .IMPORT_FILE | .IMPORT_DIR);
+	bare_skipped := Extended.resolve_file_imports(*bare, [search_path], follow = .IMPORT_FILE | .IMPORT_DIR);
 	assert(bare_skipped.modules.count == 0 && bare_skipped.unresolved_imports.count == 0);
 	Extended.release_file_imports(*bare_skipped);
-	bare_only := Extended.resolve_file_imports(*bare, .[search_path], follow = .IMPORT);
+	bare_only := Extended.resolve_file_imports(*bare, [search_path], follow = .IMPORT);
 	assert(bare_only.modules.count == 1 && bare_only.modules[0].loaded_files.count == 0);
 	Extended.release_file_imports(*bare_only);
-	bare_imports := Extended.resolve_file_imports(*bare, .[search_path]);
+	bare_imports := Extended.resolve_file_imports(*bare, [search_path]);
 	assert(bare_imports.modules.count == 1);
 	bare_use := bare.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident);
 	assert(bare_use.resolved_declaration && bare_use.resolved_declaration.name == "mess_up_this_string");
@@ -9367,11 +9367,11 @@ JAI;
 		else_fields: string;
 	}
 	for fixture: Conditional_Fields_Case.[
-		.{								condition = "true",		then_fields = "Clear: int;",		else_fields = "PushMatrix: int;"},
-		.{								condition = "false",	then_fields = "PushMatrix: int;",	else_fields = NESTED_CLEAR_FIELDS},
-		.{								condition = "!false",	then_fields = "Clear: int;",		else_fields = "PushMatrix: int;"},
-		.{								condition = "!true",	then_fields = "PushMatrix: int;",	else_fields = "Clear: int;"},
-		.{prefix = "Enabled :: true;",	condition = "Enabled",	then_fields = "Clear: int;",		else_fields = "PushMatrix: int;"},
+		{								condition = "true",		then_fields = "Clear: int;",		else_fields = "PushMatrix: int;"},
+		{								condition = "false",	then_fields = "PushMatrix: int;",	else_fields = NESTED_CLEAR_FIELDS},
+		{								condition = "!false",	then_fields = "Clear: int;",		else_fields = "PushMatrix: int;"},
+		{								condition = "!true",	then_fields = "PushMatrix: int;",	else_fields = "Clear: int;"},
+		{prefix = "Enabled :: true;",	condition = "Enabled",	then_fields = "Clear: int;",		else_fields = "PushMatrix: int;"},
 	] {
 		source := tprint(CONDITIONAL_FIELDS_SOURCE, fixture.prefix, fixture.condition, fixture.then_fields, fixture.else_fields);
 		conditional := Extended.parse_file(source, filename);
@@ -9581,15 +9581,15 @@ JAI;
 		receiver: string;
 	}
 	for fixture: Mapped_Member_Case.[
-		.{																						receiver = "Container.{Nested=Child.{Clear=1}}.Nested"},
-		.{setup = "container: Container = .{Nested=Child.{Clear=1}};",							receiver = "container.Nested"},
-		.{setup = "container := Container.{Nested=Child.{Clear=1}};",							receiver = "container.Nested"},
-		.{extra_declarations = tprint(CONTAINER_MAKER_SOURCE, ""),								receiver = "make().Nested"},
-		.{setup = "original := Container.{Nested=Child.{Clear=1}};",							receiver = "(cast(Container) original).Nested"},
-		.{																						receiver = "(#run Container.{Nested=Child.{Clear=1}}).Nested"},
-		.{parameters = "ready: bool",															receiver = "(ifx ready then Container.{Nested=Child.{Clear=1}} else Container.{Nested=Child.{Clear=2}}).Nested"},
-		.{setup = "original := Container.{Nested=Child.{Clear=1}};\n\tcontainer := original;",	receiver = "container.Nested"},
-		.{extra_declarations = tprint(CONTAINER_MAKER_SOURCE, "value: $T"),						receiver = "make(1).Nested"},
+		{																						receiver = "Container.{Nested=Child.{Clear=1}}.Nested"},
+		{setup = "container: Container = .{Nested=Child.{Clear=1}};",							receiver = "container.Nested"},
+		{setup = "container := Container.{Nested=Child.{Clear=1}};",							receiver = "container.Nested"},
+		{extra_declarations = tprint(CONTAINER_MAKER_SOURCE, ""),								receiver = "make().Nested"},
+		{setup = "original := Container.{Nested=Child.{Clear=1}};",							receiver = "(cast(Container) original).Nested"},
+		{																						receiver = "(#run Container.{Nested=Child.{Clear=1}}).Nested"},
+		{parameters = "ready: bool",															receiver = "(ifx ready then Container.{Nested=Child.{Clear=1}} else Container.{Nested=Child.{Clear=2}}).Nested"},
+		{setup = "original := Container.{Nested=Child.{Clear=1}};\n\tcontainer := original;",	receiver = "container.Nested"},
+		{extra_declarations = tprint(CONTAINER_MAKER_SOURCE, "value: $T"),						receiver = "make(1).Nested"},
 	] {
 		body := tprint(MAPPED_MEMBER_BODY, fixture.setup, fixture.receiver);
 		source := tprint(CONTAINER_MEMBER_SOURCE, fixture.extra_declarations, tprint("main :: (%)", fixture.parameters), body);
@@ -10310,7 +10310,7 @@ JAI;
 	Extended.release_parser_tree(*aliased_call);
 	Extended.release_parser_names(*aliased_call);
 
-	complete_call_receiver_sources: []string = .[
+	complete_call_receiver_sources: []string = [
 		#string JAI
 Child :: struct {
 	Clear: int;
@@ -10403,7 +10403,7 @@ JAI
 		Extended.release_parser_names(*parsed);
 	}
 
-	unsupported_call_receiver_sources: []string = .[
+	unsupported_call_receiver_sources: []string = [
 		#string JAI
 Child :: struct {
 	Clear: int;
@@ -10510,7 +10510,7 @@ JAI
 		Extended.release_parser_names(*parsed);
 	}
 
-	complete_receiver_inventory_sources: []string = .[
+	complete_receiver_inventory_sources: []string = [
 		#string JAI
 Child :: struct {
 	Clear: int;
@@ -10534,7 +10534,7 @@ JAI
 		Extended.release_parser_names(*parsed);
 	}
 
-	unsupported_receiver_inventory_sources: []string = .[
+	unsupported_receiver_inventory_sources: []string = [
 		#string JAI
 Child :: struct {
 	Clear: int;
@@ -10893,7 +10893,7 @@ JAI;
 		defer Extended.release_parser_names(*literal_tokens);
 
 		assert(literal_tokens.status == .COMPLETE);
-		literal_token := literal_tokens.tokens[ifx fixture.value[0] == #char "-" then 1 else 0];
+		literal_token := literal_tokens.tokens[ifx fixture.value[0] == "-" then 1 else 0];
 		assert(literal_token.type == .NUMBER);
 		assert(((literal_token.value_flags & .REQUIRES_FLOAT64) != 0) == !fixture.float32_compatible, "\e[91mRequired floating width for '%' disagrees with compiler acceptance.\e[0m", fixture.value);
 		assert(
@@ -11122,7 +11122,7 @@ JAI;
 	Extended.release_parser_tree(*shadowed_overloads);
 	Extended.release_parser_names(*shadowed_overloads);
 
-	unsupported_calls: []string = .[
+	unsupported_calls: []string = [
 		#string JAI
 First :: struct {
 	Value: int;
@@ -11791,7 +11791,7 @@ main :: () {
 JAI;
 	assert_mapped_field_fixture(ALIASED_RETURN_PAIR_SOURCE, filename);
 
-	generic_sources: []string = .[
+	generic_sources: []string = [
 		#string JAI
 Child :: struct {
 	Clear: int;
@@ -11910,7 +11910,7 @@ JAI;
 	Extended.release_parser_tree(*parameterized_field);
 	Extended.release_parser_names(*parameterized_field);
 
-	nested_field_sources: []string = .[
+	nested_field_sources: []string = [
 		#string JAI
 Child :: struct {
 	Clear: int;
@@ -11960,7 +11960,7 @@ JAI,
 		Extended.release_parser_names(*parsed);
 	}
 
-	unsupported_nested_field_sources: []string = .[
+	unsupported_nested_field_sources: []string = [
 		#string JAI
 Child :: struct {
 	Clear: int;
@@ -12043,7 +12043,7 @@ JAI,
 		Extended.release_parser_names(*parsed);
 	}
 
-	complete_alias_sources: []string = .[
+	complete_alias_sources: []string = [
 		#string JAI
 Child :: struct {
 	Clear: int;
@@ -12112,7 +12112,7 @@ JAI,
 		Extended.release_parser_names(*complete_alias);
 	}
 
-	unsupported_alias_sources: []string = .[
+	unsupported_alias_sources: []string = [
 		#string JAI
 Child :: struct {
 	Clear: int;
@@ -12243,7 +12243,7 @@ JAI;
 	Extended.release_parser_tree(*primitive_generic);
 	Extended.release_parser_names(*primitive_generic);
 
-	unsupported_generic_sources: []string = .[
+	unsupported_generic_sources: []string = [
 		#string JAI
 Box :: struct (T: Type) {
 	Nested: T;
@@ -12461,7 +12461,7 @@ JAI;
 	Extended.release_parser_tree(*typed_run);
 	Extended.release_parser_names(*typed_run);
 
-	complete_conditional_receiver_sources: []string = .[
+	complete_conditional_receiver_sources: []string = [
 		#string JAI
 C :: struct {
 	Clear: int;
@@ -12537,7 +12537,7 @@ JAI
 		Extended.release_parser_names(*parsed);
 	}
 
-	unsupported_conditional_receiver_sources: []string = .[
+	unsupported_conditional_receiver_sources: []string = [
 		#string JAI
 C :: struct {
 	Clear: int;
@@ -13010,16 +13010,16 @@ test_scope_operands :: () {
 	}
 
 	for Fixture.[
-		.{"#scope_current", .CURRENT, false},
-		.{"#scope_caller", .CALLER, false},
-		.{"#scope_ident(value)", .IDENT, true},
-		.{"#scope_arguments(proc)", .ARGUMENTS, true},
-		.{"#scope_returns(proc)", .RETURNS, true},
-		.{"#scope_constants(Thing)", .CONSTANTS, true},
-		.{"#scope_body(proc)", .BODY, true},
-		.{"#scope_parent()", .PARENT, false},
-		.{"#scope_parent(body)", .PARENT, true},
-		.{"#scope_make(#scope_parent(body))", .MAKE, true},
+		{"#scope_current", .CURRENT, false},
+		{"#scope_caller", .CALLER, false},
+		{"#scope_ident(value)", .IDENT, true},
+		{"#scope_arguments(proc)", .ARGUMENTS, true},
+		{"#scope_returns(proc)", .RETURNS, true},
+		{"#scope_constants(Thing)", .CONSTANTS, true},
+		{"#scope_body(proc)", .BODY, true},
+		{"#scope_parent()", .PARENT, false},
+		{"#scope_parent(body)", .PARENT, true},
+		{"#scope_make(#scope_parent(body))", .MAKE, true},
 	] {
 		parsed := Extended.parse_expression(it.source);
 		defer Extended.release_parser_tree(*parsed);
@@ -14634,45 +14634,45 @@ test_operator_declarations :: () {
 	assert(compound.root.(*Extended.Parser_Declaration).name == "+=");
 
 	fixtures := Operator_Declaration_Fixture.[
-		.{source = "operator + :: (left: s64, right: s64) -> s64 {}",					name = "+"},
-		.{source = "operator - :: (left: s64, right: s64) -> s64 {}",					name = "-"},
-		.{source = "operator * :: (left: s64, right: s64) -> s64 {}",					name = "*"},
-		.{source = "operator / :: (left: s64, right: s64) -> s64 {}",					name = "/"},
-		.{source = "operator % :: (left: s64, right: s64) -> s64 {}",					name = "%"},
-		.{source = "operator < :: (left: s64, right: s64) -> bool {}",					name = "<"},
-		.{source = "operator > :: (left: s64, right: s64) -> bool {}",					name = ">"},
-		.{source = "operator ! :: (value: s64) -> bool {}",								name = "!"},
-		.{source = "operator ~ :: (value: s64) -> s64 {}",								name = "~"},
-		.{source = "operator & :: (left: s64, right: s64) -> s64 {}",					name = "&"},
-		.{source = "operator | :: (left: s64, right: s64) -> s64 {}",					name = "|"},
-		.{source = "operator ^ :: (left: s64, right: s64) -> s64 {}",					name = "^"},
-		.{source = "operator == :: (left: s64, right: s64) -> bool {}",					name = "=="},
-		.{source = "operator != :: (left: s64, right: s64) -> bool {}",					name = "!="},
-		.{source = "operator <= :: (left: s64, right: s64) -> bool {}",					name = "<="},
-		.{source = "operator >= :: (left: s64, right: s64) -> bool {}",					name = ">="},
-		.{source = "operator && :: (left: s64, right: s64) -> bool {}",					name = "&&"},
-		.{source = "operator || :: (left: s64, right: s64) -> bool {}",					name = "||"},
-		.{source = "operator << :: (left: s64, right: s64) -> s64 {}",					name = "<<"},
-		.{source = "operator >> :: (left: s64, right: s64) -> s64 {}",					name = ">>"},
-		.{source = "operator <<< :: (left: s64, right: s64) -> s64 {}",					name = "<<<"},
-		.{source = "operator >>> :: (left: s64, right: s64) -> s64 {}",					name = ">>>"},
-		.{source = "operator += :: (left: *s64, right: s64) {}",						name = "+="},
-		.{source = "operator -= :: (left: *s64, right: s64) {}",						name = "-="},
-		.{source = "operator *= :: (left: *s64, right: s64) {}",						name = "*="},
-		.{source = "operator /= :: (left: *s64, right: s64) {}",						name = "/="},
-		.{source = "operator %= :: (left: *s64, right: s64) {}",						name = "%="},
-		.{source = "operator <<= :: (left: *s64, right: s64) {}",						name = "<<="},
-		.{source = "operator >>= :: (left: *s64, right: s64) {}",						name = ">>="},
-		.{source = "operator <<<= :: (left: *s64, right: s64) {}",						name = "<<<="},
-		.{source = "operator >>>= :: (left: *s64, right: s64) {}",						name = ">>>="},
-		.{source = "operator &= :: (left: *s64, right: s64) {}",						name = "&="},
-		.{source = "operator |= :: (left: *s64, right: s64) {}",						name = "|="},
-		.{source = "operator ^= :: (left: *s64, right: s64) {}",						name = "^="},
-		.{source = "operator &&= :: (left: *s64, right: s64) {}",						name = "&&="},
-		.{source = "operator ||= :: (left: *s64, right: s64) {}",						name = "||="},
-		.{source = "operator [] :: (value: s64, index: s64) -> s64 {}",					name = "[]"},
-		.{source = "operator []= :: (value: *s64, index: s64, replacement: s64) {}",	name = "[]="},
-		.{source = "operator *[] :: (value: *s64, index: s64) -> *s64 {}",				name = "*[]"},
+		{source = "operator + :: (left: s64, right: s64) -> s64 {}",					name = "+"},
+		{source = "operator - :: (left: s64, right: s64) -> s64 {}",					name = "-"},
+		{source = "operator * :: (left: s64, right: s64) -> s64 {}",					name = "*"},
+		{source = "operator / :: (left: s64, right: s64) -> s64 {}",					name = "/"},
+		{source = "operator % :: (left: s64, right: s64) -> s64 {}",					name = "%"},
+		{source = "operator < :: (left: s64, right: s64) -> bool {}",					name = "<"},
+		{source = "operator > :: (left: s64, right: s64) -> bool {}",					name = ">"},
+		{source = "operator ! :: (value: s64) -> bool {}",								name = "!"},
+		{source = "operator ~ :: (value: s64) -> s64 {}",								name = "~"},
+		{source = "operator & :: (left: s64, right: s64) -> s64 {}",					name = "&"},
+		{source = "operator | :: (left: s64, right: s64) -> s64 {}",					name = "|"},
+		{source = "operator ^ :: (left: s64, right: s64) -> s64 {}",					name = "^"},
+		{source = "operator == :: (left: s64, right: s64) -> bool {}",					name = "=="},
+		{source = "operator != :: (left: s64, right: s64) -> bool {}",					name = "!="},
+		{source = "operator <= :: (left: s64, right: s64) -> bool {}",					name = "<="},
+		{source = "operator >= :: (left: s64, right: s64) -> bool {}",					name = ">="},
+		{source = "operator && :: (left: s64, right: s64) -> bool {}",					name = "&&"},
+		{source = "operator || :: (left: s64, right: s64) -> bool {}",					name = "||"},
+		{source = "operator << :: (left: s64, right: s64) -> s64 {}",					name = "<<"},
+		{source = "operator >> :: (left: s64, right: s64) -> s64 {}",					name = ">>"},
+		{source = "operator <<< :: (left: s64, right: s64) -> s64 {}",					name = "<<<"},
+		{source = "operator >>> :: (left: s64, right: s64) -> s64 {}",					name = ">>>"},
+		{source = "operator += :: (left: *s64, right: s64) {}",						name = "+="},
+		{source = "operator -= :: (left: *s64, right: s64) {}",						name = "-="},
+		{source = "operator *= :: (left: *s64, right: s64) {}",						name = "*="},
+		{source = "operator /= :: (left: *s64, right: s64) {}",						name = "/="},
+		{source = "operator %= :: (left: *s64, right: s64) {}",						name = "%="},
+		{source = "operator <<= :: (left: *s64, right: s64) {}",						name = "<<="},
+		{source = "operator >>= :: (left: *s64, right: s64) {}",						name = ">>="},
+		{source = "operator <<<= :: (left: *s64, right: s64) {}",						name = "<<<="},
+		{source = "operator >>>= :: (left: *s64, right: s64) {}",						name = ">>>="},
+		{source = "operator &= :: (left: *s64, right: s64) {}",						name = "&="},
+		{source = "operator |= :: (left: *s64, right: s64) {}",						name = "|="},
+		{source = "operator ^= :: (left: *s64, right: s64) {}",						name = "^="},
+		{source = "operator &&= :: (left: *s64, right: s64) {}",						name = "&&="},
+		{source = "operator ||= :: (left: *s64, right: s64) {}",						name = "||="},
+		{source = "operator [] :: (value: s64, index: s64) -> s64 {}",					name = "[]"},
+		{source = "operator []= :: (value: *s64, index: s64, replacement: s64) {}",	name = "[]="},
+		{source = "operator *[] :: (value: *s64, index: s64) -> *s64 {}",				name = "*[]"},
 	];
 
 	assert(fixtures.count == 39);

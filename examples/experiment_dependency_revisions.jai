@@ -135,7 +135,7 @@ compute_value :: (query: Query, input: Query_Input, dependencies: [2]Query_Value
 
 		case .CALL;
 			if !dependencies[1].value {
-				return .{status = .MISSING};
+				return {status = .MISSING};
 			}
 
 
@@ -144,7 +144,7 @@ compute_value :: (query: Query, input: Query_Input, dependencies: [2]Query_Value
 				else Query_Value.{status = .AMBIGUOUS};
 
 		case .ANALYSIS;
-			return .{value = dependencies[0].value + input.argument};
+			return {value = dependencies[0].value + input.argument};
 
 		case .LOOKUP;
 			return ifx input.dependency_count && dependencies[0].value
@@ -152,13 +152,13 @@ compute_value :: (query: Query, input: Query_Input, dependencies: [2]Query_Value
 				else Query_Value.{status = .MISSING};
 
 		case .LAYOUT;
-			return .{value = dependencies[0].value * 8};
+			return {value = dependencies[0].value * 8};
 
 		case .LAYOUT_USER;
-			return .{value = dependencies[0].value + 8};
+			return {value = dependencies[0].value + 8};
 
 		case;
-			return .{value = input.literal};
+			return {value = input.literal};
 	}
 }
 
@@ -247,7 +247,7 @@ evaluate_cached :: (cache: *Query_Cache, world: *World, query: Query) -> Query_R
 		}
 
 		dependencies[it] = dependency.value;
-		links[it] = .{
+		links[it] = {
 			target = target,
 			target_identity = dependency.input.identity,
 			target_context = dependency.input.context_key,
@@ -302,7 +302,7 @@ evaluate_cached :: (cache: *Query_Cache, world: *World, query: Query) -> Query_R
 make_world :: (identity: s64) -> World {
 	world := World.{identity = identity};
 	for 0..QUERY_COUNT - 1 {
-		world.inputs[it] = .{identity = it + 1};
+		world.inputs[it] = {identity = it + 1};
 	}
 
 	world.inputs[Query.CONSTANT.(s64)].literal = 3;
@@ -313,7 +313,7 @@ make_world :: (identity: s64) -> World {
 	world.inputs[Query.VALUE.(s64)].targets[0] = .CONSTANT;
 	world.inputs[Query.VALUE.(s64)].argument = 1;
 	world.inputs[Query.CALL.(s64)].dependency_count = 2;
-	world.inputs[Query.CALL.(s64)].targets = .[.SIGNATURE, .CANDIDATES];
+	world.inputs[Query.CALL.(s64)].targets = [.SIGNATURE, .CANDIDATES];
 	world.inputs[Query.ANALYSIS.(s64)].dependency_count = 1;
 	world.inputs[Query.ANALYSIS.(s64)].targets[0] = .BODY;
 	world.inputs[Query.LOOKUP.(s64)].dependency_count = 1;
@@ -381,147 +381,147 @@ Scenario :: struct {
 	change: Revision_Change;
 	expected_computations: []Query;
 	focus: Query = .VALUE;
-	expected_value: Query_Value = .{value = 4};
+	expected_value: Query_Value = {value = 4};
 }
 
 SCENARIOS :: Scenario.[
-	.{
+	{
 		name = "unchanged_world",
 		change = .UNCHANGED
 	},
-	.{
+	{
 		name = "parent_only",
 		change = .PARENT_ONLY
 	},
-	.{
+	{
 		name = "parent_retarget",
 		change = .PARENT_RETARGET,
 		expected_computations = Query.[.VALUE, .LAYOUT, .LAYOUT_USER],
-		expected_value = .{value = 6}
+		expected_value = {value = 6}
 	},
-	.{
+	{
 		name = "parent_argument",
 		change = .PARENT_ARGUMENT,
 		expected_computations = Query.[.VALUE, .LAYOUT, .LAYOUT_USER],
-		expected_value = .{value = 7}
+		expected_value = {value = 7}
 	},
-	.{
+	{
 		name = "dependency_only",
 		change = .DEPENDENCY_ONLY,
 		expected_computations = Query.[.CONSTANT, .VALUE, .LAYOUT, .LAYOUT_USER],
-		expected_value = .{value = 10}
+		expected_value = {value = 10}
 	},
-	.{
+	{
 		name = "body_only",
 		change = .BODY_ONLY,
 		expected_computations = Query.[.BODY, .ANALYSIS],
 		focus = .ANALYSIS,
-		expected_value = .{value = 8}
+		expected_value = {value = 8}
 	},
-	.{
+	{
 		name = "same_signature_new_revision",
 		change = .SAME_SIGNATURE,
 		focus = .CALL,
-		expected_value = .{value = 641}
+		expected_value = {value = 641}
 	},
-	.{
+	{
 		name = "new_overload",
 		change = .NEW_OVERLOAD,
 		expected_computations = Query.[.CANDIDATES, .CALL],
 		focus = .CALL,
-		expected_value = .{value = 642}
+		expected_value = {value = 642}
 	},
-	.{
+	{
 		name = "ambiguous_overload",
 		change = .AMBIGUOUS_OVERLOAD,
 		expected_computations = Query.[.CANDIDATES, .CALL],
 		focus = .CALL,
-		expected_value = .{status = .AMBIGUOUS}
+		expected_value = {status = .AMBIGUOUS}
 	},
-	.{
+	{
 		name = "removed_overloads",
 		change = .REMOVED_OVERLOADS,
 		expected_computations = Query.[.CANDIDATES, .CALL],
 		focus = .CALL,
-		expected_value = .{status = .MISSING}
+		expected_value = {status = .MISSING}
 	},
-	.{
+	{
 		name = "previously_missing_name",
 		change = .MISSING_NAME_APPEARS,
 		expected_computations = Query.[.SCOPE, .LOOKUP],
 		focus = .LOOKUP,
-		expected_value = .{value = 77}
+		expected_value = {value = 77}
 	},
-	.{
+	{
 		name = "name_removed",
 		change = .NAME_REMOVED,
 		expected_computations = Query.[.SCOPE, .LOOKUP],
 		focus = .LOOKUP,
-		expected_value = .{status = .MISSING}
+		expected_value = {status = .MISSING}
 	},
-	.{
+	{
 		name = "absent_link_appears",
 		change = .ABSENT_LINK_APPEARS,
 		expected_computations = Query.[.SCOPE, .LOOKUP],
 		focus = .LOOKUP,
-		expected_value = .{value = 77}
+		expected_value = {value = 77}
 	},
-	.{
+	{
 		name = "dependency_identity_same_revision",
 		change = .DEPENDENCY_IDENTITY,
 		expected_computations = Query.[.CONSTANT, .VALUE, .LAYOUT, .LAYOUT_USER],
-		expected_value = .{value = 10}
+		expected_value = {value = 10}
 	},
-	.{
+	{
 		name = "dependency_identity_same_value",
 		change = .DEPENDENCY_IDENTITY_SAME_VALUE,
 		expected_computations = Query.[.CONSTANT, .VALUE]
 	},
-	.{
+	{
 		name = "parent_identity_same_revision",
 		change = .PARENT_IDENTITY,
 		expected_computations = Query.[.VALUE, .LAYOUT, .LAYOUT_USER],
-		expected_value = .{value = 7}
+		expected_value = {value = 7}
 	},
-	.{
+	{
 		name = "context_same_revision",
 		change = .CONTEXT,
 		expected_computations = Query.[.CONSTANT, .VALUE, .LAYOUT, .LAYOUT_USER],
-		expected_value = .{value = 10}
+		expected_value = {value = 10}
 	},
-	.{
+	{
 		name = "signature_changed",
 		change = .SIGNATURE,
 		expected_computations = Query.[.SIGNATURE, .CALL],
 		focus = .CALL,
-		expected_value = .{value = 321}
+		expected_value = {value = 321}
 	},
-	.{
+	{
 		name = "transitive_constant_layout",
 		change = .TRANSITIVE_LAYOUT,
 		expected_computations = Query.[.CONSTANT, .VALUE, .LAYOUT, .LAYOUT_USER],
 		focus = .LAYOUT_USER,
-		expected_value = .{value = 88}
+		expected_value = {value = 88}
 	},
-	.{
+	{
 		name = "same_body_new_revision",
 		change = .SAME_BODY,
 		focus = .ANALYSIS,
-		expected_value = .{value = 5}
+		expected_value = {value = 5}
 	},
-	.{
+	{
 		name = "parent_and_dependency",
 		change = .BOTH,
 		expected_computations = Query.[.CONSTANT, .VALUE, .LAYOUT, .LAYOUT_USER],
-		expected_value = .{value = 13}
+		expected_value = {value = 13}
 	},
-	.{
+	{
 		name = "parent_link_removed",
 		change = .PARENT_LINK_REMOVED,
 		expected_computations = Query.[.VALUE, .LAYOUT, .LAYOUT_USER],
-		expected_value = .{status = .MISSING}
+		expected_value = {status = .MISSING}
 	},
-	.{
+	{
 		name = "same_constant_new_revision",
 		change = .SAME_CONSTANT
 	}
@@ -780,7 +780,7 @@ run_scenario :: (
 	}
 
 	assert(tracked.results.count == QUERY_COUNT * 2 && coarse.results.count == QUERY_COUNT * 2);
-	retained: []Query_Result = .{QUERY_COUNT, tracked.results.data};
+	retained: []Query_Result = {QUERY_COUNT, tracked.results.data};
 	unchanged := freeze_results(retained);
 	defer free(unchanged);
 
@@ -826,57 +826,57 @@ Negative_Control :: struct {
 }
 
 NEGATIVE_CONTROLS :: Negative_Control.[
-	.{
+	{
 		policy = .PARENT_ONLY,
 		change = .DEPENDENCY_ONLY,
 		focus = .VALUE
 	},
-	.{
+	{
 		policy = .UNVALIDATED_DEPENDENCIES,
 		change = .TRANSITIVE_LAYOUT,
 		focus = .LAYOUT_USER
 	},
-	.{
+	{
 		policy = .IGNORE_SCOPE,
 		change = .NEW_OVERLOAD,
 		focus = .CALL
 	},
-	.{
+	{
 		policy = .IGNORE_SCOPE,
 		change = .MISSING_NAME_APPEARS,
 		focus = .LOOKUP
 	},
-	.{
+	{
 		policy = .IGNORE_BODY,
 		change = .BODY_ONLY,
 		focus = .ANALYSIS
 	},
-	.{
+	{
 		policy = .IGNORE_IDENTITIES,
 		change = .DEPENDENCY_IDENTITY,
 		focus = .VALUE
 	},
-	.{
+	{
 		policy = .IGNORE_IDENTITIES,
 		change = .CONTEXT,
 		focus = .VALUE
 	},
-	.{
+	{
 		policy = .SKIP_PARENT_RELATION,
 		change = .PARENT_RETARGET,
 		focus = .VALUE
 	},
-	.{
+	{
 		policy = .SKIP_PARENT_RELATION,
 		change = .ABSENT_LINK_APPEARS,
 		focus = .LOOKUP
 	},
-	.{
+	{
 		policy = .SKIP_PARENT_RELATION,
 		change = .PARENT_LINK_REMOVED,
 		focus = .VALUE
 	},
-	.{
+	{
 		policy = .LATEST_WORLD,
 		change = .DEPENDENCY_ONLY,
 		focus = .VALUE,

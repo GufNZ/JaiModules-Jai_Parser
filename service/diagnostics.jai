@@ -64,12 +64,12 @@ project_diagnostics :: (owner: *Owned_Syntax) -> Projection_Fault, *Diagnostics_
 	ok, projections := try_output_array(context.allocator, 1, Diagnostics_Projection);
 	if !ok {
 		release_token_projection(tokens);
-		return .{failure = .RESOURCE_LIMIT, record = "diagnostics_projection"}, null;
+		return {failure = .RESOURCE_LIMIT, record = "diagnostics_projection"}, null;
 	}
 
 
 	projection := projections.data;
-	projection.* = .{};
+	projection.* = {};
 	projection.owner = owner;
 	projection.tokens = tokens;
 	projection.allocator = context.allocator;
@@ -155,47 +155,47 @@ fill_diagnostics :: (projection: *Diagnostics_Projection) -> Projection_Fault {
 	raw := tokens.diagnostics;
 	ok, records := try_output_array(context.allocator, raw.count, Diagnostic_Record);
 	if !ok {
-		return .{failure = .RESOURCE_LIMIT, record = "diagnostic_records"};
+		return {failure = .RESOURCE_LIMIT, record = "diagnostic_records"};
 	}
 
 
 	projection.records = records;
 	for raw {
 		if !is_valid_utf8(it.message_bytes) {
-			return .{.INVALID_TEXT, "diagnostics", it_index};
+			return {.INVALID_TEXT, "diagnostics", it_index};
 		}
 
 
 		failure, origin := primary_origin(tokens, it, it_index);
 		if failure != .NONE {
-			return .{failure, "diagnostics", it_index};
+			return {failure, "diagnostics", it_index};
 		}
 
 
 		related_ok, related := try_output_array(context.allocator, it.related.count, Related_Diagnostic);
 		if !related_ok {
-			return .{.RESOURCE_LIMIT, "related", it_index};
+			return {.RESOURCE_LIMIT, "related", it_index};
 		}
 
 
 		projection.records[it_index].related = related;
 		for other: it.related {
 			if !is_valid_utf8(other.message_bytes) {
-				return .{.INVALID_TEXT, "related", it_index};
+				return {.INVALID_TEXT, "related", it_index};
 			}
 
 
-			related[it_index] = .{span_origin(tokens, other.token_span), other.message_bytes.(string)};
+			related[it_index] = {span_origin(tokens, other.token_span), other.message_bytes.(string)};
 		}
 
 
-		projection.records[it_index] = .{
+		projection.records[it_index] = {
 			code = it.code,
 			severity = it.severity,
 			primary_origin = origin,
 			message_utf8 = it.message_bytes.(string),
 			related = related,
-			parser_observation = .{
+			parser_observation = {
 				token_span = it.token_span,
 				expected_token = it.expected_token,
 				actual_token = it.actual_token,
@@ -206,7 +206,7 @@ fill_diagnostics :: (projection: *Diagnostics_Projection) -> Projection_Fault {
 		};
 	}
 
-	return .{};
+	return {};
 }
 
 // An inserted missing token maps through its one correlated recovery record and synthetic token; anything else maps its token span:
@@ -221,7 +221,7 @@ primary_origin :: (tokens: *Token_Projection, diagnostic: Raw_Diagnostic, diagno
 	matches := 0;
 	for * tokens.recoveries {
 		if it.diagnostic_index < -1 || it.diagnostic_index >= tokens.diagnostics.count {
-			return .INVALID_REFERENCE, .{};
+			return .INVALID_REFERENCE, {};
 		}
 
 
@@ -239,7 +239,7 @@ primary_origin :: (tokens: *Token_Projection, diagnostic: Raw_Diagnostic, diagno
 
 	synthetic_index := correlated.synthetic_token_index;
 	if synthetic_index < -1 || synthetic_index >= tokens.synthetic_tokens.count {
-		return .INVALID_REFERENCE, .{};
+		return .INVALID_REFERENCE, {};
 	}
 
 
@@ -258,10 +258,10 @@ primary_origin :: (tokens: *Token_Projection, diagnostic: Raw_Diagnostic, diagno
 	anchor := tokens.tokens[insertion].origin.start;
 	return
 		.NONE,
-		.{
+		{
 			kind = .INSERTED,
-			inserted = .{
-				anchor_span = .{
+			inserted = {
+				anchor_span = {
 					anchor,
 					anchor
 				},
@@ -274,7 +274,7 @@ primary_origin :: (tokens: *Token_Projection, diagnostic: Raw_Diagnostic, diagno
 span_origin :: (tokens: *Token_Projection, span: Token_Span_Observation) -> Origin {
 	count := tokens.tokens.count;
 	if span.first < 0 || span.one_past_last < span.first || span.one_past_last > count || span.first >= count {
-		return .{kind = .UNLOCATED, reason = .NO_SOURCE_LOCATION};
+		return {kind = .UNLOCATED, reason = .NO_SOURCE_LOCATION};
 	}
 
 
@@ -283,5 +283,5 @@ span_origin :: (tokens: *Token_Projection, span: Token_Span_Observation) -> Orig
 		then tokens.tokens[span.one_past_last - 1].origin.end
 		else start;
 
-	return .{kind = .SOURCE, span = .{start, end}};
+	return {kind = .SOURCE, span = {start, end}};
 }

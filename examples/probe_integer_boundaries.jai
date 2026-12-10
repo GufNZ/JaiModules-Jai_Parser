@@ -33,14 +33,14 @@ Boundary :: struct {
 }
 
 BOUNDARIES :: Boundary.[
-	.{"s8", "-129", "-128", "-127", "126", "127", "128"},
-	.{"s16", "-32769", "-32768", "-32767", "32766", "32767", "32768"},
-	.{"s32", "-2147483649", "-2147483648", "-2147483647", "2147483646", "2147483647", "2147483648"},
-	.{"s64", "-9223372036854775809", "-9223372036854775808", "-9223372036854775807", "9223372036854775806", "9223372036854775807", "9223372036854775808"},
-	.{"u8", "-1", "0", "1", "254", "255", "256"},
-	.{"u16", "-1", "0", "1", "65534", "65535", "65536"},
-	.{"u32", "-1", "0", "1", "4294967294", "4294967295", "4294967296"},
-	.{"u64", "-1", "0", "1", "18446744073709551614", "18446744073709551615", "18446744073709551616"},
+	{"s8", "-129", "-128", "-127", "126", "127", "128"},
+	{"s16", "-32769", "-32768", "-32767", "32766", "32767", "32768"},
+	{"s32", "-2147483649", "-2147483648", "-2147483647", "2147483646", "2147483647", "2147483648"},
+	{"s64", "-9223372036854775809", "-9223372036854775808", "-9223372036854775807", "9223372036854775806", "9223372036854775807", "9223372036854775808"},
+	{"u8", "-1", "0", "1", "254", "255", "256"},
+	{"u16", "-1", "0", "1", "65534", "65535", "65536"},
+	{"u32", "-1", "0", "1", "4294967294", "4294967295", "4294967296"},
+	{"u64", "-1", "0", "1", "18446744073709551614", "18446744073709551615", "18446744073709551616"},
 ];
 
 Form :: struct {
@@ -50,11 +50,11 @@ Form :: struct {
 }
 
 FORMS :: Form.[
-	.{name = "assignment"},
-	.{name = "call_literal"},
-	.{name = "call_named", named = true},
-	.{name = "overload_literal", overload = true},
-	.{name = "overload_named", named = true, overload = true},
+	{name = "assignment"},
+	{name = "call_literal"},
+	{name = "call_named", named = true},
+	{name = "overload_literal", overload = true},
+	{name = "overload_named", named = true, overload = true},
 ];
 
 Probe :: struct {
@@ -111,7 +111,7 @@ main :: () {
 		probe_boundary(*probe, boundary.target, "max_minus_one", boundary.max_minus_one, boundary.max_minus_one);
 		probe_boundary(*probe, boundary.target, "max", boundary.maximum, boundary.maximum);
 		probe_boundary(*probe, boundary.target, "above_max", boundary.above_max, REJECTED);
-		if boundary.target[0] == #char "u" {
+		if boundary.target[0] == "u" {
 			probe_boundary(*probe, boundary.target, "signed_min", BOUNDARIES[3].minimum, REJECTED);
 		}
 	}

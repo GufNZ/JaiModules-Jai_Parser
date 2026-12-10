@@ -60,7 +60,7 @@ Parser_File_Imports :: struct {
 
 resolve_file_imports :: (
 	parsed: *Parsed_Source,
-	import_path: []string = .[],
+	import_path: []string = [],
 	follow: Parser_Follow_Flags = .ALL,
 	map_names: (using_node: *Parser_Using, names: []string) -> bool = null,
 	aggregate_fields: (using_node: *Parser_Using, bindings: *[..]Parser_Binding) -> bool = null
@@ -208,7 +208,7 @@ resolve_file_imports :: (
 bind_import_reference :: (imports: *Parser_File_Imports, reference: *Parser_Ident, declaration: *Parser_Declaration) {
 	if declaration {
 		reference.resolved_declaration = declaration;
-		array_add(*imports.bindings, .{reference = reference, declaration = declaration});
+		array_add(*imports.bindings, {reference = reference, declaration = declaration});
 	}
 }
 
@@ -354,7 +354,7 @@ collect_mapping_conflicts :: (scope: *Parser_Lexical_Scope, imports: *Parser_Fil
 			for binding: scope.bindings {
 				if binding.name == mapping.exported_name {
 					array_add(
-						*imports.map_collisions, .{
+						*imports.map_collisions, {
 							using_node = using_node,
 							exported_name = mapping.exported_name,
 							first = binding.declaration,
@@ -374,7 +374,7 @@ collect_mapping_conflicts :: (scope: *Parser_Lexical_Scope, imports: *Parser_Fil
 				for scope.usings {
 					if it == prior.using_node {
 						array_add(
-							*imports.map_collisions, .{
+							*imports.map_collisions, {
 								using_node = prior.using_node,
 								other_using_node = using_node,
 								exported_name = prior.exported_name,
@@ -698,7 +698,7 @@ Parsed_Aggregate_Type :: struct {
 
 resolve_complete_aggregate_type :: (expression: *Parser_Node, root_scope: *Parser_Lexical_Scope, visited_types: *[..]*Parser_Node = null) -> Parsed_Aggregate_Type {
 	if !expression {
-		return .{};
+		return {};
 	}
 
 
@@ -711,7 +711,7 @@ resolve_complete_aggregate_type :: (expression: *Parser_Node, root_scope: *Parse
 
 	for visited_types.* {
 		if it == expression {
-			return .{};
+			return {};
 		}
 	}
 
@@ -728,7 +728,7 @@ resolve_complete_aggregate_type :: (expression: *Parser_Node, root_scope: *Parse
 	while expression && expression.kind == .EXPRESSION_QUERY {
 		for queries {
 			if it == expression {
-				return .{};
+				return {};
 			}
 		}
 
@@ -736,7 +736,7 @@ resolve_complete_aggregate_type :: (expression: *Parser_Node, root_scope: *Parse
 		array_add(*queries, expression);
 		query := expression.(*Parser_Expression_Query);
 		if query.query_kind != .TYPE_OF {
-			return .{};
+			return {};
 		}
 
 
@@ -754,13 +754,13 @@ resolve_complete_aggregate_type :: (expression: *Parser_Node, root_scope: *Parse
 
 
 		if alias.flags & .IS_CONSTANT == 0 {
-			return .{};
+			return {};
 		}
 
 
 		for aliases {
 			if it == alias {
-				return .{};
+				return {};
 			}
 		}
 
@@ -837,13 +837,13 @@ resolve_complete_aggregate_type :: (expression: *Parser_Node, root_scope: *Parse
 	}
 
 	if !declaration {
-		return .{};
+		return {};
 	}
 
 
 	structure := declaration.expression.(*Parser_Struct);
 	if !structure.block {
-		return .{};
+		return {};
 	}
 
 
@@ -851,14 +851,14 @@ resolve_complete_aggregate_type :: (expression: *Parser_Node, root_scope: *Parse
 	defer array_free(bindings);
 
 	if !collect_aggregate_bindings(structure.block.statements, *bindings, root_scope) {
-		return .{};
+		return {};
 	}
 
 
 	for binding, index: bindings {
 		for prior: 0..index-1 {
 			if bindings[prior].name == binding.name {
-				return .{};
+				return {};
 			}
 		}
 	}
@@ -866,19 +866,19 @@ resolve_complete_aggregate_type :: (expression: *Parser_Node, root_scope: *Parse
 
 	if expression && expression.kind == .PROCEDURE_CALL && !polymorphic_call {
 		if !resolve_struct_instantiation(expression, root_scope, *type_arguments, visited_types) {
-			return .{};
+			return {};
 		}
 
 
 		for type_arguments {
 			if !parsed_primitive_type(it.expression, root_scope) && !resolve_complete_aggregate_type(it.expression, root_scope, visited_types).declaration {
-				return .{};
+				return {};
 			}
 		}
 	}
 
 
-	return .{declaration = declaration, type_arguments = type_arguments, polymorphic_call = polymorphic_call};
+	return {declaration = declaration, type_arguments = type_arguments, polymorphic_call = polymorphic_call};
 }
 
 aggregate_argument_expression :: (aggregate: Parsed_Aggregate_Type, parameter_index: s64) -> *Parser_Node {
@@ -1279,7 +1279,7 @@ parsed_primitive_type :: (expression: *Parser_Node, root_scope: *Parser_Lexical_
 	visited: [..]*Parser_Declaration;
 	defer array_free(visited);
 
-	names: []string = .["bool", "string", "s8", "s16", "s32", "s64", "u8", "u16", "u32", "u64", "float32", "float64"];
+	names: []string = ["bool", "string", "s8", "s16", "s32", "s64", "u8", "u16", "u32", "u64", "float32", "float64"];
 	while expression && expression.kind == .IDENT {
 		ident := expression.(*Parser_Ident);
 		if ident.name == "int" || ident.name == "float" {
@@ -1340,16 +1340,16 @@ parsed_primitive_type :: (expression: *Parser_Node, root_scope: *Parser_Lexical_
 }
 
 integer_primitive_width :: (primitive: string) -> s64 {
-	if primitive.count < 2 || (primitive[0] != #char "s" && primitive[0] != #char "u") {
+	if primitive.count < 2 || (primitive[0] != "s" && primitive[0] != "u") {
 		return 0;
 	}
 
 
 	if primitive[1] == {
-		case #char "8";		return 8;
-		case #char "1";		return 16;
-		case #char "3";		return 32;
-		case #char "6";		return 64;
+		case "8";	return 8;
+		case "1";	return 16;
+		case "3";	return 32;
+		case "6";	return 64;
 	}
 
 	return 0;
@@ -1553,8 +1553,8 @@ match_aggregate_call_arguments :: (call: *Parser_Procedure_Call, header: *Parser
 			primitive_width := integer_primitive_width(primitive);
 			parameter_width := integer_primitive_width(parameter_primitive);
 			if typed_primitive && primitive_width != 0 && parameter_width != 0 {
-				primitive_signed := primitive[0] == #char "s";
-				parameter_signed := parameter_primitive[0] == #char "s";
+				primitive_signed := primitive[0] == "s";
+				parameter_signed := parameter_primitive[0] == "s";
 				if (parameter_width < primitive_width
 					|| primitive_signed && !parameter_signed
 					|| !primitive_signed && parameter_signed && parameter_width == primitive_width
@@ -1653,19 +1653,19 @@ match_aggregate_call_arguments :: (call: *Parser_Procedure_Call, header: *Parser
 				if ranks {
 					rank := Aggregate_Call_Match.CONVERSION;
 					if parameter_primitive.count >= 2 {
-						signed_parameter := parameter_primitive[0] == #char "s";
+						signed_parameter := parameter_primitive[0] == "s";
 						if parameter_primitive[1] == {
-							case #char "8";
+							case "8";
 								rank = ifx signed_parameter
 									then .INTEGER_S8_CONVERSION
 									else .INTEGER_U8_CONVERSION;
 
-							case #char "1";
+							case "1";
 								rank = ifx signed_parameter
 									then .INTEGER_S16_CONVERSION
 									else .INTEGER_U16_CONVERSION;
 
-							case #char "3";
+							case "3";
 								rank = ifx signed_parameter
 									then .INTEGER_S32_CONVERSION
 									else .INTEGER_U32_CONVERSION;
@@ -2295,7 +2295,7 @@ evaluate_constant_boolean :: (expression: *Parser_Node, result: *bool, visited: 
 					}
 
 
-					literals: [2]*Parser_Literal = .[left_literal, right_literal];
+					literals: [2]*Parser_Literal = [left_literal, right_literal];
 					for literal: literals {
 						if literal.value_flags & (.FLOAT | .DEFAULTS_TO_FLOAT64 | .REQUIRES_FLOAT64) != 0 {
 							return false;
@@ -2378,7 +2378,7 @@ collect_aggregate_bindings :: (statements: []*Parser_Node, bindings: *[..]Parser
 	for statement: statements {
 		if statement.kind == .DECLARATION {
 			field := statement.(*Parser_Declaration);
-			array_add(bindings, .{name = field.name, declaration = field});
+			array_add(bindings, {name = field.name, declaration = field});
 		} else if statement.kind == .IF {
 			conditional := statement.(*Parser_If);
 			condition: bool;
@@ -2457,7 +2457,7 @@ map_using_names :: (imports: *Parser_File_Imports, using_node: *Parser_Using, bi
 					if existing.using_node == using_node && existing.exported_name == mapped {
 						array_add(
 							*imports.map_collisions,
-							.{
+							{
 								using_node = using_node,
 								exported_name = existing.exported_name,
 								first = existing.declaration,
@@ -2471,7 +2471,7 @@ map_using_names :: (imports: *Parser_File_Imports, using_node: *Parser_Using, bi
 
 			array_add(
 				*imports.mapped_names,
-				.{
+				{
 					using_node = using_node,
 					source_name = copy_string(binding.name),
 					exported_name = ifx mapped

@@ -59,7 +59,7 @@ measure_baseline :: (source: string, filename: string, frequency: s64) {
 		storage: Pool;
 		set_allocators(*storage);
 		previous_allocator := context.allocator;
-		context.allocator = .{proc = pool_allocator_proc, data = *storage};
+		context.allocator = {proc = pool_allocator_proc, data = *storage};
 		start := ticks();
 		parsed := Parser.materialise_tokens(source);
 		lex_end := ticks();
@@ -173,7 +173,7 @@ run_sequence :: (source: string, filename: string, edits: []Update_Edit, mode: U
 	previous_allocator := context.allocator;
 	initial_start := ticks();
 	set_allocators(*snapshots[0].storage, previous_allocator);
-	context.allocator = .{proc = pool_allocator_proc, data = *snapshots[0].storage};
+	context.allocator = {proc = pool_allocator_proc, data = *snapshots[0].storage};
 	defer context.allocator = previous_allocator;
 
 	snapshots[0].owned_source = copy_string(source);
@@ -191,7 +191,7 @@ run_sequence :: (source: string, filename: string, edits: []Update_Edit, mode: U
 
 		update_start := ticks();
 		set_allocators(*next.storage, previous_allocator);
-		context.allocator = .{proc = pool_allocator_proc, data = *next.storage};
+		context.allocator = {proc = pool_allocator_proc, data = *next.storage};
 		next.owned_source = copy_string(edit.source);
 		start := ticks();
 
@@ -230,7 +230,7 @@ run_sequence :: (source: string, filename: string, edits: []Update_Edit, mode: U
 		}
 
 		update_end := ticks();
-		measurements.edits[index] = .{
+		measurements.edits[index] = {
 			acquire = elapsed_ticks(start - update_start).(float64) * scale,
 			lex = elapsed_ticks(lex_end - start).(float64) * scale,
 			ast = elapsed_ticks(ast_end - lex_end).(float64) * scale,
@@ -259,9 +259,9 @@ measure_updates :: (source: string, filename: string, frequency: s64) {
 	defer free(second);
 
 	edits := Update_Edit.[
-		.{source = first,	start = 0,	end = 0},
-		.{source = second,	start = 0,	end = FIRST.count},
-		.{source = source,	start = 0,	end = SECOND.count}
+		{source = first,	start = 0,	end = 0},
+		{source = second,	start = 0,	end = FIRST.count},
+		{source = source,	start = 0,	end = SECOND.count}
 	];
 
 	measure_sequence(source, filename, frequency, edits, "prefix-comment", "trivia-control");
@@ -352,9 +352,9 @@ profile_snapshot :: (snapshot: *Update_Snapshot, counts: *Snapshot_Allocations, 
 	counts.backing.delegate = backing;
 	counts.backing.accounting_allocator = backing;
 	counts.backing.track_live = true;
-	set_allocators(*snapshot.storage, .{proc = profile_allocator, data = *counts.backing});
-	counts.caller.delegate = .{proc = pool_allocator_proc, data = *snapshot.storage};
-	push_allocator(.{proc = profile_allocator, data = *counts.caller});
+	set_allocators(*snapshot.storage, {proc = profile_allocator, data = *counts.backing});
+	counts.caller.delegate = {proc = pool_allocator_proc, data = *snapshot.storage};
+	push_allocator({proc = profile_allocator, data = *counts.caller});
 	snapshot.owned_source = copy_string(source);
 	if !old {
 		snapshot.parsed = Parser.parse_file(snapshot.owned_source, filename);
@@ -391,7 +391,7 @@ profile_sequence :: (source: string, filename: string, edits: []Update_Edit, mod
 		assert(valid_edit(*old.parsed, edit));
 		profile_snapshot(next, next_counts, backing, edit.source, filename, *old.parsed, mode, edit.start, edit.end);
 		assert(old_counts.backing.live == old_retained);
-		results[index] = .{
+		results[index] = {
 			requests = next_counts.caller.requests,
 			requested_bytes = next_counts.caller.bytes,
 			retained = next_counts.backing.live,
@@ -421,7 +421,7 @@ profile_sequence :: (source: string, filename: string, edits: []Update_Edit, mod
 		{
 			check_storage: Pool;
 			set_allocators(*check_storage, backing);
-			push_allocator(.{proc = pool_allocator_proc, data = *check_storage});
+			push_allocator({proc = pool_allocator_proc, data = *check_storage});
 			defer release(*check_storage);
 
 			assert(Parser.reconstruct_source(*next.parsed) == edit.source);
@@ -562,9 +562,9 @@ measure_patch_sequence :: (source: string, filename: string, frequency: s64, sta
 	defer free(second);
 
 	edits := Update_Edit.[
-		.{source = first,	start = start,	end = end},
-		.{source = second,	start = start,	end = start + first_payload.count, expect_added_errors = malformed},
-		.{source = source,	start = start,	end = start + second_payload.count, restores_baseline = true}
+		{source = first,	start = start,	end = end},
+		{source = second,	start = start,	end = start + first_payload.count, expect_added_errors = malformed},
+		{source = source,	start = start,	end = start + second_payload.count, restores_baseline = true}
 	];
 
 	print(
@@ -683,7 +683,7 @@ measure_realistic_updates :: (source: string, filename: string, frequency: s64) 
 	storage: Pool;
 	set_allocators(*storage);
 	previous_allocator := context.allocator;
-	context.allocator = .{proc = pool_allocator_proc, data = *storage};
+	context.allocator = {proc = pool_allocator_proc, data = *storage};
 	parsed := Parser.parse_file(source, filename);
 	context.allocator = previous_allocator;
 	defer release_snapshot(*parsed, *storage);
@@ -815,7 +815,7 @@ main :: () {
 		if source.count {
 			line_count = 1;
 			for source {
-				if it == #char "\n" {
+				if it == "\n" {
 					line_count += 1;
 				}
 			}
@@ -824,7 +824,7 @@ main :: () {
 		storage: Pool;
 		set_allocators(*storage);
 		previous_allocator := context.allocator;
-		context.allocator = .{proc = pool_allocator_proc, data = *storage};
+		context.allocator = {proc = pool_allocator_proc, data = *storage};
 		parsed := Parser.parse_file(source, filename);
 		assert(parsed.root != null);
 		reconstructed := Parser.reconstruct_source(*parsed);

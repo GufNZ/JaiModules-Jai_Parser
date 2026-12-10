@@ -53,44 +53,44 @@ Store_Wire_Decoded :: struct {
 free_store_wire_decoded :: (decoded: *Store_Wire_Decoded) {
 	free(decoded.values.data,, decoded.allocator);
 	free(decoded.backing.data,, decoded.allocator);
-	decoded.* = .{};
+	decoded.* = {};
 }
 
 decode_store_wire :: (
 	input: string,
 	kind: Store_Wire_Kind,
 	schema: *Store_Wire_Schema,
-	limits: Store_Wire_Limits = .{},
+	limits: Store_Wire_Limits = {},
 	allocator: Allocator = context.allocator
 ) -> bool, Store_Wire_Decoded {
 	ok, frame := store_wire_preflight(input, kind, limits);
 	if !ok {
-		return false, .{};
+		return false, {};
 	}
 
 
 	measure := Wire_Body.{limits = limits, rows_left = frame.rows};
 	if !read_wire_body(*measure, input, frame.body, schema) {
-		return false, .{};
+		return false, {};
 	}
 
 
 	budget := min(limits.decoded_bytes, limits.transaction_bytes - input.count.(u64));
 	if measure.byte_count > budget || measure.value_count.(u64) > (budget - measure.byte_count) / size_of(Store_Wire_Value) {
-		return false, .{};
+		return false, {};
 	}
 
 
 	values_ok, values := try_output_array(allocator, measure.value_count, Store_Wire_Value);
 	if !values_ok {
-		return false, .{};
+		return false, {};
 	}
 
 
 	bytes_ok, backing := try_output_array(allocator, measure.byte_count.(s64), u8);
 	if !bytes_ok {
 		free(values.data,, allocator);
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -102,30 +102,55 @@ decode_store_wire :: (
 	) {
 		free(values.data,, allocator);
 		free(backing.data,, allocator);
-		return false, .{};
+		return false, {};
 	}
 
 
-	return true, .{values = values, blob_key = frame.blob_key, backing = backing, allocator = allocator};
+	return true, {values = values, blob_key = frame.blob_key, backing = backing, allocator = allocator};
 }
 
 encode_store_wire :: (
 	kind: Store_Wire_Kind,
 	schema: *Store_Wire_Schema,
 	values: []Store_Wire_Value,
-	limits: Store_Wire_Limits = .{},
+	limits: Store_Wire_Limits = {},
 	allocator: Allocator = context.allocator
 ) -> (ok: bool, text: string, blob_key: Digest_128) {
+	fits, count := measure_store_wire(kind, schema, values, limits);
+	if !fits {
+		return false, "", {};
+	}
+
+
+	allocated, bytes := try_output_array(allocator, count.(s64), u8);
+	if !allocated {
+		return false, "", {};
+	}
+
+
+	write := Wire_Body.{limits = limits, values = values, output_limit = count, backing = bytes};
+	if !write_wire_frame(*write, kind, schema) || write.output_count != count {
+		free(bytes.data,, allocator);
+		return false, "", {};
+	}
+
+
+	return true, xx bytes, digest_128(bytes);
+}
+
+#scope_module
+
+measure_store_wire :: (kind: Store_Wire_Kind, schema: *Store_Wire_Schema, values: []Store_Wire_Value, limits: Store_Wire_Limits) -> bool, u64 {
 	budget := min(limits.decoded_bytes, limits.transaction_bytes);
 	if values.count <= 0 || values.count.(u64) > budget / size_of(Store_Wire_Value) {
-		return false, "", .{};
+		return false, 0;
 	}
 
 
 	backing_bytes := values.count.(u64) * size_of(Store_Wire_Value);
 	for values {
 		if it.bytes.count < 0 || it.bytes.count.(u64) > budget - backing_bytes {
-			return false, "", .{};
+			return false, 0;
 		}
 
 
@@ -139,25 +164,8 @@ encode_store_wire :: (
 	}
 
 	measure := Wire_Body.{limits = limits, values = values, output_limit = output_limit};
-	if !write_wire_frame(*measure, kind, schema) {
-		return false, "", .{};
-	}
-
-
-	allocated, bytes := try_output_array(allocator, measure.output_count.(s64), u8);
-	if !allocated {
-		return false, "", .{};
-	}
-
-
-	write := Wire_Body.{limits = limits, values = values, output_limit = measure.output_count, backing = bytes};
-	if !write_wire_frame(*write, kind, schema) || write.output_count != measure.output_count {
-		free(bytes.data,, allocator);
-		return false, "", .{};
-	}
-
-
-	return true, xx bytes, digest_128(bytes);
+	fits := write_wire_frame(*measure, kind, schema);
+	return fits, measure.output_count;
 }
 
 #scope_file
@@ -290,7 +298,7 @@ read_wire_row :: (body: *Wire_Body) -> string {
 
 wire_token :: (text: *string) -> string {
 	for text.* {
-		if it == #char " " {
+		if it == " " {
 			token := wire_slice(text.*, 0, it_index);
 			text.* = wire_slice(text.*, it_index + 1, text.count - it_index - 1);
 			return token;
@@ -304,14 +312,14 @@ wire_token :: (text: *string) -> string {
 }
 
 wire_decimal :: (text: string, maximum: u64) -> bool, u64 {
-	if !text.count || (text.count > 1 && text[0] == #char "0") {
+	if !text.count || (text.count > 1 && text[0] == "0") {
 		return false, 0;
 	}
 
 
 	value: u64;
 	for text {
-		if it < #char "0" || it > #char "9" {
+		if it < "0" || it > "9" {
 			return false, 0;
 		}
 
@@ -330,12 +338,12 @@ wire_decimal :: (text: string, maximum: u64) -> bool, u64 {
 }
 
 wire_nibble :: (byte: u8) -> s64 {
-	if byte >= #char "0" && byte <= #char "9" {
+	if byte >= "0" && byte <= "9" {
 		return byte - #char "0";
 	}
 
 
-	if byte >= #char "A" && byte <= #char "F" {
+	if byte >= "A" && byte <= "F" {
 		return byte - #char "A" + 10;
 	}
 
@@ -351,9 +359,9 @@ wire_identifier :: (text: string) -> bool {
 
 	for text {
 		if (
-			it != #char "_" && !(it >= #char "A" && it <= #char "Z")
-			&& !(it >= #char "a" && it <= #char "z")
-			&& !(it_index && it >= #char "0" && it <= #char "9")
+			it != "_" && !(it >= "A" && it <= "Z")
+			&& !(it >= "a" && it <= "z")
+			&& !(it_index && it >= "0" && it <= "9")
 		) {
 			return false;
 		}
@@ -367,7 +375,7 @@ read_wire_value :: (body: *Wire_Body, schema: *Store_Wire_Schema, level: *Wire_L
 	line := read_wire_row(body);
 	opcode := wire_token(*line);
 	if opcode == "N" {
-		return schema.nullable && !line.count, .{type = .NULL};
+		return schema.nullable && !line.count, {type = .NULL};
 	}
 
 
@@ -379,7 +387,7 @@ read_wire_value :: (body: *Wire_Body, schema: *Store_Wire_Schema, level: *Wire_L
 			return opcode == "U" && ok, value;
 
 		case .SIGNED;
-			negative := line.count && line[0] == #char "-";
+			negative := line.count && line[0] == "-";
 			if negative {
 				line = wire_slice(line, 1, line.count - 1);
 			}
@@ -397,14 +405,14 @@ read_wire_value :: (body: *Wire_Body, schema: *Store_Wire_Schema, level: *Wire_L
 		case .FLOAT64;
 			width := ifx schema.type == .FLOAT32 then 8 else 16;
 			if opcode != "X" || line.count != width + 2 || wire_slice(line, 0, 2) != "0h" {
-				return false, .{};
+				return false, {};
 			}
 
 
 			for 2..line.count - 1 {
 				nibble := wire_nibble(line[it]);
 				if nibble < 0 {
-					return false, .{};
+					return false, {};
 				}
 
 
@@ -416,7 +424,7 @@ read_wire_value :: (body: *Wire_Body, schema: *Store_Wire_Schema, level: *Wire_L
 		case .BYTES; #through;
 		case .KEY;
 			if opcode != "B" {
-				return false, .{};
+				return false, {};
 			}
 
 
@@ -469,7 +477,7 @@ read_wire_value :: (body: *Wire_Body, schema: *Store_Wire_Schema, level: *Wire_L
 	}
 
 
-	return false, .{};
+	return false, {};
 }
 
 read_wire_count :: (body: *Wire_Body, text: string, level: *Wire_Level) -> bool {
@@ -485,18 +493,18 @@ read_wire_bytes :: (body: *Wire_Body, line: string, limit: u64) -> bool, []u8 {
 	length_ok, length := wire_decimal(wire_token(*line), min(limit, budget - body.byte_count));
 	chunks_ok, chunks := wire_decimal(line, body.rows_left.(u64));
 	if !length_ok || !chunks_ok || chunks != length / 64 + (length % 64 != 0).(u64) {
-		return false, .[];
+		return false, [];
 	}
 
 
 	bytes: []u8;
 	if body.values.count && length {
 		if body.byte_count > body.backing.count.(u64) || length > body.backing.count.(u64) - body.byte_count {
-			return false, .[];
+			return false, [];
 		}
 
 
-		bytes = .{data = body.backing.data + body.byte_count, count = length.(s64)};
+		bytes = {data = body.backing.data + body.byte_count, count = length.(s64)};
 	}
 
 
@@ -505,7 +513,7 @@ read_wire_bytes :: (body: *Wire_Body, line: string, limit: u64) -> bool, []u8 {
 		chunk_length := min(remaining, 64);
 		row := read_wire_row(body);
 		if row.count != 2 + 2 * chunk_length.(s64) || wire_slice(row, 0, 2) != "H " {
-			return false, .[];
+			return false, [];
 		}
 
 
@@ -513,7 +521,7 @@ read_wire_bytes :: (body: *Wire_Body, line: string, limit: u64) -> bool, []u8 {
 			high := wire_nibble(row[2 + 2 * it]);
 			low := wire_nibble(row[3 + 2 * it]);
 			if high < 0 || low < 0 {
-				return false, .[];
+				return false, [];
 			}
 
 
@@ -550,12 +558,12 @@ write_wire_frame :: (body: *Wire_Body, kind: Store_Wire_Kind, schema: *Store_Wir
 
 	hex: [32]u8;
 	if body.backing.count {
-		prefix: []u8 = .{data = body.backing.data, count = body.output_count.(s64)};
+		prefix: []u8 = {data = body.backing.data, count = body.output_count.(s64)};
 		digest := digest_128(prefix);
 		write_wire_hex(digest.bytes, hex.data);
 	}
 
-	return write_wire_line(body, "HASH", .{data = hex.data, count = hex.count});
+	return write_wire_line(body, "HASH", {data = hex.data, count = hex.count});
 }
 
 write_wire_line :: (body: *Wire_Body, parts: ..string) -> bool {
@@ -578,7 +586,7 @@ write_wire_line :: (body: *Wire_Body, parts: ..string) -> bool {
 		destination := body.backing.data + body.output_count;
 		for parts {
 			if it_index {
-				destination.* = #char " ";
+				destination.* = " ";
 				destination += 1;
 			}
 
@@ -586,7 +594,7 @@ write_wire_line :: (body: *Wire_Body, parts: ..string) -> bool {
 			destination += it.count;
 		}
 
-		destination.* = #char "\n";
+		destination.* = "\n";
 	}
 
 	body.output_count += length + 1;
@@ -616,10 +624,10 @@ wire_print_decimal :: (number: u64, digits: []u8, negative := false) -> string {
 
 	if negative {
 		start -= 1;
-		digits[start] = #char "-";
+		digits[start] = "-";
 	}
 
-	return .{data = digits.data + start, count = digits.count - start};
+	return {data = digits.data + start, count = digits.count - start};
 }
 
 write_wire_hex :: (bytes: []u8, output: *u8) {
@@ -668,13 +676,13 @@ write_wire_value :: (body: *Wire_Body, schema: *Store_Wire_Schema, level: *Wire_
 
 
 			width := ifx schema.type == .FLOAT32 then 8 else 16;
-			digits[0] = #char "0";
-			digits[1] = #char "h";
+			digits[0] = "0";
+			digits[1] = "h";
 			for 0..width - 1 {
 				digits[it + 2] = STORE_WIRE_HEX[(value.number >> (4 * (width - 1 - it))) & 15];
 			}
 
-			return write_wire_row(body, "X", .{data = digits.data, count = width + 2});
+			return write_wire_row(body, "X", {data = digits.data, count = width + 2});
 
 		case .BYTES; #through;
 		case .KEY;
@@ -728,8 +736,8 @@ write_wire_bytes :: (body: *Wire_Body, bytes: []u8) -> bool {
 	offset: s64;
 	while offset < bytes.count {
 		count := min(bytes.count - offset, 64);
-		write_wire_hex(.{data = bytes.data + offset, count = count}, hex.data);
-		if !write_wire_row(body, "H", .{data = hex.data, count = 2 * count}) {
+		write_wire_hex({data = bytes.data + offset, count = count}, hex.data);
+		if !write_wire_row(body, "H", {data = hex.data, count = 2 * count}) {
 			return false;
 		}
 

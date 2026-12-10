@@ -505,7 +505,7 @@ cleanup_owned :: (session: *Session) {
 			release_diagnostics_projection(output.diagnostics);
 		}
 
-		output.* = .{};
+		output.* = {};
 	}
 
 	while sources {
@@ -553,15 +553,15 @@ finish_analysis_receipt :: (
 		*session.gate,
 		#code {
 			free(output.data,, allocator);
-			output.* = .[];
+			output.* = [];
 			for documents.* {
 				free(it.data);
 			}
 
 			free(documents.data);
-			documents.* = .[];
+			documents.* = [];
 			free(frontier.data);
-			frontier.* = .[];
+			frontier.* = [];
 		}
 	);
 }
@@ -583,10 +583,10 @@ finish_source_admission :: (
 		*session.gate,
 		#code {
 			free(output.data,, allocator);
-			output.* = .[];
+			output.* = [];
 			free(error.path.data,, allocator);
 			free(error.document.data,, allocator);
-			error.* = .{};
+			error.* = {};
 			#if TEST_HOOKS {
 				retained_source := session.faults.retain_source_batch_reference;
 				if retained_source {
@@ -596,7 +596,7 @@ finish_source_admission :: (
 			}
 
 			free(frontier.data,, owner_allocator(session));
-			frontier.* = .[];
+			frontier.* = [];
 			free_source_candidate_task_backing(candidate_task, owner_allocator(session));
 			free_source_candidate_join_backing(candidate_join, owner_allocator(session));
 			free_source_candidate_world_backing(candidate_world, owner_allocator(session));

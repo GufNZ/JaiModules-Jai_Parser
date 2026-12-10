@@ -44,7 +44,7 @@ NAMED_TOKEN_REGISTRY :: #run -> Named_Token_Registry {
 		array_add(*names, name);
 	}
 
-	return .{names = names, by_value = table};
+	return {names = names, by_value = table};
 };
 
 TOKEN_TAG_NAMES :: #run NAMED_TOKEN_REGISTRY.names;
@@ -220,30 +220,30 @@ Token_Projection :: struct {
 token_tag :: (type: Parser.Token_Type) -> bool, Token_Tag {
 	value := type.(s64);
 	if value >= 0 && value < NAMED_TOKEN_TAG_BASE {
-		return true, .{kind = .BYTE_CHAR, byte = xx value};
+		return true, {kind = .BYTE_CHAR, byte = xx value};
 	}
 
 
 	slot := value - NAMED_TOKEN_TAG_BASE;
 	by_value := NAMED_TOKEN_REGISTRY.by_value;
 	if slot < 0 || slot >= by_value.count || by_value[slot] < 0 {
-		return false, .{};
+		return false, {};
 	}
 
 
-	return true, .{kind = .NAMED, name = TOKEN_TAG_NAMES[by_value[slot]]};
+	return true, {kind = .NAMED, name = TOKEN_TAG_NAMES[by_value[slot]]};
 }
 
 // On success the projection holds one record per producer record, in producer order:
 project_tokens :: (owner: *Owned_Syntax) -> Projection_Fault, *Token_Projection {
 	ok, projections := try_output_array(context.allocator, 1, Token_Projection);
 	if !ok {
-		return .{failure = .RESOURCE_LIMIT, record = "token_projection"}, null;
+		return {failure = .RESOURCE_LIMIT, record = "token_projection"}, null;
 	}
 
 
 	projection := projections.data;
-	projection.* = .{};
+	projection.* = {};
 	projection.owner = owner;
 	projection.allocator = context.allocator;
 
@@ -281,7 +281,7 @@ fill_token_projection :: (projection: *Token_Projection) -> Projection_Fault {
 
 	tokens_ok, tokens := try_output_array(allocator, parsed.tokens.count, Token_Record);
 	if !tokens_ok {
-		return .{failure = .RESOURCE_LIMIT, record = "tokens"};
+		return {failure = .RESOURCE_LIMIT, record = "tokens"};
 	}
 
 
@@ -289,14 +289,14 @@ fill_token_projection :: (projection: *Token_Projection) -> Projection_Fault {
 	for * parsed.tokens {
 		failure := project_source_token(*projection.tokens[it_index], it, source);
 		if failure != .NONE {
-			return .{failure, "tokens", it_index};
+			return {failure, "tokens", it_index};
 		}
 	}
 
 
 	synthetic_ok, synthetic_tokens := try_output_array(allocator, parsed.synthetic_tokens.count, Synthetic_Token_Record);
 	if !synthetic_ok {
-		return .{failure = .RESOURCE_LIMIT, record = "synthetic_tokens"};
+		return {failure = .RESOURCE_LIMIT, record = "synthetic_tokens"};
 	}
 
 
@@ -304,36 +304,36 @@ fill_token_projection :: (projection: *Token_Projection) -> Projection_Fault {
 	for * parsed.synthetic_tokens {
 		tag_ok, tag := token_tag(it.token.type);
 		if !tag_ok {
-			return .{.UNREGISTERED_TOKEN_TYPE, "synthetic_tokens", it_index};
+			return {.UNREGISTERED_TOKEN_TYPE, "synthetic_tokens", it_index};
 		}
 
 
 		if it.token.value_flags.(u32) & ~KNOWN_VALUE_FLAGS {
-			return .{.UNKNOWN_VALUE_FLAGS, "synthetic_tokens", it_index};
+			return {.UNKNOWN_VALUE_FLAGS, "synthetic_tokens", it_index};
 		}
 
 
 		// `add_missing_token` is the only producer and never sets a union member:
-		projection.synthetic_tokens[it_index] = .{
+		projection.synthetic_tokens[it_index] = {
 			insertion_index = it.insertion_index.(s64),
 			tag = tag,
 			coordinates = coordinates_of(*it.token),
 			value_flags = it.token.value_flags.(u32),
 			ident_is_backticked = it.token.ident_is_backticked,
-			value = .{kind = .NO_VALUE}
+			value = {kind = .NO_VALUE}
 		};
 	}
 
 	recoveries_ok, recoveries := try_output_array(allocator, parsed.recovery_records.count, Recovery_Observation);
 	if !recoveries_ok {
-		return .{failure = .RESOURCE_LIMIT, record = "recoveries"};
+		return {failure = .RESOURCE_LIMIT, record = "recoveries"};
 	}
 
 
 	projection.recoveries = recoveries;
 	for parsed.recovery_records {
 		record := *projection.recoveries[it_index];
-		record.* = .{
+		record.* = {
 			token_span = span_observation(it.span),
 			diagnostic_index = it.diagnostic_index,
 			synthetic_token_index = it.synthetic_token_index,
@@ -350,14 +350,14 @@ fill_token_projection :: (projection: *Token_Projection) -> Projection_Fault {
 			case .SKIPPED_TOKENS;		record.kind = .SKIPPED_TOKENS;
 			case .ERROR_SPAN;			record.kind = .ERROR_SPAN;
 
-			case;						return .{.UNKNOWN_PRODUCER_ENUM, "recoveries", it_index};
+			case;						return {.UNKNOWN_PRODUCER_ENUM, "recoveries", it_index};
 		}
 	}
 
 
 	diagnostics_ok, diagnostics := try_output_array(allocator, parsed.diagnostics.count, Raw_Diagnostic);
 	if !diagnostics_ok {
-		return .{failure = .RESOURCE_LIMIT, record = "diagnostics"};
+		return {failure = .RESOURCE_LIMIT, record = "diagnostics"};
 	}
 
 
@@ -365,7 +365,7 @@ fill_token_projection :: (projection: *Token_Projection) -> Projection_Fault {
 	for * parsed.diagnostics {
 		failure := project_raw_diagnostic(*projection.diagnostics[it_index], it);
 		if failure != .NONE {
-			return .{failure, "diagnostics", it_index};
+			return {failure, "diagnostics", it_index};
 		}
 	}
 
@@ -376,11 +376,11 @@ fill_token_projection :: (projection: *Token_Projection) -> Projection_Fault {
 		case .RECOVERED;	projection.parse_status = .RECOVERED;
 		case .FATAL;		projection.parse_status = .FATAL;
 
-		case;				return .{.UNKNOWN_PRODUCER_ENUM, "parse_status", 0};
+		case;				return {.UNKNOWN_PRODUCER_ENUM, "parse_status", 0};
 	}
 
 
-	return .{};
+	return {};
 }
 
 project_source_token :: (record: *Token_Record, token: *Parser.Parser_Token, source: string) -> Projection_Failure {
@@ -409,7 +409,7 @@ project_source_token :: (record: *Token_Record, token: *Parser.Parser_Token, sou
 	if token.type == {
 		case .IDENT; #through;
 		case .NOTE;
-			value = .{kind = .NAME, bytes = token.ident_value.name.(string).([] u8)};
+			value = {kind = .NAME, bytes = token.ident_value.name.(string).([] u8)};
 
 		case .NUMBER;
 			value = ifx flags & Parser.Value_Flags.FLOAT.(u32)
@@ -417,7 +417,7 @@ project_source_token :: (record: *Token_Record, token: *Parser.Parser_Token, sou
 				else Token_Value.{kind = .UNSIGNED_INTEGER, bits = token.integer_value};
 
 		case .STRING;
-			value = .{kind = .STRING_BYTES, bytes = token.string_value.([] u8)};
+			value = {kind = .STRING_BYTES, bytes = token.string_value.([] u8)};
 
 		case;
 			// Keywords copy their name; every other route, including `.ERROR` from `get_unused_token`, sets no union member:
@@ -427,7 +427,7 @@ project_source_token :: (record: *Token_Record, token: *Parser.Parser_Token, sou
 				else Token_Value.{kind = .NO_VALUE};
 	}
 
-	record.* = .{
+	record.* = {
 		tag = tag,
 		origin = origin,
 		coordinates = coordinates_of(token),
@@ -448,7 +448,7 @@ project_raw_diagnostic :: (record: *Raw_Diagnostic, diagnostic: *Parser.Parse_Di
 	}
 
 
-	record.* = .{
+	record.* = {
 		token_span = span_observation(diagnostic.span),
 		message_bytes = diagnostic.message.([] u8),
 		expected_token = expected,
@@ -493,7 +493,7 @@ project_raw_diagnostic :: (record: *Raw_Diagnostic, diagnostic: *Parser.Parse_Di
 
 	record.related = related;
 	for diagnostic.related_information {
-		record.related[it_index] = .{
+		record.related[it_index] = {
 			token_span = span_observation(it.span),
 			message_bytes = it.message.([] u8)
 		};
@@ -518,9 +518,9 @@ source_slice_matches :: (source: string, view: string, expected: Byte_Span) -> b
 }
 
 coordinates_of :: (token: *$T) -> Coordinates {
-	return .{token.l0, token.c0, token.l1, token.c1};
+	return {token.l0, token.c0, token.l1, token.c1};
 }
 
 span_observation :: (span: Parser.Token_Span) -> Token_Span_Observation {
-	return .{span.first.(s64), span.one_past_last.(s64)};
+	return {span.first.(s64), span.one_past_last.(s64)};
 }

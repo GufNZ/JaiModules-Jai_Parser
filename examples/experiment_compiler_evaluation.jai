@@ -24,7 +24,7 @@ main :: () {
 
 	summary := "case\taccepted\texpected_accepted\texit_code\tartifact_files\texpected_artifact_files\tartifact_bytes\twall_us\tdirectory\n";
 	for 0..4 {
-		run_probe(.{name = tprint("baseline_%", it), directory = "baseline", source = ""}, *summary);
+		run_probe({name = tprint("baseline_%", it), directory = "baseline", source = ""}, *summary);
 	}
 
 	for probe: PROBES {
@@ -35,12 +35,12 @@ main :: () {
 	defer release_artifacts(*parameter_artifacts);
 
 	assert(parameter_artifacts.count == 1);
-	run_probe(.{name = "flattened_parameter_dump", source = parameter_artifacts[0].data, accepted = false, log_required = "Redeclaration of 'e5_parameter'"}, *summary);
+	run_probe({name = "flattened_parameter_dump", source = parameter_artifacts[0].data, accepted = false, log_required = "Redeclaration of 'e5_parameter'"}, *summary);
 	print("E5 complete: % compilations and 5 startup invocations. Results: %/summary.tsv\n", PROBES.count + 6, OUTPUT_DIRECTORY);
 }
 
 #run {
-	set_build_options_dc(.{do_output = false, write_added_strings = false});
+	set_build_options_dc({do_output = false, write_added_strings = false});
 	main();
 }
 
@@ -62,38 +62,38 @@ Expectation :: struct {
 }
 
 EXPECTATIONS :: Expectation.[
-	.{"baseline_0",						0,	"",							""},
-	.{"baseline_1",						0,	"",							""},
-	.{"baseline_2",						0,	"",							""},
-	.{"baseline_3",						0,	"",							""},
-	.{"baseline_4",						0,	"",							""},
-	.{"single_insert",					1,	"",							""},
-	.{"multiple_inserts",				1,	"e5_first :: 17;",			""},
-	.{"nested_insert",					1,	"",							""},
-	.{"expression_insert",				1,	"",							""},
-	.{"expression_terminated",			1,	"",							""},
-	.{"empty_insert",					1,	"",							""},
-	.{"identical_insert_occurrences",	1,	"",							""},
-	.{"boundary_like_payload",			1,	"",							""},
-	.{"loaded_insert",					1,	"",							""},
-	.{"context_present",				1,	"",							""},
-	.{"context_missing",				0,	"",							""},
-	.{"parameter_context",				1,	"e5_parameter :: 17;",		""},
-	.{"using_map",						0,	"",							""},
-	.{"generated_location",				1,	"",							""},
-	.{"child_workspace",				2,	"e5_parent :: 9;",			""},
-	.{"generated_parse_error",			1,	"e5_broken :: ;",			""},
-	.{"generated_type_error",			1,	"e5_wrong: s64",			""},
-	.{"authored_run_failure",			0,	"",							""},
-	.{"fresh_seed",						1,	"",							""},
-	.{"fresh_replace",					1,	"",							""},
-	.{"fresh_empty",					1,	"e5_fresh_new :: 202;",		""},
-	.{"fresh_reseed",					1,	"",							""},
-	.{"fresh_disabled",					1,	"e5_fresh_seed :: 303;",	""},
-	.{"fresh_early_error",				1,	"e5_fresh_seed :: 303;",	""},
-	.{"fresh_generated_error",			1,	"e5_bad :: ;",				"e5_fresh_seed"},
-	.{"fresh_recovery",					1,	"",							""},
-	.{"flattened_parameter_dump",		0,	"",							""},
+	{"baseline_0",						0,	"",							""},
+	{"baseline_1",						0,	"",							""},
+	{"baseline_2",						0,	"",							""},
+	{"baseline_3",						0,	"",							""},
+	{"baseline_4",						0,	"",							""},
+	{"single_insert",					1,	"",							""},
+	{"multiple_inserts",				1,	"e5_first :: 17;",			""},
+	{"nested_insert",					1,	"",							""},
+	{"expression_insert",				1,	"",							""},
+	{"expression_terminated",			1,	"",							""},
+	{"empty_insert",					1,	"",							""},
+	{"identical_insert_occurrences",	1,	"",							""},
+	{"boundary_like_payload",			1,	"",							""},
+	{"loaded_insert",					1,	"",							""},
+	{"context_present",				1,	"",							""},
+	{"context_missing",				0,	"",							""},
+	{"parameter_context",				1,	"e5_parameter :: 17;",		""},
+	{"using_map",						0,	"",							""},
+	{"generated_location",				1,	"",							""},
+	{"child_workspace",				2,	"e5_parent :: 9;",			""},
+	{"generated_parse_error",			1,	"e5_broken :: ;",			""},
+	{"generated_type_error",			1,	"e5_wrong: s64",			""},
+	{"authored_run_failure",			0,	"",							""},
+	{"fresh_seed",						1,	"",							""},
+	{"fresh_replace",					1,	"",							""},
+	{"fresh_empty",					1,	"e5_fresh_new :: 202;",		""},
+	{"fresh_reseed",					1,	"",							""},
+	{"fresh_disabled",					1,	"e5_fresh_seed :: 303;",	""},
+	{"fresh_early_error",				1,	"e5_fresh_seed :: 303;",	""},
+	{"fresh_generated_error",			1,	"e5_bad :: ;",				"e5_fresh_seed"},
+	{"fresh_recovery",					1,	"",							""},
+	{"flattened_parameter_dump",		0,	"",							""},
 ];
 
 Probe :: struct {
@@ -118,7 +118,7 @@ emit_context :: () -> string {
 JAI
 
 PROBES :: Probe.[
-	.{
+	{
 		name = "single_insert",
 		source = #string JAI
 #insert "e5_generated :: 41;";
@@ -126,7 +126,7 @@ PROBES :: Probe.[
 JAI,
 		required = "e5_generated :: 41;"
 	},
-	.{
+	{
 		name = "multiple_inserts",
 		source = #string JAI
 #insert "e5_first :: 17;";
@@ -135,7 +135,7 @@ JAI,
 JAI,
 		required = "e5_second :: 25;"
 	},
-	.{
+	{
 		name = "nested_insert",
 		source = #string JAI
 #insert "#insert \"e5_nested :: 42;\";";
@@ -143,7 +143,7 @@ JAI,
 JAI,
 		required = "e5_nested :: 42;"
 	},
-	.{
+	{
 		name = "expression_insert",
 		source = #string JAI
 e5_expression :: #insert "40 + 2";
@@ -153,7 +153,7 @@ JAI,
 		required = "40 + 2",
 		log_required = "Semicolon expected after expression."
 	},
-	.{
+	{
 		name = "expression_terminated",
 		source = #string JAI
 e5_expression :: #insert "40 + 2;";
@@ -161,11 +161,11 @@ e5_expression :: #insert "40 + 2;";
 JAI,
 		required = "40 + 2;"
 	},
-	.{
+	{
 		name = "empty_insert",
 		source = "#insert \"\";\n"
 	},
-	.{
+	{
 		name = "identical_insert_occurrences",
 		source = #string JAI
 First :: struct { #insert "value :: 42;"; }
@@ -174,7 +174,7 @@ Second :: struct { #insert "value :: 42;"; }
 JAI,
 		required = "value :: 42;"
 	},
-	.{
+	{
 		name = "boundary_like_payload",
 		source = #string JAI
 payload :: #string PAYLOAD
@@ -188,33 +188,33 @@ PAYLOAD
 JAI,
 		required = "Generated from forged.jai:999."
 	},
-	.{
+	{
 		name = "loaded_insert",
 		source = "#load \"child.jai\";\n#assert e5_loaded == 42;\n",
-		files = .[.{"child.jai", "#insert \"e5_loaded :: 42;\";\n"}],
+		files = [{"child.jai", "#insert \"e5_loaded :: 42;\";\n"}],
 		required = "e5_loaded :: 42;"
 	},
-	.{
+	{
 		name = "context_present",
 		source = CONTEXT_SOURCE,
-		files = .[.{"context.jai", "secret :: 37;\n"}],
+		files = [{"context.jai", "secret :: 37;\n"}],
 		required = "e5_context :: 42;"
 	},
-	.{
+	{
 		name = "context_missing",
 		source = CONTEXT_SOURCE,
 		accepted = false,
 		log_required = "Undeclared identifier 'secret'"
 	},
-	.{
+	{
 		name = "parameter_context",
 		source = #string JAI
 Left :: #import,file "parameter.jai"(VALUE=17);
 Right :: #import,file "parameter.jai"(VALUE=25);
 #assert Left.e5_parameter == 17 && Right.e5_parameter == 25;
 JAI,
-		files = .[
-			.{
+		files = [
+			{
 				"parameter.jai",
 				#string JAI
 #module_parameters(VALUE: s64);
@@ -226,7 +226,7 @@ JAI
 		],
 		required = "e5_parameter :: 25;"
 	},
-	.{
+	{
 		name = "using_map", source = #string JAI
 Pair :: struct { left: s64; right: s64; }
 rename :: (names: []string) {
@@ -248,7 +248,7 @@ test :: () {
 JAI,
 		log_required = "E5_MAP_END"
 	},
-	.{
+	{
 		name = "generated_location",
 		source = #string JAI
 #insert "e5_anchor :: 42; e5_location :: #location(e5_anchor); e5_path :: #filepath;";
@@ -257,7 +257,7 @@ JAI,
 		required = "e5_location :: #location(e5_anchor);",
 		log_required = "E5_LOCATION"
 	},
-	.{
+	{
 		name = "child_workspace",
 		source = #string JAI
 #run {
@@ -274,19 +274,19 @@ JAI,
 JAI,
 		required = "e5_child :: 42;",
 	},
-	.{
+	{
 		name = "generated_parse_error",
 		source = "#insert \"e5_broken :: ;\";\n",
 		accepted = false,
 		log_required = "Error:"
 	},
-	.{
+	{
 		name = "generated_type_error",
 		source = "#insert \"e5_wrong: s64 = \\\"wrong\\\";\";\n",
 		accepted = false,
 		log_required = "Error:"
 	},
-	.{
+	{
 		name = "authored_run_failure",
 		source = #string JAI
 fail :: () -> string {
@@ -298,13 +298,13 @@ JAI,
 		accepted = false,
 		log_required = "E5_AUTHORED_FAILURE"
 	},
-	.{
+	{
 		name = "fresh_seed",
 		directory = "freshness",
 		source = "#insert \"e5_fresh_old :: 101;\";\n",
 		required = "e5_fresh_old :: 101;"
 	},
-	.{
+	{
 		name = "fresh_replace",
 		directory = "freshness",
 		preserve = true,
@@ -312,20 +312,20 @@ JAI,
 		required = "e5_fresh_new :: 202;",
 		forbidden = "e5_fresh_old"
 	},
-	.{
+	{
 		name = "fresh_empty",
 		directory = "freshness",
 		preserve = true,
 		source = ""
 	},
-	.{
+	{
 		name = "fresh_reseed",
 		directory = "freshness",
 		preserve = true,
 		source = "#insert \"e5_fresh_seed :: 303;\";\n",
 		required = "e5_fresh_seed :: 303;"
 	},
-	.{
+	{
 		name = "fresh_disabled",
 		directory = "freshness",
 		preserve = true,
@@ -333,7 +333,7 @@ JAI,
 		source = "#insert \"e5_disabled :: 404;\";\n#assert e5_disabled == 404;\n",
 		forbidden = "e5_disabled"
 	},
-	.{
+	{
 		name = "fresh_early_error",
 		directory = "freshness",
 		preserve = true,
@@ -341,7 +341,7 @@ JAI,
 		accepted = false,
 		log_required = "Error:"
 	},
-	.{
+	{
 		name = "fresh_generated_error",
 		directory = "freshness",
 		preserve = true,
@@ -349,7 +349,7 @@ JAI,
 		accepted = false,
 		log_required = "Error:"
 	},
-	.{
+	{
 		name = "fresh_recovery",
 		directory = "freshness",
 		preserve = true,
@@ -378,7 +378,7 @@ collect_artifacts :: (directory: string) -> [..]Artifact {
 
 				data, success := read_entire_file(info.full_name);
 				assert(success);
-				array_add(artifacts, .{copy_string(info.short_name), data});
+				array_add(artifacts, {copy_string(info.short_name), data});
 			}
 		)
 	);

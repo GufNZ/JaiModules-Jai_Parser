@@ -82,7 +82,7 @@ Probe :: struct {
 }
 
 PROBES :: Probe.[
-	.{
+	{
 		name = "entry_location",
 		units = 0,
 		directory = "",
@@ -94,7 +94,7 @@ anchor :: 21;
 #run print("E4_LOCATION %\n", #location(anchor));
 JAI
 	},
-	.{
+	{
 		name = "loaded_location",
 		units = 1,
 		source = #string JAI
@@ -104,7 +104,7 @@ JAI
 #run print("E4_LOCATION %\n", source_location);
 JAI
 	},
-	.{
+	{
 		name = "module_location",
 		units = 1,
 		source = #string JAI
@@ -114,7 +114,7 @@ Unit :: #import,dir "Original";
 #run print("E4_LOCATION %\n", Unit.source_location);
 JAI
 	},
-	.{
+	{
 		name = "relocated_location",
 		units = 1,
 		directory = "Copy/",
@@ -126,7 +126,7 @@ Unit :: #import,dir "Copy";
 #run print("E4_LOCATION %\n", Unit.source_location);
 JAI
 	},
-	.{
+	{
 		name = "dot_load",
 		units = 1,
 		directory = "./Original/",
@@ -136,7 +136,7 @@ JAI
 #load "./Original/module.jai";
 JAI
 	},
-	.{
+	{
 		name = "parent_load",
 		units = 1,
 		directory = "Branch/../Original/",
@@ -146,7 +146,7 @@ JAI
 #load "Branch/../Original/module.jai";
 JAI
 	},
-	.{
+	{
 		name = "case_load",
 		accepted = false,
 		error = "Non-matching Windows file case",
@@ -155,7 +155,7 @@ JAI
 #load "original/MODULE.JAI";
 JAI
 	},
-	.{
+	{
 		name = "directory_case_load",
 		units = 1,
 		directory = "original/",
@@ -165,7 +165,7 @@ JAI
 #load "original/module.jai";
 JAI
 	},
-	.{
+	{
 		name = "separator_load",
 		units = 1,
 		load_report = true,
@@ -173,7 +173,7 @@ JAI
 #load "Original\\module.jai";
 JAI
 	},
-	.{
+	{
 		name = "exact_file_pair",
 		units = 1,
 		same = 1,
@@ -183,7 +183,7 @@ Left :: #import,file "Original/module.jai";
 Right :: #import,file "Original/module.jai";
 JAI
 	},
-	.{
+	{
 		name = "dot_file_pair",
 		units = 2,
 		same = 0,
@@ -195,7 +195,7 @@ Left :: #import,file "Original/module.jai";
 Right :: #import,file "./Original/module.jai";
 JAI
 	},
-	.{
+	{
 		name = "parent_file_pair",
 		units = 2,
 		same = 0,
@@ -207,7 +207,7 @@ Left :: #import,file "Original/module.jai";
 Right :: #import,file "Branch/../Original/module.jai";
 JAI
 	},
-	.{
+	{
 		name = "case_file_pair",
 		accepted = false,
 		error = "Non-matching Windows file case",
@@ -217,7 +217,7 @@ Left :: #import,file "Original/module.jai";
 Right :: #import,file "original/MODULE.JAI";
 JAI
 	},
-	.{
+	{
 		name = "separator_file_pair",
 		units = 2,
 		same = 0,
@@ -229,7 +229,7 @@ Left :: #import,file "Original/module.jai";
 Right :: #import,file "Original\\module.jai";
 JAI
 	},
-	.{
+	{
 		name = "copy_file_pair",
 		units = 2,
 		same = 0,
@@ -242,7 +242,7 @@ Left :: #import,file "Original/module.jai";
 Right :: #import,file "Copy/module.jai";
 JAI
 	},
-	.{
+	{
 		name = "same_directory_copy_pair",
 		units = 2,
 		same = 0,
@@ -253,7 +253,7 @@ Left :: #import,file "Original/module.jai";
 Right :: #import,file "Original/copy.jai";
 JAI
 	},
-	.{
+	{
 		name = "exact_dir_pair",
 		units = 1,
 		same = 1,
@@ -263,7 +263,7 @@ Left :: #import,dir "Original";
 Right :: #import,dir "Original";
 JAI
 	},
-	.{
+	{
 		name = "dot_dir_pair",
 		units = 2,
 		same = 0,
@@ -275,7 +275,7 @@ Left :: #import,dir "Original";
 Right :: #import,dir "./Original";
 JAI
 	},
-	.{
+	{
 		name = "parent_dir_pair",
 		units = 2,
 		same = 0,
@@ -287,7 +287,7 @@ Left :: #import,dir "Original";
 Right :: #import,dir "Branch/../Original";
 JAI
 	},
-	.{
+	{
 		name = "case_dir_pair",
 		accepted = false,
 		error = "Non-matching Windows file case",
@@ -297,7 +297,7 @@ Left :: #import,dir "Original";
 Right :: #import,dir "original";
 JAI
 	},
-	.{
+	{
 		name = "copy_dir_pair",
 		units = 2,
 		same = 0,
@@ -310,7 +310,7 @@ Left :: #import,dir "Original";
 Right :: #import,dir "Copy";
 JAI
 	},
-	.{
+	{
 		name = "absolute_file_pair",
 		units = 1,
 		same = 1,
@@ -321,7 +321,7 @@ Left :: #import,file "Original/module.jai";
 Right :: #import,file "%/Original/module.jai";
 JAI
 	},
-	.{
+	{
 		name = "absolute_load",
 		units = 1,
 		load_report = true,
@@ -330,7 +330,7 @@ JAI
 #load "%/Original/module.jai";
 JAI
 	},
-	.{
+	{
 		name = "missing_relative_neighbor",
 		accepted = false,
 		error = "Unable to open file",
@@ -338,7 +338,7 @@ JAI
 Unit :: #import,dir "Isolated";
 JAI
 	},
-	.{
+	{
 		name = "entry_from_branch",
 		units = 1,
 		directory = "",
@@ -353,7 +353,7 @@ Unit :: #import,dir "Original";
 #assert Unit.neighbor_value == 11 && Unit.sibling_value == 11;
 JAI
 	},
-	.{
+	{
 		name = "junction_load",
 		units = 1,
 		directory = "Alias/",
@@ -364,7 +364,7 @@ JAI
 #load "Alias/module.jai";
 JAI
 	},
-	.{
+	{
 		name = "junction_file_pair",
 		units = 2,
 		same = 0,
@@ -377,7 +377,7 @@ Left :: #import,file "Original/module.jai";
 Right :: #import,file "Alias/module.jai";
 JAI
 	},
-	.{
+	{
 		name = "junction_dir_pair",
 		accepted = false,
 		error = "Non-matching Windows file case",
@@ -388,7 +388,7 @@ Left :: #import,dir "Original";
 Right :: #import,dir "Alias";
 JAI
 	},
-	.{
+	{
 		name = "symlink_load",
 		units = 1,
 		directory = "Alias/",
@@ -399,7 +399,7 @@ JAI
 #load "Alias/module.jai";
 JAI
 	},
-	.{
+	{
 		name = "symlink_file_pair",
 		units = 2,
 		same = 0,
@@ -412,7 +412,7 @@ Left :: #import,file "Original/module.jai";
 Right :: #import,file "Alias/module.jai";
 JAI
 	},
-	.{
+	{
 		name = "symlink_dir_pair",
 		accepted = false,
 		error = "Non-matching Windows file case",
@@ -423,7 +423,7 @@ Left :: #import,dir "Original";
 Right :: #import,dir "Alias";
 JAI
 	},
-	.{
+	{
 		name = "file_symlink_load",
 		accepted = false,
 		error = "Non-matching Windows file case",
@@ -433,7 +433,7 @@ JAI
 #load "module_alias.jai";
 JAI
 	},
-	.{
+	{
 		name = "file_symlink_pair",
 		accepted = false,
 		error = "Non-matching Windows file case",
@@ -444,7 +444,7 @@ Left :: #import,file "Original/module.jai";
 Right :: #import,file "module_alias.jai";
 JAI
 	},
-	.{
+	{
 		name = "directory_case_file_pair",
 		units = 2,
 		same = 0,
@@ -456,7 +456,7 @@ Left :: #import,file "Original/module.jai";
 Right :: #import,file "original/module.jai";
 JAI
 	},
-	.{
+	{
 		name = "junction_same_leaf_dir_pair",
 		units = 2,
 		same = 0,
@@ -596,6 +596,6 @@ main :: () {
 }
 
 #run {
-	set_build_options_dc(.{do_output = false, write_added_strings = false});
+	set_build_options_dc({do_output = false, write_added_strings = false});
 	main();
 }

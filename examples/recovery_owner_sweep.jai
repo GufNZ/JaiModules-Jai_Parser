@@ -49,7 +49,7 @@ check :: (source: string, label: string) {
 		}
 
 		if !found {
-			array_add(*findings, .{copy_string(key), 1, copy_string(tprint("%: ...%...", label, excerpt))});
+			array_add(*findings, {copy_string(key), 1, copy_string(tprint("%: ...%...", label, excerpt))});
 		}
 	}
 }

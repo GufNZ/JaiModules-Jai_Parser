@@ -184,7 +184,7 @@ test_host_event_allocation_sweep :: (root: string) {
 			assert(!probe.live);
 			print("Host event allocation sweep (% rejection positions) PASS\n", probe.attempts);
 			allocation_count := probe.attempts;
-			probe = .{allocator = probe.allocator, reject_at = allocation_count + 2};
+			probe = {allocator = probe.allocator, reject_at = allocation_count + 2};
 			batch = captured;
 			assert(!Service.observe_disk(*batch, "nested/swept.jai"));
 			assert(probe.rejected && probe.attempts == allocation_count + 2);
@@ -347,7 +347,7 @@ test_host_retained_backing_failures :: (root: string) {
 	lookup_probe := Host_Open_Probe.{allocator = context.allocator, reject_size = lookup_key.count};
 	{
 		push_allocator(probe_host_open, *lookup_probe);
-		assert(!Service.edit_overlay(*disk_only, RELATIVE, .[]));
+		assert(!Service.edit_overlay(*disk_only, RELATIVE, []));
 	}
 	assert(!lookup_probe.rejected && !lookup_probe.live && !disk_only.events.count);
 	assert(Service.release(host.service, world) && Service.release(host.service, ticket));
@@ -378,7 +378,7 @@ FOREVER :: 0xFFFF_FFFF_FFFF_FFFF;
 
 // Waits for the ticket's milestone through the public condition-variable wait.
 await :: (host: *Service.Harness_Host, ticket: Service.Handle(.TICKET)) -> Service.Observation {
-	ok, waited := Service.wait(host.service, ticket, .{clock_identity = host.service.clock_identity, nanoseconds = FOREVER});
+	ok, waited := Service.wait(host.service, ticket, {clock_identity = host.service.clock_identity, nanoseconds = FOREVER});
 	assert(ok && !waited.timed_out);
 	return waited.observation;
 }
@@ -392,13 +392,13 @@ submit :: (batch: *Service.Host_Batch) -> Service.Handle(.TICKET) {
 world_of :: (host: *Service.Harness_Host, ticket: Service.Handle(.TICKET)) -> Service.Handle(.WORLD) {
 	observation := await(host, ticket);
 	assert(observation.update.kind == .PUBLISHED, "\e[91mUpdate ended %.\e[0m", observation.update.kind);
-	ok, acquisition := Service.acquire_world(host.service, .{kind = .PUBLISHED_UPDATE, update = .{ticket = ticket}});
+	ok, acquisition := Service.acquire_world(host.service, {kind = .PUBLISHED_UPDATE, update = {ticket = ticket}});
 	assert(ok && acquisition.kind == .ACQUIRED);
 	return acquisition.world;
 }
 
 snapshot_text :: (host: *Service.Harness_Host, world: Service.Handle(.WORLD), relative: string) -> string {
-	ok, start := Service.query(host.service, .{version = Service.INTERFACE_VERSION, world = world, document = Service.harness_document(host, relative), kind = .SYNTAX_SNAPSHOT});
+	ok, start := Service.query(host.service, {version = Service.INTERFACE_VERSION, world = world, document = Service.harness_document(host, relative), kind = .SYNTAX_SNAPSHOT});
 	assert(ok && start.kind == .AVAILABLE);
 	_, description := Service.read_result(host.service, start.result);
 	text := copy_string(description.snapshot.source,, temp);
@@ -416,7 +416,7 @@ tracked :: (host: *Service.Harness_Host, relative: string) -> Service.Tracked_Do
 
 
 	assert(false, "\e[91m% is not tracked.\e[0m", relative);
-	return .{};
+	return {};
 }
 
 test_open :: (root: string) {
@@ -533,7 +533,7 @@ test_absence_and_unavailability :: (root: string) {
 	assert(Service.observe_disk(*batch, "gone.jai"));
 	ticket_absent := submit(*batch);
 	world := world_of(host, ticket_absent);
-	ok, start := Service.query(host.service, .{version = Service.INTERFACE_VERSION, world = world, document = Service.harness_document(host, "gone.jai"), kind = .SYNTAX_SNAPSHOT});
+	ok, start := Service.query(host.service, {version = Service.INTERFACE_VERSION, world = world, document = Service.harness_document(host, "gone.jai"), kind = .SYNTAX_SNAPSHOT});
 	assert(ok && start.kind == .TERMINAL && start.observation.query.unavailable == .SOURCE_ABSENT);
 
 	make_directory_if_it_does_not_exist(tprint("%/folder.jai", root));

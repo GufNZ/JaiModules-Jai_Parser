@@ -470,12 +470,12 @@ token_projection_matches :: (projection: *Service.Token_Projection, fresh: *Pars
 
 expected_value :: (token: *Parser.Parser_Token) -> Service.Token_Value {
 	if token.type == .IDENT || token.type == .NOTE || (token.type >= .KEYWORD_FOR && token.type <= .KEYWORD_INTERFACE) {
-		return .{kind = .NAME, bytes = xx token.ident_value.name.(string)};
+		return {kind = .NAME, bytes = xx token.ident_value.name.(string)};
 	}
 
 
 	if token.type == .STRING {
-		return .{kind = .STRING_BYTES, bytes = xx token.string_value};
+		return {kind = .STRING_BYTES, bytes = xx token.string_value};
 	}
 
 
@@ -486,7 +486,7 @@ expected_value :: (token: *Parser.Parser_Token) -> Service.Token_Value {
 	}
 
 
-	return .{kind = .NO_VALUE};
+	return {kind = .NO_VALUE};
 }
 
 values_equal :: (a: Service.Token_Value, b: Service.Token_Value) -> bool {
@@ -516,11 +516,11 @@ test_token_tags :: () {
 	}
 
 	Byte :: (value: u8) -> Service.Token_Tag {
-		return .{kind = .BYTE_CHAR, byte = value};
+		return {kind = .BYTE_CHAR, byte = value};
 	}
 
 	Named :: (name: string) -> Service.Token_Tag {
-		return .{kind = .NAMED, name = name};
+		return {kind = .NAMED, name = name};
 	}
 
 	check :: (type: Parser.Token_Type, expected: Service.Token_Tag) {
@@ -564,7 +564,7 @@ test_token_values :: () {
 		}
 
 		assert(false, "\e[91mNo token spelled %.\e[0m", spelling);
-		return .{};
+		return {};
 	}
 
 	hex := find(projection, "0x10");
@@ -578,7 +578,7 @@ test_token_values :: () {
 	keyword := find(projection, "cast");
 	assert(keyword.tag.name == "KEYWORD_CAST" && keyword.value.kind == .NAME && keyword.value.bytes.(string) == "cast");
 	semicolon := find(projection, ";");
-	assert(semicolon.tag.kind == .BYTE_CHAR && semicolon.tag.byte == #char ";" && semicolon.value.kind == .NO_VALUE);
+	assert(semicolon.tag.kind == .BYTE_CHAR && semicolon.tag.byte == ";" && semicolon.value.kind == .NO_VALUE);
 
 	notes: [..]string;
 	for projection.tokens {
@@ -691,7 +691,7 @@ report_node_coverage :: () {
 		node_coverage.recoveries,
 		node_coverage.unpublished
 	);
-	node_coverage = .{};
+	node_coverage = {};
 }
 
 // Independent origin oracle: reads the fresh parse's own tokens, recovery records and synthetic tokens.
@@ -788,7 +788,7 @@ test_snapshot_and_diagnostics :: () {
 			if it.parser_observation.recovery_action == .INSERT_MISSING_TOKEN {
 				inserted += 1;
 				assert(origin.kind == .INSERTED && origin.inserted.expected_token == it.parser_observation.expected_token);
-				assert(origin.inserted.expected_token.kind == .BYTE_CHAR && origin.inserted.expected_token.byte == #char ";");
+				assert(origin.inserted.expected_token.kind == .BYTE_CHAR && origin.inserted.expected_token.byte == ";");
 				span = origin.inserted.anchor_span;
 			} else {
 				assert(it.code == .EXPECTED_EXPRESSION && origin.kind == .SOURCE);
@@ -1118,7 +1118,7 @@ get_field :: (fields: []Service.Field_Observation, names: .. string) -> Service.
 
 
 	assert(false, "\e[91mNo field %.\e[0m", names);
-	return .{};
+	return {};
 }
 
 project_source_nodes :: (source: string) -> *Service.Owned_Syntax, *Service.Node_Projection {
@@ -1157,7 +1157,7 @@ test_node_vectors :: () {
 		declaration_flags := get_field(nodes[1].fields, "flags");
 		assert(declaration_flags.flags.names.count == 1 && declaration_flags.flags.names[0] == "IS_CONSTANT");
 		operator_field := get_field(nodes[2].fields, "operator_type");
-		assert(operator_field.kind == .OPERATOR && operator_field.operator_tag.kind == .BYTE_CHAR && operator_field.operator_tag.byte == #char "+");
+		assert(operator_field.kind == .OPERATOR && operator_field.operator_tag.kind == .BYTE_CHAR && operator_field.operator_tag.byte == "+");
 		assert(get_field(nodes[2].fields, "left").node.id == 3 && get_field(nodes[2].fields, "right").node.id == 4);
 		assert(get_field(nodes[3].fields, "name").bytes.(string) == "b");
 		assert(get_field(nodes[4].fields, "value_type").enumeration.name == "NUMBER" && get_field(nodes[4].fields, "values", "_u64").unsigned == 1);
@@ -1243,7 +1243,7 @@ test_node_vectors :: () {
 		assert(get_field(find(projection, "EXPRESSION_QUERY").fields, "query_kind").enumeration.name == "TYPE_OF");
 		assert(get_field(find(projection, "EXPRESSION_QUERY", 1).fields, "query_kind").enumeration.name == "CODE_OF");
 		unary := find(projection, "UNARY_OPERATOR");
-		assert(get_field(unary.fields, "operator_type").operator_tag.byte == #char "-");
+		assert(get_field(unary.fields, "operator_type").operator_tag.byte == "-");
 		find(projection, "DIRECTIVE_THIS");
 
 		array_helper_count: s64;
@@ -1939,19 +1939,19 @@ declaration_index_invariants :: (index: *Service.Declaration_Index, snapshot: *S
 		while owners[child] >= 0 {
 			parent := owners[child];
 			if nodes[parent].kind == "COMPOUND_DECLARATION" && owner_fields[child] != "comma_separated_assignment" {
-				return .{kind = .SHARED_REGION, local_id = xx region_of_compound[parent]};
+				return {kind = .SHARED_REGION, local_id = xx region_of_compound[parent]};
 			}
 
 
 			if entry_of_node[parent] >= 0 {
-				return .{kind = .DECLARATION, local_id = xx entry_of_node[parent]};
+				return {kind = .DECLARATION, local_id = xx entry_of_node[parent]};
 			}
 
 
 			child = parent;
 		}
 
-		return .{};
+		return {};
 	}
 
 	for index.shared_regions {
@@ -2127,7 +2127,7 @@ declaration_index_invariants :: (index: *Service.Declaration_Index, snapshot: *S
 				builder: String_Builder;
 				skipping := false;
 				for spelling {
-					if it == #char "\\" {
+					if it == "\\" {
 						skipping = true;
 					} else if !(skipping && it == #char " ") && !(it_index == 0 && it == #char "`") {
 						skipping = false;
@@ -2207,7 +2207,7 @@ declaration_index_invariants :: (index: *Service.Declaration_Index, snapshot: *S
 			}
 
 
-			if export.name_argument && (export.name_argument.origin.kind != .SOURCE || source[export.name_argument.origin.span.start] != #char "\"") {
+			if export.name_argument && (export.name_argument.origin.kind != .SOURCE || source[export.name_argument.origin.span.start] != "\"") {
 				return false, tprint("entry % export name is not a string token", entry_index);
 			}
 
@@ -2570,7 +2570,7 @@ test_declaration_index_controls :: () {
 		comma := find_node(snapshot.node_projection, "COMMA_SEPARATED_ARGUMENTS");
 		first := snapshot.helpers[get_field(comma.fields, "arguments").elements[0].helper_id];
 		modifier_token := get_field(first.fields, "modifier_token").signed;
-		snapshot.tokens[modifier_token].tag = .{kind = .BYTE_CHAR, byte = #char "="};
+		snapshot.tokens[modifier_token].tag = {kind = .BYTE_CHAR, byte = "="};
 		fault, index := Service.project_declaration_index(snapshot);
 		assert(fault.failure == .CONFLICTING_EVIDENCE && !index, "\e[91mA modifier token that does not match its modifier fails conversion.\e[0m");
 		release_source_index(owned, snapshot, null);
@@ -2618,9 +2618,9 @@ test_declaration_index_controls :: () {
 		declaration := find_node(snapshot.node_projection, "DECLARATION");
 		for * declaration.fields {
 			if it.path[0].name == "flags" {
-				it.value = .{
+				it.value = {
 					kind = .ENUM,
-					enumeration = .{
+					enumeration = {
 						domain = "test",
 						name = "PROGRAM_EXPORT"
 					}
@@ -2661,7 +2661,7 @@ test_declaration_index_controls :: () {
 	{
 		owned, snapshot := project("E :: enum { A; }");
 		member := find_node(snapshot.node_projection, "IDENT");
-		snapshot.tokens[member.token_span.one_past_last].tag = .{kind = .BYTE_CHAR, byte = #char ","};
+		snapshot.tokens[member.token_span.one_past_last].tag = {kind = .BYTE_CHAR, byte = ","};
 		fault, index := Service.project_declaration_index(snapshot);
 		assert(fault.failure == .NONE && index.entries.count == 1, "\e[91mWithout `IDENT ;` evidence no member entry is guessed.\e[0m");
 		reason := index.coverage.reasons[0];
@@ -2689,7 +2689,7 @@ test_declaration_index_controls :: () {
 		owned, snapshot := project("f :: () { a :: 1; b :: 2; } g :: ;");
 		target := find_node(snapshot.node_projection, "DECLARATION", 2);
 		event := *snapshot.recoveries[0];
-		event.token_span = .{target.token_span.first, target.token_span.first};
+		event.token_span = {target.token_span.first, target.token_span.first};
 		event.cursor = target.token_span.first;
 		event.owner_node_id = node_id(find_node(snapshot.node_projection, "BLOCK", 1));
 		fault, index := Service.project_declaration_index(snapshot);
@@ -2716,7 +2716,7 @@ test_declaration_index_controls :: () {
 
 		entry := *index.entries[1];
 		saved_container := entry.container;
-		entry.container = .{};
+		entry.container = {};
 		forged(index, snapshot, "container");
 		entry.container = saved_container;
 
@@ -2820,20 +2820,20 @@ Enum_Domain :: struct {
 }
 
 ENUM_DOMAINS :: Enum_Domain.[
-	.{"Code_Comma_Separated_Argument.modifier",		type_of(Parser.Parser_Comma_Separated_Argument.modifier)},
-	.{"Parser_Asm_Statement.kind",					Parser.Parser_Asm_Statement_Kind},
-	.{"Parser_Asm_Mnemonic_Size.kind",				Parser.Parser_Asm_Mnemonic_Size_Kind},
-	.{"Parser_Asm_Operand.kind",					Parser.Parser_Asm_Operand_Kind},
-	.{"Parser_Asm_Operand_Modifier.kind",			Parser.Parser_Asm_Operand_Modifier_Kind},
-	.{"Code_Expression_Query.query_kind",			type_of(Parser.Parser_Expression_Query.query_kind)},
-	.{"Code_Type_Query.query_kind",					type_of(Parser.Parser_Type_Query.query_kind)},
-	.{"Code_Block.block_type",						type_of(Parser.Parser_Block.block_type)},
-	.{"Code_Loop_Control.control_type",				type_of(Parser.Parser_Loop_Control.control_type)},
-	.{"Code_Using.filter_type",						type_of(Parser.Parser_Using.filter_type)},
-	.{"Code_Directive_Import.import_type",			type_of(Parser.Parser_Directive_Import.import_type)},
-	.{"Code_Directive_Bake.bake_type",				type_of(Parser.Parser_Directive_Bake.bake_type)},
-	.{"Code_Directive_Scope.scope_type",			type_of(Parser.Parser_Directive_Scope.scope_type)},
-	.{"Code_Literal.value_type",					type_of(Parser.Parser_Literal.value_type)}
+	{"Code_Comma_Separated_Argument.modifier",		type_of(Parser.Parser_Comma_Separated_Argument.modifier)},
+	{"Parser_Asm_Statement.kind",					Parser.Parser_Asm_Statement_Kind},
+	{"Parser_Asm_Mnemonic_Size.kind",				Parser.Parser_Asm_Mnemonic_Size_Kind},
+	{"Parser_Asm_Operand.kind",					Parser.Parser_Asm_Operand_Kind},
+	{"Parser_Asm_Operand_Modifier.kind",			Parser.Parser_Asm_Operand_Modifier_Kind},
+	{"Code_Expression_Query.query_kind",			type_of(Parser.Parser_Expression_Query.query_kind)},
+	{"Code_Type_Query.query_kind",					type_of(Parser.Parser_Type_Query.query_kind)},
+	{"Code_Block.block_type",						type_of(Parser.Parser_Block.block_type)},
+	{"Code_Loop_Control.control_type",				type_of(Parser.Parser_Loop_Control.control_type)},
+	{"Code_Using.filter_type",						type_of(Parser.Parser_Using.filter_type)},
+	{"Code_Directive_Import.import_type",			type_of(Parser.Parser_Directive_Import.import_type)},
+	{"Code_Directive_Bake.bake_type",				type_of(Parser.Parser_Directive_Bake.bake_type)},
+	{"Code_Directive_Scope.scope_type",			type_of(Parser.Parser_Directive_Scope.scope_type)},
+	{"Code_Literal.value_type",					type_of(Parser.Parser_Literal.value_type)}
 ];
 
 HELPER_LAYOUTS :: string.[
@@ -2958,23 +2958,23 @@ report_route_coverage :: () {
 }
 
 FLAG_DOMAINS :: Enum_Domain.[
-	.{"NODE",				type_of(Parser.Parser_Node.node_flags)},
-	.{"IDENT",				type_of(Parser.Parser_Ident.flags)},
-	.{"BINARY",				type_of(Parser.Parser_Binary_Operator.flags)},
-	.{"CALL",				type_of(Parser.Parser_Procedure_Call.flags)},
-	.{"BLOCK",				type_of(Parser.Parser_Block.block_flags)},
-	.{"DECLARATION",		type_of(Parser.Parser_Declaration.flags)},
-	.{"IF",					type_of(Parser.Parser_If.if_flags)},
-	.{"FOR",				type_of(Parser.Parser_For.for_flags)},
-	.{"RETURN",				type_of(Parser.Parser_Return.return_flags)},
-	.{"PUSH_CONTEXT",		type_of(Parser.Parser_Push_Context.push_context_flags)},
-	.{"STRUCT",				type_of(Parser.Parser_Struct.textual_flags)},
-	.{"IMPORT",				type_of(Parser.Parser_Directive_Import.flags)},
-	.{"LIBRARY",			type_of(Parser.Parser_Directive_Library.library_flags)},
-	.{"RUN",				type_of(Parser.Parser_Directive_Run.flags)},
-	.{"PROCEDURE",			type_of(Parser.Parser_Procedure_Header.procedure_flags)},
-	.{"CAST",				type_of(Parser.Parser_Cast.cast_flags)},
-	.{"LITERAL",			type_of(Parser.Parser_Literal.value_flags)},
-	.{"TYPE_INSTANTIATION",	type_of(Parser.Parser_Type_Instantiation.inst_flags)},
-	.{"ARRAY_LITERAL",		type_of(Parser.Parser_Array_Literal_Info.array_literal_flags)}
+	{"NODE",				type_of(Parser.Parser_Node.node_flags)},
+	{"IDENT",				type_of(Parser.Parser_Ident.flags)},
+	{"BINARY",				type_of(Parser.Parser_Binary_Operator.flags)},
+	{"CALL",				type_of(Parser.Parser_Procedure_Call.flags)},
+	{"BLOCK",				type_of(Parser.Parser_Block.block_flags)},
+	{"DECLARATION",		type_of(Parser.Parser_Declaration.flags)},
+	{"IF",					type_of(Parser.Parser_If.if_flags)},
+	{"FOR",				type_of(Parser.Parser_For.for_flags)},
+	{"RETURN",				type_of(Parser.Parser_Return.return_flags)},
+	{"PUSH_CONTEXT",		type_of(Parser.Parser_Push_Context.push_context_flags)},
+	{"STRUCT",				type_of(Parser.Parser_Struct.textual_flags)},
+	{"IMPORT",				type_of(Parser.Parser_Directive_Import.flags)},
+	{"LIBRARY",			type_of(Parser.Parser_Directive_Library.library_flags)},
+	{"RUN",				type_of(Parser.Parser_Directive_Run.flags)},
+	{"PROCEDURE",			type_of(Parser.Parser_Procedure_Header.procedure_flags)},
+	{"CAST",				type_of(Parser.Parser_Cast.cast_flags)},
+	{"LITERAL",			type_of(Parser.Parser_Literal.value_flags)},
+	{"TYPE_INSTANTIATION",	type_of(Parser.Parser_Type_Instantiation.inst_flags)},
+	{"ARRAY_LITERAL",		type_of(Parser.Parser_Array_Literal_Info.array_literal_flags)}
 ];

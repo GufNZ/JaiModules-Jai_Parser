@@ -587,7 +587,7 @@ try_open_service :: (authority_namespace: []u8, epoch_bytes: [8]u8, ceilings: Li
 	}
 
 
-	service.* = .{};
+	service.* = {};
 	service.allocator = context.default_allocator;
 	#if TEST_HOOKS {
 		if service_test_allocator.proc {
@@ -605,7 +605,7 @@ try_open_service :: (authority_namespace: []u8, epoch_bytes: [8]u8, ceilings: Li
 
 open_session :: (service: *Service, options: Session_Options) -> (ok: bool, opened: Opened, error: Operation_Error) {
 	if options.version != INTERFACE_VERSION {
-		return false, .{}, .{code = .INVALID_VERSION};
+		return false, {}, {code = .INVALID_VERSION};
 	}
 
 
@@ -616,12 +616,12 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 				else "provider_namespace"
 			else "workspace";
 
-		return false, .{}, open_argument_error(service, .MISSING, name);
+		return false, {}, open_argument_error(service, .MISSING, name);
 	}
 
 
 	if validate_provider_descriptor(options.provider_capabilities) != .NONE {
-		return false, .{}, capability(SOURCE_PROVIDER_SCHEMA);
+		return false, {}, capability(SOURCE_PROVIDER_SCHEMA);
 	}
 
 
@@ -632,18 +632,18 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 	}
 
 	if !tuples_ok {
-		return false, .{}, capability(SYNTAX_CONTEXT_SCHEMA);
+		return false, {}, capability(SYNTAX_CONTEXT_SCHEMA);
 	}
 
 
 	limit_failure, limits, limit_name := negotiate_limits(options.requested_limits, service.ceilings, service.minima);
 	if limit_failure == .INVALID_ARGUMENT {
-		return false, .{}, open_argument_error(service, .OUT_OF_RANGE, "requested_limits");
+		return false, {}, open_argument_error(service, .OUT_OF_RANGE, "requested_limits");
 	}
 
 
 	if limit_failure == .LIMIT {
-		return false, .{}, limit(limit_name);
+		return false, {}, limit(limit_name);
 	}
 
 
@@ -657,24 +657,24 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 	);
 
 	if !token_ok {
-		return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 
 	owned_limit := limits.values[Limit_Name.OWNED_BYTES];
 	if owned_limit < size_of(Session) {
-		return false, .{}, limit(.OWNED_BYTES);
+		return false, {}, limit(.OWNED_BYTES);
 	}
 
 
 	storage_ok, storage := try_output_array(service.allocator, 1, Session);
 	if !storage_ok {
-		return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 
 	session := storage.data;
-	session.* = .{};
+	session.* = {};
 	session.heap.service = service;
 	session.heap.delegate = service.allocator;
 	session.heap.byte_limit = owned_limit;
@@ -684,7 +684,7 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 	if !identity_ok {
 		destroy(*session.heap.gate);
 		free(session,, service.allocator);
-		return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 
@@ -708,7 +708,7 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 	workspace_ok, workspace := try_output_bytes(owner_allocator(session), options.workspace);
 	if !workspace_ok {
 		destroy_session(session);
-		return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 
@@ -726,7 +726,7 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 	);
 	if !session.provider {
 		destroy_session(session);
-		return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 
@@ -735,26 +735,26 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 		error_ok, output_error := try_output_operation_error(output_allocator(), context_error);
 		#if TEST_HOOKS {
 			if !error_ok && service.allow_failed_open_output {
-				output_error = .{code = context_error.code, rule = context_error.rule};
+				output_error = {code = context_error.code, rule = context_error.rule};
 			}
 		}
 
 		free(context_error.path.data);
 		destroy_session(session);
-		return false, .{}, output_error;
+		return false, {}, output_error;
 	}
 
 
 	// The `.SESSION` slot, the first `.SHUTDOWN` slot and the shutdown operation are reserved before anything else can use them.
-	if !reserve(*session.ledger, .{.LIVE_HANDLES, 2}, .{.IN_FLIGHT_OPERATIONS, 1}) {
+	if !reserve(*session.ledger, {.LIVE_HANDLES, 2}, {.IN_FLIGHT_OPERATIONS, 1}) {
 		destroy_session(session);
-		return false, .{}, limit(ifx limits.values[Limit_Name.LIVE_HANDLES] < 2 then .LIVE_HANDLES else .IN_FLIGHT_OPERATIONS);
+		return false, {}, limit(ifx limits.values[Limit_Name.LIVE_HANDLES] < 2 then .LIVE_HANDLES else .IN_FLIGHT_OPERATIONS);
 	}
 
 
 	if !prepare_shutdown_backing(session) {
 		destroy_session(session);
-		return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 
@@ -765,7 +765,7 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 
 	if !output_ok {
 		destroy_session(session);
-		return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 
@@ -781,11 +781,11 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 	session.registry.slots[0].live = true;
 	session.registrations[0].kind = .SESSION;
 	if !start_workers(session) {
-		session.registrations[handle.slot].* = .{};
+		session.registrations[handle.slot].* = {};
 		release_handle(*session.registry, handle);
 		free_description(*description,, output_allocator());
 		destroy_session(session);
-		return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 
@@ -805,15 +805,15 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 			thread_deinit(*session.reaper);
 		}
 
-		session.registrations[handle.slot].* = .{};
+		session.registrations[handle.slot].* = {};
 		release_handle(*session.registry, handle);
 		free_description(*description,, output_allocator());
 		destroy_session(session);
-		return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 
-	return true, .{session = handle, description = description}, .{};
+	return true, {session = handle, description = description}, {};
 }
 
 describe_session :: (service: *Service, handle: Handle(.SESSION)) -> (ok: bool, description: Session_Description, error: Operation_Error) {
@@ -821,7 +821,7 @@ describe_session :: (service: *Service, handle: Handle(.SESSION)) -> (ok: bool, 
 
 	session := validate_session(call, handle);
 	if !session {
-		return false, .{}, stale(.SESSION);
+		return false, {}, stale(.SESSION);
 	}
 
 
@@ -835,7 +835,7 @@ describe_session :: (service: *Service, handle: Handle(.SESSION)) -> (ok: bool, 
 	output: Session_Description;
 	while true {
 		storage.used = 0;
-		measured := try_describe(session, .{}, *storage);
+		measured := try_describe(session, {}, *storage);
 		required := storage.used;
 		if measured && required <= storage.bytes.count {
 			storage.used = 0;
@@ -850,7 +850,7 @@ describe_session :: (service: *Service, handle: Handle(.SESSION)) -> (ok: bool, 
 			*session.gate,
 			#code {
 				free(storage.bytes.data,, owner);
-				storage.bytes = .[];
+				storage.bytes = [];
 				ok = false;
 				if measured {
 					ok, storage.bytes = try_output_array(owner, required, u8);
@@ -866,11 +866,11 @@ describe_session :: (service: *Service, handle: Handle(.SESSION)) -> (ok: bool, 
 				}
 			);
 			if !validate_session(session, handle) {
-				return false, .{}, stale(.SESSION);
+				return false, {}, stale(.SESSION);
 			}
 
 
-			return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+			return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		}
 	}
 
@@ -896,16 +896,16 @@ describe_session :: (service: *Service, handle: Handle(.SESSION)) -> (ok: bool, 
 			}
 		);
 
-		return false, .{}, stale(.SESSION);
+		return false, {}, stale(.SESSION);
 	}
 
 
 	if !ok {
-		return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 
-	return true, output, .{};
+	return true, output, {};
 }
 
 submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Source_Batch) -> (ok: bool, accepted: Accepted, error: Operation_Error) {
@@ -913,7 +913,7 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 
 	session := validate_session(call, handle);
 	if !session {
-		return false, .{}, stale(.SESSION);
+		return false, {}, stale(.SESSION);
 	}
 
 
@@ -928,11 +928,11 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 	while true {
 		ready, preparation_error := prepare_source_ticket_registration(session, handle, batch.expected_frontier);
 		if !ready {
-			return false, .{}, preparation_error;
+			return false, {}, preparation_error;
 		}
 
 		if session.identities.operation_counter.next == U64_MAX {
-			return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+			return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		}
 
 
@@ -946,17 +946,17 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 			}
 
 			if !current {
-				return false, .{}, stale(.SESSION);
+				return false, {}, stale(.SESSION);
 			}
 
 
 			if session.lifecycle != .OPEN {
-				return false, .{}, .{code = .SERVICE_CLOSED};
+				return false, {}, {code = .SERVICE_CLOSED};
 			}
 
 
 			if !bytes_equal(batch.expected_frontier, session.provider.accepted_frontier) {
-				return false, .{}, .{code = .BASE_MISMATCH, scope = .FRONTIER};
+				return false, {}, {code = .BASE_MISMATCH, scope = .FRONTIER};
 			}
 
 
@@ -968,7 +968,7 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 				}
 
 
-				return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+				return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 			}
 
 
@@ -982,29 +982,29 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 				finish_source_update_backing(session, *backing);
 				#if TEST_HOOKS {
 					if session.faults.prefer_stale_source_frontier && !bytes_equal(batch.expected_frontier, session.provider.accepted_frontier) {
-						return false, .{}, .{code = .BASE_MISMATCH, scope = .FRONTIER};
+						return false, {}, {code = .BASE_MISMATCH, scope = .FRONTIER};
 					}
 
 
 					if session.faults.prefer_failed_source_preparation {
-						return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+						return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 					}
 				}
 			}
 
 
 			if !validate_session(session, handle) {
-				return false, .{}, stale(.SESSION);
+				return false, {}, stale(.SESSION);
 			}
 
 
 			if session.lifecycle != .OPEN {
-				return false, .{}, .{code = .SERVICE_CLOSED};
+				return false, {}, {code = .SERVICE_CLOSED};
 			}
 
 
 			if !bytes_equal(batch.expected_frontier, session.provider.accepted_frontier) {
-				return false, .{}, .{code = .BASE_MISMATCH, scope = .FRONTIER};
+				return false, {}, {code = .BASE_MISMATCH, scope = .FRONTIER};
 			}
 
 
@@ -1016,7 +1016,7 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 				}
 
 
-				return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+				return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 			}
 
 
@@ -1034,17 +1034,17 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 			}
 
 			if !current {
-				return false, .{}, stale(.SESSION);
+				return false, {}, stale(.SESSION);
 			}
 
 
 			if session.lifecycle != .OPEN {
-				return false, .{}, .{code = .SERVICE_CLOSED};
+				return false, {}, {code = .SERVICE_CLOSED};
 			}
 
 
 			if !bytes_equal(batch.expected_frontier, session.provider.accepted_frontier) {
-				return false, .{}, .{code = .BASE_MISMATCH, scope = .FRONTIER};
+				return false, {}, {code = .BASE_MISMATCH, scope = .FRONTIER};
 			}
 
 
@@ -1056,7 +1056,7 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 				}
 
 
-				return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+				return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 			}
 
 
@@ -1068,12 +1068,12 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 			prepared := prepare_source_provider_arrays(session, *provider_backing);
 			#if TEST_HOOKS {
 				if !prepared && session.faults.prefer_stale_source_frontier && !bytes_equal(batch.expected_frontier, session.provider.accepted_frontier) {
-					return false, .{}, .{code = .BASE_MISMATCH, scope = .FRONTIER};
+					return false, {}, {code = .BASE_MISMATCH, scope = .FRONTIER};
 				}
 
 
 				if !prepared && session.faults.prefer_failed_source_preparation {
-					return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+					return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 				}
 			}
 
@@ -1086,17 +1086,17 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 			}
 
 			if !current {
-				return false, .{}, stale(.SESSION);
+				return false, {}, stale(.SESSION);
 			}
 
 
 			if session.lifecycle != .OPEN {
-				return false, .{}, .{code = .SERVICE_CLOSED};
+				return false, {}, {code = .SERVICE_CLOSED};
 			}
 
 
 			if !bytes_equal(batch.expected_frontier, session.provider.accepted_frontier) {
-				return false, .{}, .{code = .BASE_MISMATCH, scope = .FRONTIER};
+				return false, {}, {code = .BASE_MISMATCH, scope = .FRONTIER};
 			}
 
 
@@ -1108,7 +1108,7 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 				}
 
 
-				return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+				return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 			}
 
 
@@ -1126,17 +1126,17 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 			}
 
 			if !current {
-				return false, .{}, stale(.SESSION);
+				return false, {}, stale(.SESSION);
 			}
 
 
 			if session.lifecycle != .OPEN {
-				return false, .{}, .{code = .SERVICE_CLOSED};
+				return false, {}, {code = .SERVICE_CLOSED};
 			}
 
 
 			if !bytes_equal(batch.expected_frontier, session.provider.accepted_frontier) {
-				return false, .{}, .{code = .BASE_MISMATCH, scope = .FRONTIER};
+				return false, {}, {code = .BASE_MISMATCH, scope = .FRONTIER};
 			}
 
 
@@ -1148,7 +1148,7 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 				}
 
 
-				return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+				return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 			}
 
 
@@ -1160,12 +1160,12 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 			prepared := prepare_source_provider_revisions(session, *provider_backing);
 			#if TEST_HOOKS {
 				if !prepared && session.faults.prefer_stale_source_frontier && !bytes_equal(batch.expected_frontier, session.provider.accepted_frontier) {
-					return false, .{}, .{code = .BASE_MISMATCH, scope = .FRONTIER};
+					return false, {}, {code = .BASE_MISMATCH, scope = .FRONTIER};
 				}
 
 
 				if !prepared && session.faults.prefer_failed_source_preparation {
-					return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+					return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 				}
 			}
 
@@ -1178,17 +1178,17 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 			}
 
 			if !current {
-				return false, .{}, stale(.SESSION);
+				return false, {}, stale(.SESSION);
 			}
 
 
 			if session.lifecycle != .OPEN {
-				return false, .{}, .{code = .SERVICE_CLOSED};
+				return false, {}, {code = .SERVICE_CLOSED};
 			}
 
 
 			if !bytes_equal(batch.expected_frontier, session.provider.accepted_frontier) {
-				return false, .{}, .{code = .BASE_MISMATCH, scope = .FRONTIER};
+				return false, {}, {code = .BASE_MISMATCH, scope = .FRONTIER};
 			}
 
 
@@ -1200,7 +1200,7 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 				}
 
 
-				return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+				return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 			}
 
 
@@ -1215,7 +1215,7 @@ submit_source_batch :: (service: *Service, handle: Handle(.SESSION), batch: Sour
 	}
 
 
-	return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+	return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 }
 
 prepare_source_ticket_registration :: (session: *Session, handle: Handle(.SESSION), frontier: []u8) -> (ok: bool, error: Operation_Error) {
@@ -1226,7 +1226,7 @@ prepare_source_ticket_registration :: (session: *Session, handle: Handle(.SESSIO
 
 
 		if session.lifecycle != .OPEN {
-			return false, .{code = .SERVICE_CLOSED};
+			return false, {code = .SERVICE_CLOSED};
 		}
 
 
@@ -1240,12 +1240,12 @@ prepare_source_ticket_registration :: (session: *Session, handle: Handle(.SESSIO
 		prepared := prepare_registration_backing(session);
 		#if TEST_HOOKS {
 			if !prepared && session.faults.prefer_stale_source_frontier && !bytes_equal(frontier, session.provider.accepted_frontier) {
-				return false, .{code = .BASE_MISMATCH, scope = .FRONTIER};
+				return false, {code = .BASE_MISMATCH, scope = .FRONTIER};
 			}
 
 
 			if !prepared && session.faults.prefer_failed_source_preparation {
-				return false, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+				return false, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 			}
 		}
 
@@ -1263,12 +1263,12 @@ prepare_source_ticket_registration :: (session: *Session, handle: Handle(.SESSIO
 
 
 		if session.lifecycle != .OPEN {
-			return false, .{code = .SERVICE_CLOSED};
+			return false, {code = .SERVICE_CLOSED};
 		}
 
 
 		if !bytes_equal(frontier, session.provider.accepted_frontier) {
-			return false, .{code = .BASE_MISMATCH, scope = .FRONTIER};
+			return false, {code = .BASE_MISMATCH, scope = .FRONTIER};
 		}
 
 
@@ -1280,7 +1280,7 @@ prepare_source_ticket_registration :: (session: *Session, handle: Handle(.SESSIO
 			}
 
 
-			return false, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+			return false, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		}
 	}
 
@@ -1291,12 +1291,12 @@ prepare_source_ticket_registration :: (session: *Session, handle: Handle(.SESSIO
 
 
 	if session.lifecycle != .OPEN {
-		return false, .{code = .SERVICE_CLOSED};
+		return false, {code = .SERVICE_CLOSED};
 	}
 
 
 	if !bytes_equal(frontier, session.provider.accepted_frontier) {
-		return false, .{code = .BASE_MISMATCH, scope = .FRONTIER};
+		return false, {code = .BASE_MISMATCH, scope = .FRONTIER};
 	}
 
 	for Limit_Name.[.LIVE_HANDLES, .IN_FLIGHT_OPERATIONS, .CONCURRENT_ACQUISITIONS] {
@@ -1306,7 +1306,7 @@ prepare_source_ticket_registration :: (session: *Session, handle: Handle(.SESSIO
 	}
 
 
-	return true, .{};
+	return true, {};
 }
 
 submit_source_batch_attempt :: (
@@ -1317,13 +1317,13 @@ submit_source_batch_attempt :: (
 	provider_backing: *Source_Provider_Backing
 ) -> (ok: bool, accepted: Accepted, error: Operation_Error, retry: bool) {
 	if session.lifecycle != .OPEN {
-		return false, .{}, .{code = .SERVICE_CLOSED}, false;
+		return false, {}, {code = .SERVICE_CLOSED}, false;
 	}
 
 
 	taken, missing := take(session, .LIVE_HANDLES, .IN_FLIGHT_OPERATIONS, .CONCURRENT_ACQUISITIONS);
 	if !taken {
-		return false, .{}, limit(missing), false;
+		return false, {}, limit(missing), false;
 	}
 
 
@@ -1333,7 +1333,7 @@ submit_source_batch_attempt :: (
 	transfer: [..]*Pool;
 	transfer.allocator = owner_allocator(session);
 	stage_provider_copy(session.provider, provider_backing);
-	provider_backing.* = .{};
+	provider_backing.* = {};
 	session.active_admissions += 1;
 	ok: bool;
 	frontier: []u8;
@@ -1372,7 +1372,7 @@ submit_source_batch_attempt :: (
 
 			pool_allocator := owner_allocator(session);
 			#if TEST_HOOKS {
-				pool_allocator = .{proc = source_batch_pool_allocate, data = session};
+				pool_allocator = {proc = source_batch_pool_allocate, data = session};
 			}
 
 			storage := try_source_batch_pool(pool_allocator);
@@ -1385,74 +1385,74 @@ submit_source_batch_attempt :: (
 			if storage {
 				storage_allocator := owner_allocator(session);
 				#if TEST_HOOKS {
-					storage_allocator = .{proc = source_batch_storage_allocate, data = session};
+					storage_allocator = {proc = source_batch_storage_allocate, data = session};
 				}
 
 				state_allocator := owner_allocator(session);
 				#if TEST_HOOKS {
-					state_allocator = .{proc = source_batch_state_allocate, data = session};
+					state_allocator = {proc = source_batch_state_allocate, data = session};
 				}
 
 				revision_allocator := owner_allocator(session);
 				#if TEST_HOOKS {
-					revision_allocator = .{proc = source_batch_revisions_allocate, data = session};
+					revision_allocator = {proc = source_batch_revisions_allocate, data = session};
 				}
 
 				source_allocator := owner_allocator(session);
 				#if TEST_HOOKS {
-					source_allocator = .{proc = source_batch_source_allocate, data = session};
+					source_allocator = {proc = source_batch_source_allocate, data = session};
 				}
 
 				source_bytes_allocator := owner_allocator(session);
 				#if TEST_HOOKS {
-					source_bytes_allocator = .{proc = source_batch_source_bytes_allocate, data = session};
+					source_bytes_allocator = {proc = source_batch_source_bytes_allocate, data = session};
 				}
 
 				source_identity_allocator := owner_allocator(session);
 				#if TEST_HOOKS {
-					source_identity_allocator = .{proc = source_batch_source_identity_allocate, data = session};
+					source_identity_allocator = {proc = source_batch_source_identity_allocate, data = session};
 				}
 
 				edit_allocator := owner_allocator(session);
 				#if TEST_HOOKS {
-					edit_allocator = .{proc = source_batch_edit_allocate, data = session};
+					edit_allocator = {proc = source_batch_edit_allocate, data = session};
 				}
 
 				state_list_allocator := owner_allocator(session);
 				#if TEST_HOOKS {
-					state_list_allocator = .{proc = source_batch_state_list_allocate, data = session};
+					state_list_allocator = {proc = source_batch_state_list_allocate, data = session};
 				}
 
 				reference_list_allocator := owner_allocator(session);
 				#if TEST_HOOKS {
-					reference_list_allocator = .{proc = source_batch_reference_list_allocate, data = session};
+					reference_list_allocator = {proc = source_batch_reference_list_allocate, data = session};
 				}
 
 				context_list_allocator := owner_allocator(session);
 				#if TEST_HOOKS {
-					context_list_allocator = .{proc = source_batch_context_list_allocate, data = session};
+					context_list_allocator = {proc = source_batch_context_list_allocate, data = session};
 				}
 
 				path_allocator := owner_allocator(session);
 				#if TEST_HOOKS {
-					path_allocator = .{proc = source_batch_path_allocate, data = session};
+					path_allocator = {proc = source_batch_path_allocate, data = session};
 				}
 
 				commit_allocator := owner_allocator(session);
 				#if TEST_HOOKS {
-					commit_allocator = .{proc = source_batch_commit_allocate, data = session};
+					commit_allocator = {proc = source_batch_commit_allocate, data = session};
 				}
 
 				frontier_allocator := owner_allocator(session);
 				#if TEST_HOOKS {
-					frontier_allocator = .{proc = source_batch_frontier_allocate, data = session};
+					frontier_allocator = {proc = source_batch_frontier_allocate, data = session};
 				}
 
 				metadata_data: Source_Batch_Metadata_Allocation;
 				metadata_allocator: Allocator;
 				#if TEST_HOOKS {
-					metadata_data = .{session = session, storage = storage};
-					metadata_allocator = .{proc = source_batch_metadata_allocate, data = *metadata_data};
+					metadata_data = {session = session, storage = storage};
+					metadata_allocator = {proc = source_batch_metadata_allocate, data = *metadata_data};
 				}
 
 				ok, frontier, error = apply_source_batch_with_storage(
@@ -1488,11 +1488,11 @@ submit_source_batch_attempt :: (
 					}
 
 					if !ok {
-						error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+						error = {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 					}
 				}
 			} else {
-				error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+				error = {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 			}
 
 			if ok {
@@ -1504,31 +1504,31 @@ submit_source_batch_attempt :: (
 				sort_canonical(documents);
 				capture_allocator := owner_allocator(session);
 				#if TEST_HOOKS {
-					capture_allocator = .{proc = source_candidate_capture_allocate, data = session};
+					capture_allocator = {proc = source_candidate_capture_allocate, data = session};
 				}
 
 				ok, candidate_capture = try_source_candidate_capture(staged, session.identities.session, frontier, documents, capture_allocator);
 				if !ok {
-					error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+					error = {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 				}
 			}
 
 			if ok {
 				world_allocator := owner_allocator(session);
 				#if TEST_HOOKS {
-					world_allocator = .{proc = source_candidate_world_allocate, data = session};
+					world_allocator = {proc = source_candidate_world_allocate, data = session};
 				}
 
 				ok, candidate_world = try_source_candidate_world_backing(session.identities.session, world_capacity, world_allocator);
 				if !ok {
-					error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+					error = {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 				}
 			}
 
 			if ok && candidate_capture.capturable {
 				task_allocator := owner_allocator(session);
 				#if TEST_HOOKS {
-					task_allocator = .{proc = source_candidate_task_allocate, data = session};
+					task_allocator = {proc = source_candidate_task_allocate, data = session};
 				}
 
 				ok, candidate_task = try_source_candidate_task_backing(
@@ -1540,7 +1540,7 @@ submit_source_batch_attempt :: (
 				);
 
 				if !ok {
-					error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+					error = {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 				}
 			}
 
@@ -1552,7 +1552,7 @@ submit_source_batch_attempt :: (
 					}
 				);
 				if !ok {
-					error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+					error = {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 				}
 			}
 
@@ -1563,7 +1563,7 @@ submit_source_batch_attempt :: (
 				error_ok, copied_error := try_output_operation_error(allocator, staged_error);
 				#if TEST_HOOKS {
 					if !error_ok && session.faults.allow_failed_argument_error {
-						copied_error = .{code = staged_error.code, rule = staged_error.rule, scope = staged_error.scope};
+						copied_error = {code = staged_error.code, rule = staged_error.rule, scope = staged_error.scope};
 					}
 				}
 
@@ -1596,7 +1596,7 @@ submit_source_batch_attempt :: (
 
 	if !current {
 		give(session, .LIVE_HANDLES, .IN_FLIGHT_OPERATIONS);
-		return false, .{}, stale(.SESSION), false;
+		return false, {}, stale(.SESSION), false;
 	}
 
 
@@ -1605,13 +1605,13 @@ submit_source_batch_attempt :: (
 		#if TEST_HOOKS {
 			if session.faults.prefer_failed_source_batch_storage && !ok {
 				output_error := error;
-				error = .{};
-				return false, .{}, output_error, false;
+				error = {};
+				return false, {}, output_error, false;
 			}
 		}
 
 
-		return false, .{}, .{code = .SERVICE_CLOSED}, false;
+		return false, {}, {code = .SERVICE_CLOSED}, false;
 	}
 
 
@@ -1622,7 +1622,7 @@ submit_source_batch_attempt :: (
 
 	if !frontier_current {
 		give(session, .LIVE_HANDLES, .IN_FLIGHT_OPERATIONS);
-		return false, .{}, .{code = .BASE_MISMATCH, scope = .FRONTIER}, false;
+		return false, {}, {code = .BASE_MISMATCH, scope = .FRONTIER}, false;
 	}
 
 
@@ -1630,14 +1630,14 @@ submit_source_batch_attempt :: (
 		give(session, .LIVE_HANDLES, .IN_FLIGHT_OPERATIONS);
 		#if TEST_HOOKS {
 			if session.faults.retry_failed_source_batch_storage && error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED {
-				return false, .{}, .{}, true;
+				return false, {}, {}, true;
 			}
 		}
 
 
 		output_error := error;
-		error = .{};
-		return false, .{}, output_error, false;
+		error = {};
+		return false, {}, output_error, false;
 	}
 
 
@@ -1647,44 +1647,44 @@ submit_source_batch_attempt :: (
 
 	if !output_ok {
 		give(session, .LIVE_HANDLES, .IN_FLIGHT_OPERATIONS);
-		return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}}, false;
+		return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}}, false;
 	}
 
 	if !registration_backing_ready(session) || !source_operation_backing_ready(session) {
 		give(session, .LIVE_HANDLES, .IN_FLIGHT_OPERATIONS);
-		return false, .{}, .{}, true;
+		return false, {}, {}, true;
 	}
 
 
 	if !source_candidate_join_backing_ready(session, candidate_capture.key, *candidate_join) {
 		give(session, .LIVE_HANDLES, .IN_FLIGHT_OPERATIONS);
-		return false, .{}, .{}, true;
+		return false, {}, {}, true;
 	}
 
 
 	if !find_candidate_world(session, candidate_capture.key) {
 		if !source_candidate_world_backing_ready(session, *candidate_world) {
 			give(session, .LIVE_HANDLES, .IN_FLIGHT_OPERATIONS);
-			return false, .{}, .{}, true;
+			return false, {}, {}, true;
 		}
 
 
 		if candidate_capture.capturable && !source_candidate_task_backing_ready(session, *candidate_task) {
 			give(session, .LIVE_HANDLES, .IN_FLIGHT_OPERATIONS);
-			return false, .{}, .{}, true;
+			return false, {}, {}, true;
 		}
 
 
 		if session.identities.world_counter.next == U64_MAX {
 			give(session, .LIVE_HANDLES, .IN_FLIGHT_OPERATIONS);
-			return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}}, false;
+			return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}}, false;
 		}
 	}
 
 
 	if session.identities.operation_counter.next == U64_MAX {
 		give(session, .LIVE_HANDLES, .IN_FLIGHT_OPERATIONS);
-		return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}}, false;
+		return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}}, false;
 	}
 
 
@@ -1695,26 +1695,26 @@ submit_source_batch_attempt :: (
 	}
 
 	operation := backing.operation;
-	operation.* = .{
+	operation.* = {
 		identity = xx backing.identity,
 		kind = .UPDATE,
 		registrations = 1,
-		update_data = .{
+		update_data = {
 			frontier = frontier,
 			documents = backing.documents,
 		},
 	};
 
-	ticket := register(session, .TICKET, .{operation = operation});
+	ticket := register(session, .TICKET, {operation = operation});
 	commit_provider_copy(session.provider, staged, *transfer);
 	append_reserved_candidate_entry(*session.operations, operation);
-	backing.* = .{};
+	backing.* = {};
 	supersede_obsolete(session);
 	start_candidate(session, operation, *candidate_capture, *candidate_world, *candidate_task, *candidate_join);
 	accepted := Accepted.{ticket = ticket, frontier = output};
-	frontier = .[];
-	output = .[];
-	return true, accepted, .{}, false;
+	frontier = [];
+	output = [];
+	return true, accepted, {}, false;
 }
 
 request_analysis :: (service: *Service, handle: Handle(.SESSION), request: Analysis_Request) -> (ok: bool, accepted: Accepted, error: Operation_Error) {
@@ -1722,47 +1722,47 @@ request_analysis :: (service: *Service, handle: Handle(.SESSION), request: Analy
 	call := use_call(service, handle);
 	session := validate_session(call, handle);
 	if !session {
-		return false, .{}, stale(.SESSION);
+		return false, {}, stale(.SESSION);
 	}
 
 
 	use_owner_memory(session);
 
 	if request.version != INTERFACE_VERSION {
-		return false, .{}, .{code = .INVALID_VERSION};
+		return false, {}, {code = .INVALID_VERSION};
 	}
 
 
 	if session.lifecycle != .OPEN {
-		return false, .{}, .{code = .SERVICE_CLOSED};
+		return false, {}, {code = .SERVICE_CLOSED};
 	}
 
 
 	if !bytes_equal(request.expected_frontier, session.provider.accepted_frontier) {
-		return false, .{}, .{code = .BASE_MISMATCH, scope = .FRONTIER};
+		return false, {}, {code = .BASE_MISMATCH, scope = .FRONTIER};
 	}
 
 
 	if !request.documents.count {
-		return false, .{}, export_argument_error(session, handle, .MISSING, "documents");
+		return false, {}, export_argument_error(session, handle, .MISSING, "documents");
 	}
 
 
 	if !within_limit(session.ledger.limits, .CAPTURE_DOCUMENTS, request.documents.count) {
-		return false, .{}, limit(.CAPTURE_DOCUMENTS);
+		return false, {}, limit(.CAPTURE_DOCUMENTS);
 	}
 
 
 	for request.documents {
 		state := find_document(session.provider, it);
 		if !state {
-			return false, .{}, export_argument_error(session, handle, .INCONSISTENT_BINDING, "documents", it_index);
+			return false, {}, export_argument_error(session, handle, .INCONSISTENT_BINDING, "documents", it_index);
 		}
 
 
 		for 0..it_index - 1 {
 			if bytes_equal(request.documents[it], state.document) {
-				return false, .{}, export_argument_error(session, handle, .DUPLICATE, "documents", it_index);
+				return false, {}, export_argument_error(session, handle, .DUPLICATE, "documents", it_index);
 			}
 		}
 
@@ -1781,7 +1781,7 @@ request_analysis :: (service: *Service, handle: Handle(.SESSION), request: Analy
 
 	preparation_ok := prepare_source_update_backing(session, request.documents.count, *backing);
 	documents = backing.documents;
-	backing.documents = .[];
+	backing.documents = [];
 	if preparation_ok {
 		preparation_ok = prepare_analysis_document_backing(session, request, documents, *frontier);
 	}
@@ -1805,12 +1805,12 @@ request_analysis :: (service: *Service, handle: Handle(.SESSION), request: Analy
 
 	while true {
 		if !validate_session(session, handle) {
-			return false, .{}, stale(.SESSION);
+			return false, {}, stale(.SESSION);
 		}
 
 
 		if session.lifecycle != .OPEN {
-			return false, .{}, .{code = .SERVICE_CLOSED};
+			return false, {}, {code = .SERVICE_CLOSED};
 		}
 
 
@@ -1820,7 +1820,7 @@ request_analysis :: (service: *Service, handle: Handle(.SESSION), request: Analy
 		}
 
 		if !frontier_matches {
-			return false, .{}, .{code = .BASE_MISMATCH, scope = .FRONTIER};
+			return false, {}, {code = .BASE_MISMATCH, scope = .FRONTIER};
 		}
 
 
@@ -1829,7 +1829,7 @@ request_analysis :: (service: *Service, handle: Handle(.SESSION), request: Analy
 		}
 
 		if !preparation_ok || !output_ok || !registration_ok || !operation_ok || !candidate_ok {
-			return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+			return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		}
 
 
@@ -1855,13 +1855,13 @@ request_analysis :: (service: *Service, handle: Handle(.SESSION), request: Analy
 
 		for Limit_Name.[.LIVE_HANDLES, .IN_FLIGHT_OPERATIONS] {
 			if session.ledger.live[it] >= session.ledger.limits.values[it] - session.ledger.reserved[it] {
-				return false, .{}, limit(it);
+				return false, {}, limit(it);
 			}
 		}
 
 
 		if session.identities.operation_counter.next == U64_MAX {
-			return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+			return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		}
 
 
@@ -1882,13 +1882,13 @@ request_analysis :: (service: *Service, handle: Handle(.SESSION), request: Analy
 		if !candidate_snapshot.states.count {
 			sized, metadata_count := analysis_candidate_metadata_count(session.provider, documents);
 			if !sized {
-				return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+				return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 			}
 
 
 			candidate_allocator := owner_allocator(session);
 			#if TEST_HOOKS {
-				candidate_allocator = .{proc = source_candidate_capture_allocate, data = session};
+				candidate_allocator = {proc = source_candidate_capture_allocate, data = session};
 			}
 
 			unlock(
@@ -1907,7 +1907,7 @@ request_analysis :: (service: *Service, handle: Handle(.SESSION), request: Analy
 			capture_prepared = true;
 			candidate_allocator := owner_allocator(session);
 			#if TEST_HOOKS {
-				candidate_allocator = .{proc = source_candidate_capture_allocate, data = session};
+				candidate_allocator = {proc = source_candidate_capture_allocate, data = session};
 			}
 
 			unlock(
@@ -1930,7 +1930,7 @@ request_analysis :: (service: *Service, handle: Handle(.SESSION), request: Analy
 		// Recheck after each unlocked preparation step:
 		if !find_candidate_world(session, candidate_capture.key) {
 			if session.identities.world_counter.next == U64_MAX {
-				return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+				return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 			}
 
 
@@ -1944,7 +1944,7 @@ request_analysis :: (service: *Service, handle: Handle(.SESSION), request: Analy
 
 				world_allocator := owner_allocator(session);
 				#if TEST_HOOKS {
-					world_allocator = .{proc = source_candidate_world_allocate, data = session};
+					world_allocator = {proc = source_candidate_world_allocate, data = session};
 				}
 
 				unlock(
@@ -1970,7 +1970,7 @@ request_analysis :: (service: *Service, handle: Handle(.SESSION), request: Analy
 						else -1;
 				task_allocator := owner_allocator(session);
 				#if TEST_HOOKS {
-					task_allocator = .{proc = source_candidate_task_allocate, data = session};
+					task_allocator = {proc = source_candidate_task_allocate, data = session};
 				}
 
 				unlock(
@@ -2006,7 +2006,7 @@ request_analysis :: (service: *Service, handle: Handle(.SESSION), request: Analy
 
 	taken, missing := take(session, .LIVE_HANDLES, .IN_FLIGHT_OPERATIONS);
 	if !taken {
-		return false, .{}, limit(missing);
+		return false, {}, limit(missing);
 	}
 
 
@@ -2017,28 +2017,28 @@ request_analysis :: (service: *Service, handle: Handle(.SESSION), request: Analy
 	}
 
 	operation := backing.operation;
-	operation.* = .{
+	operation.* = {
 		identity = xx backing.identity,
 		kind = .UPDATE,
-		update_data = .{
+		update_data = {
 			frontier = frontier,
 			documents = documents,
 		},
 	};
 	append_reserved_candidate_entry(*session.operations, operation);
-	backing = .{};
+	backing = {};
 
 	// Commit: bind the prepared capture to live source backing before starting or joining work.
 	// Only then expose the accepted operation through its ticket registration:
 	bind_analysis_candidate_capture(session.provider, documents, *candidate_capture);
 	start_candidate(session, operation, *candidate_capture, *candidate_world, *candidate_task, *candidate_join);
-	ticket := register(session, .TICKET, .{operation = operation});
+	ticket := register(session, .TICKET, {operation = operation});
 	operation.registrations += 1;
 	accepted := Accepted.{ticket = ticket, frontier = output};
-	frontier = .[];
-	documents = .[];
-	output = .[];
-	return true, accepted, .{};
+	frontier = [];
+	documents = [];
+	output = [];
+	return true, accepted, {};
 }
 
 observe_ticket :: (service: *Service, handle: Handle(.TICKET)) -> (ok: bool, observation: Ticket_Observation, error: Operation_Error) {
@@ -2046,7 +2046,7 @@ observe_ticket :: (service: *Service, handle: Handle(.TICKET)) -> (ok: bool, obs
 
 	session, registration := lookup_pinned(call, handle);
 	if !session {
-		return false, .{}, stale(.TICKET);
+		return false, {}, stale(.TICKET);
 	}
 
 
@@ -2056,16 +2056,16 @@ observe_ticket :: (service: *Service, handle: Handle(.TICKET)) -> (ok: bool, obs
 	if operation.terminal {
 		ok, output, error := export_observation(session, handle, update_observation(operation));
 		if !ok {
-			return false, .{}, error;
+			return false, {}, error;
 		}
 
 
-		return true, .{terminal = true, observation = output}, .{};
+		return true, {terminal = true, observation = output}, {};
 	}
 
 
 	if session.lifecycle != .OPEN {
-		return false, .{}, .{code = .SERVICE_CLOSED};
+		return false, {}, {code = .SERVICE_CLOSED};
 	}
 
 
@@ -2075,15 +2075,15 @@ observe_ticket :: (service: *Service, handle: Handle(.TICKET)) -> (ok: bool, obs
 			_, current := lookup_pinned(session, handle);
 			ok, output, terminal_error := export_observation(session, handle, update_observation(current.operation));
 			if !ok {
-				return false, .{}, terminal_error;
+				return false, {}, terminal_error;
 			}
 
 
-			return true, .{terminal = true, observation = output}, .{};
+			return true, {terminal = true, observation = output}, {};
 		}
 
 
-		return false, .{}, error;
+		return false, {}, error;
 	}
 
 
@@ -2091,7 +2091,7 @@ observe_ticket :: (service: *Service, handle: Handle(.TICKET)) -> (ok: bool, obs
 		pause_locked(session, .WAITER_ATTACHED);
 	}
 
-	return true, .{waiter = waiter}, .{};
+	return true, {waiter = waiter}, {};
 }
 
 acquire_world :: (service: *Service, selector: World_Selector) -> (ok: bool, acquisition: World_Acquisition, error: Operation_Error) {
@@ -2110,7 +2110,7 @@ acquire_world :: (service: *Service, selector: World_Selector) -> (ok: bool, acq
 	if !call {
 		return
 			false,
-			.{},
+			{},
 			stale(
 				ifx selector.kind == .HEAD
 					then .SESSION
@@ -2126,12 +2126,12 @@ acquire_world :: (service: *Service, selector: World_Selector) -> (ok: bool, acq
 	if selector.kind == .HEAD {
 		session := validate_session(call, selector.head.session);
 		if !session {
-			return false, .{}, stale(.SESSION);
+			return false, {}, stale(.SESSION);
 		}
 
 
 		if !bytes_equal(selector.head.workspace, session.workspace) {
-			return false, .{}, export_argument_error(session, selector.head.session, .INCONSISTENT_BINDING, "workspace");
+			return false, {}, export_argument_error(session, selector.head.session, .INCONSISTENT_BINDING, "workspace");
 		}
 
 
@@ -2153,15 +2153,15 @@ acquire_world :: (service: *Service, selector: World_Selector) -> (ok: bool, acq
 		if head {
 			ok, frontier, error := export_bytes(session, selector.head.session, head.frontier, head);
 			if !ok {
-				return false, .{}, error;
+				return false, {}, error;
 			}
 
 
-			return true, .{kind = .UNAVAILABLE, unavailable = .FRONTIER_MISMATCH, published_frontier = frontier}, .{};
+			return true, {kind = .UNAVAILABLE, unavailable = .FRONTIER_MISMATCH, published_frontier = frontier}, {};
 		}
 
 
-		return true, .{kind = .UNAVAILABLE, unavailable = .NO_HEAD}, .{};
+		return true, {kind = .UNAVAILABLE, unavailable = .NO_HEAD}, {};
 	}
 
 
@@ -2171,7 +2171,7 @@ acquire_world :: (service: *Service, selector: World_Selector) -> (ok: bool, acq
 	if selector.update.use_waiter {
 		session, registration = lookup_pinned(call, selector.update.waiter);
 		if !session || registration.operation.kind != .UPDATE {
-			return false, .{}, stale(.WAITER);
+			return false, {}, stale(.WAITER);
 		}
 
 
@@ -2179,7 +2179,7 @@ acquire_world :: (service: *Service, selector: World_Selector) -> (ok: bool, acq
 	} else {
 		session, registration = lookup_pinned(call, selector.update.ticket);
 		if !session {
-			return false, .{}, stale(.TICKET);
+			return false, {}, stale(.TICKET);
 		}
 
 
@@ -2214,7 +2214,7 @@ acquire_world :: (service: *Service, selector: World_Selector) -> (ok: bool, acq
 
 query :: (service: *Service, request: Query_Request) -> (ok: bool, started: Query_Start, error: Operation_Error) {
 	if request.version != INTERFACE_VERSION {
-		return false, .{}, .{code = .INVALID_VERSION};
+		return false, {}, {code = .INVALID_VERSION};
 	}
 
 
@@ -2222,14 +2222,14 @@ query :: (service: *Service, request: Query_Request) -> (ok: bool, started: Quer
 
 	session, registration := lookup_pinned(call, request.world);
 	if !session {
-		return false, .{}, stale(.WORLD);
+		return false, {}, stale(.WORLD);
 	}
 
 
 	use_owner_memory(session);
 
 	if session.lifecycle != .OPEN {
-		return false, .{}, .{code = .SERVICE_CLOSED};
+		return false, {}, {code = .SERVICE_CLOSED};
 	}
 
 
@@ -2290,12 +2290,12 @@ query :: (service: *Service, request: Query_Request) -> (ok: bool, started: Quer
 	backing_ok := true;
 	while pending {
 		if !lookup_pinned(session, request.world) {
-			return false, .{}, stale(.WORLD);
+			return false, {}, stale(.WORLD);
 		}
 
 
 		if session.lifecycle != .OPEN {
-			return false, .{}, .{code = .SERVICE_CLOSED};
+			return false, {}, {code = .SERVICE_CLOSED};
 		}
 
 
@@ -2305,13 +2305,13 @@ query :: (service: *Service, request: Query_Request) -> (ok: bool, started: Quer
 
 
 		if !backing_ok || session.identities.operation_counter.next == U64_MAX {
-			return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+			return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		}
 
 
 		for Limit_Name.[.IN_FLIGHT_OPERATIONS, .LIVE_HANDLES, .PENDING_REGISTRATIONS, .COMPLETION_RECORDS] {
 			if session.ledger.live[it] >= session.ledger.limits.values[it] - session.ledger.reserved[it] {
-				return false, .{}, limit(it);
+				return false, {}, limit(it);
 			}
 		}
 
@@ -2347,31 +2347,31 @@ query :: (service: *Service, request: Query_Request) -> (ok: bool, started: Quer
 	identity: Operation_ID;
 	if !pending || !bytes_equal(world.frontier, session.provider.accepted_frontier) {
 		if session.identities.operation_counter.next == U64_MAX {
-			return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+			return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		}
 
 
 		if !backing.identity.data {
 			prepared := prepare_query_operation_identity(session, *backing);
 			if !lookup_pinned(session, request.world) {
-				return false, .{}, stale(.WORLD);
+				return false, {}, stale(.WORLD);
 			}
 
 
 			if session.lifecycle != .OPEN {
-				return false, .{}, .{code = .SERVICE_CLOSED};
+				return false, {}, {code = .SERVICE_CLOSED};
 			}
 
 
 			if !prepared {
-				return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+				return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 			}
 		}
 
 
 		ok, token := issue_token(*session.identities.operation_counter);
 		if !ok {
-			return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+			return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		}
 
 
@@ -2391,7 +2391,7 @@ query :: (service: *Service, request: Query_Request) -> (ok: bool, started: Quer
 			world_identity = world.identity,
 			document = request.document,
 			query_kind = request.kind,
-			query = .{kind = .UNAVAILABLE, unavailable = .NOT_CAPTURED},
+			query = {kind = .UNAVAILABLE, unavailable = .NOT_CAPTURED},
 		};
 		exported, output, error := export_query_terminal(session, request.world, uncaptured);
 		return exported, output, error;
@@ -2408,7 +2408,7 @@ query :: (service: *Service, request: Query_Request) -> (ok: bool, started: Quer
 
 
 	if world.members[member].state != .PRESENT {
-		immediate.query = .{kind = .UNAVAILABLE, unavailable = .SOURCE_ABSENT};
+		immediate.query = {kind = .UNAVAILABLE, unavailable = .SOURCE_ABSENT};
 		exported, output, error := export_query_terminal(session, request.world, immediate);
 		return exported, output, error;
 	}
@@ -2416,17 +2416,17 @@ query :: (service: *Service, request: Query_Request) -> (ok: bool, started: Quer
 
 	// An obsolete world can still serve published results but never starts fresh work.
 	if !bytes_equal(world.frontier, session.provider.accepted_frontier) {
-		immediate.query = .{kind = .CANCELLED, cancellation = .WORLD_SUPERSEDED};
+		immediate.query = {kind = .CANCELLED, cancellation = .WORLD_SUPERSEDED};
 		exported, output, error := export_query_terminal(session, request.world, immediate);
 		return exported, output, error;
 	}
 
 
 	operation := backing.operation;
-	operation.* = .{
+	operation.* = {
 		kind = .QUERY,
 		world = world,
-		query_data = .{
+		query_data = {
 			member = member,
 			query_kind = request.kind,
 		},
@@ -2437,7 +2437,7 @@ query :: (service: *Service, request: Query_Request) -> (ok: bool, started: Quer
 	if !waiter.generation {
 		release_world(session, world);
 		if !terminal_winner {
-			return false, .{}, error;
+			return false, {}, error;
 		}
 	}
 
@@ -2445,7 +2445,7 @@ query :: (service: *Service, request: Query_Request) -> (ok: bool, started: Quer
 	issued, token := issue_token(*session.identities.operation_counter);
 	assert(!waiter.generation || issued);
 	if !issued {
-		return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 
@@ -2456,14 +2456,14 @@ query :: (service: *Service, request: Query_Request) -> (ok: bool, started: Quer
 	operation.identity = xx backing.identity;
 	if terminal_winner {
 		immediate.operation_identity = operation.identity;
-		immediate.query = .{kind = .CANCELLED, cancellation = .WORLD_SUPERSEDED};
+		immediate.query = {kind = .CANCELLED, cancellation = .WORLD_SUPERSEDED};
 		exported, output, terminal_error := export_query_terminal(session, request.world, immediate);
 		return exported, output, terminal_error;
 	}
 
 
 	backing.operation = null;
-	backing.identity = .[];
+	backing.identity = [];
 	append_reserved_candidate_entry(*session.operations, operation);
 	key := task_backing.key;
 	task := find_query_task(session, key);
@@ -2477,7 +2477,7 @@ query :: (service: *Service, request: Query_Request) -> (ok: bool, started: Quer
 		operations.allocated = task_backing.operations.count;
 		operations.allocator = allocator;
 		task = task_backing.task;
-		task.* = .{
+		task.* = {
 			kind = .QUERY_PAYLOAD,
 			key = key,
 			world = world,
@@ -2487,8 +2487,8 @@ query :: (service: *Service, request: Query_Request) -> (ok: bool, started: Quer
 		};
 
 		task_backing.task = null;
-		task_backing.key = .[];
-		task_backing.operations = .[];
+		task_backing.key = [];
+		task_backing.operations = [];
 		world.references += 1;
 		append_reserved_candidate_entry(*session.tasks, task);
 		append_reserved_candidate_entry(*session.ready, task);
@@ -2499,14 +2499,14 @@ query :: (service: *Service, request: Query_Request) -> (ok: bool, started: Quer
 
 	append_reserved_candidate_entry(*task.operations, operation);
 	operation.query_data.task = task;
-	return true, .{kind = .PENDING, waiter = waiter}, .{};
+	return true, {kind = .PENDING, waiter = waiter}, {};
 }
 
 poll :: (service: *Service, handle: Handle($K)) -> (ok: bool, observation: Observation, error: Operation_Error) {
 	#assert K == .TICKET || K == .WAITER || K == .SHUTDOWN;
 	call := use_call(service, handle);
 	if !call {
-		return false, .{}, stale(K);
+		return false, {}, stale(K);
 	}
 
 
@@ -2514,7 +2514,7 @@ poll :: (service: *Service, handle: Handle($K)) -> (ok: bool, observation: Obser
 
 	ok, observation, error := poll_pinned(call, handle);
 	if !ok {
-		return false, .{}, error;
+		return false, {}, error;
 	}
 
 
@@ -2527,7 +2527,7 @@ poll :: (service: *Service, handle: Handle($K)) -> (ok: bool, observation: Obser
 poll_pinned :: (call: *Session, handle: Handle($K)) -> bool, Observation, Operation_Error {
 	session, registration := lookup_pinned(call, handle);
 	if !session {
-		return false, .{}, stale(K);
+		return false, {}, stale(K);
 	}
 
 
@@ -2538,11 +2538,11 @@ poll_pinned :: (call: *Session, handle: Handle($K)) -> bool, Observation, Operat
 			ifx operation.terminal
 				then update_observation(operation)
 				else pending_observation(operation),
-			.{};
+			{};
 	} else #if K == .WAITER {
-		return true, waiter_observation(session, registration), .{};
+		return true, waiter_observation(session, registration), {};
 	} else {
-		return true, shutdown_observation(session), .{};
+		return true, shutdown_observation(session), {};
 	}
 }
 
@@ -2554,14 +2554,14 @@ wait :: (service: *Service, handle: Handle($K), deadline: Deadline) -> (ok: bool
 	session := use_call(service, handle);
 
 	if !session {
-		return false, .{}, stale(K);
+		return false, {}, stale(K);
 	}
 
 
 	use_owner_memory(session);
 
 	if !bytes_equal(deadline.clock_identity, service.clock_identity) {
-		return false, .{}, export_argument_error(session, handle, .INCONSISTENT_BINDING, "deadline", nested_field = "clock_identity");
+		return false, {}, export_argument_error(session, handle, .INCONSISTENT_BINDING, "deadline", nested_field = "clock_identity");
 	}
 
 
@@ -2613,17 +2613,17 @@ wait :: (service: *Service, handle: Handle($K), deadline: Deadline) -> (ok: bool
 	}
 
 	if !ok {
-		return false, .{}, error;
+		return false, {}, error;
 	}
 
 
 	ok, observation, error = export_observation(session, handle, observation);
 	if !ok {
-		return false, .{}, error;
+		return false, {}, error;
 	}
 
 
-	return true, .{timed_out = !is_terminal(observation), observation = observation}, .{};
+	return true, {timed_out = !is_terminal(observation), observation = observation}, {};
 }
 
 acquire_result :: (service: *Service, handle: Handle(.WAITER)) -> (ok: bool, acquisition: Result_Acquisition, error: Operation_Error) {
@@ -2631,7 +2631,7 @@ acquire_result :: (service: *Service, handle: Handle(.WAITER)) -> (ok: bool, acq
 
 	session, registration := lookup_pinned(call, handle);
 	if !session || registration.operation.kind != .QUERY {
-		return false, .{}, stale(.WAITER);
+		return false, {}, stale(.WAITER);
 	}
 
 
@@ -2641,22 +2641,22 @@ acquire_result :: (service: *Service, handle: Handle(.WAITER)) -> (ok: bool, acq
 	if observation.kind == .PENDING {
 		ok, output, error := export_observation(session, handle, observation);
 		if !ok {
-			return false, .{}, error;
+			return false, {}, error;
 		}
 
 
-		return true, .{kind = .PENDING, observation = output}, .{};
+		return true, {kind = .PENDING, observation = output}, {};
 	}
 
 
 	if observation.query.kind != .AVAILABLE {
 		ok, output, error := export_observation(session, handle, observation);
 		if !ok {
-			return false, .{}, error;
+			return false, {}, error;
 		}
 
 
-		return true, .{kind = .TERMINAL, observation = output}, .{};
+		return true, {kind = .TERMINAL, observation = output}, {};
 	}
 
 
@@ -2671,7 +2671,7 @@ acquire_result :: (service: *Service, handle: Handle(.WAITER)) -> (ok: bool, acq
 
 	while !registration_backing_ready(session) {
 		if session.ledger.live[Limit_Name.LIVE_HANDLES] >= session.ledger.limits.values[Limit_Name.LIVE_HANDLES] - session.ledger.reserved[Limit_Name.LIVE_HANDLES] {
-			return false, .{}, limit(.LIVE_HANDLES);
+			return false, {}, limit(.LIVE_HANDLES);
 		}
 
 
@@ -2684,7 +2684,7 @@ acquire_result :: (service: *Service, handle: Handle(.WAITER)) -> (ok: bool, acq
 		}
 
 		if !current {
-			return false, .{}, stale(.WAITER);
+			return false, {}, stale(.WAITER);
 		}
 
 
@@ -2696,25 +2696,25 @@ acquire_result :: (service: *Service, handle: Handle(.WAITER)) -> (ok: bool, acq
 			}
 
 
-			return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+			return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		}
 	}
 
 
 	if !take(session, .LIVE_HANDLES) {
-		return false, .{}, limit(.LIVE_HANDLES);
+		return false, {}, limit(.LIVE_HANDLES);
 	}
 
 
 	admitted = true;
-	return true, .{kind = .ACQUIRED, result = register(session, .RESULT, .{result = result})}, .{};
+	return true, {kind = .ACQUIRED, result = register(session, .RESULT, {result = result})}, {};
 }
 
 cancel_waiter :: (service: *Service, handle: Handle(.WAITER)) -> (ok: bool, outcome: Cancel_Outcome, error: Operation_Error) {
 	call := use_call(service, handle);
 
 	if !call {
-		return false, .{}, stale(.WAITER);
+		return false, {}, stale(.WAITER);
 	}
 
 
@@ -2723,14 +2723,14 @@ cancel_waiter :: (service: *Service, handle: Handle(.WAITER)) -> (ok: bool, outc
 	while true {
 		session, registration := lookup_pinned(call, handle);
 		if !session {
-			return false, .{}, stale(.WAITER);
+			return false, {}, stale(.WAITER);
 		}
 
 
 		if registration.terminal {
 			ok, output, error := export_observation(session, handle, registration.observation);
 			if !ok {
-				return false, .{}, error;
+				return false, {}, error;
 			}
 
 
@@ -2738,12 +2738,12 @@ cancel_waiter :: (service: *Service, handle: Handle(.WAITER)) -> (ok: bool, outc
 				if session.faults.report_caller_after_completion && output.kind == .QUERY {
 					output.query.kind = .CANCELLED;
 					output.query.cancellation = .CALLER;
-					return true, .{observation = output}, .{};
+					return true, {observation = output}, {};
 				}
 			}
 
 
-			return true, .{already_terminal = true, observation = output}, .{};
+			return true, {already_terminal = true, observation = output}, {};
 		}
 
 
@@ -2755,14 +2755,14 @@ cancel_waiter :: (service: *Service, handle: Handle(.WAITER)) -> (ok: bool, outc
 				operation.world,
 				operation.query_data.member,
 				operation.query_data.query_kind,
-				.{kind = .CANCELLED, cancellation = .CALLER}
+				{kind = .CANCELLED, cancellation = .CALLER}
 			);
 		} else {
 			observation = pending_observation(operation);
 			observation.kind = .UPDATE;
 			observation.provider_frontier = operation.update_data.frontier;
 			observation.documents = operation.update_data.documents;
-			observation.update = .{kind = .CANCELLED, cancellation = .CALLER};
+			observation.update = {kind = .CANCELLED, cancellation = .CALLER};
 		}
 
 		#if TEST_HOOKS {
@@ -2777,7 +2777,7 @@ cancel_waiter :: (service: *Service, handle: Handle(.WAITER)) -> (ok: bool, outc
 
 		ok, output, error := export_observation(session, handle, observation, waiter_operation = operation);
 		if !ok {
-			return false, .{}, error;
+			return false, {}, error;
 		}
 
 
@@ -2801,7 +2801,7 @@ cancel_waiter :: (service: *Service, handle: Handle(.WAITER)) -> (ok: bool, outc
 			resolve_waiter(session, operation, handle.slot, output);
 		}
 
-		return true, .{observation = output}, .{};
+		return true, {observation = output}, {};
 	}
 }
 
@@ -2810,14 +2810,14 @@ drain_completions :: (service: *Service, handle: Handle(.SESSION), maximum: u64)
 
 	session := validate_session(call, handle);
 	if !session {
-		return false, .[], stale(.SESSION);
+		return false, [], stale(.SESSION);
 	}
 
 
 	use_owner_memory(session);
 
 	if maximum > xx session.ledger.limits.values[Limit_Name.ELEMENTS_PER_LIST] {
-		return false, .[], export_argument_error(session, handle, .OUT_OF_RANGE, "maximum");
+		return false, [], export_argument_error(session, handle, .OUT_OF_RANGE, "maximum");
 	}
 
 
@@ -2848,7 +2848,7 @@ drain_completions :: (service: *Service, handle: Handle(.SESSION), maximum: u64)
 		storage.used = 0;
 		snapshot_ok := fill_drain_snapshot(session, ready, *storage, measuring = true);
 		if !snapshot_ok {
-			return false, .[], .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+			return false, [], {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		}
 
 
@@ -2870,12 +2870,12 @@ drain_completions :: (service: *Service, handle: Handle(.SESSION), maximum: u64)
 		);
 
 		if !validate_session(session, handle) {
-			return false, .[], stale(.SESSION);
+			return false, [], stale(.SESSION);
 		}
 
 
 		if !snapshot_ok {
-			return false, .[], .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+			return false, [], {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		}
 	}
 
@@ -2891,13 +2891,13 @@ drain_completions :: (service: *Service, handle: Handle(.SESSION), maximum: u64)
 			ok, records = try_output_records(allocator, snapshots);
 			if ok || !keep_failed_snapshot {
 				free(storage.bytes.data,, owner);
-				storage.bytes = .[];
+				storage.bytes = [];
 			}
 		}
 	);
 
 	if !validate_session(session, handle) {
-		return false, .[], stale(.SESSION);
+		return false, [], stale(.SESSION);
 	}
 
 
@@ -2905,7 +2905,7 @@ drain_completions :: (service: *Service, handle: Handle(.SESSION), maximum: u64)
 		#if TEST_HOOKS {
 			if keep_failed_snapshot {
 				for snapshots {
-					registration := live_registration(session, .{slot = it.registration.slot, generation = it.registration.generation});
+					registration := live_registration(session, {slot = it.registration.slot, generation = it.registration.generation});
 					if registration && !registration.delivered {
 						registration.delivered = true;
 						give(session, .COMPLETION_RECORDS);
@@ -2914,7 +2914,7 @@ drain_completions :: (service: *Service, handle: Handle(.SESSION), maximum: u64)
 			}
 		}
 
-		return false, .[], .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false, [], {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 	count := 0;
@@ -2949,11 +2949,11 @@ drain_completions :: (service: *Service, handle: Handle(.SESSION), maximum: u64)
 	}
 
 	if !count {
-		return true, .[], .{};
+		return true, [], {};
 	}
 
 	returned = count;
-	return true, .{data = records.data, count = count}, .{};
+	return true, {data = records.data, count = count}, {};
 }
 
 fill_drain_snapshot :: (
@@ -2963,7 +2963,7 @@ fill_drain_snapshot :: (
 	measuring := false
 ) -> (ok: bool, snapshots: []Completion_Record) {
 	if !ready {
-		return true, .[];
+		return true, [];
 	}
 
 
@@ -2971,13 +2971,13 @@ fill_drain_snapshot :: (
 	snapshots: []Completion_Record;
 	if measuring {
 		if ready > S64_MAX / size_of(Completion_Record) || reserve_description_storage(storage, ready * size_of(Completion_Record)) < 0 {
-			return false, .[];
+			return false, [];
 		}
 	} else {
 		allocated: bool;
 		allocated, snapshots = try_output_array(scratch, ready, Completion_Record);
 		if !allocated {
-			return false, .[];
+			return false, [];
 		}
 	}
 
@@ -2997,13 +2997,13 @@ fill_drain_snapshot :: (
 
 		ok, observation := try_output_observation(scratch, registration.observation, ifx measuring then storage);
 		if !ok {
-			return false, .[];
+			return false, [];
 		}
 
 
 		if !measuring {
-			snapshots[filled] = .{
-				registration = .{
+			snapshots[filled] = {
+				registration = {
 					session = session.identities.session,
 					slot = it.slot,
 					generation = it.generation,
@@ -3027,7 +3027,7 @@ retain :: (service: *Service, handle: Handle($K)) -> (ok: bool, retained: Handle
 
 	session, registration := lookup_pinned(call, handle);
 	if !session {
-		return false, .{}, stale(K);
+		return false, {}, stale(K);
 	}
 
 
@@ -3035,7 +3035,7 @@ retain :: (service: *Service, handle: Handle($K)) -> (ok: bool, retained: Handle
 
 	while !registration_backing_ready(session) {
 		if session.ledger.live[Limit_Name.LIVE_HANDLES] >= session.ledger.limits.values[Limit_Name.LIVE_HANDLES] - session.ledger.reserved[Limit_Name.LIVE_HANDLES] {
-			return false, .{}, limit(.LIVE_HANDLES);
+			return false, {}, limit(.LIVE_HANDLES);
 		}
 
 
@@ -3049,27 +3049,27 @@ retain :: (service: *Service, handle: Handle($K)) -> (ok: bool, retained: Handle
 		}
 
 		if !session {
-			return false, .{}, stale(K);
+			return false, {}, stale(K);
 		}
 
 
 		if !backing_ok {
-			return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+			return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		}
 	}
 
 
 	if !take(session, .LIVE_HANDLES) {
-		return false, .{}, limit(.LIVE_HANDLES);
+		return false, {}, limit(.LIVE_HANDLES);
 	}
 
 
 	#if K == .WORLD {
 		registration.world.references += 1;
-		return true, register(session, .WORLD, .{world = registration.world}), .{};
+		return true, register(session, .WORLD, {world = registration.world}), {};
 	} else {
 		registration.result.references += 1;
-		return true, register(session, .RESULT, .{result = registration.result}), .{};
+		return true, register(session, .RESULT, {result = registration.result}), {};
 	}
 }
 
@@ -3098,7 +3098,7 @@ release :: (service: *Service, handle: Handle($K)) -> bool, Operation_Error {
 		}
 
 		if !stopped {
-			return false, .{code = .ACTIVE_SESSION};
+			return false, {code = .ACTIVE_SESSION};
 		}
 
 
@@ -3132,7 +3132,7 @@ release :: (service: *Service, handle: Handle($K)) -> bool, Operation_Error {
 		if !registration.terminal {
 			// Releasing a pending waiter detaches its interest; a query waiter is its operation's only consumer.
 			if operation.kind == .QUERY {
-				finish_query(session, operation, .{kind = .CANCELLED, cancellation = .CALLER}, notify = false);
+				finish_query(session, operation, {kind = .CANCELLED, cancellation = .CALLER}, notify = false);
 			} else {
 				detach_waiter(session, operation, handle.slot);
 				give(session, .PENDING_REGISTRATIONS);
@@ -3155,11 +3155,11 @@ release :: (service: *Service, handle: Handle($K)) -> bool, Operation_Error {
 		registration.operation.registrations -= 1;
 	}
 
-	registration.* = .{};
+	registration.* = {};
 	release_handle(*session.registry, handle);
 	give(session, .LIVE_HANDLES);
 	maybe_destroy(session);
-	return true, .{};
+	return true, {};
 }
 
 request_shutdown :: (service: *Service, handle: Handle(.SESSION)) -> (ok: bool, shutdown: Handle(.SHUTDOWN), error: Operation_Error) {
@@ -3167,7 +3167,7 @@ request_shutdown :: (service: *Service, handle: Handle(.SESSION)) -> (ok: bool, 
 
 	session := validate_session(call, handle);
 	if !session {
-		return false, .{}, stale(.SESSION);
+		return false, {}, stale(.SESSION);
 	}
 
 
@@ -3179,7 +3179,7 @@ request_shutdown :: (service: *Service, handle: Handle(.SESSION)) -> (ok: bool, 
 				session.ledger.live[Limit_Name.LIVE_HANDLES] >= session.ledger.limits.values[Limit_Name.LIVE_HANDLES]
 					- session.ledger.reserved[Limit_Name.LIVE_HANDLES]
 			) {
-				return false, .{}, limit(.LIVE_HANDLES);
+				return false, {}, limit(.LIVE_HANDLES);
 			}
 
 
@@ -3192,30 +3192,30 @@ request_shutdown :: (service: *Service, handle: Handle(.SESSION)) -> (ok: bool, 
 			}
 
 			if !session {
-				return false, .{}, stale(.SESSION);
+				return false, {}, stale(.SESSION);
 			}
 
 
 			if !backing_ok {
-				return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+				return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 			}
 		}
 
 
 		if !take(session, .LIVE_HANDLES) {
-			return false, .{}, limit(.LIVE_HANDLES);
+			return false, {}, limit(.LIVE_HANDLES);
 		}
 
 
 		session.shutdown.registrations += 1;
-		return true, register(session, .SHUTDOWN, .{operation = session.shutdown}), .{};
+		return true, register(session, .SHUTDOWN, {operation = session.shutdown}), {};
 	}
 
 
 	// The first request uses the slot and operation reserved at open, so it succeeds even at full capacity.
 	#if TEST_HOOKS {
 		if session.faults.shutdown_from_ordinary_capacity && !take(session, .LIVE_HANDLES) {
-			return false, .{}, limit(.LIVE_HANDLES);
+			return false, {}, limit(.LIVE_HANDLES);
 		}
 	}
 
@@ -3233,7 +3233,7 @@ request_shutdown :: (service: *Service, handle: Handle(.SESSION)) -> (ok: bool, 
 	}
 
 	if !identity_ok {
-		return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 
@@ -3246,14 +3246,14 @@ request_shutdown :: (service: *Service, handle: Handle(.SESSION)) -> (ok: bool, 
 	shutdown_handle := session.shutdown_registration;
 	#if TEST_HOOKS {
 		if session.faults.allocate_shutdown_backing {
-			shutdown_handle = register(session, .SHUTDOWN, .{operation = operation}, allow_unprepared = true);
+			shutdown_handle = register(session, .SHUTDOWN, {operation = operation}, allow_unprepared = true);
 		} else {
 			session.registry.slots[shutdown_handle.slot].live = true;
-			session.registrations[shutdown_handle.slot].* = .{kind = .SHUTDOWN, operation = operation};
+			session.registrations[shutdown_handle.slot].* = {kind = .SHUTDOWN, operation = operation};
 		}
 	} else {
 		session.registry.slots[shutdown_handle.slot].live = true;
-		session.registrations[shutdown_handle.slot].* = .{kind = .SHUTDOWN, operation = operation};
+		session.registrations[shutdown_handle.slot].* = {kind = .SHUTDOWN, operation = operation};
 	}
 
 	session.lifecycle = .QUIESCING;
@@ -3264,9 +3264,9 @@ request_shutdown :: (service: *Service, handle: Handle(.SESSION)) -> (ok: bool, 
 
 
 		if it.kind == .UPDATE {
-			finish_update(session, it, .{kind = .CANCELLED, cancellation = .SHUTDOWN});
+			finish_update(session, it, {kind = .CANCELLED, cancellation = .SHUTDOWN});
 		} else {
-			finish_query(session, it, .{kind = .CANCELLED, cancellation = .SHUTDOWN});
+			finish_query(session, it, {kind = .CANCELLED, cancellation = .SHUTDOWN});
 		}
 	}
 
@@ -3277,7 +3277,7 @@ request_shutdown :: (service: *Service, handle: Handle(.SESSION)) -> (ok: bool, 
 	session.lifecycle = .DRAINING;
 	check_stopped(session);
 	reap_all(session);
-	return true, shutdown_handle, .{};
+	return true, shutdown_handle, {};
 }
 
 read_world :: (service: *Service, handle: Handle(.WORLD)) -> bool, *World, Operation_Error {
@@ -3289,7 +3289,7 @@ read_world :: (service: *Service, handle: Handle(.WORLD)) -> bool, *World, Opera
 	}
 
 
-	return true, registration.world, .{};
+	return true, registration.world, {};
 }
 
 read_result :: (service: *Service, handle: Handle(.RESULT)) -> (ok: bool, description: Result_Description, error: Operation_Error) {
@@ -3297,7 +3297,7 @@ read_result :: (service: *Service, handle: Handle(.RESULT)) -> (ok: bool, descri
 
 	session, registration := lookup_pinned(call, handle);
 	if !session {
-		return false, .{}, stale(.RESULT);
+		return false, {}, stale(.RESULT);
 	}
 
 
@@ -3326,7 +3326,7 @@ read_result :: (service: *Service, handle: Handle(.RESULT)) -> (ok: bool, descri
 			description.index = syntax.index;
 	}
 
-	return true, description, .{};
+	return true, description, {};
 }
 
 read_source :: (service: *Service, handle: Handle(.RESULT), start_byte: u64, end_byte: u64) -> bool, []u8, Operation_Error {
@@ -3334,7 +3334,7 @@ read_source :: (service: *Service, handle: Handle(.RESULT), start_byte: u64, end
 
 	session, registration := lookup_pinned(call, handle);
 	if !session {
-		return false, .[], stale(.RESULT);
+		return false, [], stale(.RESULT);
 	}
 
 
@@ -3342,11 +3342,11 @@ read_source :: (service: *Service, handle: Handle(.RESULT), start_byte: u64, end
 
 	bytes := registration.result.world.members[registration.result.member].source.bytes;
 	if start_byte > end_byte || end_byte > xx bytes.count {
-		return false, .[], export_argument_error(session, handle, .OUT_OF_RANGE, "end_byte");
+		return false, [], export_argument_error(session, handle, .OUT_OF_RANGE, "end_byte");
 	}
 
 
-	return true, .{count = xx (end_byte - start_byte), data = bytes.data + start_byte}, .{};
+	return true, {count = xx (end_byte - start_byte), data = bytes.data + start_byte}, {};
 }
 
 // The three resolvers borrow from the result's protected syntax backing, whatever the query kind.
@@ -3367,7 +3367,7 @@ resolve_node :: (service: *Service, handle: Handle(.RESULT), node_id: u64) -> bo
 	}
 
 
-	return true, *snapshot.nodes[node_id], .{};
+	return true, *snapshot.nodes[node_id], {};
 }
 
 resolve_token :: (service: *Service, handle: Handle(.RESULT), token_id: u64) -> bool, *Token_Record, Operation_Error {
@@ -3387,7 +3387,7 @@ resolve_token :: (service: *Service, handle: Handle(.RESULT), token_id: u64) -> 
 	}
 
 
-	return true, *snapshot.tokens[token_id], .{};
+	return true, *snapshot.tokens[token_id], {};
 }
 
 resolve_recovery :: (service: *Service, handle: Handle(.RESULT), recovery_id: u64) -> bool, *Recovery_Observation, Operation_Error {
@@ -3407,7 +3407,7 @@ resolve_recovery :: (service: *Service, handle: Handle(.RESULT), recovery_id: u6
 	}
 
 
-	return true, *snapshot.recoveries[recovery_id], .{};
+	return true, *snapshot.recoveries[recovery_id], {};
 }
 
 // Releases an observation copy returned by this module; copies made under `,, temp` need no release.
@@ -3425,7 +3425,7 @@ free_observation :: (observation: *Observation) {
 	free(observation.document.data);
 	free(observation.context_identity.data);
 	free(observation.query.result_identity.data);
-	observation.* = .{};
+	observation.* = {};
 }
 
 Delivery :: enum u8 {
@@ -3928,7 +3928,7 @@ compute_task :: (session: *Session, mailbox: *Mailbox) {
 		syntax_ok, syntax_table := try_output_array(context.allocator, world.members.count, Member_Syntax);
 		if !syntax_ok {
 			mailbox.ok = false;
-			mailbox.failure = .{stage = .PARSER, code = .RESOURCE_LIMIT};
+			mailbox.failure = {stage = .PARSER, code = .RESOURCE_LIMIT};
 			return;
 		}
 
@@ -3950,7 +3950,7 @@ compute_task :: (session: *Session, mailbox: *Mailbox) {
 			syntax.owner = try_own_parse(xx it.source.bytes, it.filename);
 			if !syntax.owner {
 				mailbox.ok = false;
-				mailbox.failure = .{stage = .PARSER, code = .RESOURCE_LIMIT};
+				mailbox.failure = {stage = .PARSER, code = .RESOURCE_LIMIT};
 				return;
 			}
 
@@ -4014,13 +4014,13 @@ compute_task :: (session: *Session, mailbox: *Mailbox) {
 conversion_failure :: (failure: Projection_Failure) -> Failure {
 	if failure == {
 		case .INVALID_TEXT;
-			return .{stage = .CONVERSION, code = .INVALID_TEXT};
+			return {stage = .CONVERSION, code = .INVALID_TEXT};
 		case .RESOURCE_LIMIT;
-			return .{stage = .CONVERSION, code = .RESOURCE_LIMIT};
+			return {stage = .CONVERSION, code = .RESOURCE_LIMIT};
 	}
 
 
-	return .{stage = .CONVERSION, code = .INVALID_EVIDENCE};
+	return {stage = .CONVERSION, code = .INVALID_EVIDENCE};
 }
 
 // Consumes a mailbox once; a duplicate or stale delivery is rejected without touching published state.
@@ -4108,7 +4108,7 @@ deliver_mailbox :: (session: *Session, mailbox: *Mailbox) -> Delivery {
 			release_mailbox_output(mailbox);
 			world.state = .FAILED;
 			for task.operations {
-				finish_update(session, it, .{kind = .FAILED, failure = mailbox.failure});
+				finish_update(session, it, {kind = .FAILED, failure = mailbox.failure});
 			}
 
 			return .FAILED;
@@ -4118,10 +4118,10 @@ deliver_mailbox :: (session: *Session, mailbox: *Mailbox) -> Delivery {
 		// Head installation is a separate decision because a published world need not be the head.
 		// Transfer syntax ownership to the world before completing update operations:
 		world.syntax = mailbox.syntax;
-		mailbox.syntax = .[];
+		mailbox.syntax = [];
 		world.state = .PUBLISHED;
 		for task.operations {
-			finish_update(session, it, .{kind = .PUBLISHED, world_identity = world.identity});
+			finish_update(session, it, {kind = .PUBLISHED, world_identity = world.identity});
 		}
 
 		install_head(session, world);
@@ -4134,7 +4134,7 @@ deliver_mailbox :: (session: *Session, mailbox: *Mailbox) -> Delivery {
 	if !mailbox.ok {
 		release_mailbox_output(mailbox);
 		for operations {
-			finish_query(session, it, .{kind = .FAILED, failure = mailbox.failure});
+			finish_query(session, it, {kind = .FAILED, failure = mailbox.failure});
 		}
 
 		return .FAILED;
@@ -4155,7 +4155,7 @@ deliver_mailbox :: (session: *Session, mailbox: *Mailbox) -> Delivery {
 	if !result_prepared || session.identities.result_counter.next == U64_MAX {
 		release_mailbox_output(mailbox);
 		for operations {
-			finish_query(session, it, .{kind = .FAILED, failure = .{stage = .PUBLICATION, code = .RESOURCE_LIMIT}});
+			finish_query(session, it, {kind = .FAILED, failure = {stage = .PUBLICATION, code = .RESOURCE_LIMIT}});
 		}
 
 		return .FAILED;
@@ -4169,7 +4169,7 @@ deliver_mailbox :: (session: *Session, mailbox: *Mailbox) -> Delivery {
 		if !it.terminal {
 			it.query_data.result = result;
 			result.references += 1;
-			finish_query(session, it, .{kind = .AVAILABLE, result_identity = result.identity});
+			finish_query(session, it, {kind = .AVAILABLE, result_identity = result.identity});
 		}
 	}
 
@@ -4186,7 +4186,7 @@ invalid :: (rule: Argument_Rule, names: .. string) -> Operation_Error {
 	error := Operation_Error.{code = .INVALID_ARGUMENT, rule = rule};
 	error.path = NewArray(names.count, Path_Step);
 	for names {
-		error.path[it_index] = .{kind = .FIELD, name = it};
+		error.path[it_index] = {kind = .FIELD, name = it};
 	}
 
 	return error;
@@ -4225,28 +4225,28 @@ result_snapshot :: (service: *Service, handle: Handle(.RESULT)) -> bool, *Syntax
 	}
 
 
-	return true, registration.result.world.syntax[registration.result.member].snapshot, .{};
+	return true, registration.result.world.syntax[registration.result.member].snapshot, {};
 }
 
 invalid_element :: (rule: Argument_Rule, name: string, index: s64) -> Operation_Error {
 	push_allocator(output_allocator());
 	error := Operation_Error.{code = .INVALID_ARGUMENT, rule = rule};
 	error.path = NewArray(2, Path_Step);
-	error.path[0] = .{kind = .FIELD, name = name};
-	error.path[1] = .{kind = .ELEMENT, index = index};
+	error.path[0] = {kind = .FIELD, name = name};
+	error.path[1] = {kind = .ELEMENT, index = index};
 	return error;
 }
 
 stale :: (kind: Handle_Kind) -> Operation_Error {
-	return .{code = .INVALID_HANDLE, handle_kind = kind};
+	return {code = .INVALID_HANDLE, handle_kind = kind};
 }
 
 limit :: (name: Limit_Name) -> Operation_Error {
-	return .{code = .ADMISSION_DENIED, admission = .{kind = .LIMIT, limit = name}};
+	return {code = .ADMISSION_DENIED, admission = {kind = .LIMIT, limit = name}};
 }
 
 capability :: (schema: string) -> Operation_Error {
-	return .{code = .ADMISSION_DENIED, admission = .{kind = .CAPABILITY, schema = schema}};
+	return {code = .ADMISSION_DENIED, admission = {kind = .CAPABILITY, schema = schema}};
 }
 
 // One unit of each name, all or nothing; reports the first name without room.
@@ -4415,7 +4415,7 @@ start_candidate :: (
 	prepared_join: *Source_Candidate_Join_Backing = null
 ) {
 	capture := prepared.*;
-	prepared.* = .{};
+	prepared.* = {};
 	defer prepared.* = capture;
 
 	members := capture.members;
@@ -4432,7 +4432,7 @@ start_candidate :: (
 			}
 
 			if resolve_join {
-				finish_update(session, operation, .{kind = .PUBLISHED, world_identity = existing.identity});
+				finish_update(session, operation, {kind = .PUBLISHED, world_identity = existing.identity});
 			}
 
 			install_head(session, existing);
@@ -4467,17 +4467,17 @@ start_candidate :: (
 	world := prepared_world.world;
 	identity := prepared_world.identity.(World_ID);
 	prepared_world.world = null;
-	prepared_world.identity = .[];
+	prepared_world.identity = [];
 	if session.worlds.count >= session.worlds.allocated {
 		previous := session.worlds;
 		memcpy(prepared_world.worlds.data, previous.data, previous.count * size_of(*World));
 		session.worlds.data = prepared_world.worlds.data;
 		session.worlds.allocated = prepared_world.worlds.count;
 		session.worlds.allocator = owner_allocator(session);
-		prepared_world.worlds = .{data = previous.data, count = previous.allocated};
+		prepared_world.worlds = {data = previous.data, count = previous.allocated};
 	}
 
-	world.* = .{
+	world.* = {
 		identity = identity,
 		frontier = operation.update_data.frontier,
 		capture_key = key,
@@ -4486,15 +4486,15 @@ start_candidate :: (
 		references = 2,
 	};
 
-	capture.members = .[];
-	capture.key = .[];
+	capture.members = [];
+	capture.key = [];
 	append_reserved_candidate_entry(*session.worlds, world);
 	operation.world = world;
 	session.head_target = world;
 	if !capture.capturable {
 		world.state = .FAILED;
 		world.references -= 1;
-		finish_update(session, operation, .{kind = .FAILED, failure = .{stage = .PROVIDER, code = .REVISION_UNAVAILABLE}});
+		finish_update(session, operation, {kind = .FAILED, failure = {stage = .PROVIDER, code = .REVISION_UNAVAILABLE}});
 		return;
 	}
 
@@ -4508,7 +4508,7 @@ start_candidate :: (
 	operations.data = prepared_task.operations.data;
 	operations.allocated = prepared_task.operations.count;
 	operations.allocator = owner_allocator(session);
-	task.* = .{
+	task.* = {
 		kind = .PARSE_INDEX,
 		key = prepared_task.key,
 		world = world,
@@ -4517,8 +4517,8 @@ start_candidate :: (
 	};
 
 	prepared_task.task = null;
-	prepared_task.key = .[];
-	prepared_task.operations = .[];
+	prepared_task.key = [];
+	prepared_task.operations = [];
 
 	append_reserved_candidate_entry(*task.operations, operation);
 	append_reserved_candidate_entry(*session.tasks, task);
@@ -4536,9 +4536,9 @@ supersede_obsolete :: (session: *Session) {
 
 
 		if it.kind == .UPDATE {
-			finish_update(session, it, .{kind = .SUPERSEDED, successor = successor});
+			finish_update(session, it, {kind = .SUPERSEDED, successor = successor});
 		} else if it.kind == .QUERY && !bytes_equal(it.world.frontier, session.provider.accepted_frontier) {
-			finish_query(session, it, .{kind = .CANCELLED, cancellation = .WORLD_SUPERSEDED});
+			finish_query(session, it, {kind = .CANCELLED, cancellation = .WORLD_SUPERSEDED});
 		}
 	}
 
@@ -4665,20 +4665,20 @@ new_waiter :: (
 	) {
 		#if K == .WORLD {
 			if session.identities.operation_counter.next == U64_MAX {
-				return .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}}, false;
+				return {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}}, false;
 			}
 
 
 			name := Limit_Name.IN_FLIGHT_OPERATIONS;
 			if session.ledger.live[name] >= session.ledger.limits.values[name] - session.ledger.reserved[name] {
-				return .{}, limit(name), false;
+				return {}, limit(name), false;
 			}
 		}
 
 
 		for Limit_Name.[.LIVE_HANDLES, .PENDING_REGISTRATIONS, .COMPLETION_RECORDS] {
 			if session.ledger.live[it] >= session.ledger.limits.values[it] - session.ledger.reserved[it] {
-				return .{}, limit(it), false;
+				return {}, limit(it), false;
 			}
 		}
 
@@ -4702,26 +4702,26 @@ new_waiter :: (
 
 		current, registration := lookup_waiter_source(session, source);
 		if !current {
-			return .{}, stale(K), false;
+			return {}, stale(K), false;
 		}
 
 
 		#if K == .TICKET {
 			operation = registration.operation;
 			if operation.terminal {
-				return .{}, .{}, true;
+				return {}, {}, true;
 			}
 		}
 
 
 		if session.lifecycle != .OPEN {
-			return .{}, .{code = .SERVICE_CLOSED}, false;
+			return {}, {code = .SERVICE_CLOSED}, false;
 		}
 
 
 		#if K == .WORLD {
 			if !bytes_equal(operation.world.frontier, session.provider.accepted_frontier) {
-				return .{}, .{}, true;
+				return {}, {}, true;
 			}
 		}
 
@@ -4733,14 +4733,14 @@ new_waiter :: (
 			}
 
 
-			return .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}}, false;
+			return {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}}, false;
 		}
 	}
 
 
 	#if K == .WORLD {
 		if session.identities.operation_counter.next == U64_MAX {
-			return .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}}, false;
+			return {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}}, false;
 		}
 	}
 
@@ -4753,15 +4753,15 @@ new_waiter :: (
 	}
 
 	if !taken {
-		return .{}, limit(missing), false;
+		return {}, limit(missing), false;
 	}
 
 
-	handle := register(session, .WAITER, .{operation = operation, observation = observation});
-	observation = .{};
-	append_reserved_candidate_entry(*operation.waiters, .{slot = handle.slot, generation = handle.generation});
+	handle := register(session, .WAITER, {operation = operation, observation = observation});
+	observation = {};
+	append_reserved_candidate_entry(*operation.waiters, {slot = handle.slot, generation = handle.generation});
 	operation.registrations += 1;
-	return handle, .{}, false;
+	return handle, {}, false;
 }
 
 detach_waiter :: (session: *Session, operation: *Operation, slot: u64) {
@@ -4831,11 +4831,11 @@ pending_observation :: (operation: *Operation) -> Observation {
 		phase = .RUNNING;
 	}
 
-	return .{kind = .PENDING, operation_identity = operation.identity, phase = phase};
+	return {kind = .PENDING, operation_identity = operation.identity, phase = phase};
 }
 
 update_observation :: (operation: *Operation) -> Observation {
-	return .{
+	return {
 		kind = .UPDATE,
 		operation_identity = operation.identity,
 		provider_frontier = operation.update_data.frontier,
@@ -4845,7 +4845,7 @@ update_observation :: (operation: *Operation) -> Observation {
 }
 
 query_observation :: (identity: Operation_ID, world: *World, member: s64, kind: Query_Kind, outcome: Query_Terminal) -> Observation {
-	return .{
+	return {
 		kind = .QUERY,
 		operation_identity = identity,
 		world_identity = world.identity,
@@ -4864,11 +4864,11 @@ waiter_observation :: (session: *Session, registration: *Registration) -> Observ
 
 shutdown_observation :: (session: *Session) -> Observation {
 	if session.lifecycle == .STOPPED {
-		return .{kind = .SHUTDOWN, operation_identity = session.shutdown.identity};
+		return {kind = .SHUTDOWN, operation_identity = session.shutdown.identity};
 	}
 
 
-	return .{
+	return {
 		kind = .PENDING,
 		operation_identity = session.shutdown.identity,
 		phase = ifx session.lifecycle == .QUIESCING
@@ -4889,7 +4889,7 @@ acquire_world_handle :: (session: *Session, source: Handle($K), world: *World) -
 
 	while !registration_backing_ready(session) {
 		if session.ledger.live[Limit_Name.LIVE_HANDLES] >= session.ledger.limits.values[Limit_Name.LIVE_HANDLES] - session.ledger.reserved[Limit_Name.LIVE_HANDLES] {
-			return false, .{}, limit(.LIVE_HANDLES);
+			return false, {}, limit(.LIVE_HANDLES);
 		}
 
 
@@ -4902,7 +4902,7 @@ acquire_world_handle :: (session: *Session, source: Handle($K), world: *World) -
 		}
 
 		if !current {
-			return false, .{}, stale(K);
+			return false, {}, stale(K);
 		}
 
 
@@ -4914,18 +4914,18 @@ acquire_world_handle :: (session: *Session, source: Handle($K), world: *World) -
 			}
 
 
-			return false, .{}, .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+			return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		}
 	}
 
 
 	if !take(session, .LIVE_HANDLES) {
-		return false, .{}, limit(.LIVE_HANDLES);
+		return false, {}, limit(.LIVE_HANDLES);
 	}
 
 
 	admitted = true;
-	return true, .{kind = .ACQUIRED, world = register(session, .WORLD, .{world = world})}, .{};
+	return true, {kind = .ACQUIRED, world = register(session, .WORLD, {world = world})}, {};
 }
 
 // Only the head target at the current frontier replaces the head.
@@ -4955,7 +4955,7 @@ start_immediate_result :: (session: *Session, source: Handle(.WORLD), world: *Wo
 	}
 
 	backing: Immediate_Result_Backing;
-	error := Operation_Error.{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+	error := Operation_Error.{code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	while true {
 		current := lookup_pinned(session, source);
 		#if TEST_HOOKS {
@@ -4971,7 +4971,7 @@ start_immediate_result :: (session: *Session, source: Handle(.WORLD), world: *Wo
 
 
 		if session.lifecycle != .OPEN {
-			error = .{code = .SERVICE_CLOSED};
+			error = {code = .SERVICE_CLOSED};
 			break;
 		}
 
@@ -5031,7 +5031,7 @@ start_immediate_result :: (session: *Session, source: Handle(.WORLD), world: *Wo
 			backing.identity[backing.identity.count - 8 + it] = xx ((result_token >> (it * 8)) & 0xFF);
 		}
 
-		backing.result.* = .{
+		backing.result.* = {
 			identity = xx backing.identity,
 			world = world,
 			member = member,
@@ -5040,16 +5040,16 @@ start_immediate_result :: (session: *Session, source: Handle(.WORLD), world: *Wo
 		};
 
 		admitted = true;
-		return true, .{kind = .AVAILABLE, result = register(session, .RESULT, .{result = backing.result})}, .{};
+		return true, {kind = .AVAILABLE, result = register(session, .RESULT, {result = backing.result})}, {};
 	}
 
 	finish_immediate_result_backing(session, *backing);
 	if !lookup_pinned(session, source) {
-		return false, .{}, stale(.WORLD);
+		return false, {}, stale(.WORLD);
 	}
 
 
-	return false, .{}, error;
+	return false, {}, error;
 }
 
 new_result :: (
@@ -5066,14 +5066,14 @@ new_result :: (
 	}
 
 	result := backing.result;
-	result.* = .{
+	result.* = {
 		identity = xx backing.identity,
 		world = world,
 		member = member,
 		kind = kind,
 	};
 
-	backing.* = .{};
+	backing.* = {};
 	world.references += 1;
 	return result;
 }
@@ -5104,7 +5104,7 @@ release_member_syntax :: (syntax: *Member_Syntax) {
 		release_owned_syntax(syntax.owner);
 	}
 
-	syntax.* = .{};
+	syntax.* = {};
 }
 
 release_mailbox_output :: (mailbox: *Mailbox) {
@@ -5122,7 +5122,7 @@ release_mailbox_output :: (mailbox: *Mailbox) {
 		session.retired_output_tail = output;
 	}
 
-	mailbox.syntax = .[];
+	mailbox.syntax = [];
 	mailbox.diagnostics = null;
 }
 

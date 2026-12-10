@@ -48,7 +48,7 @@ try_own_parse :: (source: string, filename: string) -> *Owned_Syntax {
 
 
 	owned := owners.data;
-	owned.* = .{};
+	owned.* = {};
 	source_ok, source_copy := try_output_bytes(allocator, xx source);
 	if !source_ok {
 		free(owned);
@@ -135,7 +135,7 @@ syntax_backing_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, memo
 		}
 
 
-		result.* = .{next = owned.backing};
+		result.* = {next = owned.backing};
 		if owned.backing {
 			owned.backing.previous = result;
 		}
@@ -196,12 +196,12 @@ project_snapshot :: (owner: *Owned_Syntax) -> Projection_Fault, *Syntax_Snapshot
 	if !ok {
 		release_node_projection(nodes);
 		release_token_projection(tokens);
-		return .{failure = .RESOURCE_LIMIT, record = "snapshot"}, null;
+		return {failure = .RESOURCE_LIMIT, record = "snapshot"}, null;
 	}
 
 
 	snapshot := snapshots.data;
-	snapshot.* = .{
+	snapshot.* = {
 		allocator			= context.allocator,
 		owner				= owner,
 		source				= owner.source,
@@ -217,7 +217,7 @@ project_snapshot :: (owner: *Owned_Syntax) -> Projection_Fault, *Syntax_Snapshot
 		node_projection		= nodes
 	};
 
-	return .{}, snapshot;
+	return {}, snapshot;
 }
 
 release_snapshot :: (snapshot: *Syntax_Snapshot) {

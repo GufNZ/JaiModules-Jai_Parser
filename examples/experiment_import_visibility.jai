@@ -20,12 +20,12 @@ TIMEOUT_MS :: 30_000;
 
 Marker :: struct { name: string; value: s64; }
 MARKERS :: Marker.[
-	.{"e1_exported", 1101},
-	.{"e1_module", 1102},
-	.{"e1_file", 1103},
-	.{"e1_loaded_exported", 1201},
-	.{"e1_loaded_module", 1202},
-	.{"e1_loaded_file", 1203},
+	{"e1_exported", 1101},
+	{"e1_module", 1102},
+	{"e1_file", 1103},
+	{"e1_loaded_exported", 1201},
+	{"e1_loaded_module", 1202},
+	{"e1_loaded_file", 1203},
 ];
 
 PREAMBLE :: #string JAI
@@ -217,7 +217,7 @@ main :: () {
 	for scope: SCOPES {
 		for named_index: 0..1 {
 			named := named_index == 1;
-			control: Marker = .{"control", 0};
+			control: Marker = {"control", 0};
 			index += 1;
 			allowed := run_probe(index, scope, .INSIDE, named, control, "control", "", *summary);
 			if allowed {
@@ -275,6 +275,6 @@ main :: () {
 }
 
 #run {
-	set_build_options_dc(.{do_output = false, write_added_strings = false});
+	set_build_options_dc({do_output = false, write_added_strings = false});
 	main();
 }

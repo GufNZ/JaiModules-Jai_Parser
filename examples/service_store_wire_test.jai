@@ -4,7 +4,7 @@ Service :: #import "Jai_Parser/service";
 operator == :: Service.operator ==;
 
 fixture_slice :: (text: string, count: s64) -> string {
-	return .{data = text.data, count = count};
+	return {data = text.data, count = count};
 }
 
 seal_fixture :: (prefix: string) -> string {
@@ -25,14 +25,14 @@ main :: () {
 	ok, frame := Service.store_wire_preflight(input, .SOURCE);
 	assert(ok && frame.rows == 1 && frame.body == "U 0\n" && frame.blob_key == Service.digest_128(xx input));
 	assert(!Service.store_wire_preflight(input, .HEAD));
-	assert(!Service.store_wire_preflight(input, .SOURCE, .{file_bytes = input.count.(u64) - 1}));
-	assert(!Service.store_wire_preflight(input, .SOURCE, .{records = 0}));
+	assert(!Service.store_wire_preflight(input, .SOURCE, {file_bytes = input.count.(u64) - 1}));
+	assert(!Service.store_wire_preflight(input, .SOURCE, {records = 0}));
 	for 0..input.count - 1 {
 		assert(!Service.store_wire_preflight(fixture_slice(input, it), .SOURCE));
 	}
 
 	bad := copy_string(input,, temp);
-	bad[bad.count - 2] = xx (ifx bad[bad.count - 2] == #char "0" then #char "1" else #char "0");
+	bad[bad.count - 2] = xx (ifx bad[bad.count - 2] == "0" then #char "1" else #char "0");
 	assert(!Service.store_wire_preflight(bad, .SOURCE));
 	assert(!Service.store_wire_preflight(tprint("%\n", input), .SOURCE));
 	for string.["U  0", "U 0 ", " U 0", "U\t0", "U 0\r", "# comment", ""] {
@@ -41,21 +41,255 @@ main :: () {
 	}
 
 	test_body();
+	test_source_record();
 	test_nested_body();
 	test_wire_depth();
 	test_wire_catalogue();
-	print("Store wire PASS.\n");
+	test_store_records();
+	test_store_policy();
+	print("Service store wire \e[92mPASS.\e[0m\n");
+}
+
+fixture_names :: (kind: Service.Store_Wire_Kind) -> string, string {
+	tags :: string.["DESCRIPTOR", "SOURCE", "CONTEXT", "RECOVERY", "DOCUMENT", "MANIFEST", "HEAD"];
+	names :: string.["descriptor", "source", "context", "recovery", "document", "manifest", "head"];
+	return tags[kind.(s64)], tprint("jai-cache-store-%/1", names[kind.(s64)]);
+}
+
+record_fixture :: (kind: Service.Store_Wire_Kind, body: string) -> string {
+	tag, schema := fixture_names(kind);
+	return seal_fixture(tprint("[1]\nJAI_CACHE_TEXT\nKIND %\nSCHEMA %\nBODY\n%END\n", tag, schema, body));
+}
+
+fixture_field_bytes :: (field: string, value: []u8) -> string {
+	digits :: "0123456789ABCDEF";
+	hex: [128]u8;
+	count := (value.count + 63) / 64;
+	result := tprint("F %\nB % %\n", field, value.count, count);
+	for 0..count - 1 {
+		start := it * 64;
+		length := min(64, value.count - start);
+		for 0..length - 1 {
+			byte := value[start + it];
+			hex[2 * it] = digits[byte / 16];
+			hex[2 * it + 1] = digits[byte % 16];
+		}
+
+		result = tprint("%H %\n", result, fixture_slice(hex.(string), 2 * length));
+	}
+
+	return result;
+}
+
+fixture_ref :: (field: string, kind: Service.Store_Wire_Kind, wire_bytes: s64, digest: Service.Digest_128) -> string {
+	tag, schema := fixture_names(kind);
+	return tprint(
+		"F %\nR 4\nF kind\nE %\n%%F wire_bytes\nU %\n",
+		field,
+		tag,
+		fixture_field_bytes("schema", xx schema),
+		fixture_field_bytes("key", digest.bytes),
+		wire_bytes
+	);
+}
+
+fixture_record_roundtrip :: (kind: Service.Store_Wire_Kind, body: string, binding: *Service.Store_Record_Binding, expected := true) {
+	text := record_fixture(kind, body);
+	assert(Service.store_wire_preflight(text, kind));
+	ok, decoded := Service.decode_store_record(text, kind, binding = binding);
+	assert(ok == expected);
+	if ok {
+		defer Service.free_store_wire_decoded(*decoded);
+
+		encoded, output, key := Service.encode_store_record(kind, decoded.values, binding = binding);
+		assert(encoded && output == text && key == decoded.blob_key);
+		free(output.data);
+	}
+}
+
+test_store_records :: () {
+	context.allocator = temp;
+	host: []u8 = xx "h";
+	workspace_token: []u8 = xx "w";
+	workspace := Service.make_key("workspace", host, workspace_token);
+	binding := Service.Store_Record_Binding.{xx "store", workspace, xx "provider", 7};
+	profile := fixture_field_bytes("profile", xx Service.STORE_PROFILE);
+	namespace := fixture_field_bytes("store_namespace", binding.store_namespace);
+	workspace_field := fixture_field_bytes("workspace", workspace);
+	provider := fixture_field_bytes("provider_namespace", binding.provider_namespace);
+	tail := fixture_field_bytes("wire_schema", xx Service.STORE_TEXT_SCHEMA);
+	descriptor := tprint("R 7\n%%%%F document_policy_version\nU 7\nF ownership\nE WORKSPACE_EXCLUSIVE\n%", profile, namespace, workspace_field, provider, tail);
+	fixture_record_roundtrip(.DESCRIPTOR, descriptor, *binding);
+	wrong_binding := binding;
+	wrong_binding.document_policy_version += 1;
+	fixture_record_roundtrip(.DESCRIPTOR, descriptor, *wrong_binding, false);
+
+	path_ok, path := Service.posix_path_value("/project/example.jai");
+	assert(path_ok);
+	descriptor_ok, syntax := Service.syntax_context_descriptor({visible_filename = path, visible_directory = path, relative_base = path});
+	assert(descriptor_ok);
+	identity := Service.context_id(syntax);
+	syntax_field := fixture_field_bytes("descriptor", syntax);
+	fixture_record_roundtrip(.CONTEXT, tprint("R 2\n%%", fixture_field_bytes("context", identity), syntax_field), null);
+	fixture_record_roundtrip(.CONTEXT, tprint("R 2\n%%", fixture_field_bytes("context", workspace), syntax_field), null, false);
+
+	document := Service.document_id(binding.provider_namespace, 7, xx "doc");
+	document_field := fixture_field_bytes("document", document);
+	stamp :: "R 3\nF writer_epoch\nU 1\nF source_sequence\nU 0\nF origin\nV BOOTSTRAP 0\n";
+	disk := tprint("F disk\nR 2\nF stamp\n%F state\nV UNKNOWN 0\n", stamp);
+	slot := tprint("F recovery\nV EMPTY 1\nF stamp\n%", stamp);
+	path_field := fixture_field_bytes("absolute_path", Service.path_key(path));
+	fixture_record_roundtrip(.DOCUMENT, tprint("R 4\n%F binding\nR 3\n%%F provider_policy_version\nU 7\n%%", document_field, document_field, path_field, disk, slot), *binding);
+
+	digest := Service.digest_128(xx "blob");
+	source_ref := fixture_ref("source", .SOURCE, 200, digest);
+	context_ref := fixture_ref("context", .CONTEXT, 300, digest);
+	token: [8]u8 = [1, 0, 0, 0, 0, 0, 0, 0];
+	session_bytes: []u8 = xx "incarnation";
+	session := Service.make_key("session", session_bytes, token);
+	session_id: Service.Session_ID = xx session;
+	revision := Service.provider_revision_id(binding.provider_namespace, session_id, document, xx "state");
+	frontier := Service.provider_frontier_id(binding.provider_namespace, session_id, 1);
+	operation := Service.make_key("operation", session, token);
+	live_stamp := tprint("R 3\nF writer_epoch\nU 1\nF source_sequence\nU 1\nF origin\nV SOURCE 2\n%%", fixture_field_bytes("session", session), fixture_field_bytes("operation", operation));
+	provenance := tprint("F provenance\nR 3\nF origin\n%%%", live_stamp, fixture_field_bytes("installation_revision", revision), fixture_field_bytes("accepted_frontier", frontier));
+	recovery := tprint("R 6\n%%%%%F created_unix_seconds\n", workspace_field, document_field, source_ref, context_ref, provenance);
+	fixture_record_roundtrip(.RECOVERY, tprint("%S -1\n", recovery), *binding);
+	fixture_record_roundtrip(.RECOVERY, tprint("%S -2\n", recovery), *binding, false);
+
+	commit := fixture_field_bytes("commit", Service.make_key("store-commit", binding.store_namespace, token, token));
+	manifest_ref := fixture_ref("manifest", .MANIFEST, 500, digest);
+	head := tprint("R 4\n%%F generation\n", namespace, commit);
+	fixture_record_roundtrip(.HEAD, tprint("%U 1\n%", head, manifest_ref), *binding);
+	fixture_record_roundtrip(.HEAD, tprint("%U 0\n%", head, manifest_ref), *binding, false);
+	fixture_record_roundtrip(.HEAD, tprint("%U 1\n%", head, fixture_ref("manifest", .CONTEXT, 500, digest)), *binding, false);
+	valid, decoded := Service.decode_store_record(record_fixture(.HEAD, tprint("%U 1\n%", head, manifest_ref)), .HEAD, binding = *binding);
+	assert(valid);
+	reference: []Service.Store_Wire_Value = {data = decoded.values.data + 4, count = 5};
+	assert(Service.store_reference_matches(reference, .MANIFEST, 500, digest));
+	assert(!Service.store_reference_matches(reference, .MANIFEST, 499, digest));
+	assert(!Service.store_reference_matches(reference, .MANIFEST, 500, Service.digest_128(xx "different blob")));
+	Service.free_store_wire_decoded(*decoded);
+
+	descriptor_ref := fixture_ref("descriptor", .DESCRIPTOR, 400, digest);
+	manifest_prefix := tprint("R 9\n%%%F previous_commit\nN\nF writer_epoch\nU 1\nF source_sequence\nU 0\nF accepted_frontier\nN\nF documents\nA 0\nF history\n", namespace, descriptor_ref, commit);
+	fixture_record_roundtrip(.MANIFEST, tprint("%A 0\n", manifest_prefix), *binding);
+	history := tprint("R 5\n%%%F origin\nE DISK\nF created_unix_seconds\nS -1\n", document_field, source_ref, context_ref);
+	fixture_record_roundtrip(.MANIFEST, tprint("%A 1\n%", manifest_prefix, history), *binding);
+	fixture_record_roundtrip(.MANIFEST, tprint("%A 2\n%%", manifest_prefix, history, history), *binding, false);
+	assert(!Service.store_document_order_valid(document, document));
+	assert(Service.store_document_order_valid(xx "a", xx "b"));
+}
+
+test_store_policy :: () {
+	context.allocator = temp;
+	host: []u8 = xx "host";
+	project: []u8 = xx "project";
+	policy := Service.Store_Policy.{
+		store_namespace = xx "store",
+		workspace = Service.make_key("workspace", host, project),
+		provider_namespace = xx "provider"
+	};
+	root_text := "D:/project";
+	#if OS != .WINDOWS then root_text = "/project";
+	ok, root := fixture_native_path(root_text);
+	assert(ok);
+	status, resolved, limits := Service.resolve_store_policy(policy, root, 7);
+	assert(status == .READY && limits.depth == Service.STORE_WIRE_DEPTH_MAX && limits.disk_bytes == Service.STORE_WIRE_MAX);
+	defer free(resolved.root.code_units.data);
+
+	spelling_ok, spelling := Service.try_path_spelling(resolved.root);
+	assert(spelling_ok);
+	defer free(spelling.data);
+
+	separator := ifx OS == .WINDOWS then "\\" else "/";
+	assert(spelling == tprint("%%%", root_text, separator, Service.STORE_ROOT_NAME));
+	escape_ok, escape := fixture_native_path(tprint("%/../escape", root_text));
+	assert(escape_ok);
+	policy.root = escape;
+	assert(Service.resolve_store_policy(policy, root, 7) == .INVALID);
+	policy.root = {};
+	policy.required_guarantee = .POWER_LOSS_DURABLE;
+	assert(Service.resolve_store_policy(policy, root, 7) == .UNSUPPORTED);
+	policy.enabled = false;
+	assert(Service.resolve_store_policy(policy, {}, 7) == .DISABLED);
+	policy.enabled = true;
+	policy.required_guarantee = .PROCESS_ATOMIC;
+	policy.limits.files = 3;
+	assert(Service.resolve_store_policy(policy, root, 7) == .LIMIT);
+	policy.limits.files = 4;
+	file_status, file_policy := Service.resolve_store_policy(policy, root, 7);
+	assert(file_status == .READY);
+	free(file_policy.root.code_units.data);
+	policy.limits.depth = 2;
+	assert(Service.resolve_store_policy(policy, root, 7) == .LIMIT);
+	policy.limits.depth = 3;
+	depth_status, depth_policy := Service.resolve_store_policy(policy, root, 7);
+	assert(depth_status == .READY);
+	free(depth_policy.root.code_units.data);
+	policy.limits.file_bytes = 0;
+	assert(Service.resolve_store_policy(policy, root, 7) == .LIMIT);
+	policy.limits.file_bytes = -2;
+	assert(Service.resolve_store_policy(policy, root, 7) == .INVALID);
+	retention := Service.Store_Retention.{kind = .EXPIRE, max_age_seconds = 10};
+	assert(Service.store_recovery_age(retention, 7, 17, false) == .ELIGIBLE);
+	assert(Service.store_recovery_age(retention, 7, 17, true) == .RETAIN);
+	assert(Service.store_recovery_age(retention, 7, 16, false) == .RETAIN);
+	assert(Service.store_recovery_age(retention, 7, 6, false) == .TIME_UNAVAILABLE);
+	assert(Service.store_recovery_age(retention, -1, 17, false) == .TIME_UNAVAILABLE);
+}
+
+fixture_native_path :: (text: string) -> bool, Service.Path_Value {
+	#if OS == .WINDOWS {
+		ok, path := Service.windows_path_value(text);
+		return ok, path;
+	} else {
+		ok, path := Service.posix_path_value(text);
+		return ok, path;
+	}
 }
 
 source_fixture :: (body: string) -> string {
 	return seal_fixture(tprint("[1]\nJAI_CACHE_TEXT\nKIND SOURCE\nSCHEMA jai-cache-store-source/1\nBODY\n%END\n", body));
 }
 
+test_source_record :: () {
+	revision := Service.source_revision_of(xx "abc");
+	defer free(revision.data);
+
+	values := Service.Store_Wire_Value.[
+		{type = .RECORD},
+		{type = .KEY, bytes = revision},
+		{type = .BYTES, bytes = xx "abc"}
+	];
+	key := Service.Store_Wire_Schema.{type = .KEY};
+	bytes := Service.Store_Wire_Schema.{type = .BYTES};
+	fields := Service.Store_Wire_Field.[
+		{"source_revision", *key},
+		{"source_bytes", *bytes}
+	];
+	schema := Service.Store_Wire_Schema.{type = .RECORD, fields = fields};
+	ok, text := Service.encode_store_wire(.SOURCE, *schema, values);
+	assert(ok);
+	defer free(text.data);
+
+	valid, record := Service.decode_store_record(text, .SOURCE);
+	assert(valid && record.values[2].bytes.(string) == "abc");
+	Service.free_store_wire_decoded(*record);
+	values[2].bytes = xx "abd";
+	sealed, forged := Service.encode_store_wire(.SOURCE, *schema, values);
+	assert(sealed);
+	defer free(forged.data);
+
+	assert(Service.store_wire_preflight(forged, .SOURCE));
+	assert(!Service.decode_store_record(forged, .SOURCE));
+}
+
 Wire_Allocation_Probe :: struct {
-	delegate: Allocator;
-	reject_at: s64;
-	attempts: s64;
-	live: s64;
+	delegate:	Allocator;
+	reject_at:	s64;
+	attempts:	s64;
+	live:		s64;
 }
 
 wire_probe :: (mode: Allocator_Mode, size: s64, old_size: s64, memory: *void, data: *void) -> *void {
@@ -81,7 +315,7 @@ wire_probe :: (mode: Allocator_Mode, size: s64, old_size: s64, memory: *void, da
 test_body :: () {
 	key := Service.Store_Wire_Schema.{type = .KEY};
 	bytes := Service.Store_Wire_Schema.{type = .BYTES};
-	fields := Service.Store_Wire_Field.[.{"source_revision", *key}, .{"source_bytes", *bytes}];
+	fields := Service.Store_Wire_Field.[{"source_revision", *key}, {"source_bytes", *bytes}];
 	schema := Service.Store_Wire_Schema.{type = .RECORD, fields = fields};
 	body :: "R 2\nF source_revision\nB 1 1\nH 00\nF source_bytes\nB 2 1\nH FF0A\n";
 	input := source_fixture(body);
@@ -94,9 +328,9 @@ test_body :: () {
 	encoded_ok, encoded, blob := Service.encode_store_wire(.SOURCE, *schema, decoded.values);
 	assert(encoded_ok && encoded == input && blob == decoded.blob_key);
 	free(encoded.data);
-	assert(!Service.decode_store_wire(input, .SOURCE, *schema, .{key_bytes = 0}));
-	assert(!Service.decode_store_wire(input, .SOURCE, *schema, .{depth = 1}));
-	assert(!Service.decode_store_wire(input, .SOURCE, *schema, .{decoded_bytes = 2}));
+	assert(!Service.decode_store_wire(input, .SOURCE, *schema, {key_bytes = 0}));
+	assert(!Service.decode_store_wire(input, .SOURCE, *schema, {depth = 1}));
+	assert(!Service.decode_store_wire(input, .SOURCE, *schema, {decoded_bytes = 2}));
 	decoded_bytes := (3 * size_of(Service.Store_Wire_Value) + 3).(u64);
 	limits := Service.Store_Wire_Limits.{
 		file_bytes = input.count.(u64),
@@ -154,15 +388,15 @@ test_nested_body :: () {
 	enum_schema := Service.Store_Wire_Schema.{type = .ENUM, tags = tags};
 	array_schema := Service.Store_Wire_Schema.{type = .ARRAY, element = *boolean};
 	fields := Service.Store_Wire_Field.[
-		.{"unsigned", *unsigned},
-		.{"signed", *signed},
-		.{"choices", *array_schema},
-		.{"enum_tag", *enum_schema},
-		.{"float32_bits", *float32_schema},
-		.{"float64_bits", *float64_schema},
-		.{"bytes", *bytes},
+		{"unsigned", *unsigned},
+		{"signed", *signed},
+		{"choices", *array_schema},
+		{"enum_tag", *enum_schema},
+		{"float32_bits", *float32_schema},
+		{"float64_bits", *float64_schema},
+		{"bytes", *bytes},
 	];
-	arms := Service.Store_Wire_Arm.[.{"EMPTY", .[]}, .{"DATA", fields}];
+	arms := Service.Store_Wire_Arm.[{"EMPTY", []}, {"DATA", fields}];
 	schema := Service.Store_Wire_Schema.{type = .VARIANT, arms = arms};
 	chunk :: "000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F202122232425262728292A2B2C2D2E2F303132333435363738393A3B3C3D3E3F";
 	rows := tprint(
@@ -188,9 +422,9 @@ test_nested_body :: () {
 	encoded_ok, encoded := Service.encode_store_wire(.SOURCE, *schema, decoded.values);
 	assert(encoded_ok && encoded == input);
 	free(encoded.data);
-	assert(!Service.decode_store_wire(input, .SOURCE, *schema, .{line_bytes = 129}));
-	assert(!Service.decode_store_wire(input, .SOURCE, *schema, .{value_bytes = 64}));
-	assert(!Service.decode_store_wire(input, .SOURCE, *schema, .{elements = 6}));
+	assert(!Service.decode_store_wire(input, .SOURCE, *schema, {line_bytes = 129}));
+	assert(!Service.decode_store_wire(input, .SOURCE, *schema, {value_bytes = 64}));
+	assert(!Service.decode_store_wire(input, .SOURCE, *schema, {elements = 6}));
 	assert(!Service.decode_store_wire(source_fixture("V MISSING 0\n"), .SOURCE, *schema));
 	assert(!Service.decode_store_wire(source_fixture("V EMPTY 0\nF inactive\nU 0\n"), .SOURCE, *schema));
 	for string.["U +1\n", "U 01\n", "U 18446744073709551616\n", "N\n", "U 0\nU 0\n"] {
@@ -208,7 +442,7 @@ test_nested_body :: () {
 	assert(!Service.decode_store_wire(source_fixture("E THIRD\n"), .SOURCE, *enum_schema));
 	assert(!Service.decode_store_wire(source_fixture("T 2\n"), .SOURCE, *boolean));
 	assert(!Service.decode_store_wire(source_fixture("A 18446744073709551615\nT 0\n"), .SOURCE, *array_schema));
-	assert(!Service.encode_store_wire(.SOURCE, *schema, .{data = decoded.values.data, count = 10}));
+	assert(!Service.encode_store_wire(.SOURCE, *schema, {data = decoded.values.data, count = 10}));
 	decoded.values[4].number = 2;
 	assert(!Service.encode_store_wire(.SOURCE, *schema, decoded.values));
 }
@@ -227,7 +461,7 @@ test_wire_depth :: () {
 	defer Service.free_store_wire_decoded(*decoded);
 
 	assert(!Service.decode_store_wire(source_fixture(tprint("A 1\n%", rows)), .SOURCE, *schema));
-	assert(!Service.encode_store_wire(.SOURCE, *schema, decoded.values, .{depth = Service.STORE_WIRE_DEPTH_MAX - 1}));
+	assert(!Service.encode_store_wire(.SOURCE, *schema, decoded.values, {depth = Service.STORE_WIRE_DEPTH_MAX - 1}));
 }
 
 test_wire_catalogue :: () {
@@ -244,7 +478,7 @@ test_wire_catalogue :: () {
 		wrong_schema := seal_fixture(tprint("[1]\nJAI_CACHE_TEXT\nKIND %\nSCHEMA jai-cache-store-%/2\nBODY\nR 0\nEND\n", name, schema));
 		assert(!Service.store_wire_preflight(wrong_schema, kind));
 		manifest := kind == .DESCRIPTOR || kind == .MANIFEST || kind == .HEAD;
-		within_manifest_limit := Service.store_wire_preflight(input, kind, .{manifest_bytes = 0});
+		within_manifest_limit := Service.store_wire_preflight(input, kind, {manifest_bytes = 0});
 		assert(within_manifest_limit == !manifest);
 	}
 }

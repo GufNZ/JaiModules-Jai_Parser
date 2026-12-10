@@ -69,7 +69,7 @@ negotiate_limits :: (request: Limit_Request, ceilings: Limits, minima: Limits) -
 	for request.values {
 		name := it_index.(Limit_Name);
 		if it < NO_CONFIGURED_QUOTA {
-			return .INVALID_ARGUMENT, .{}, name;
+			return .INVALID_ARGUMENT, {}, name;
 		}
 
 
@@ -80,7 +80,7 @@ negotiate_limits :: (request: Limit_Request, ceilings: Limits, minima: Limits) -
 
 
 		if it < minima.values[it_index] {
-			return .LIMIT, .{}, name;
+			return .LIMIT, {}, name;
 		}
 
 

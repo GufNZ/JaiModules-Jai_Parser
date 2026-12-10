@@ -149,11 +149,11 @@ Declaration_Index :: struct {
 
 // The five capability features in the registry's table order:
 SYNTAX_ADAPTER_FEATURES :: Adapter_Feature.[
-	.{"authored_edges",				"CAPTURED",			AUTHORED_EDGES_SCHEMA},
-	.{"builder_function_routes",	"RECONSTRUCTED",	"jai-parser-route-correlation/1"},
-	.{"compound_routes",			"CAPTURED",			"jai-parser-compound-tokens/1"},
-	.{"name_origins",				"RECONSTRUCTED",	"jai-parser-name-correlation/1"},
-	.{"metadata_origins",			"RECONSTRUCTED",	"jai-parser-metadata-correlation/1"}
+	{"authored_edges",				"CAPTURED",			AUTHORED_EDGES_SCHEMA},
+	{"builder_function_routes",	"RECONSTRUCTED",	"jai-parser-route-correlation/1"},
+	{"compound_routes",			"CAPTURED",			"jai-parser-compound-tokens/1"},
+	{"name_origins",				"RECONSTRUCTED",	"jai-parser-name-correlation/1"},
+	{"metadata_origins",			"RECONSTRUCTED",	"jai-parser-metadata-correlation/1"}
 ];
 
 // `K("syntax-adapter", [schema_id, registry_binding, K(feature_name, [method_tag, observation_schema])...])`:
@@ -244,12 +244,12 @@ free_index_lists :: (entries: []Index_Entry, regions: []Shared_Region, reasons: 
 project_declaration_index_impl :: (snapshot: *Syntax_Snapshot, $small_pool := false) -> Projection_Fault, *Declaration_Index {
 	ok, indices := try_output_array(context.allocator, 1, Declaration_Index);
 	if !ok {
-		return .{failure = .RESOURCE_LIMIT, record = "declaration_index"}, null;
+		return {failure = .RESOURCE_LIMIT, record = "declaration_index"}, null;
 	}
 
 
 	index := indices.data;
-	index.* = .{};
+	index.* = {};
 	index.snapshot = snapshot;
 	#if small_pool {
 		export_size := max(size_of(Program_Export_Occurrence), size_of(Program_Export_Name));
@@ -311,50 +311,50 @@ Name_Pair :: struct {
 
 // Multi-character operator-declaration names from `parse_operator_declaration_name`, with the token each consumes:
 NAMED_OPERATOR_SPELLINGS :: Name_Pair.[
-	.{"==",		"ISEQUAL"},
-	.{"!=",		"ISNOTEQUAL"},
-	.{"<=",		"LESSEQUALS"},
-	.{">=",		"GREATEREQUALS"},
-	.{"&&",		"LOGICAL_AND"},
-	.{"||",		"LOGICAL_OR"},
-	.{"<<",		"SHIFT_LEFT"},
-	.{">>",		"SHIFT_RIGHT"},
-	.{"<<<",	"ROTATE_LEFT"},
-	.{">>>",	"ROTATE_RIGHT"},
-	.{"+=",		"PLUSEQUALS"},
-	.{"-=",		"MINUSEQUALS"},
-	.{"*=",		"TIMESEQUALS"},
-	.{"/=",		"DIVEQUALS"},
-	.{"%=",		"MODEQUALS"},
-	.{"<<=",	"SHIFT_LEFT_EQUALS"},
-	.{">>=",	"SHIFT_RIGHT_EQUALS"},
-	.{"<<<=",	"ROTATE_LEFT_EQUALS"},
-	.{">>>=",	"ROTATE_RIGHT_EQUALS"},
-	.{"&=",		"BITWISE_AND_EQUALS"},
-	.{"|=",		"BITWISE_OR_EQUALS"},
-	.{"^=",		"BITWISE_XOR_EQUALS"},
-	.{"&&=",	"LOGICAL_AND_EQUALS"},
-	.{"||=",	"LOGICAL_OR_EQUALS"}
+	{"==",		"ISEQUAL"},
+	{"!=",		"ISNOTEQUAL"},
+	{"<=",		"LESSEQUALS"},
+	{">=",		"GREATEREQUALS"},
+	{"&&",		"LOGICAL_AND"},
+	{"||",		"LOGICAL_OR"},
+	{"<<",		"SHIFT_LEFT"},
+	{">>",		"SHIFT_RIGHT"},
+	{"<<<",	"ROTATE_LEFT"},
+	{">>>",	"ROTATE_RIGHT"},
+	{"+=",		"PLUSEQUALS"},
+	{"-=",		"MINUSEQUALS"},
+	{"*=",		"TIMESEQUALS"},
+	{"/=",		"DIVEQUALS"},
+	{"%=",		"MODEQUALS"},
+	{"<<=",	"SHIFT_LEFT_EQUALS"},
+	{">>=",	"SHIFT_RIGHT_EQUALS"},
+	{"<<<=",	"ROTATE_LEFT_EQUALS"},
+	{">>>=",	"ROTATE_RIGHT_EQUALS"},
+	{"&=",		"BITWISE_AND_EQUALS"},
+	{"|=",		"BITWISE_OR_EQUALS"},
+	{"^=",		"BITWISE_XOR_EQUALS"},
+	{"&&=",	"LOGICAL_AND_EQUALS"},
+	{"||=",	"LOGICAL_OR_EQUALS"}
 ];
 
 SINGLE_CHARACTER_OPERATORS :: "+-*/%<>=.!~&|^";
 
 // Compound assignment operators (`operator_type` names) and the shared operator token each records:
 ASSIGNMENT_OPERATOR_TOKENS :: Name_Pair.[
-	.{"PLUS_ASSIGN",			"PLUSEQUALS"},
-	.{"MINUS_ASSIGN",			"MINUSEQUALS"},
-	.{"TIMES_ASSIGN",			"TIMESEQUALS"},
-	.{"DIV_ASSIGN",				"DIVEQUALS"},
-	.{"MOD_ASSIGN",				"MODEQUALS"},
-	.{"SHIFT_LEFT_ASSIGN",		"SHIFT_LEFT_EQUALS"},
-	.{"SHIFT_RIGHT_ASSIGN",		"SHIFT_RIGHT_EQUALS"},
-	.{"ROTATE_LEFT_ASSIGN",		"ROTATE_LEFT_EQUALS"},
-	.{"ROTATE_RIGHT_ASSIGN",	"ROTATE_RIGHT_EQUALS"},
-	.{"BITWISE_AND_ASSIGN",		"BITWISE_AND_EQUALS"},
-	.{"BITWISE_OR_ASSIGN",		"BITWISE_OR_EQUALS"},
-	.{"BITWISE_XOR_ASSIGN",		"BITWISE_XOR_EQUALS"},
-	.{"LOGICAL_AND_ASSIGN",		"LOGICAL_AND_EQUALS"},
-	.{"LOGICAL_OR_ASSIGN",		"LOGICAL_OR_EQUALS"}
+	{"PLUS_ASSIGN",			"PLUSEQUALS"},
+	{"MINUS_ASSIGN",			"MINUSEQUALS"},
+	{"TIMES_ASSIGN",			"TIMESEQUALS"},
+	{"DIV_ASSIGN",				"DIVEQUALS"},
+	{"MOD_ASSIGN",				"MODEQUALS"},
+	{"SHIFT_LEFT_ASSIGN",		"SHIFT_LEFT_EQUALS"},
+	{"SHIFT_RIGHT_ASSIGN",		"SHIFT_RIGHT_EQUALS"},
+	{"ROTATE_LEFT_ASSIGN",		"ROTATE_LEFT_EQUALS"},
+	{"ROTATE_RIGHT_ASSIGN",	"ROTATE_RIGHT_EQUALS"},
+	{"BITWISE_AND_ASSIGN",		"BITWISE_AND_EQUALS"},
+	{"BITWISE_OR_ASSIGN",		"BITWISE_OR_EQUALS"},
+	{"BITWISE_XOR_ASSIGN",		"BITWISE_XOR_EQUALS"},
+	{"LOGICAL_AND_ASSIGN",		"LOGICAL_AND_EQUALS"},
+	{"LOGICAL_OR_ASSIGN",		"LOGICAL_OR_EQUALS"}
 ];
 
 RECOVERY_ATTRIBUTION_DETAIL	:: "A recovery event's recorded owner is not part of the published syntax, so it cannot be attributed to declarations.";
@@ -375,20 +375,20 @@ fill_declaration_index :: (index: *Declaration_Index) -> Projection_Fault {
 	count := nodes.count;
 	layout: Description_Storage;
 	if !layout_index_scratch(*b, *layout, count) {
-		return .{failure = .RESOURCE_LIMIT, record = "declaration_index_scratch"};
+		return {failure = .RESOURCE_LIMIT, record = "declaration_index_scratch"};
 	}
 
 
 	allocator := context.allocator;
 	ok, scratch := try_output_array(allocator, layout.used, u8);
 	if !ok {
-		return .{failure = .RESOURCE_LIMIT, record = "declaration_index_scratch"};
+		return {failure = .RESOURCE_LIMIT, record = "declaration_index_scratch"};
 	}
 
 
 	defer free(scratch.data,, allocator);
 
-	layout = .{bytes = scratch};
+	layout = {bytes = scratch};
 	assert(layout_index_scratch(*b, *layout, count));
 	for 0..count - 1 {
 		b.parents[it] = -1;
@@ -402,7 +402,7 @@ fill_declaration_index :: (index: *Declaration_Index) -> Projection_Fault {
 	// First pass: resolve owning edges into tables keyed by snapshot node ID:
 	for record, id: nodes {
 		for record.fields {
-			link(*b, it.value, id, index_edge_prefix(.{}, it.path));
+			link(*b, it.value, id, index_edge_prefix({}, it.path));
 		}
 
 		if b.fault.failure != .NONE {
@@ -422,7 +422,7 @@ fill_declaration_index :: (index: *Declaration_Index) -> Projection_Fault {
 			b.anchor_positions[id] = -1;
 		} else {
 			if parent < 0 {
-				return .{.INVALID_REFERENCE, "nodes", id};
+				return {.INVALID_REFERENCE, "nodes", id};
 			}
 
 
@@ -452,7 +452,7 @@ fill_declaration_index :: (index: *Declaration_Index) -> Projection_Fault {
 					}
 
 
-					b.inner[id] = .{kind = .DECLARATION, local_id = entry};
+					b.inner[id] = {kind = .DECLARATION, local_id = entry};
 					b.entry_of_node[id] = xx entry;
 				}
 
@@ -489,14 +489,14 @@ fill_declaration_index :: (index: *Declaration_Index) -> Projection_Fault {
 
 	index.entries = b.entries;
 	index.shared_regions = b.regions;
-	index.coverage = .{
+	index.coverage = {
 		kind = ifx b.reasons.count
 			then .PARTIAL_SYNTAX_TRAVERSAL
 			else .COMPLETE_SYNTAX_TRAVERSAL,
 		reasons = b.reasons
 	};
 	transferred = true;
-	return .{};
+	return {};
 }
 
 layout_index_scratch :: (builder: *Index_Builder, layout: *Description_Storage, count: s64) -> bool {
@@ -532,7 +532,7 @@ layout_index_table :: (layout: *Description_Storage, table: *[]$T, count: s64) -
 
 	if layout.bytes.data {
 		assert(layout.used <= layout.bytes.count);
-		table.* = .{count = count, data = (layout.bytes.data + offset).(*T)};
+		table.* = {count = count, data = (layout.bytes.data + offset).(*T)};
 	}
 
 	return true;
@@ -559,7 +559,7 @@ link :: (b: *Index_Builder, value: Field_Value, owner: s64, prefix: Index_Edge_P
 		case .LIST;
 			for value.elements {
 				step := Path_Step.{kind = .ELEMENT, index = it_index};
-				link(b, it, owner, index_edge_prefix(prefix, .[step]));
+				link(b, it, owner, index_edge_prefix(prefix, [step]));
 			}
 
 		case .NODE;
@@ -611,7 +611,7 @@ link :: (b: *Index_Builder, value: Field_Value, owner: s64, prefix: Index_Edge_P
 
 fail :: (b: *Index_Builder, failure: Projection_Failure, record: string, index: s64) {
 	if b.fault.failure == .NONE {
-		b.fault = .{failure, record, index};
+		b.fault = {failure, record, index};
 	}
 }
 
@@ -624,7 +624,7 @@ field_of :: (fields: []Field_Observation, first: string, second := "") -> Field_
 	}
 
 
-	return .{kind = .INACTIVE};
+	return {kind = .INACTIVE};
 }
 
 has_name :: (value: Field_Value, name: string) -> bool {
@@ -672,36 +672,36 @@ try_index_append_capacity :: (b: *Index_Builder, values: *[..]$T) -> bool {
 
 add_reason :: (b: *Index_Builder, code: Coverage_Code, subject_node: s64, impacts: Coverage_Impact, detail: string, path: .. string) -> Coverage_Reason {
 	if b.fault.failure != .NONE {
-		return .{};
+		return {};
 	}
 
 
 	ok, field_path := try_output_array(
-		.{proc = source_batch_metadata_pool_allocate, data = b.storage},
+		{proc = source_batch_metadata_pool_allocate, data = b.storage},
 		path.count,
 		Path_Step
 	);
 
 	if !ok {
 		fail(b, .RESOURCE_LIMIT, "declaration_index_coverage_path", subject_node);
-		return .{};
+		return {};
 	}
 
 
 	reason := Coverage_Reason.{
 		code = code,
-		subject = .{kind = .NODE, local_node_id = xx subject_node},
+		subject = {kind = .NODE, local_node_id = xx subject_node},
 		impacts = impacts,
 		detail_utf8 = detail,
 		field_path = field_path
 	};
 	for path {
-		reason.field_path[it_index] = .{kind = .FIELD, name = it};
+		reason.field_path[it_index] = {kind = .FIELD, name = it};
 	}
 
 	if !try_index_append_capacity(b, *b.reasons) {
 		fail(b, .RESOURCE_LIMIT, "declaration_index_reasons", subject_node);
-		return .{};
+		return {};
 	}
 
 
@@ -732,11 +732,11 @@ token_is :: (b: *Index_Builder, index: s64, tag: Token_Tag) -> bool {
 }
 
 byte_tag :: (character: u8) -> Token_Tag {
-	return .{kind = .BYTE_CHAR, byte = character};
+	return {kind = .BYTE_CHAR, byte = character};
 }
 
 named_tag :: (name: string) -> Token_Tag {
-	return .{kind = .NAMED, name = name};
+	return {kind = .NAMED, name = name};
 }
 
 identifier_is :: (b: *Index_Builder, index: s64, name: string) -> bool {
@@ -746,7 +746,7 @@ identifier_is :: (b: *Index_Builder, index: s64, name: string) -> bool {
 // Origin from the first token's start through the last token's end, both indices already checked.
 token_origin :: (b: *Index_Builder, first: s64, last: s64) -> Origin {
 	tokens := b.snapshot.tokens;
-	return .{kind = .SOURCE, span = .{tokens[first].origin.start, tokens[last].origin.end}};
+	return {kind = .SOURCE, span = {tokens[first].origin.start, tokens[last].origin.end}};
 }
 
 node_origin :: (b: *Index_Builder, id: s64) -> Origin {
@@ -769,9 +769,9 @@ spelled_name :: (b: *Index_Builder, first: s64, last: s64, producer: []u8, form:
 	origin := token_origin(b, first, last);
 	source := b.snapshot.source;
 	spelling := string.{origin.span.end - origin.span.start, source.data + origin.span.start};
-	return .{
+	return {
 		kind = .SPELLED,
-		spelled = .{
+		spelled = {
 			origin = origin,
 			spelling_bytes = xx spelling,
 			producer_name_bytes = producer,
@@ -782,9 +782,9 @@ spelled_name :: (b: *Index_Builder, first: s64, last: s64, producer: []u8, form:
 
 unmapped_name :: (b: *Index_Builder, id: s64, producer: []u8, path: .. string) -> Entry_Name {
 	reason := add_reason(b, .UNMAPPED_NAME, id, .NAMES | .SOURCE_MAPPING, "The name's source tokens could not be correlated with its producer value.", ..path);
-	return .{
+	return {
 		kind = .UNMAPPED,
-		unmapped = .{
+		unmapped = {
 			producer_name_bytes = producer,
 			reason = reason
 		}
@@ -793,19 +793,19 @@ unmapped_name :: (b: *Index_Builder, id: s64, producer: []u8, path: .. string) -
 
 visibility_of :: (b: *Index_Builder, id: s64) -> Visibility_Syntax {
 	if b.fault.failure == .RESOURCE_LIMIT {
-		return .{};
+		return {};
 	}
 
 
 	list := b.anchor_lists[id];
 	if list < 0 {
-		return .{};
+		return {};
 	}
 
 
 	directive := b.last_directive[list];
 	if directive < 0 {
-		return .{scope_basis = .{statement_list_node_id = list}};
+		return {scope_basis = {statement_list_node_id = list}};
 	}
 
 
@@ -823,25 +823,25 @@ visibility_of :: (b: *Index_Builder, id: s64) -> Visibility_Syntax {
 	}
 
 	if b.fault.failure == .RESOURCE_LIMIT {
-		return .{};
+		return {};
 	}
 
 
 	ok, observations := try_output_array(
-		.{proc = source_batch_metadata_pool_allocate, data = b.storage},
+		{proc = source_batch_metadata_pool_allocate, data = b.storage},
 		1,
 		Origin
 	);
 	if !ok {
 		fail(b, .RESOURCE_LIMIT, "declaration_index_visibility", id);
-		return .{};
+		return {};
 	}
 
 
 	observations[0] = node_origin(b, directive);
-	return .{
+	return {
 		scope_directive = tag,
-		scope_basis = .{statement_list_node_id = list, preceding_directive_node_id = directive},
+		scope_basis = {statement_list_node_id = list, preceding_directive_node_id = directive},
 		observations = observations
 	};
 }
@@ -858,7 +858,7 @@ correlate_prefix :: (
 ) -> (prefix_ok: bool, next_token: s64, program_export: *Program_Export_Occurrence) {
 	i := first;
 	export: *Program_Export_Occurrence;
-	marked := token_is(b, i, byte_tag(#char "#")) && identifier_is(b, i + 1, "program_export");
+	marked := token_is(b, i, byte_tag("#")) && identifier_is(b, i + 1, "program_export");
 	if marked {
 		allocator := Allocator.{proc = source_batch_metadata_pool_allocate, data = b.storage};
 		ok, occurrences := try_output_array(allocator, 1, Program_Export_Occurrence);
@@ -880,7 +880,7 @@ correlate_prefix :: (
 
 
 			export.name_argument = names.data;
-			export.name_argument.* = .{origin = token_origin(b, i, i), value_bytes = b.snapshot.tokens[i].value.bytes};
+			export.name_argument.* = {origin = token_origin(b, i, i), value_bytes = b.snapshot.tokens[i].value.bytes};
 			i += 1;
 		}
 	}
@@ -895,7 +895,7 @@ correlate_prefix :: (
 		export = null;
 	}
 
-	if token_is(b, i, byte_tag(#char "#")) && identifier_is(b, i + 1, "no_reset") {
+	if token_is(b, i, byte_tag("#")) && identifier_is(b, i + 1, "no_reset") {
 		if !has_name(flags, "NO_RESET") {
 			return false, i, export;
 		}
@@ -906,7 +906,7 @@ correlate_prefix :: (
 
 	required := has_name(flags, "AUTO_VALUE_BAKE_IS_REQUIRED");
 	baked := has_name(flags, "AUTO_VALUE_BAKE");
-	if token_is(b, i, byte_tag(#char "$")) {
+	if token_is(b, i, byte_tag("$")) {
 		return required, i + 1, export;
 	}
 
@@ -921,17 +921,17 @@ correlate_prefix :: (
 
 // The last name token of an operator declaration starting at `first`, or -1 when the tokens do not spell the producer's name:
 operator_name_end :: (b: *Index_Builder, first: s64, name: string) -> s64 {
-	open := token_is(b, first, byte_tag(#char "[")) && token_is(b, first + 1, byte_tag(#char "]"));
+	open := token_is(b, first, byte_tag("[")) && token_is(b, first + 1, byte_tag("]"));
 	if name == {
 		case "*[]";
-			star := token_is(b, first, byte_tag(#char "*")) && token_is(b, first + 1, byte_tag(#char "[")) && token_is(b, first + 2, byte_tag(#char "]"));
+			star := token_is(b, first, byte_tag("*")) && token_is(b, first + 1, byte_tag("[")) && token_is(b, first + 2, byte_tag("]"));
 			return ifx star then first + 2 else -1;
 
 		case "[]=";
-			return ifx open && token_is(b, first + 2, byte_tag(#char "=")) then first + 2 else -1;
+			return ifx open && token_is(b, first + 2, byte_tag("=")) then first + 2 else -1;
 
 		case "[]";
-			return ifx open && !token_is(b, first + 2, byte_tag(#char "=")) then first + 1 else -1;
+			return ifx open && !token_is(b, first + 2, byte_tag("=")) then first + 1 else -1;
 	}
 
 
@@ -969,7 +969,7 @@ attribute_recoveries :: (b: *Index_Builder) {
 
 				array_insert_at(*b.reasons, reason, 0);
 				for * b.entries {
-					it.recovery_status = .{kind = .UNCLASSIFIED, reason = reason};
+					it.recovery_status = {kind = .UNCLASSIFIED, reason = reason};
 				}
 			}
 
@@ -1031,7 +1031,7 @@ attribute_recoveries :: (b: *Index_Builder) {
 
 			if ancestor >= 0 {
 				reason := add_reason(b, .UNCLASSIFIED_ROUTE, node, .RECOVERY, AMBIGUOUS_RECOVERY_DETAIL);
-				entry.recovery_status = .{kind = .UNCLASSIFIED, reason = reason};
+				entry.recovery_status = {kind = .UNCLASSIFIED, reason = reason};
 			}
 		}
 	}
@@ -1079,7 +1079,7 @@ emit_declaration :: (b: *Index_Builder, id: s64) -> u64 {
 
 		// `parse_declaration_node` requires `:` after the name; a quick-lambda parameter is a bare identifier with no prefix:
 		quick := header_slot && edge == "arguments" && next == first && form == .IDENTIFIER;
-		if last >= 0 && (token_is(b, last + 1, byte_tag(#char ":")) || quick) {
+		if last >= 0 && (token_is(b, last + 1, byte_tag(":")) || quick) {
 			name = spelled_name(b, start, last, producer, form);
 		} else {
 			name = unmapped_name(b, id, producer, "entry", "name");
@@ -1088,7 +1088,7 @@ emit_declaration :: (b: *Index_Builder, id: s64) -> u64 {
 
 	return add_entry(
 		b,
-		.{
+		{
 			declaration_node_id = xx id,
 			name = name,
 			syntax_kind = .DECLARATION,
@@ -1137,8 +1137,8 @@ emit_compound :: (b: *Index_Builder, id: s64) {
 	declares := shared == byte_tag(0);
 	expected: Token_Tag;
 	if declares {
-		expected = byte_tag(#char ":");
-	} else if shared == byte_tag(#char "=") {
+		expected = byte_tag(":");
+	} else if shared == byte_tag("=") {
 		expected = shared;
 	} else {
 		for ASSIGNMENT_OPERATOR_TOKENS {
@@ -1214,14 +1214,14 @@ emit_compound :: (b: *Index_Builder, id: s64) {
 		modifier_token := modifier_index.signed;
 		separator_token := separator_index.signed;
 		modifier_ok := ifx modifier == "DECLARE"
-			then token_is(b, modifier_token, byte_tag(#char ":"))
+			then token_is(b, modifier_token, byte_tag(":"))
 			else ifx modifier == "ASSIGN"
-				then token_is(b, modifier_token, byte_tag(#char "="))
+				then token_is(b, modifier_token, byte_tag("="))
 				else modifier_token == -1;
 
 		// The last target has no separator unless recovery stopped after its comma:
 		separator_ok := (
-			token_is(b, separator_token, byte_tag(#char ","))
+			token_is(b, separator_token, byte_tag(","))
 			|| (separator_token == -1 && it_index == arguments.count - 1)
 		);
 		if !modifier_ok || !separator_ok || target <= comma || target >= nodes.count {
@@ -1246,7 +1246,7 @@ emit_compound :: (b: *Index_Builder, id: s64) {
 
 		entry := add_entry(
 			b,
-			.{
+			{
 				declaration_node_id = xx id,
 				name = name,
 				syntax_kind = .COMPOUND_BINDING,
@@ -1287,7 +1287,7 @@ emit_compound :: (b: *Index_Builder, id: s64) {
 
 	array_add(
 		*b.regions,
-		.{
+		{
 			local_region_id = xx region_id,
 			compound_node_id = xx id,
 			parent_container = b.outer[id],
@@ -1303,7 +1303,7 @@ emit_enum_member :: (b: *Index_Builder, id: s64) {
 	record := *b.snapshot.nodes[id];
 	producer := field_bytes(record.fields, "name");
 	first := record.token_span.first;
-	if record.token_span.one_past_last != first + 1 || !identifier_is(b, first, producer.(string)) || !token_is(b, first + 1, byte_tag(#char ";")) {
+	if record.token_span.one_past_last != first + 1 || !identifier_is(b, first, producer.(string)) || !token_is(b, first + 1, byte_tag(";")) {
 		add_reason(b, .UNCLASSIFIED_ROUTE, id, .DECLARATION_SET | .NAMES, "An identifier statement in an enum body lacks bare-member evidence.");
 		return;
 	}
@@ -1311,7 +1311,7 @@ emit_enum_member :: (b: *Index_Builder, id: s64) {
 
 	add_entry(
 		b,
-		.{
+		{
 			declaration_node_id = xx id,
 			name = spelled_name(b, first, first, producer, .IDENTIFIER),
 			syntax_kind = .ENUM_MEMBER,

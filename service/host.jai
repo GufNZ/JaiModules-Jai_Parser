@@ -47,7 +47,7 @@ Host_Failure :: enum u8 {
 
 open_harness_host :: (root: string, ceilings: Limits, minima: Limits, requested_limits := Limit_Request.{}) -> Host_Failure, *Harness_Host, Operation_Error {
 	allocator := context.allocator;
-	exhausted := Operation_Error.{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+	exhausted := Operation_Error.{code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	root_ok, root_bytes := try_output_bytes(allocator, xx root);
 	if !root_ok {
 		return .SESSION_REJECTED, null, exhausted;
@@ -67,17 +67,17 @@ open_harness_host :: (root: string, ceilings: Limits, minima: Limits, requested_
 	}
 
 	for 0..normalised.count - 1 {
-		if normalised[it] == #char "\\" {
-			normalised[it] = #char "/";
+		if normalised[it] == "\\" {
+			normalised[it] = "/";
 		}
 	}
 
-	while normalised.count > 1 && normalised[normalised.count - 1] == #char "/" {
+	while normalised.count > 1 && normalised[normalised.count - 1] == "/" {
 		normalised.count -= 1;
 	}
 
 	if !normalised.count || find_index_from_left(normalised, 0) >= 0 {
-		return .INVALID_ROOT, null, .{};
+		return .INVALID_ROOT, null, {};
 	}
 
 
@@ -88,7 +88,7 @@ open_harness_host :: (root: string, ceilings: Limits, minima: Limits, requested_
 
 
 	if root_status == .INVALID {
-		return .INVALID_ROOT, null, .{};
+		return .INVALID_ROOT, null, {};
 	}
 
 
@@ -122,7 +122,7 @@ open_harness_host :: (root: string, ceilings: Limits, minima: Limits, requested_
 		}
 
 
-		return .EPOCH_UNAVAILABLE, null, .{};
+		return .EPOCH_UNAVAILABLE, null, {};
 	}
 
 
@@ -141,7 +141,7 @@ open_harness_host :: (root: string, ceilings: Limits, minima: Limits, requested_
 
 
 	host := hosts.data;
-	host.* = .{};
+	host.* = {};
 	host.root = normalised;
 	host.epoch = epoch;
 	host.service = try_open_service(authority, epoch_bytes, ceilings, minima);
@@ -159,7 +159,7 @@ open_harness_host :: (root: string, ceilings: Limits, minima: Limits, requested_
 		workspace = host.workspace,
 		provider_namespace = host.provider_namespace,
 		host_authority = host.host_authority,
-		provider_capabilities = .{
+		provider_capabilities = {
 			adapter_schema = SOURCE_PROVIDER_SCHEMA,
 			authority_identity = host.host_authority,
 			document_policy_version = HARNESS_POLICY_VERSION,
@@ -168,7 +168,7 @@ open_harness_host :: (root: string, ceilings: Limits, minima: Limits, requested_
 				else .POSIX_BYTES,
 			consistency_capabilities = .IMMUTABLE_CAPTURE,
 		},
-		supported_tuples = .[IMPLEMENTED_SCHEMA_TUPLE],
+		supported_tuples = [IMPLEMENTED_SCHEMA_TUPLE],
 		requested_limits = requested_limits,
 	};
 
@@ -186,7 +186,7 @@ open_harness_host :: (root: string, ceilings: Limits, minima: Limits, requested_
 	host.session = opened.session;
 	host.session_identity = opened.description.session_identity;
 	committed = true;
-	return .NONE, host, .{};
+	return .NONE, host, {};
 }
 
 // Shuts the session down, waits for `.STOPPED` and releases the session; child handles the caller still owns stay valid:
@@ -197,7 +197,7 @@ close_harness_host :: (host: *Harness_Host) -> bool, Operation_Error {
 	}
 
 
-	waited_ok, waited, wait_error := wait(host.service, shutdown, .{clock_identity = host.service.clock_identity, nanoseconds = U64_MAX});
+	waited_ok, waited, wait_error := wait(host.service, shutdown, {clock_identity = host.service.clock_identity, nanoseconds = U64_MAX});
 	release(host.service, shutdown);
 	if !waited_ok || waited.timed_out {
 		return false, wait_error;
@@ -214,14 +214,14 @@ harness_document :: (host: *Harness_Host, relative: string) -> []u8 {
 
 // Relative paths stay inside the root: no absolute, drive or backslash spellings and no empty, `.` or `..` segments:
 valid_relative :: (relative: string) -> bool {
-	if !relative.count || relative[0] == #char "/" || find_index_from_left(relative, #char "\\") >= 0 || find_index_from_left(relative, #char ":") >= 0 {
+	if !relative.count || relative[0] == "/" || find_index_from_left(relative, #char "\\") >= 0 || find_index_from_left(relative, #char ":") >= 0 {
 		return false;
 	}
 
 
 	start := 0;
 	for 0..relative.count {
-		if it < relative.count && relative[it] != #char "/" {
+		if it < relative.count && relative[it] != "/" {
 			continue;
 		}
 
@@ -243,11 +243,11 @@ valid_relative :: (relative: string) -> bool {
 begin_batch :: (host: *Harness_Host) -> Host_Batch {
 	ok, description, error := describe_session(host.service, host.session);
 	if !ok {
-		return .{host = host, open_error = error, open_failed = true};
+		return {host = host, open_error = error, open_failed = true};
 	}
 
 
-	return .{host = host, description = description};
+	return {host = host, description = description};
 }
 
 set_overlay :: (batch: *Host_Batch, relative: string, text: string) -> bool {
@@ -258,7 +258,7 @@ set_overlay :: (batch: *Host_Batch, relative: string, text: string) -> bool {
 
 
 	event.kind = .SET_OVERLAY;
-	event.source = .{kind = .INLINE_BYTES, bytes = xx text};
+	event.source = {kind = .INLINE_BYTES, bytes = xx text};
 	return true;
 }
 
@@ -277,7 +277,7 @@ edit_overlay :: (batch: *Host_Batch, relative: string, edits: []Range_Edit) -> b
 
 
 	event.kind = .EDIT_OVERLAY;
-	event.edit_overlay = .{base_source_revision = tracked.overlay_source_revision, edits = edits};
+	event.edit_overlay = {base_source_revision = tracked.overlay_source_revision, edits = edits};
 	return true;
 }
 
@@ -303,7 +303,7 @@ observe_disk :: (batch: *Host_Batch, relative: string) -> bool {
 }
 
 // The host saved an overlay installation's bytes itself (default: the current one); clearing it needs matching bytes:
-ack_save :: (batch: *Host_Batch, relative: string, installation: []u8 = .[]) -> bool {
+ack_save :: (batch: *Host_Batch, relative: string, installation: []u8 = []) -> bool {
 	tracked := find_tracked(batch, relative);
 	if !tracked || !tracked.has_overlay {
 		return false;
@@ -330,7 +330,7 @@ ack_save :: (batch: *Host_Batch, relative: string, installation: []u8 = .[]) -> 
 		then installation
 		else tracked.overlay_installation_revision;
 
-	event.ack_save = .{
+	event.ack_save = {
 		disk = disk,
 		written_source_revision = disk.present.source_revision,
 		expected_overlay_revision = expected_overlay_revision,
@@ -367,7 +367,7 @@ reset_overlay :: (batch: *Host_Batch, relative: string) -> bool {
 
 
 	event.kind = .RESET_OVERLAY;
-	event.reset_overlay = .{disk = disk, host_confirmation = host_confirmation};
+	event.reset_overlay = {disk = disk, host_confirmation = host_confirmation};
 	return true;
 }
 
@@ -403,8 +403,8 @@ restore_overlay :: (batch: *Host_Batch, relative: string, text: string, candidat
 	host_confirmation.source_revision = revision;
 	host_confirmation.recovery_candidate = candidate;
 	event.kind = .RESTORE_OVERLAY;
-	event.restore_overlay = .{
-		source = .{kind = .INLINE_BYTES, bytes = xx text},
+	event.restore_overlay = {
+		source = {kind = .INLINE_BYTES, bytes = xx text},
 		host_confirmation = host_confirmation,
 		recovery_candidate = candidate,
 	};
@@ -413,15 +413,15 @@ restore_overlay :: (batch: *Host_Batch, relative: string, text: string, candidat
 
 submit_batch :: (batch: *Host_Batch) -> bool, Accepted, Operation_Error {
 	if batch.open_failed {
-		return false, .{}, batch.open_error;
+		return false, {}, batch.open_error;
 	}
 
 
 	host := batch.host;
-	exhausted := Operation_Error.{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+	exhausted := Operation_Error.{code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	ready, registered := try_stage_host_append(host.registered, batch.contexts.count);
 	if !ready {
-		return false, .{}, exhausted;
+		return false, {}, exhausted;
 	}
 
 
@@ -442,7 +442,7 @@ submit_batch :: (batch: *Host_Batch) -> bool, Accepted, Operation_Error {
 	for batch.contexts {
 		copied, identity := try_output_bytes(allocator, it.identity);
 		if !copied {
-			return false, .{}, exhausted;
+			return false, {}, exhausted;
 		}
 
 
@@ -578,7 +578,7 @@ try_host_context_registration :: (host: *Harness_Host, relative: string) -> (ok:
 	allocator := context.allocator;
 	path_ok, absolute := try_host_join(allocator, host.root, "/", relative);
 	if !path_ok {
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -589,7 +589,7 @@ try_host_context_registration :: (host: *Harness_Host, relative: string) -> (ok:
 		slash := find_index_from_right(absolute, #char "/");
 		filename_ok, filename := try_host_path_value(absolute);
 		if !filename_ok {
-			return false, .{};
+			return false, {};
 		}
 
 
@@ -597,7 +597,7 @@ try_host_context_registration :: (host: *Harness_Host, relative: string) -> (ok:
 
 		directory_ok, directory := try_host_path_value(slice(absolute, 0, slash));
 		if !directory_ok {
-			return false, .{};
+			return false, {};
 		}
 
 
@@ -605,7 +605,7 @@ try_host_context_registration :: (host: *Harness_Host, relative: string) -> (ok:
 
 		base_ok, base := try_host_path_value(host.root);
 		if !base_ok {
-			return false, .{};
+			return false, {};
 		}
 
 
@@ -619,7 +619,7 @@ try_host_context_registration :: (host: *Harness_Host, relative: string) -> (ok:
 		ok: bool;
 		ok, descriptor = syntax_context_descriptor(paths);
 		if !ok {
-			return false, .{};
+			return false, {};
 		}
 	}
 
@@ -627,16 +627,16 @@ try_host_context_registration :: (host: *Harness_Host, relative: string) -> (ok:
 	identity_ok, identity := try_output_key(allocator, "context", xx SYNTAX_CONTEXT_SCHEMA, descriptor);
 	if !identity_ok {
 		free(descriptor.data,, allocator);
-		return false, .{};
+		return false, {};
 	}
 
 
-	return true, .{identity = identity, descriptor = descriptor};
+	return true, {identity = identity, descriptor = descriptor};
 }
 
 find_tracked :: (batch: *Host_Batch, relative: string) -> *Tracked_Document {
 	policy_bytes := epoch_bytes_le(HARNESS_POLICY_VERSION);
-	policy: []u8 = .{data = policy_bytes.data, count = 4};
+	policy: []u8 = {data = policy_bytes.data, count = 4};
 	fields: [3][]u8;
 	for * batch.description.tracked_document_states {
 		ok, key := parse_key_into(it.document, fields);
@@ -726,7 +726,7 @@ prepare :: (batch: *Host_Batch, relative: string) -> *Document_Event {
 
 	allocator := context.allocator;
 	policy_bytes := epoch_bytes_le(HARNESS_POLICY_VERSION);
-	policy: []u8 = .{data = policy_bytes.data, count = 4};
+	policy: []u8 = {data = policy_bytes.data, count = 4};
 	document_ok, document := try_output_key(allocator, "document", host.provider_namespace, policy, xx relative);
 	if !document_ok {
 		return null;
@@ -816,7 +816,7 @@ prepare :: (batch: *Host_Batch, relative: string) -> *Document_Event {
 
 
 		binding = bindings.data;
-		binding.* = .{document = document, absolute_path = path, provider_policy_version = HARNESS_POLICY_VERSION};
+		binding.* = {document = document, absolute_path = path, provider_policy_version = HARNESS_POLICY_VERSION};
 	}
 
 
@@ -847,7 +847,7 @@ prepare :: (batch: *Host_Batch, relative: string) -> *Document_Event {
 	event.source_context = context_identity;
 	event.resulting_provider_revision = revision;
 	if tracked {
-		event.expected_provider_state = .{kind = .REVISION, revision = tracked.provider_revision};
+		event.expected_provider_state = {kind = .REVISION, revision = tracked.provider_revision};
 	} else {
 		event.binding = binding;
 	}
@@ -872,7 +872,7 @@ rollback_host_event :: (batch: *Host_Batch, context_count: s64) {
 }
 
 try_host_source_revision :: (bytes: []u8) -> (ok: bool, revision: []u8) {
-	version: [4]u8 = .[1, 0, 0, 0];
+	version: [4]u8 = [1, 0, 0, 0];
 	length := epoch_bytes_le(xx bytes.count);
 	digest := digest_128(bytes);
 	ok, revision := try_output_key(context.allocator, "source", version, length, digest.bytes);
@@ -882,14 +882,14 @@ try_host_source_revision :: (bytes: []u8) -> (ok: bool, revision: []u8) {
 disk_observation :: (host: *Harness_Host, event: *Document_Event, relative: string) -> bool, Disk_Observation {
 	ok, token := issue_token(*host.observations);
 	if !ok {
-		return false, .{};
+		return false, {};
 	}
 
 
 	encoded := epoch_bytes_le(token);
 	token_ok, observation_token := try_output_bytes(context.allocator, encoded);
 	if !token_ok {
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -898,7 +898,7 @@ disk_observation :: (host: *Harness_Host, event: *Document_Event, relative: stri
 	path_ok, path := try_host_join(allocator, host.root, "/", relative);
 	if !path_ok {
 		free(observation_token.data);
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -907,7 +907,7 @@ disk_observation :: (host: *Harness_Host, event: *Document_Event, relative: stri
 	path_ready, file, opened, exists := open_host_disk_file(path);
 	if !path_ready {
 		free(observation_token.data);
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -917,7 +917,7 @@ disk_observation :: (host: *Harness_Host, event: *Document_Event, relative: stri
 		body_ok, body := try_host_read_file(file);
 		if !body_ok {
 			free(observation_token.data);
-			return false, .{};
+			return false, {};
 		}
 
 
@@ -925,14 +925,14 @@ disk_observation :: (host: *Harness_Host, event: *Document_Event, relative: stri
 		if !revision_ok {
 			free(body.data);
 			free(observation_token.data);
-			return false, .{};
+			return false, {};
 		}
 
 
 		return true, disk_present(
 			event.source_context,
 			provenance,
-			.{kind = .INLINE_BYTES, bytes = body},
+			{kind = .INLINE_BYTES, bytes = body},
 			revision
 		);
 	}
@@ -940,7 +940,7 @@ disk_observation :: (host: *Harness_Host, event: *Document_Event, relative: stri
 
 	if exists {
 		free(observation_token.data);
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -951,7 +951,7 @@ open_host_disk_file :: (path: string) -> (path_ready: bool, file: File, opened: 
 	#if EPOCH_ISSUER_SUPPORTED {
 		native := prepare_native_service_path(path);
 		if !native {
-			return false, .{}, false, false;
+			return false, {}, false, false;
 		}
 
 
@@ -960,26 +960,26 @@ open_host_disk_file :: (path: string) -> (path_ready: bool, file: File, opened: 
 		#if OS == .WINDOWS {
 			handle := CreateFileW(native, FILE_GENERIC_READ, FILE_SHARE_READ, null, OPEN_EXISTING, 0, null);
 			if handle != INVALID_HANDLE_VALUE {
-				return true, .{handle = handle}, true, true;
+				return true, {handle = handle}, true, true;
 			}
 
 
-			return true, .{}, false, GetFileAttributesW(native) != INVALID_FILE_ATTRIBUTES;
+			return true, {}, false, GetFileAttributesW(native) != INVALID_FILE_ATTRIBUTES;
 		} else {
 			handle := fopen(native, "rb");
 			if handle {
 				info: stat_t;
 				if fstat(fileno(handle), *info) != 0 || !S_ISREG(info.st_mode) {
 					fclose(handle);
-					return true, .{}, false, true;
+					return true, {}, false, true;
 				}
 
 
-				return true, .{handle = handle}, true, true;
+				return true, {handle = handle}, true, true;
 			}
 
 
-			return true, .{}, false, access(native, 0) == 0;
+			return true, {}, false, access(native, 0) == 0;
 		}
 	} else {
 		file, opened := file_open(path, log_errors = false,, temp);
@@ -996,7 +996,7 @@ open_host_disk_file :: (path: string) -> (path_ready: bool, file: File, opened: 
 try_host_read_file :: (file: File) -> (ok: bool, bytes: []u8) {
 	length, length_ok := file_length(file);
 	if !length_ok || length < 0 {
-		return false, .[];
+		return false, [];
 	}
 
 
@@ -1009,7 +1009,7 @@ try_host_read_file :: (file: File) -> (ok: bool, bytes: []u8) {
 	read_ok, count := file_read(file, bytes.data, length);
 	if !read_ok || count != length {
 		free(bytes.data);
-		return false, .[];
+		return false, [];
 	}
 
 
@@ -1019,17 +1019,17 @@ try_host_read_file :: (file: File) -> (ok: bool, bytes: []u8) {
 confirmation :: (host: *Harness_Host, event: *Document_Event, action: Confirmation_Action) -> bool, Host_Confirmation {
 	ok, token := issue_token(*host.confirmations);
 	if !ok {
-		return false, .{};
+		return false, {};
 	}
 
 
 	encoded := epoch_bytes_le(token);
 	key_ok, key := try_output_key(context.allocator, "harness-confirmation", host.host_authority, encoded);
 	if !key_ok {
-		return false, .{};
+		return false, {};
 	}
 
-	return true, .{
+	return true, {
 		host_authority = host.host_authority,
 		confirmation_token = key,
 		document = event.document,

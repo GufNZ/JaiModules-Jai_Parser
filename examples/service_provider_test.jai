@@ -22,7 +22,7 @@ main :: () {
 }
 
 descriptor :: () -> Service.Provider_Adapter_Descriptor {
-	return .{
+	return {
 		adapter_schema = Service.SOURCE_PROVIDER_SCHEMA,
 		authority_identity = xx NAMESPACE,
 		document_policy_version = POLICY,
@@ -59,7 +59,7 @@ registration :: (filename: string) -> Service.Context_Registration {
 	_, paths.relative_base = Service.windows_path_value("D:/project");
 	ok, descriptor := Service.syntax_context_descriptor(paths);
 	assert(ok);
-	return .{identity = Service.context_id(descriptor), descriptor = descriptor};
+	return {identity = Service.context_id(descriptor), descriptor = descriptor};
 }
 
 binding :: (document: []u8, path := "D:/project/main.jai") -> *Service.Document_Binding {
@@ -71,15 +71,15 @@ binding :: (document: []u8, path := "D:/project/main.jai") -> *Service.Document_
 }
 
 revision_state :: (revision: []u8) -> Service.Expected_Provider_State {
-	return .{kind = .REVISION, revision = revision};
+	return {kind = .REVISION, revision = revision};
 }
 
 inline_source :: (text: string) -> Service.Source_Input {
-	return .{kind = .INLINE_BYTES, bytes = xx text};
+	return {kind = .INLINE_BYTES, bytes = xx text};
 }
 
 provenance :: () -> Service.Observation_Provenance {
-	return .{provider_identity = xx NAMESPACE, observation_token = xx "observation"};
+	return {provider_identity = xx NAMESPACE, observation_token = xx "observation"};
 }
 
 present :: (text: string, syntax_context: []u8) -> Service.Disk_Observation {
@@ -87,7 +87,7 @@ present :: (text: string, syntax_context: []u8) -> Service.Disk_Observation {
 }
 
 set_overlay :: (document: []u8, expected: Service.Expected_Provider_State, syntax_context: []u8, text: string, resulting: []u8) -> Service.Document_Event {
-	return .{
+	return {
 		document = document,
 		expected_provider_state = expected,
 		source_context = syntax_context,
@@ -132,7 +132,7 @@ test_selected_document_without_source :: () {
 	assert(unknown.kind == .UNKNOWN && unknown.selection == .DISK);
 	assert(!Service.selected_source(unknown) && !Service.selected_provenance(unknown));
 
-	state.disk = .{kind = .UNAVAILABLE, reason = .PROVIDER_UNAVAILABLE};
+	state.disk = {kind = .UNAVAILABLE, reason = .PROVIDER_UNAVAILABLE};
 	unavailable := Service.selected_document(*state);
 	assert(unavailable.kind == .UNAVAILABLE && unavailable.selection == .DISK);
 	assert(unavailable.reason == .PROVIDER_UNAVAILABLE);
@@ -148,7 +148,7 @@ test_descriptor :: () {
 	}
 
 	controls[0].adapter_schema = "jai-cache-source-provider/2";
-	controls[1].authority_identity = .[];
+	controls[1].authority_identity = [];
 	controls[2].case_alias_link_policy.kind = .HOST_VALIDATED_ALIASES;
 	controls[3].consistency_capabilities = 0;
 	controls[4].lease_capabilities.kind = .IMMUTABLE_RETAIN_RELEASE;
@@ -167,7 +167,7 @@ test_overlay_chain :: () {
 	context_a := registration("D:/project/main.jai");
 	main_doc := doc("main");
 	initial := model.accepted_frontier;
-	ok, error := submit(model, .[context_a], set_overlay(main_doc, .{}, context_a.identity, "abc", rev(model, main_doc, "1")));
+	ok, error := submit(model, [context_a], set_overlay(main_doc, {}, context_a.identity, "abc", rev(model, main_doc, "1")));
 	assert(ok, "\e[91mSET_OVERLAY failed: %.\e[0m", error);
 	assert(!Service.bytes_equal(model.accepted_frontier, initial));
 
@@ -185,16 +185,16 @@ test_overlay_chain :: () {
 		expected_provider_state = revision_state(rev(model, main_doc, "1")),
 		source_context = context_a.identity,
 		kind = .EDIT_OVERLAY,
-		edit_overlay = .{
+		edit_overlay = {
 			base_source_revision = Service.source_revision_of(xx "abc"),
-			edits = .[
-				.{start_byte = 1, end_byte = 2, replacement = xx "XY"},
-				.{start_byte = 0, end_byte = 1},
+			edits = [
+				{start_byte = 1, end_byte = 2, replacement = xx "XY"},
+				{start_byte = 0, end_byte = 1},
 			],
 		},
 		resulting_provider_revision = rev(model, main_doc, "2"),
 	};
-	ok, error = submit(model, .[], edit);
+	ok, error = submit(model, [], edit);
 	assert(ok, "\e[91mEDIT_OVERLAY failed: %.\e[0m", error);
 	text = selected_text(model, main_doc);
 	assert(text == "XYc");
@@ -206,20 +206,20 @@ test_overlay_chain :: () {
 	stale := edit;
 	stale.expected_provider_state = revision_state(rev(model, main_doc, "2"));
 	stale.resulting_provider_revision = rev(model, main_doc, "3");
-	ok, error = submit(model, .[], stale);
+	ok, error = submit(model, [], stale);
 	expect_rejected(model, ok, error, .BASE_MISMATCH, frontier, "stale source base");
 	assert(error.scope == .SOURCE);
 
 	stale = edit;
 	stale.edit_overlay.base_source_revision = Service.source_revision_of(xx "XYc");
 	stale.resulting_provider_revision = rev(model, main_doc, "3");
-	ok, error = submit(model, .[], stale);
+	ok, error = submit(model, [], stale);
 	expect_rejected(model, ok, error, .BASE_MISMATCH, frontier, "stale provider revision");
 	assert(error.scope == .DOCUMENT && Service.bytes_equal(error.document, main_doc));
 
 	stale.expected_provider_state = revision_state(rev(model, main_doc, "2"));
-	stale.edit_overlay.edits = .[.{start_byte = 2, end_byte = 4}];
-	ok, error = submit(model, .[], stale);
+	stale.edit_overlay.edits = [{start_byte = 2, end_byte = 4}];
+	ok, error = submit(model, [], stale);
 	expect_rejected(model, ok, error, .INVALID_ARGUMENT, frontier, "edit past the end");
 	assert(error.rule == .OUT_OF_RANGE && error.path.count == 4 && error.path[3].index == 0);
 	assert(error.path[0].kind == .FIELD && error.path[0].name == "events");
@@ -227,9 +227,9 @@ test_overlay_chain :: () {
 	assert(error.path[2].kind == .FIELD && error.path[2].name == "edits");
 	assert(error.path[3].kind == .ELEMENT);
 
-	stale.edit_overlay.edits = .[.{start_byte = 0, end_byte = 1}];
+	stale.edit_overlay.edits = [{start_byte = 0, end_byte = 1}];
 	stale.resulting_provider_revision = rev(model, main_doc, "1");
-	ok, error = submit(model, .[], stale);
+	ok, error = submit(model, [], stale);
 	expect_rejected(model, ok, error, .INVALID_ARGUMENT, frontier, "reused provider revision");
 	assert(error.rule == .DUPLICATE);
 
@@ -238,7 +238,7 @@ test_overlay_chain :: () {
 		version = Service.INTERFACE_VERSION,
 		session = model.session,
 		expected_frontier = initial,
-		events = .[stale],
+		events = [stale],
 	};
 	ok, _, error = Service.apply_source_batch(model, batch);
 	expect_rejected(model, ok, error, .BASE_MISMATCH, frontier, "stale frontier");
@@ -263,26 +263,26 @@ test_atomic_batch :: () {
 	context_a := registration("D:/project/main.jai");
 	first := doc("first");
 	second := doc("second");
-	ok, error := submit(model, .[context_a], set_overlay(first, .{}, context_a.identity, "one", rev(model, first, "1")));
+	ok, error := submit(model, [context_a], set_overlay(first, {}, context_a.identity, "one", rev(model, first, "1")));
 	assert(ok);
 
 	frontier := model.accepted_frontier;
-	valid := set_overlay(second, .{}, context_a.identity, "two", rev(model, second, "1"));
-	invalid := set_overlay(first, .{}, context_a.identity, "again", rev(model, first, "2"));
-	ok, error = submit(model, .[], valid, invalid);
+	valid := set_overlay(second, {}, context_a.identity, "two", rev(model, second, "1"));
+	invalid := set_overlay(first, {}, context_a.identity, "again", rev(model, first, "2"));
+	ok, error = submit(model, [], valid, invalid);
 	expect_rejected(model, ok, error, .BASE_MISMATCH, frontier, "untracked expectation for a tracked document");
 	assert(error.scope == .DOCUMENT && Service.bytes_equal(error.document, first));
 	assert(!Service.find_document(model, second), "\e[91mThe valid member was committed.\e[0m");
 
-	ok, error = submit(model, .[], valid, valid);
+	ok, error = submit(model, [], valid, valid);
 	expect_rejected(model, ok, error, .INVALID_ARGUMENT, frontier, "duplicate document");
 	assert(error.rule == .DUPLICATE && error.path[1].index == 1);
 
-	ok, error = submit(model, .[]);
+	ok, error = submit(model, []);
 	expect_rejected(model, ok, error, .INVALID_ARGUMENT, frontier, "empty batch");
 	assert(error.rule == .MISSING);
 
-	ok, error = submit(model, .[], valid, set_overlay(first, revision_state(rev(model, first, "1")), context_a.identity, "uno", rev(model, first, "2")));
+	ok, error = submit(model, [], valid, set_overlay(first, revision_state(rev(model, first, "1")), context_a.identity, "uno", rev(model, first, "2")));
 	assert(ok);
 	probe := Initial_Context_Probe.{allocator = context.allocator, reject = 1};
 	scratch := Allocator.{proc = probe_initial_context, data = *probe};
@@ -295,7 +295,7 @@ test_atomic_batch :: () {
 	// The model owns copies of every accepted byte string; the caller's buffers may be reused.
 	third := array_copy(doc("third"));
 	third_revision := array_copy(rev(model, third, "1"));
-	ok, error = submit(model, .[], set_overlay(third, .{}, context_a.identity, "three", third_revision));
+	ok, error = submit(model, [], set_overlay(third, {}, context_a.identity, "three", third_revision));
 	assert(ok);
 	memset(third.data, 0, third.count);
 	memset(third_revision.data, 0, third_revision.count);
@@ -311,9 +311,9 @@ test_save_race :: () {
 
 	context_a := registration("D:/project/main.jai");
 	main_doc := doc("main");
-	ok, error := submit(model, .[context_a], set_overlay(main_doc, .{}, context_a.identity, "B", rev(model, main_doc, "1")));
+	ok, error := submit(model, [context_a], set_overlay(main_doc, {}, context_a.identity, "B", rev(model, main_doc, "1")));
 	assert(ok);
-	ok, error = submit(model, .[], set_overlay(main_doc, revision_state(rev(model, main_doc, "1")), context_a.identity, "C", rev(model, main_doc, "2")));
+	ok, error = submit(model, [], set_overlay(main_doc, revision_state(rev(model, main_doc, "1")), context_a.identity, "C", rev(model, main_doc, "2")));
 	assert(ok);
 
 	save := Service.Document_Event.{
@@ -321,14 +321,14 @@ test_save_race :: () {
 		expected_provider_state = revision_state(rev(model, main_doc, "2")),
 		source_context = context_a.identity,
 		kind = .ACK_SAVE,
-		ack_save = .{
+		ack_save = {
 			disk = present("B", context_a.identity),
 			written_source_revision = Service.source_revision_of(xx "B"),
 			expected_overlay_revision = rev(model, main_doc, "1"),
 		},
 		resulting_provider_revision = rev(model, main_doc, "3"),
 	};
-	ok, error = submit(model, .[], save);
+	ok, error = submit(model, [], save);
 	assert(ok, "\e[91mACK_SAVE failed: %.\e[0m", error);
 	text, selected := selected_text(model, main_doc);
 	state := Service.find_document(model, main_doc);
@@ -339,12 +339,12 @@ test_save_race :: () {
 	save.expected_provider_state = revision_state(rev(model, main_doc, "3"));
 	save.ack_save.expected_overlay_revision = rev(model, main_doc, "2");
 	save.resulting_provider_revision = rev(model, main_doc, "4");
-	ok, error = submit(model, .[], save);
+	ok, error = submit(model, [], save);
 	expect_rejected(model, ok, error, .INVALID_ARGUMENT, frontier, "save of different bytes");
 
 	save.ack_save.disk = present("C", context_a.identity);
 	save.ack_save.written_source_revision = Service.source_revision_of(xx "C");
-	ok, error = submit(model, .[], save);
+	ok, error = submit(model, [], save);
 	assert(ok, "\e[91mACK_SAVE failed: %.\e[0m", error);
 	text, selected = selected_text(model, main_doc);
 	assert(text == "C" && selected.selection == .DISK && Service.selected_provenance(selected) != null);
@@ -353,7 +353,7 @@ test_save_race :: () {
 	save.resulting_provider_revision = rev(model, main_doc, "5");
 	save.ack_save.disk = Service.disk_absent(save.ack_save.disk.syntax_context, save.ack_save.disk.provenance, save.resulting_provider_revision);
 	frontier = model.accepted_frontier;
-	ok, error = submit(model, .[], save);
+	ok, error = submit(model, [], save);
 	expect_rejected(model, ok, error, .INVALID_ARGUMENT, frontier, "absent save");
 	assert(error.rule == .WRONG_KIND);
 	print("Save race \e[92mPASS\e[0m\n");
@@ -366,7 +366,7 @@ test_reset_restore :: () {
 
 	context_a := registration("D:/project/main.jai");
 	main_doc := doc("main");
-	ok, error := submit(model, .[context_a], set_overlay(main_doc, .{}, context_a.identity, "unsaved", rev(model, main_doc, "1")));
+	ok, error := submit(model, [context_a], set_overlay(main_doc, {}, context_a.identity, "unsaved", rev(model, main_doc, "1")));
 	assert(ok);
 
 	reset := Service.Document_Event.{
@@ -374,9 +374,9 @@ test_reset_restore :: () {
 		expected_provider_state = revision_state(rev(model, main_doc, "1")),
 		source_context = context_a.identity,
 		kind = .RESET_OVERLAY,
-		reset_overlay = .{
+		reset_overlay = {
 			disk = present("disk", context_a.identity),
-			host_confirmation = .{
+			host_confirmation = {
 				host_authority = xx "someone-else",
 				confirmation_token = xx "confirm",
 				document = main_doc,
@@ -387,17 +387,17 @@ test_reset_restore :: () {
 		resulting_provider_revision = rev(model, main_doc, "2"),
 	};
 	frontier := model.accepted_frontier;
-	ok, error = submit(model, .[], reset);
+	ok, error = submit(model, [], reset);
 	expect_rejected(model, ok, error, .INVALID_ARGUMENT, frontier, "foreign confirmation");
 	assert(error.rule == .INVALID_CONFIRMATION);
 
 	reset.reset_overlay.host_confirmation.host_authority = xx HOST;
 	reset.reset_overlay.host_confirmation.action = .RESTORE;
-	ok, error = submit(model, .[], reset);
+	ok, error = submit(model, [], reset);
 	expect_rejected(model, ok, error, .INVALID_ARGUMENT, frontier, "confirmation for another action");
 
 	reset.reset_overlay.host_confirmation.action = .RESET;
-	ok, error = submit(model, .[], reset);
+	ok, error = submit(model, [], reset);
 	assert(ok, "\e[91mRESET_OVERLAY failed: %.\e[0m", error);
 	text, selected := selected_text(model, main_doc);
 	assert(text == "disk" && selected.selection == .DISK);
@@ -407,9 +407,9 @@ test_reset_restore :: () {
 		expected_provider_state = revision_state(rev(model, main_doc, "2")),
 		source_context = context_a.identity,
 		kind = .RESTORE_OVERLAY,
-		restore_overlay = .{
+		restore_overlay = {
 			source = inline_source("unsaved"),
-			host_confirmation = .{
+			host_confirmation = {
 				host_authority = xx HOST,
 				confirmation_token = xx "confirm-restore",
 				document = main_doc,
@@ -423,11 +423,11 @@ test_reset_restore :: () {
 		resulting_provider_revision = rev(model, main_doc, "3"),
 	};
 	frontier = model.accepted_frontier;
-	ok, error = submit(model, .[], restore);
+	ok, error = submit(model, [], restore);
 	expect_rejected(model, ok, error, .INVALID_ARGUMENT, frontier, "confirmation for another candidate");
 
 	restore.restore_overlay.recovery_candidate = xx "candidate";
-	ok, error = submit(model, .[], restore);
+	ok, error = submit(model, [], restore);
 	assert(ok, "\e[91mRESTORE_OVERLAY failed: %.\e[0m", error);
 	text, selected = selected_text(model, main_doc);
 	assert(text == "unsaved" && selected.selection == .RESTORED_OVERLAY);
@@ -500,72 +500,72 @@ test_contexts_and_bindings :: () {
 	context_b := registration("D:/project/other.jai");
 	main_doc := doc("main");
 	frontier := model.accepted_frontier;
-	event := set_overlay(main_doc, .{}, context_a.identity, "x", rev(model, main_doc, "1"));
+	event := set_overlay(main_doc, {}, context_a.identity, "x", rev(model, main_doc, "1"));
 
-	ok, error := submit(model, .[], event);
+	ok, error := submit(model, [], event);
 	expect_rejected(model, ok, error, .INVALID_ARGUMENT, frontier, "unregistered context");
 	assert(error.rule == .INCONSISTENT_BINDING);
 
-	ok, error = submit(model, .[context_a, context_b], event);
+	ok, error = submit(model, [context_a, context_b], event);
 	expect_rejected(model, ok, error, .INVALID_ARGUMENT, frontier, "unreferenced registration");
 	assert(error.path[0].name == "contexts" && error.path[1].index == 1);
 
-	ok, error = submit(model, .[context_a, context_a], event);
+	ok, error = submit(model, [context_a, context_a], event);
 	expect_rejected(model, ok, error, .INVALID_ARGUMENT, frontier, "duplicate registration");
 	assert(error.rule == .DUPLICATE);
 
 	forged := context_a;
 	forged.identity = context_b.identity;
-	ok, error = submit(model, .[forged], event);
+	ok, error = submit(model, [forged], event);
 	expect_rejected(model, ok, error, .INVALID_ARGUMENT, frontier, "identity of another descriptor");
 	assert(error.rule == .INVALID_ENCODING);
 
 	unbound := event;
 	unbound.binding = null;
-	ok, error = submit(model, .[context_a], unbound);
+	ok, error = submit(model, [context_a], unbound);
 	expect_rejected(model, ok, error, .INVALID_ARGUMENT, frontier, "missing binding");
 	assert(error.rule == .MISSING);
 
 	wrong_policy := event;
 	wrong_policy.binding = binding(main_doc);
 	wrong_policy.binding.provider_policy_version = POLICY + 1;
-	ok, error = submit(model, .[context_a], wrong_policy);
+	ok, error = submit(model, [context_a], wrong_policy);
 	expect_rejected(model, ok, error, .INVALID_ARGUMENT, frontier, "binding policy");
 
 	posix := event;
 	posix.binding = binding(main_doc);
 	_, posix.binding.absolute_path = Service.posix_path_value("/project/main.jai");
-	ok, error = submit(model, .[context_a], posix);
+	ok, error = submit(model, [context_a], posix);
 	expect_rejected(model, ok, error, .INVALID_ARGUMENT, frontier, "path platform");
 
-	foreign := set_overlay(Service.document_id(xx "other-provider", POLICY, xx "main"), .{}, context_a.identity, "x", rev(model, main_doc, "1"));
-	ok, error = submit(model, .[context_a], foreign);
+	foreign := set_overlay(Service.document_id(xx "other-provider", POLICY, xx "main"), {}, context_a.identity, "x", rev(model, main_doc, "1"));
+	ok, error = submit(model, [context_a], foreign);
 	expect_rejected(model, ok, error, .INVALID_ARGUMENT, frontier, "document key of another provider");
 
 	misissued := event;
 	misissued.resulting_provider_revision = rev(model, doc("other"), "1");
-	ok, error = submit(model, .[context_a], misissued);
+	ok, error = submit(model, [context_a], misissued);
 	expect_rejected(model, ok, error, .INVALID_ARGUMENT, frontier, "revision for another document");
 
 	edit := event;
 	edit.kind = .EDIT_OVERLAY;
-	edit.edit_overlay = .{};
-	ok, error = submit(model, .[context_a], edit);
+	edit.edit_overlay = {};
+	ok, error = submit(model, [context_a], edit);
 	expect_rejected(model, ok, error, .BASE_MISMATCH, frontier, "edit of an untracked document");
 
-	ok, error = submit(model, .[context_a], event);
+	ok, error = submit(model, [context_a], event);
 	assert(ok);
 
 	// A tracked document may repeat its binding exactly, but not change it.
 	moved := set_overlay(main_doc, revision_state(rev(model, main_doc, "1")), context_a.identity, "y", rev(model, main_doc, "2"));
 	moved.binding = binding(main_doc, "D:/project/moved.jai");
 	frontier = model.accepted_frontier;
-	ok, error = submit(model, .[], moved);
+	ok, error = submit(model, [], moved);
 	expect_rejected(model, ok, error, .INVALID_ARGUMENT, frontier, "changed binding");
 	assert(error.rule == .INCONSISTENT_BINDING && error.path[2].name == "binding");
 
 	moved.binding = binding(main_doc);
-	ok, error = submit(model, .[], moved);
+	ok, error = submit(model, [], moved);
 	assert(ok);
 
 	// The source context names the resulting selection: a disk observation under an overlay keeps the overlay's context.
@@ -578,12 +578,12 @@ test_contexts_and_bindings :: () {
 		resulting_provider_revision = rev(model, main_doc, "3"),
 	};
 	frontier = model.accepted_frontier;
-	ok, error = submit(model, .[context_b], observe);
+	ok, error = submit(model, [context_b], observe);
 	expect_rejected(model, ok, error, .INVALID_ARGUMENT, frontier, "context of the unselected branch");
 	assert(error.path[2].name == "source_context");
 
 	observe.source_context = context_a.identity;
-	ok, error = submit(model, .[context_b], observe);
+	ok, error = submit(model, [context_b], observe);
 	assert(ok, "\e[91mOBSERVE_DISK failed: %.\e[0m", error);
 	state := Service.find_document(model, main_doc);
 	assert(Service.bytes_equal(state.disk.syntax_context, context_b.identity) && Service.bytes_equal(state.overlay.syntax_context, context_a.identity));
@@ -597,31 +597,31 @@ test_capabilities_and_limits :: () {
 	context_a := registration("D:/project/main.jai");
 	main_doc := doc("main");
 	frontier := model.accepted_frontier;
-	event := set_overlay(main_doc, .{}, context_a.identity, "x", rev(model, main_doc, "1"));
+	event := set_overlay(main_doc, {}, context_a.identity, "x", rev(model, main_doc, "1"));
 
 	rename := event;
 	rename.kind = .RENAME;
-	ok, error := submit(model, .[context_a], rename);
+	ok, error := submit(model, [context_a], rename);
 	expect_rejected(model, ok, error, .UNSUPPORTED_EVENT, frontier, "rename");
 	assert(error.event_tag == "RENAME");
 
 	lease := event;
 	lease.source.kind = .PROVIDER_LEASE;
-	ok, error = submit(model, .[context_a], lease);
+	ok, error = submit(model, [context_a], lease);
 	expect_rejected(model, ok, error, .ADMISSION_DENIED, frontier, "provider lease");
 	assert(error.admission.kind == .CAPABILITY);
 
-	large := set_overlay(main_doc, .{}, context_a.identity, "too large", rev(model, main_doc, "1"));
-	ok, error = submit(model, .[context_a], large);
+	large := set_overlay(main_doc, {}, context_a.identity, "too large", rev(model, main_doc, "1"));
+	ok, error = submit(model, [context_a], large);
 	expect_rejected(model, ok, error, .ADMISSION_DENIED, frontier, "source bytes");
 	assert(error.admission.kind == .LIMIT && error.admission.limit == .SOURCE_BYTES);
 
 	ok, error = submit(
 		model,
-		.[context_a],
+		[context_a],
 		event,
-		set_overlay(doc("b"), .{}, context_a.identity, "b", rev(model, doc("b"), "1")),
-		set_overlay(doc("c"), .{}, context_a.identity, "c", rev(model, doc("c"), "1"))
+		set_overlay(doc("b"), {}, context_a.identity, "b", rev(model, doc("b"), "1")),
+		set_overlay(doc("c"), {}, context_a.identity, "c", rev(model, doc("c"), "1"))
 	);
 	expect_rejected(model, ok, error, .ADMISSION_DENIED, frontier, "batch events");
 	assert(error.admission.limit == .BATCH_EVENTS);
@@ -635,23 +635,23 @@ test_capabilities_and_limits :: () {
 		resulting_provider_revision = rev(model, main_doc, "1"),
 	};
 	coherent := observe;
-	coherent.disk.provenance.consistency = .{kind = .COHERENT_CAPTURE, provider_namespace = xx NAMESPACE, capture_token = xx "capture"};
-	ok, error = submit(model, .[context_a], coherent);
+	coherent.disk.provenance.consistency = {kind = .COHERENT_CAPTURE, provider_namespace = xx NAMESPACE, capture_token = xx "capture"};
+	ok, error = submit(model, [context_a], coherent);
 	expect_rejected(model, ok, error, .ADMISSION_DENIED, frontier, "coherent capture without the capability");
 
 	claimed := observe;
 	claimed.disk.present.source_revision = Service.source_revision_of(xx "other");
-	ok, error = submit(model, .[context_a], claimed);
+	ok, error = submit(model, [context_a], claimed);
 	expect_rejected(model, ok, error, .INVALID_ARGUMENT, frontier, "disk revision claim");
 
 	unattributed := observe;
-	unattributed.disk.provenance.observation_token = .[];
-	ok, error = submit(model, .[context_a], unattributed);
+	unattributed.disk.provenance.observation_token = [];
+	ok, error = submit(model, [context_a], unattributed);
 	expect_rejected(model, ok, error, .INVALID_ARGUMENT, frontier, "missing provenance");
 
 	absent := observe;
 	absent.disk = Service.disk_absent(context_a.identity, provenance(), observe.resulting_provider_revision);
-	ok, error = submit(model, .[context_a], absent);
+	ok, error = submit(model, [context_a], absent);
 	assert(ok, "\e[91mAbsent observation failed: %.\e[0m", error);
 	_, selected := selected_text(model, main_doc);
 	assert(selected.kind == .ABSENT && selected.selection == .DISK && !Service.selected_source(selected));

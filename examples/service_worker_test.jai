@@ -234,7 +234,7 @@ spy_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *vo
 			probe := ledger.node_block_probe;
 			if probe && mode == .ALLOCATE && result && size == POOL_BUCKET_SIZE_DEFAULT + size_of(Service.Owned_Allocation) {
 				assert(probe.count < probe.entries.count);
-				probe.entries[probe.count] = .{memory = result, ordinal = ledger.allocation_attempts};
+				probe.entries[probe.count] = {memory = result, ordinal = ledger.allocation_attempts};
 				probe.count += 1;
 			}
 			if ledger.pool_cleanup && ledger.pool_cleanup.allocation_pending {
@@ -321,7 +321,7 @@ open :: (name: string, max_handles: s64 = 1 << 20, retained_source_bytes: s64 = 
 	minima.values[Service.Limit_Name.IN_FLIGHT_OPERATIONS] = 1;
 	failure, host, error := Service.open_harness_host(root, ceilings, minima);
 	assert(failure == .NONE, "Cannot open worker fixture %: % (%).", root, failure, error);
-	return .{host = host, session = Service.session_of(host.service, host.session)};
+	return {host = host, session = Service.session_of(host.service, host.session)};
 }
 
 submit :: (fixture: Fixture, text: string) -> Service.Handle(.TICKET) {
@@ -333,7 +333,7 @@ submit :: (fixture: Fixture, text: string) -> Service.Handle(.TICKET) {
 }
 
 await :: (fixture: Fixture, handle: Service.Handle($K)) -> Service.Observation {
-	ok, waited, error := Service.wait(fixture.host.service, handle, .{
+	ok, waited, error := Service.wait(fixture.host.service, handle, {
 		clock_identity = fixture.host.service.clock_identity,
 		nanoseconds = FOREVER,
 	});
@@ -345,9 +345,9 @@ world_of :: (fixture: Fixture, ticket: Service.Handle(.TICKET)) -> Service.Handl
 	observation := await(fixture, ticket);
 	assert(observation.update.kind == .PUBLISHED);
 	Service.free_observation(*observation);
-	ok, acquired := Service.acquire_world(fixture.host.service, .{
+	ok, acquired := Service.acquire_world(fixture.host.service, {
 		kind = .PUBLISHED_UPDATE,
-		update = .{
+		update = {
 			ticket = ticket,
 		},
 	});
@@ -356,7 +356,7 @@ world_of :: (fixture: Fixture, ticket: Service.Handle(.TICKET)) -> Service.Handl
 }
 
 query :: (fixture: Fixture, world: Service.Handle(.WORLD), kind: Service.Query_Kind) -> Service.Query_Start {
-	ok, started := Service.query(fixture.host.service, .{
+	ok, started := Service.query(fixture.host.service, {
 		version = Service.INTERFACE_VERSION,
 		world = world,
 		document = Service.harness_document(fixture.host, "a.jai"),
@@ -383,7 +383,7 @@ wait_job :: (thread: *Thread) -> s64 {
 	waiting.ok, waiting.outcome, waiting.error = Service.wait(
 		waiting.service,
 		waiting.handle,
-		.{
+		{
 			clock_identity = waiting.service.clock_identity,
 			nanoseconds = FOREVER,
 		}
@@ -450,7 +450,7 @@ test_provider_stall_and_shutdown :: (submission_first := false, negative_control
 		_, waited := Service.wait(
 			fixture.host.service,
 			shutdown,
-			.{
+			{
 				clock_identity = fixture.host.service.clock_identity,
 				nanoseconds = 0,
 			}
@@ -528,7 +528,7 @@ test_cleanup_pin :: (negative_control := false) {
 	_, waited := Service.wait(
 		fixture.host.service,
 		shutdown,
-		.{
+		{
 			clock_identity = fixture.host.service.clock_identity,
 			nanoseconds = 0,
 		}
@@ -557,10 +557,10 @@ analysis :: (fixture: Fixture, relative: string) -> Service.Handle(.TICKET) {
 	ok, accepted := Service.request_analysis(
 		fixture.host.service,
 		fixture.host.session,
-		.{
+		{
 			version = Service.INTERFACE_VERSION,
 			expected_frontier = description.accepted_frontier,
-			documents = .[Service.harness_document(fixture.host, relative)],
+			documents = [Service.harness_document(fixture.host, relative)],
 		}
 	);
 	assert(ok);
@@ -736,7 +736,7 @@ reenter_dispatch :: (host: *Service.Harness_Host, record: Service.Completion_Rec
 	assert(nested == ifx dispatch_bypass_guard then 1 else 0);
 	ok, started := Service.query(
 		host.service,
-		.{
+		{
 			version = Service.INTERFACE_VERSION,
 			world = dispatch_world,
 			document = Service.harness_document(host, "a.jai"),
@@ -864,7 +864,7 @@ test_combined_retirement_at_capacity :: () {
 	head_memory := head.(*u8) - size_of(Service.Owned_Allocation);
 	head_source_memory := head_source.(*u8) - size_of(Service.Owned_Allocation);
 	provider_source_memory := provider_source.(*u8) - size_of(Service.Owned_Allocation);
-	release_targets: [3]*void = .[head_memory, head_source_memory, provider_source_memory];
+	release_targets: [3]*void = [head_memory, head_source_memory, provider_source_memory];
 	before_allocations: s64;
 	Service.with_lock(
 		*allocation_ledger.gate,
@@ -916,7 +916,7 @@ test_combined_retirement_at_capacity :: () {
 			assert(session.lifecycle == .DRAINING);
 		}
 	);
-	wait_ok, waited := Service.wait(service, shutdown, .{
+	wait_ok, waited := Service.wait(service, shutdown, {
 		clock_identity = service.clock_identity,
 		nanoseconds = 0,
 	});
@@ -1249,7 +1249,7 @@ test_shutdown_deadline_and_owners :: () {
 		_, waited := Service.wait(
 			fixture.host.service,
 			shutdown,
-			.{
+			{
 				clock_identity = fixture.host.service.clock_identity,
 				nanoseconds = 0,
 			}
@@ -1337,7 +1337,7 @@ prepared_drain :: (name: string, held := false) -> Drain_Fixture {
 		Service.free_observation(*observation);
 	}
 
-	return .{
+	return {
 		fixture = fixture,
 		ticket = ticket,
 		world = world,
@@ -1749,7 +1749,7 @@ output_interleaving_job :: (thread: *Thread) -> s64 {
 			wait_ok, waited := Service.wait(
 				fixture.host.service,
 				shutdown,
-				.{
+				{
 					clock_identity = fixture.host.service.clock_identity,
 					nanoseconds = 0,
 				}
@@ -1772,10 +1772,10 @@ output_interleaving_job :: (thread: *Thread) -> s64 {
 			ok, accepted := Service.request_analysis(
 				fixture.host.service,
 				fixture.host.session,
-				.{
+				{
 					version = Service.INTERFACE_VERSION,
 					expected_frontier = description.accepted_frontier,
-					documents = .[Service.harness_document(fixture.host, "a.jai")],
+					documents = [Service.harness_document(fixture.host, "a.jai")],
 				}
 			);
 
@@ -1954,10 +1954,10 @@ output_interleaving_job :: (thread: *Thread) -> s64 {
 				ok, accepted := Service.request_analysis(
 					fixture.host.service,
 					fixture.host.session,
-					.{
+					{
 						version = Service.INTERFACE_VERSION,
 						expected_frontier = description.accepted_frontier,
-						documents = .[Service.harness_document(fixture.host, "a.jai")],
+						documents = [Service.harness_document(fixture.host, "a.jai")],
 					}
 				);
 
@@ -2169,7 +2169,7 @@ output_probe_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_me
 open_output_probe :: (probe: *Output_Probe) -> Allocator {
 	init(*probe.backing.gate);
 	probe.backing.delegate = context.default_allocator;
-	return .{proc = output_probe_allocate, data = probe};
+	return {proc = output_probe_allocate, data = probe};
 }
 
 close_output_probe :: (probe: *Output_Probe) {
@@ -2264,7 +2264,7 @@ test_drain_output_interleavings :: (direct := false) {
 			release(drain.fixture, shutdown);
 		}
 
-		probe := Output_Probe.{direct = direct, job = .{drain = drain, action = action}};
+		probe := Output_Probe.{direct = direct, job = {drain = drain, action = action}};
 		allocator := open_output_probe(*probe);
 		ok, records, error := Service.drain_completions(
 			drain.fixture.host.service,
@@ -2325,7 +2325,7 @@ test_observer_output_failures :: () {
 				ok, waited, error = Service.wait(
 					drain.fixture.host.service,
 					drain.first,
-					.{clock_identity = drain.fixture.host.service.clock_identity, nanoseconds = FOREVER}
+					{clock_identity = drain.fixture.host.service.clock_identity, nanoseconds = FOREVER}
 					,, allocator
 				);
 				observation = waited.observation;
@@ -2410,7 +2410,7 @@ test_observer_output_retirement :: (direct := false) {
 	for bool.[false, true] {
 		use_wait := it;
 		drain := prepared_drain(tprint("X3-observer-retirement-%", use_wait));
-		probe := Output_Probe.{direct = direct, job = .{drain = drain, action = .RELEASE_WAITER}};
+		probe := Output_Probe.{direct = direct, job = {drain = drain, action = .RELEASE_WAITER}};
 		allocator := open_output_probe(*probe);
 		ok: bool;
 		observation: Service.Observation;
@@ -2420,7 +2420,7 @@ test_observer_output_retirement :: (direct := false) {
 			ok, waited, error = Service.wait(
 				drain.fixture.host.service,
 				drain.first,
-				.{clock_identity = drain.fixture.host.service.clock_identity, nanoseconds = FOREVER}
+				{clock_identity = drain.fixture.host.service.clock_identity, nanoseconds = FOREVER}
 				,, allocator
 			);
 			observation = waited.observation;
@@ -2451,11 +2451,11 @@ test_nested_waiter_output_retirement :: () {
 		}
 	);
 
-	inner := Output_Probe.{direct = true, job = .{drain = drain, action = .RELEASE_WAITER}};
+	inner := Output_Probe.{direct = true, job = {drain = drain, action = .RELEASE_WAITER}};
 	inner_allocator := open_output_probe(*inner);
 	outer := Output_Probe.{
 		direct = true,
-		job = .{
+		job = {
 			drain = drain,
 			action = .POLL_WAITER,
 			waiter_allocator = inner_allocator,
@@ -2504,7 +2504,7 @@ test_drain_output_negative_controls :: () {
 
 	drain = prepared_drain("X3-stale-drain-control");
 	drain.fixture.session.faults.allow_stale_drain_output = true;
-	probe = .{job = .{drain = drain, action = .RELEASE_WAITER}};
+	probe = {job = {drain = drain, action = .RELEASE_WAITER}};
 	allocator = open_output_probe(*probe);
 	ok, records = Service.drain_completions(drain.fixture.host.service, drain.fixture.host.session, 8,, allocator);
 	retired_delivered := false;
@@ -2542,7 +2542,7 @@ prepared_output_read :: (kind: Output_Read) -> Drain_Fixture {
 		assert(ok && !first.terminal);
 		second_ok, second := Service.observe_ticket(fixture.host.service, ticket);
 		assert(second_ok && !second.terminal);
-		return .{
+		return {
 			fixture = fixture,
 			ticket = ticket,
 			world = world,
@@ -2671,7 +2671,7 @@ test_acquisition_output_retirement :: (direct := false) {
 		drain := prepared_output_read(kind);
 		probe := Output_Probe.{
 			direct = direct,
-			job = .{
+			job = {
 				drain = drain,
 				action = ifx kind == .TERMINAL_TICKET
 					then .RELEASE_TICKET
@@ -2710,7 +2710,7 @@ test_cancellation_output_winners :: (direct := false) {
 			drain := prepared_output_read(kind);
 			probe := Output_Probe.{
 				direct = direct,
-				job = .{drain = drain, action = action},
+				job = {drain = drain, action = action},
 			};
 
 			allocator := open_output_probe(*probe);
@@ -2786,7 +2786,7 @@ test_cancellation_retry_output_failures :: (direct := false) {
 			probe := Output_Probe.{
 				fail_at = fail_at,
 				direct = direct,
-				job = .{drain = drain, action = .COMPLETE_WORK},
+				job = {drain = drain, action = .COMPLETE_WORK},
 			};
 
 			allocator := open_output_probe(*probe);
@@ -2983,7 +2983,7 @@ test_description_output_interleavings :: (direct := false) {
 		_, expected := Service.describe_session(drain.fixture.host.service, drain.fixture.host.session);
 		probe := Output_Probe.{
 			direct = direct,
-			job = .{drain = drain, action = action},
+			job = {drain = drain, action = action},
 		};
 
 		allocator := open_output_probe(*probe);
@@ -3085,7 +3085,7 @@ test_description_owner_interleavings :: (negative_control := false, reject := fa
 					on_free = on_free,
 					reject_owner = reject && !on_free,
 				};
-				Service.service_test_allocator = .{proc = description_delegate_probe, data = *probe};
+				Service.service_test_allocator = {proc = description_delegate_probe, data = *probe};
 				drain := prepared_description();
 				Service.service_test_allocator = saved_allocator;
 				fixture := drain.fixture;
@@ -3102,7 +3102,7 @@ test_description_owner_interleavings :: (negative_control := false, reject := fa
 				assert(described);
 				caller_probe := Output_Probe.{fail_at = ifx reject && on_free then 3};
 				probe.caller = open_output_probe(*caller_probe);
-				probe.job = .{drain = drain, action = action, await_shutdown = true};
+				probe.job = {drain = drain, action = action, await_shutdown = true};
 				fixture.session.faults.allow_retired_description = negative_control;
 				assert(compare_and_swap(*probe.armed, false, true));
 				caller := Allocator.{proc = description_caller_probe, data = *probe};
@@ -3185,7 +3185,7 @@ test_drain_owner_interleavings :: (negative_control := false, reject := false) {
 					on_free = on_free,
 					reject_owner = reject && !on_free,
 				};
-				Service.service_test_allocator = .{proc = description_delegate_probe, data = *probe};
+				Service.service_test_allocator = {proc = description_delegate_probe, data = *probe};
 				drain := prepared_drain("X3-X5-drain-owner");
 				Service.service_test_allocator = saved_allocator;
 				fixture := drain.fixture;
@@ -3200,7 +3200,7 @@ test_drain_owner_interleavings :: (negative_control := false, reject := false) {
 
 				caller_probe := Output_Probe.{fail_at = ifx reject && on_free then 1};
 				probe.caller = open_output_probe(*caller_probe);
-				probe.job = .{drain = drain, action = action};
+				probe.job = {drain = drain, action = action};
 				fixture.session.faults.allow_stale_drain_output = negative_control;
 				assert(compare_and_swap(*probe.armed, false, true));
 				caller := Allocator.{proc = description_caller_probe, data = *probe};
@@ -3266,7 +3266,7 @@ test_description_retirement_negative_control :: () {
 	drain.fixture.session.faults.allow_retired_description = true;
 	probe := Output_Probe.{
 		direct = true,
-		job = .{drain = drain, action = .RELEASE_SESSION},
+		job = {drain = drain, action = .RELEASE_SESSION},
 	};
 
 	allocator := open_output_probe(*probe);
@@ -3280,19 +3280,19 @@ test_description_retirement_negative_control :: () {
 }
 
 open_output_options :: () -> Service.Session_Options {
-	return .{
+	return {
 		version = Service.INTERFACE_VERSION,
 		workspace = xx "open-output-workspace",
 		provider_namespace = xx "open-output-provider",
 		host_authority = xx "open-output-host",
-		provider_capabilities = .{
+		provider_capabilities = {
 			adapter_schema = Service.SOURCE_PROVIDER_SCHEMA,
 			authority_identity = xx "open-output-host",
 			document_policy_version = 1,
 			path_platform = .WINDOWS_UTF16LE,
 			consistency_capabilities = .IMMUTABLE_CAPTURE,
 		},
-		supported_tuples = .[Service.IMPLEMENTED_SCHEMA_TUPLE],
+		supported_tuples = [Service.IMPLEMENTED_SCHEMA_TUPLE],
 	};
 }
 
@@ -3302,7 +3302,7 @@ close_output_session :: (service: *Service.Service, handle: Service.Handle(.SESS
 	waited_ok, waited := Service.wait(
 		service,
 		shutdown,
-		.{
+		{
 			clock_identity = service.clock_identity,
 			nanoseconds = FOREVER,
 		}
@@ -3605,7 +3605,7 @@ test_session_record_allocation_interleavings :: (worker_scratch := false, privat
 			caller := Allocation_Ledger.{delegate = context.default_allocator};
 			init(*caller.gate);
 			caller_allocator := Allocator.{proc = spy_allocate, data = *caller};
-			service.allocator = .{proc = directory_allocate, data = *probe};
+			service.allocator = {proc = directory_allocate, data = *probe};
 			ok, opened, error := Service.open_session(service, open_output_options(),, caller_allocator);
 			assert(probe.gate_progress && probe.opened.count == 1 && ok != denied);
 			assert(service.incarnation.session_counter.next == first_token + 2);
@@ -3668,7 +3668,7 @@ test_directory_allocation_interleavings :: (direct := false) {
 				probe.retire = handles;
 			}
 
-			service.directory_allocator = .{proc = directory_allocate, data = *probe};
+			service.directory_allocator = {proc = directory_allocate, data = *probe};
 			service.reject_changed_directory = negative_control;
 			ok, opened, error := Service.open_session(service, open_output_options());
 			assert(probe.gate_progress && !probe.armed && !probe.failures);
@@ -3748,7 +3748,7 @@ test_directory_allocation_failures :: () {
 			owned_allocations := service.owned_allocations;
 			next_identity := service.incarnation.session_counter.next;
 			probe := Directory_Allocation.{delegate = service.allocator, fail_next = true};
-			service.directory_allocator = .{proc = directory_allocate, data = *probe};
+			service.directory_allocator = {proc = directory_allocate, data = *probe};
 			service.retry_failed_directory_allocation = negative_control;
 			caller := Allocation_Ledger.{delegate = context.default_allocator};
 			init(*caller.gate);
@@ -3791,7 +3791,7 @@ test_directory_allocation_failures :: () {
 }
 
 receipt_source_batch :: (batch: Service.Host_Batch) -> Service.Source_Batch {
-	return .{
+	return {
 		version = Service.INTERFACE_VERSION,
 		session = batch.host.session_identity,
 		expected_frontier = batch.description.accepted_frontier,
@@ -3987,12 +3987,12 @@ test_source_registration_failures :: (
 							first := ifx edit_pair
 								then "x :: 1;"
 								else submitted;
-							edits[0] = .{
+							edits[0] = {
 								end_byte = xx source.bytes.count,
 								replacement = xx first,
 							};
 
-							edits[1] = .{
+							edits[1] = {
 								end_byte = xx first.count,
 								replacement = xx submitted,
 							};
@@ -4006,7 +4006,7 @@ test_source_registration_failures :: (
 							expected_world = source.bytes.(string);
 							event.disk = Service.disk_present(
 								event.source_context,
-								.{
+								{
 									provider_identity = fixture.session.provider.provider_namespace,
 									observation_token = xx "source-construction-test",
 								},
@@ -4495,7 +4495,7 @@ test_source_batch_metadata_storage :: () {
 	pool.overwrite_memory = true;
 	text := "0123456789ABCDEFGHIJKLMN".([]u8);
 	assert(text.count == 24);
-	ok, bytes := Service.try_source_batch_metadata(pool, .[]);
+	ok, bytes := Service.try_source_batch_metadata(pool, []);
 	assert(ok && !bytes.count && !probe.allocations);
 	ok, bytes = Service.try_source_batch_metadata(pool, text);
 	assert(!ok && !bytes.count && probe.allocations == 1 && !pool.current_memblock && !pool.unused_memblocks);
@@ -4951,7 +4951,7 @@ test_source_candidate_join_admission :: (
 				fail_at = fail_at,
 				direct = direct,
 				track_source = true,
-				job = .{drain = .{fixture = fixture}, action = .OTHER_DRAIN},
+				job = {drain = {fixture = fixture}, action = .OTHER_DRAIN},
 			};
 			race_probe := Source_Candidate_Join_Probe.{probe = *probe, target = target, race = race};
 			cleanup_probe := Pool_Cleanup_Probe.{
@@ -5163,11 +5163,11 @@ test_source_candidate_join_admission :: (
 						issued, identity := Service.issue_operation(*session.identities);
 						assert(issued);
 						operation := New(Service.Operation);
-						operation.* = .{identity = identity, kind = .UPDATE};
+						operation.* = {identity = identity, kind = .UPDATE};
 						operation.update_data.frontier = world.frontier;
 						operation.update_data.documents = array_copy(original.update_data.documents);
 						array_add(*session.operations, operation);
-						joined = Service.register(session, .TICKET, .{operation = operation}, allow_unprepared = true);
+						joined = Service.register(session, .TICKET, {operation = operation}, allow_unprepared = true);
 						operation.registrations += 1;
 						Service.with_lock(
 							*allocation_ledger.gate,
@@ -5402,7 +5402,7 @@ test_analysis_candidate_join :: (
 				job_at = ifx callback != .NONE then allocations else 1,
 				direct = direct,
 				track_source = true,
-				job = .{drain = .{fixture = fixture}, action = ifx callback != .NONE then callback else .REJECT_ACTIVE_RELEASE},
+				job = {drain = {fixture = fixture}, action = ifx callback != .NONE then callback else .REJECT_ACTIVE_RELEASE},
 			};
 			race_probe := Source_Candidate_Join_Probe.{
 				probe = *probe,
@@ -5865,8 +5865,8 @@ test_source_candidate_capture :: () {
 	utf16_units := u8.[0x41, 0x00, 0xE9, 0x00, 0x3D, 0xD8, 0x00, 0xDE];
 	utf8_spelling := u8.[0x41, 0xC3, 0xA9, 0xF0, 0x9F, 0x98, 0x80];
 	paths := Service.Path_Value.[
-		.{encoding = .POSIX_BYTES, code_units = xx "path.jai"},
-		.{encoding = .WINDOWS_UTF16LE, code_units = utf16_units},
+		{encoding = .POSIX_BYTES, code_units = xx "path.jai"},
+		{encoding = .WINDOWS_UTF16LE, code_units = utf16_units},
 	];
 
 	expected := ([]u8).[
@@ -6014,7 +6014,7 @@ test_source_candidate_discard_cleanup :: (scenario: Source_Candidate_Cleanup_Cas
 						then 1
 						else 0,
 					direct = direct,
-					job = .{
+					job = {
 						drain = test.drain,
 						action = ifx retry
 							then .FILL_REGISTRATION_CAPACITY
@@ -6216,7 +6216,7 @@ test_source_candidate_final_revalidation :: (direct := false) {
 			snapshot: Source_Revalidation_Snapshot;
 			output_probe := Output_Probe.{
 				direct = direct,
-				job = .{drain = test.drain, action = action, active_source_retirement = true},
+				job = {drain = test.drain, action = action, active_source_retirement = true},
 				registration_probe = *probe,
 				source_document = Service.harness_document(fixture.host, "a.jai").([]u8),
 				source_revalidation = *snapshot,
@@ -6474,12 +6474,12 @@ test_source_candidate_capture_admission :: (
 				ready_capacity_control = ready_retry,
 				track_source = true,
 				source_document = ifx combined then sentinel_document else Service.harness_document(fixture.host, "a.jai").([]u8),
-				job = .{drain = test.drain, action = .OTHER_DRAIN},
+				job = {drain = test.drain, action = .OTHER_DRAIN},
 			};
 			output_probe := Output_Probe.{
 				fail_at = ifx reject_receipt then 1 else 0,
 				direct = direct,
-				job = .{
+				job = {
 					drain = test.drain,
 					action = ifx combined
 						then .OTHER_DRAIN
@@ -6521,10 +6521,10 @@ test_source_candidate_capture_admission :: (
 				#code {
 					original = Service.find_document(fixture.session.provider, Service.harness_document(fixture.host, "a.jai")).*;
 					if event_kind == .EDIT_OVERLAY {
-						edit[0] = .{end_byte = xx original.overlay.source.bytes.count, replacement = xx "answer :: 77;"};
+						edit[0] = {end_byte = xx original.overlay.source.bytes.count, replacement = xx "answer :: 77;"};
 						event := *batch.events[1];
 						event.kind = .EDIT_OVERLAY;
-						event.edit_overlay = .{base_source_revision = original.overlay.source.revision, edits = edit};
+						event.edit_overlay = {base_source_revision = original.overlay.source.revision, edits = edit};
 					} else if event_kind == .OBSERVE_DISK {
 						expected_world = original.overlay.source.bytes.(string);
 						event := *batch.events[1];
@@ -6532,7 +6532,7 @@ test_source_candidate_capture_admission :: (
 						event.kind = .OBSERVE_DISK;
 						event.disk = Service.disk_present(
 							event.source_context,
-							.{
+							{
 								provider_identity = fixture.session.provider.provider_namespace,
 								observation_token = xx "combined-candidate-test",
 							},
@@ -6828,7 +6828,7 @@ test_source_candidate_capture_admission :: (
 
 test_source_batch_commit_storage :: () {
 	state: Service.Document_State;
-	documents: [1]*Service.Document_State = .[*state];
+	documents: [1]*Service.Document_State = [*state];
 	contexts: [1]Service.Admitted_Context;
 	contexts[0].identity = xx "commit-context";
 	model: Service.Provider_Model;
@@ -7223,7 +7223,7 @@ test_source_batch_storage_admission :: (
 			job_at = callback_at,
 			direct = direct,
 			track_source = replace || shutdown || retire,
-			job = .{
+			job = {
 				drain = test.drain,
 				action = ifx replace
 					then .REPLACE_SOURCE
@@ -7240,7 +7240,7 @@ test_source_batch_storage_admission :: (
 
 		output_probe := Output_Probe.{
 			direct = direct,
-			job = .{
+			job = {
 				drain = test.drain,
 				action = ifx receipt_retry
 					then ifx list
@@ -7276,19 +7276,19 @@ test_source_batch_storage_admission :: (
 				if event_kind == .EDIT_OVERLAY {
 					source := Service.selected_source(Service.selected_document(Service.find_document(fixture.session.provider, event.document)));
 					assert(!!source);
-					edits[0] = .{
+					edits[0] = {
 						end_byte = xx source.bytes.count,
 						replacement = xx (ifx sequential_edits then "intermediate :: 1;" else "answer :: 77;"),
 					};
 
 					if sequential_edits {
-						edits[1] = .{
+						edits[1] = {
 							end_byte = xx edits[0].replacement.count,
 							replacement = xx "answer :: 77;",
 						};
 					}
 
-					event.edit_overlay = .{base_source_revision = source.revision, edits = edits};
+					event.edit_overlay = {base_source_revision = source.revision, edits = edits};
 					event.edit_overlay.edits.count = ifx sequential_edits then 2 else 1;
 				} else if event_kind == .OBSERVE_DISK {
 					state := Service.find_document(fixture.session.provider, event.document);
@@ -7297,7 +7297,7 @@ test_source_batch_storage_admission :: (
 					disk_source = state.disk.source;
 					event.disk = Service.disk_present(
 						event.source_context,
-						.{
+						{
 							provider_identity = fixture.session.provider.provider_namespace,
 							observation_token = xx "source-callback-test",
 						},
@@ -8317,7 +8317,7 @@ test_source_batch_storage_cleanup :: (
 				else ifx scenario == .DISCARDED_TRANSFER
 					then 2
 					else 0,
-			job = .{
+			job = {
 				drain = test.drain,
 				action = action,
 				active_source_retirement = retired,
@@ -8971,7 +8971,7 @@ check_shutdown_at_terminal_free :: (probe: *Pool_Cleanup_Probe) {
 	ok, waited := Service.wait(
 		service,
 		probe.shutdown,
-		.{clock_identity = service.clock_identity, nanoseconds = 0}
+		{clock_identity = service.clock_identity, nanoseconds = 0}
 	);
 
 	assert(ok && waited.timed_out && waited.observation.phase == .DRAINING);
@@ -9300,7 +9300,7 @@ test_source_batch_pool_cleanup :: (
 			events[2] = source.events[1];
 			source.events = events;
 		} else {
-			prepare_provider_error(*source, .DUPLICATE_EVENT, .{}, .[]);
+			prepare_provider_error(*source, .DUPLICATE_EVENT, {}, []);
 		}
 	}
 
@@ -9324,7 +9324,7 @@ test_source_batch_pool_cleanup :: (
 				else ifx reject_later_edit
 					then 2
 					else 0,
-		job = .{
+		job = {
 			drain = test.drain,
 			action = action,
 			active_source_retirement = retired,
@@ -9341,7 +9341,7 @@ test_source_batch_pool_cleanup :: (
 			then 0
 			else 1,
 		direct = direct,
-		job = .{
+		job = {
 			drain = test.drain,
 			action = ifx retry && !(active_lifecycle && pre_decision)
 				then ifx list
@@ -9385,20 +9385,20 @@ test_source_batch_pool_cleanup :: (
 				event := *source.events[event_index];
 				state := Service.find_document(fixture.session.provider, event.document);
 				assert(state && state.has_overlay && state.overlay.source);
-				edits[0] = .{
+				edits[0] = {
 					end_byte = xx state.overlay.source.bytes.count,
 					replacement = xx (ifx sequential_edits then "intermediate :: 1;" else "answer :: 77;"),
 				};
 
 				if sequential_edits {
-					edits[1] = .{
+					edits[1] = {
 						end_byte = xx edits[0].replacement.count,
 						replacement = xx "answer :: 77;",
 					};
 				}
 
 				event.kind = .EDIT_OVERLAY;
-				event.edit_overlay = .{base_source_revision = state.overlay.source.revision, edits = edits};
+				event.edit_overlay = {base_source_revision = state.overlay.source.revision, edits = edits};
 				event.edit_overlay.edits.count = ifx sequential_edits then 2 else 1;
 			} else if event_kind == .OBSERVE_DISK {
 				event := *source.events[event_index];
@@ -9410,7 +9410,7 @@ test_source_batch_pool_cleanup :: (
 				event.kind = .OBSERVE_DISK;
 				event.disk = Service.disk_present(
 					event.source_context,
-					.{
+					{
 						provider_identity = fixture.session.provider.provider_namespace,
 						observation_token = xx "source-callback-test",
 					},
@@ -9749,7 +9749,7 @@ test_source_batch_pool_cleanup :: (
 			assert(error.path[1].kind == .ELEMENT && error.path[1].index == 2);
 			assert(error.path[2].kind == .FIELD && error.path[2].name == "document");
 		} else {
-			assert_provider_error(error, .DUPLICATE_EVENT, .[]);
+			assert_provider_error(error, .DUPLICATE_EVENT, []);
 		}
 	} else {
 		assert(!ok && !accepted.ticket.owner_token && !accepted.frontier.count && error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED);
@@ -10261,7 +10261,7 @@ test_source_registration_interleavings :: (
 				job_at = job_at,
 				direct = direct,
 				track_source = true,
-				job = .{
+				job = {
 					drain = test.drain,
 					action = action,
 					active_source_retirement = pool_retirement,
@@ -10781,7 +10781,7 @@ test_source_registration_receipt_retry :: (
 			direct = direct,
 			track_source = true,
 			source_document = source_document,
-			job = .{drain = test.drain, action = .OTHER_DRAIN},
+			job = {drain = test.drain, action = .OTHER_DRAIN},
 		};
 
 		output_probe := Output_Probe.{
@@ -10789,7 +10789,7 @@ test_source_registration_receipt_retry :: (
 				then 1
 				else 0,
 			direct = direct,
-			job = .{
+			job = {
 				drain = test.drain,
 				action = ifx reject_receipt
 					then .NONE
@@ -10831,20 +10831,20 @@ test_source_registration_receipt_retry :: (
 					event := *batch.events[event_index];
 					state := Service.find_document(fixture.session.provider, event.document);
 					assert(state && state.has_overlay && state.overlay.source);
-					edits[0] = .{
+					edits[0] = {
 						end_byte = xx state.overlay.source.bytes.count,
 						replacement = xx (ifx sequential_edits then "intermediate :: 1;" else "answer :: 77;"),
 					};
 
 					if sequential_edits {
-						edits[1] = .{
+						edits[1] = {
 							end_byte = xx edits[0].replacement.count,
 							replacement = xx "answer :: 77;",
 						};
 					}
 
 					event.kind = .EDIT_OVERLAY;
-					event.edit_overlay = .{base_source_revision = state.overlay.source.revision, edits = edits};
+					event.edit_overlay = {base_source_revision = state.overlay.source.revision, edits = edits};
 					event.edit_overlay.edits.count = ifx sequential_edits then 2 else 1;
 				} else if event_kind == .OBSERVE_DISK {
 					event := *batch.events[event_index];
@@ -10856,7 +10856,7 @@ test_source_registration_receipt_retry :: (
 					event.kind = .OBSERVE_DISK;
 					event.disk = Service.disk_present(
 						event.source_context,
-						.{
+						{
 							provider_identity = fixture.session.provider.provider_namespace,
 							observation_token = xx "source-callback-test",
 						},
@@ -11778,7 +11778,7 @@ test_source_provider_arrays_refresh :: (direct := false, empty := false, states 
 	fixture := test.drain.fixture;
 	probe := Registration_Probe.{
 		direct = direct,
-		job = .{
+		job = {
 			drain = test.drain,
 			action = ifx empty
 				then .NONE
@@ -11896,11 +11896,11 @@ test_source_provider_revisions_refresh :: (direct := false, surplus := false) {
 
 	allocation_probe := Registration_Probe.{
 		direct = direct,
-		job = .{drain = test.drain, action = .GROW_PROVIDER_REVISION_COUNTS},
+		job = {drain = test.drain, action = .GROW_PROVIDER_REVISION_COUNTS},
 	};
 	cleanup_probe := Registration_Probe.{
 		direct = direct,
-		job = .{drain = test.drain, action = .GROW_PROVIDER_REVISION_COUNTS},
+		job = {drain = test.drain, action = .GROW_PROVIDER_REVISION_COUNTS},
 	};
 	backing: Service.Source_Provider_Backing;
 	Service.with_lock(
@@ -12070,7 +12070,7 @@ test_source_update_counter :: (last_token := false, late := false, direct := fal
 	probe := Registration_Probe.{};
 	output_probe := Output_Probe.{direct = direct};
 	if late {
-		output_probe.job = .{drain = test.drain, action = .EXHAUST_OPERATION_COUNTER};
+		output_probe.job = {drain = test.drain, action = .EXHAUST_OPERATION_COUNTER};
 	}
 
 	allocator := open_output_probe(*output_probe);
@@ -12253,7 +12253,7 @@ test_source_receipt_interleavings :: (direct := false) {
 			probe := Output_Probe.{
 				fail_at = (ifx fail_copy then 1),
 				direct = direct,
-				job = .{drain = drain, action = action},
+				job = {drain = drain, action = action},
 			};
 
 			allocator := open_output_probe(*probe);
@@ -12340,13 +12340,13 @@ test_analysis_candidate_snapshot :: () {
 			state := Service.Document_State.{document = xx "document", provider_revision = xx "revision"};
 			if !selection {
 				state.has_overlay = true;
-				state.overlay = .{source = source, syntax_context = xx "context"};
+				state.overlay = {source = source, syntax_context = xx "context"};
 			} else {
-				state.disk = .{
+				state.disk = {
 					kind = .PRESENT,
 					source = source,
 					syntax_context = xx "context",
-					provenance = .{consistency = .{kind = .COHERENT_CAPTURE, provider_namespace = namespace, capture_token = token}},
+					provenance = {consistency = {kind = .COHERENT_CAPTURE, provider_namespace = namespace, capture_token = token}},
 				};
 				if selection > 1 {
 					state.disk.source = null;
@@ -12361,12 +12361,12 @@ test_analysis_candidate_snapshot :: () {
 				}
 			}
 
-			contexts := Service.Admitted_Context.[.{
+			contexts := Service.Admitted_Context.[{
 				identity = xx "context",
-				paths = .{visible_filename = .{encoding = .POSIX_BYTES, code_units = posix}},
+				paths = {visible_filename = {encoding = .POSIX_BYTES, code_units = posix}},
 			}];
 			if windows {
-				contexts[0].paths.visible_filename = .{encoding = .WINDOWS_UTF16LE, code_units = utf16};
+				contexts[0].paths.visible_filename = {encoding = .WINDOWS_UTF16LE, code_units = utf16};
 			}
 
 			states := (*Service.Document_State).[*state];
@@ -12547,7 +12547,7 @@ test_analysis_world_cleanup :: (direct := false, control: s64 = 0, task := false
 			};
 			hook := Analysis_World_Cleanup_Probe.{
 				cleanup = *probe,
-				registration = .{
+				registration = {
 					direct = direct,
 					track_source = true,
 					job_at = ifx retry
@@ -12560,7 +12560,7 @@ test_analysis_world_cleanup :: (direct := false, control: s64 = 0, task := false
 					fail_at = ifx scenario == .PARTIAL
 						then allocations
 						else 0,
-					job = .{
+					job = {
 						drain = test.drain,
 						action = ifx scenario == .UNUSED
 							then .FILL_OPERATION_CAPACITY
@@ -12978,7 +12978,7 @@ test_analysis_ticket_backing_failures :: (
 				documents = documents,
 			};
 			if paired {
-				paired_documents = .[Service.harness_document(fixture.host, "b.jai"), documents[0]];
+				paired_documents = [Service.harness_document(fixture.host, "b.jai"), documents[0]];
 				request.documents = paired_documents;
 			}
 
@@ -12988,7 +12988,7 @@ test_analysis_ticket_backing_failures :: (
 				track_source = true,
 				source_document = documents[0],
 				ready_capacity_control = ready_retry,
-				job = .{drain = test.drain, action = .REJECT_ACTIVE_RELEASE},
+				job = {drain = test.drain, action = .REJECT_ACTIVE_RELEASE},
 			};
 			output_probe := Output_Probe.{fail_at = ifx receipt then 1};
 			allocator := open_output_probe(*output_probe);
@@ -13388,7 +13388,7 @@ test_analysis_ticket_backing_interleavings :: (
 					job_at = job_at,
 					direct = direct,
 					track_source = true,
-					job = .{drain = test.drain, action = action, await_shutdown = true},
+					job = {drain = test.drain, action = action, await_shutdown = true},
 				};
 				output_probe: Output_Probe;
 				allocator := open_output_probe(*output_probe);
@@ -13957,7 +13957,7 @@ test_analysis_receipt_interleavings :: (direct := false, negative_control := fal
 			probe := Output_Probe.{
 				fail_at = (ifx fail_copy then 1),
 				direct = direct,
-				job = .{drain = drain, action = action},
+				job = {drain = drain, action = action},
 			};
 
 			allocator := open_output_probe(*probe);
@@ -14043,7 +14043,7 @@ test_analysis_argument_failures :: () {
 
 			if rule == {
 				case .MISSING;
-					request.documents = .[];
+					request.documents = [];
 
 				case .INCONSISTENT_BINDING;
 					documents[1] = xx "not-registered";
@@ -14162,7 +14162,7 @@ test_analysis_argument_interleavings :: (direct := false, negative_control := fa
 
 				if rule == {
 					case .MISSING;
-						request.documents = .[];
+						request.documents = [];
 
 					case .INCONSISTENT_BINDING;
 						documents[1] = xx "not-registered";
@@ -14178,7 +14178,7 @@ test_analysis_argument_interleavings :: (direct := false, negative_control := fa
 				probe := Output_Probe.{
 					fail_at = (ifx fail_copy then 1),
 					direct = direct,
-					job = .{drain = drain, action = action},
+					job = {drain = drain, action = action},
 				};
 
 				allocator := open_output_probe(*probe);
@@ -14289,7 +14289,7 @@ prepared_terminal_query :: (scenario: Terminal_Query_Case) -> Terminal_Query_Fix
 		expected.context_identity = array_copy(backing.members[0].context_identity);
 	}
 
-	return .{
+	return {
 		scenario = scenario,
 		fixture = fixture,
 		ticket = ticket,
@@ -14394,8 +14394,8 @@ test_terminal_query_identity_interleavings :: (direct := false, counter: s64 = 0
 					fail_at = (ifx fail then 1),
 					direct = direct,
 					track_source = true,
-					job = .{
-						drain = .{fixture = fixture, ticket = test.ticket, world = test.request.world},
+					job = {
+						drain = {fixture = fixture, ticket = test.ticket, world = test.request.world},
 						action = action,
 						retirement_ticket = test.newer_ticket,
 					},
@@ -14681,8 +14681,8 @@ test_terminal_query_interleavings :: (direct := false, negative_control := false
 				probe := Output_Probe.{
 					fail_at = (ifx fail_copy then 2),
 					direct = direct,
-					job = .{
-						drain = .{fixture = fixture, ticket = test.ticket, world = test.request.world},
+					job = {
+						drain = {fixture = fixture, ticket = test.ticket, world = test.request.world},
 						action = action,
 						retirement_ticket = test.newer_ticket,
 					},
@@ -14919,7 +14919,7 @@ test_result_argument_interleavings :: (direct := false, negative_control := fals
 					probe := Output_Probe.{
 						fail_at = (ifx fail_copy then 1),
 						direct = direct,
-						job = .{drain = drain, action = action, access_result = started.result},
+						job = {drain = drain, action = action, access_result = started.result},
 					};
 
 					if action == .RELEASE_ACCESS_RESULT {
@@ -15005,7 +15005,7 @@ prepared_coordinator_argument :: (scenario: Coordinator_Argument_Case) -> Coordi
 		Service.free_observation(*observation);
 	}
 
-	return .{scenario = scenario, drain = drain, shutdown = shutdown};
+	return {scenario = scenario, drain = drain, shutdown = shutdown};
 }
 
 coordinator_argument_error :: (test: Coordinator_Argument_Fixture) -> Service.Operation_Error {
@@ -15016,7 +15016,7 @@ coordinator_argument_error :: (test: Coordinator_Argument_Fixture) -> Service.Op
 		case .WORKSPACE;
 			ok, output, failure := Service.acquire_world(
 				fixture.host.service,
-				.{kind = .HEAD, head = .{session = fixture.host.session, workspace = xx "wrong-workspace"}}
+				{kind = .HEAD, head = {session = fixture.host.session, workspace = xx "wrong-workspace"}}
 			);
 
 			assert(!ok && !output.world.owner_token && !output.operation_identity.count);
@@ -15257,7 +15257,7 @@ test_coordinator_argument_interleavings :: (direct := false, negative_control :=
 				probe := Output_Probe.{
 					fail_at = (ifx fail_copy then 1),
 					direct = direct,
-					job = .{
+					job = {
 						drain = test.drain,
 						action = action,
 						coordinator_case = scenario,
@@ -15706,7 +15706,7 @@ register_retain_fixture :: (test: Retain_Fixture($K), acquisition: bool) -> (ok:
 query_immediate_fixture :: (test: Retain_Fixture(.WORLD), kind: Service.Query_Kind) -> (ok: bool, started: Service.Query_Start, error: Service.Operation_Error) {
 	ok, started, error := Service.query(
 		test.drain.fixture.host.service,
-		.{
+		{
 			version = Service.INTERFACE_VERSION,
 			world = test.source,
 			document = Service.harness_document(test.drain.fixture.host, "a.jai"),
@@ -15922,7 +15922,7 @@ test_immediate_result_interleavings :: (direct := false, negative_control := fal
 					job_at = job_at,
 					direct = direct,
 					track_waiter = true,
-					job = .{drain = test.drain, action = action},
+					job = {drain = test.drain, action = action},
 				};
 
 				if action == .RELEASE_QUERY_WORLD {
@@ -16170,7 +16170,7 @@ test_result_registration_interleavings :: (direct := false, negative_control := 
 				fail_at = fail_at,
 				direct = direct,
 				track_waiter = true,
-				job = .{drain = test.drain, action = action},
+				job = {drain = test.drain, action = action},
 			};
 
 			if action == .RETIRE_RETAIN_OWNER {
@@ -16385,7 +16385,7 @@ test_retain_backing_interleavings :: ($K: Service.Handle_Kind, direct := false, 
 			probe := Registration_Probe.{
 				fail_at = fail_at,
 				direct = direct,
-				job = .{drain = test.drain, action = action},
+				job = {drain = test.drain, action = action},
 			};
 
 			if action == .RELEASE_QUERY_WORLD {
@@ -16545,7 +16545,7 @@ admit_test_waiter :: (test: Waiter_Admission_Fixture($K)) -> bool, Service.Handl
 	} else {
 		ok, started, error := Service.query(
 			fixture.host.service,
-			.{
+			{
 				version = Service.INTERFACE_VERSION,
 				world = test.source,
 				document = Service.harness_document(fixture.host, "a.jai"),
@@ -16746,7 +16746,7 @@ test_query_operation_backing :: (
 				track_source = true,
 				track_waiter = task_join && action == .COMPLETE_WORK,
 				hold_waiter_selection = task_join && action == .COMPLETE_WORK,
-				job = .{
+				job = {
 					drain = test.retained.drain,
 					action = ifx counter || late
 						then .NONE
@@ -16758,7 +16758,7 @@ test_query_operation_backing :: (
 				track_source = true,
 				track_waiter = late_completion,
 				hold_waiter_selection = late_completion,
-				job = .{
+				job = {
 					drain = test.retained.drain,
 					action = ifx late_completion
 						then .COMPLETE_WORK
@@ -17222,8 +17222,8 @@ test_query_task_key_new_task :: (
 			track_source = true,
 			track_waiter = true,
 			hold_waiter_selection = !late_capacity,
-			job = .{
-				drain = .{
+			job = {
+				drain = {
 					fixture = fixture,
 					world = world,
 					ticket = ticket
@@ -17241,8 +17241,8 @@ test_query_task_key_new_task :: (
 			track_waiter = true,
 			hold_waiter_selection = true,
 			ready_capacity_control = ready_capacity,
-			job = .{
-				drain = .{fixture = fixture, world = world, ticket = ticket},
+			job = {
+				drain = {fixture = fixture, world = world, ticket = ticket},
 				action = .REJECT_ACTIVE_RELEASE,
 			},
 		};
@@ -17335,7 +17335,7 @@ test_query_task_key_new_task :: (
 
 		ok, started, error := Service.query(
 			fixture.host.service,
-			.{
+			{
 				version = Service.INTERFACE_VERSION,
 				world = world,
 				document = Service.harness_document(fixture.host, "a.jai"),
@@ -17551,8 +17551,8 @@ test_query_result_interleavings :: (direct := false) {
 					job_at = job_at,
 					direct = direct,
 					track_source = true,
-					job = .{
-						drain = .{
+					job = {
+						drain = {
 							fixture = fixture,
 							ticket = ticket,
 							world = world,
@@ -17856,7 +17856,7 @@ test_waiter_completion_interleavings :: (
 					else 0,
 				direct = direct,
 				track_source = true,
-				job = .{
+				job = {
 					drain = test.retained.drain,
 					action = action,
 				},
@@ -18228,7 +18228,7 @@ test_waiter_observation_cleanup :: ($K: Service.Handle_Kind, scenario: string = 
 			cleanup = *free_probe,
 			direct = direct,
 			track_source = true,
-			job = .{
+			job = {
 				drain = test.retained.drain,
 				action = ifx scenario == "rejected"
 					then ifx K == .WORLD
@@ -18445,7 +18445,7 @@ test_waiter_observation_cleanup :: ($K: Service.Handle_Kind, scenario: string = 
 
 				#if K == .TICKET {
 					fixture.session.ledger.limits.values[Service.Limit_Name.PENDING_REGISTRATIONS] = pending_limit;
-					fixture.session.faults.fail_parse_document = .[];
+					fixture.session.faults.fail_parse_document = [];
 				}
 			}
 		);
@@ -18688,7 +18688,7 @@ test_ticket_waiter_observation_terminal :: () {
 			#code {
 				fixture.session.faults.ticket_waiter_observation_allocation_hook = null;
 				fixture.session.faults.ticket_waiter_observation_allocation_data = null;
-				fixture.session.faults.fail_parse_document = .[];
+				fixture.session.faults.fail_parse_document = [];
 			}
 		);
 
@@ -18725,7 +18725,7 @@ test_ticket_waiter_observation_interleavings :: (direct := false) {
 					job_at = job_at,
 					direct = direct,
 					track_source = true,
-					job = .{
+					job = {
 						drain = test.retained.drain,
 						action = action,
 					},
@@ -19283,7 +19283,7 @@ test_waiter_backing_interleavings :: (
 					direct = direct,
 					track_waiter = true,
 					hold_waiter_selection = charge_order != .UNCONTROLLED,
-					job = .{drain = test.retained.drain, action = action},
+					job = {drain = test.retained.drain, action = action},
 				};
 
 				#if K == .TICKET {
@@ -19646,9 +19646,9 @@ prepared_world_registration :: (scenario: World_Registration_Case, backing_case:
 	if scenario == .HEAD {
 		ok, description := Service.describe_session(fixture.host.service, fixture.host.session);
 		assert(ok);
-		test.selector = .{
+		test.selector = {
 			kind = .HEAD,
-			head = .{
+			head = {
 				session = fixture.host.session,
 				workspace = array_copy(description.workspace),
 				expected_frontier = array_copy(description.accepted_frontier),
@@ -19657,9 +19657,9 @@ prepared_world_registration :: (scenario: World_Registration_Case, backing_case:
 
 		Service.free_description(*description);
 	} else {
-		test.selector = .{
+		test.selector = {
 			kind = .PUBLISHED_UPDATE,
-			update = .{
+			update = {
 				ticket = test.ticket,
 				waiter = test.waiter,
 				use_waiter = scenario == .WAITER,
@@ -19891,7 +19891,7 @@ test_world_registration_interleavings :: (direct := false, negative_control := f
 					fail_at = fail_at,
 					direct = direct,
 					track_waiter = true,
-					job = .{drain = test.retained.drain, action = action},
+					job = {drain = test.retained.drain, action = action},
 				};
 
 				if action == .RELEASE_QUERY_WORLD {
@@ -20114,7 +20114,7 @@ prepared_shutdown_registration :: (scenario: Retain_Backing_Case, held: bool) ->
 		Service.free_observation(*observation);
 	}
 
-	return .{retained = retained, first = first, held = held};
+	return {retained = retained, first = first, held = held};
 }
 
 finish_shutdown_registration :: (test: Shutdown_Registration_Fixture, session_released := false, owner_released := false) {
@@ -20297,7 +20297,7 @@ test_repeated_shutdown_interleavings :: (direct := false, negative_control := fa
 					fail_at = fail_at,
 					direct = direct,
 					track_shutdown = true,
-					job = .{
+					job = {
 						drain = test.retained.drain,
 						action = action,
 						coordinator_shutdown = test.first,
@@ -20411,7 +20411,7 @@ test_shutdown_reserve_failures :: () {
 		it.* = 1 << 20;
 	}
 
-	service := Service.open_service(xx "shutdown-reserve-error", 1, ceilings, .{});
+	service := Service.open_service(xx "shutdown-reserve-error", 1, ceilings, {});
 	probe: Output_Probe;
 	allocator := open_output_probe(*probe);
 	for 1..7 {
@@ -20645,11 +20645,11 @@ prepare_provider_error :: (
 			batch.session = xx "wrong-session";
 
 		case .MISSING_EVENTS;
-			batch.events = .[];
+			batch.events = [];
 
 		case .CONTEXT_ENCODING;
 			batch.contexts = NewArray(1, Service.Context_Registration);
-			batch.contexts[0] = .{identity = xx "invalid-context", descriptor = registration.descriptor};
+			batch.contexts[0] = {identity = xx "invalid-context", descriptor = registration.descriptor};
 
 		case .CONTEXT_DUPLICATE;
 			batch.contexts = NewArray(2, Service.Context_Registration);
@@ -20666,7 +20666,7 @@ prepare_provider_error :: (
 			batch.events[0].source_context = xx "unknown-context";
 
 		case .DOCUMENT_MISMATCH;
-			batch.events[0].expected_provider_state = .{};
+			batch.events[0].expected_provider_state = {};
 
 		case .UNSUPPORTED;
 			batch.events[0].kind = .RENAME;
@@ -20675,12 +20675,12 @@ prepare_provider_error :: (
 			batch.events[0].kind = .OBSERVE_DISK;
 			batch.events[0].disk = Service.disk_present(
 				batch.events[0].source_context,
-				.{
+				{
 					provider_identity = xx "provider",
 					observation_token = xx "observation",
 				},
-				.{kind = .PROVIDER_LEASE},
-				.[]
+				{kind = .PROVIDER_LEASE},
+				[]
 			);
 
 		case .SOURCE_LIMIT;
@@ -20893,11 +20893,11 @@ test_provider_error_interleavings :: (direct := false) {
 				assert(Service.set_overlay(*batch, "a.jai", "answer :: 77;"));
 				source_batch := receipt_source_batch(batch);
 				document := source_batch.events[0].document;
-				prepare_provider_error(*source_batch, scenario, registration, .[]);
+				prepare_provider_error(*source_batch, scenario, registration, []);
 				probe := Output_Probe.{
 					fail_at = fail_at,
 					direct = direct,
-					job = .{drain = drain, action = action},
+					job = {drain = drain, action = action},
 				};
 
 				allocator := open_output_probe(*probe);
@@ -20932,7 +20932,7 @@ error_context_registration :: () -> Service.Context_Registration {
 	_, directory := Service.windows_path_value("D:/error");
 	_, base := Service.windows_path_value("D:/error");
 	ok, descriptor := Service.syntax_context_descriptor(
-		.{
+		{
 			visible_filename = filename,
 			visible_directory = directory,
 			relative_base = base,
@@ -20943,7 +20943,7 @@ error_context_registration :: () -> Service.Context_Registration {
 	free(filename.code_units.data);
 	free(directory.code_units.data);
 	free(base.code_units.data);
-	return .{identity = Service.context_id(descriptor), descriptor = descriptor};
+	return {identity = Service.context_id(descriptor), descriptor = descriptor};
 }
 
 assert_context_error :: (error: Service.Operation_Error, duplicate: bool) {
@@ -20963,7 +20963,7 @@ test_open_context_failures :: () {
 		it.* = 1 << 20;
 	}
 
-	service := Service.open_service(xx "open-context-error", 1, ceilings, .{});
+	service := Service.open_service(xx "open-context-error", 1, ceilings, {});
 	for bool.[false, true] {
 		duplicate := it;
 		registrations := Service.Context_Registration.[registration, registration];
@@ -21040,7 +21040,7 @@ test_open_context_interleavings :: (direct := false) {
 			probe := Output_Probe.{
 				fail_at = (ifx fail_copy then 1),
 				direct = direct,
-				job = .{drain = drain, action = .CHECK_PRIVATE_OPEN},
+				job = {drain = drain, action = .CHECK_PRIVATE_OPEN},
 			};
 
 			allocator := open_output_probe(*probe);
@@ -21068,13 +21068,13 @@ open_argument_options :: (scenario: s64) -> Service.Session_Options {
 	options := open_output_options();
 	if scenario == {
 		case 0;
-			options.workspace = .[];
+			options.workspace = [];
 
 		case 1;
-			options.provider_namespace = .[];
+			options.provider_namespace = [];
 
 		case 2;
-			options.host_authority = .[];
+			options.host_authority = [];
 
 		case 3;
 			options.requested_limits.values[Service.Limit_Name.OWNED_BYTES] = -2;
@@ -21099,7 +21099,7 @@ test_open_argument_failures :: () {
 		it.* = 1 << 20;
 	}
 
-	service := Service.open_service(xx "open-argument-authority", 1, ceilings, .{});
+	service := Service.open_service(xx "open-argument-authority", 1, ceilings, {});
 	probe: Output_Probe;
 	cached_probe: Output_Probe;
 	allocator := open_output_probe(*probe);
@@ -21175,7 +21175,7 @@ test_open_argument_interleavings :: (direct := false) {
 			probe := Output_Probe.{
 				fail_at = (ifx fail_copy then 1),
 				direct = direct,
-				job = .{drain = drain, action = .CHECK_PRIVATE_OPEN},
+				job = {drain = drain, action = .CHECK_PRIVATE_OPEN},
 			};
 
 			allocator := open_output_probe(*probe);
@@ -21213,9 +21213,9 @@ test_open_output_failures :: () {
 	probe: Output_Probe;
 	allocator := open_output_probe(*probe);
 	for ([]Service.Schema_Tuple).[
-		.[],
-		.[Service.IMPLEMENTED_SCHEMA_TUPLE, Service.IMPLEMENTED_SCHEMA_TUPLE],
-		.[Service.Schema_Tuple.{}],
+		[],
+		[Service.IMPLEMENTED_SCHEMA_TUPLE, Service.IMPLEMENTED_SCHEMA_TUPLE],
+		[Service.Schema_Tuple.{}],
 	] {
 		invalid_options := options;
 		invalid_options.supported_tuples = it;
@@ -21340,7 +21340,7 @@ test_open_output_interleavings :: (direct := false) {
 			fail_at = ifx fail_copy
 				then 2,
 			direct = direct,
-			job = .{drain = drain, action = .CHECK_PRIVATE_OPEN},
+			job = {drain = drain, action = .CHECK_PRIVATE_OPEN},
 		};
 
 		allocator := open_output_probe(*probe);
@@ -21398,9 +21398,9 @@ world_output_selector :: (drain: Drain_Fixture, kind: World_Output) -> Service.W
 			frontier = array_copy("unmatched-frontier".([]u8));
 		}
 
-		return .{
+		return {
 			kind = .HEAD,
-			head = .{
+			head = {
 				session = drain.fixture.host.session,
 				workspace = drain.fixture.host.workspace,
 				expected_frontier = frontier,
@@ -21409,9 +21409,9 @@ world_output_selector :: (drain: Drain_Fixture, kind: World_Output) -> Service.W
 	}
 
 
-	return .{
+	return {
 		kind = .PUBLISHED_UPDATE,
-		update = .{
+		update = {
 			ticket = drain.ticket,
 			waiter = drain.first,
 			use_waiter = kind == .PENDING_WAITER || kind == .TERMINAL_WAITER,
@@ -21424,7 +21424,7 @@ free_world_output :: (output: *Service.World_Acquisition, allocator: Allocator =
 	free(output.operation_identity.data,, allocator);
 	free(output.published_frontier.data,, allocator);
 	Service.free_observation(*output.observation,, allocator);
-	output.* = .{};
+	output.* = {};
 }
 
 assert_world_output :: (output: Service.World_Acquisition, expected: Service.World_Acquisition) {
@@ -21513,7 +21513,7 @@ test_world_output_retirement :: (direct := false) {
 		selector := world_output_selector(drain, kind);
 		probe := Output_Probe.{
 			direct = direct,
-			job = .{
+			job = {
 				drain = drain,
 				action = ifx selector.kind == .HEAD
 					then .STOP_AND_RELEASE_SESSION
@@ -21565,7 +21565,7 @@ test_world_output_changes :: (direct := false) {
 			_, expected := Service.acquire_world(drain.fixture.host.service, selector);
 			probe := Output_Probe.{
 				direct = direct,
-				job = .{drain = drain, action = action},
+				job = {drain = drain, action = action},
 			};
 
 			allocator := open_output_probe(*probe);
@@ -21607,7 +21607,7 @@ test_world_output_revalidation_control :: () {
 		drain.fixture.session.faults.allow_stale_byte_export = true;
 		probe := Output_Probe.{
 			direct = true,
-			job = .{
+			job = {
 				drain = drain,
 				action = ifx selector.kind == .HEAD
 					then .STOP_AND_RELEASE_SESSION
@@ -21747,7 +21747,7 @@ test_owner_delegate_gate :: () {
 	for bool.[true, false] {
 		probe := Owner_Delegate_Probe.{delegate = context.default_allocator, owner = owner, direct = it};
 		heap.byte_limit = SMALL + size_of(Service.Owned_Allocation);
-		heap.delegate = .{proc = owner_delegate_probe, data = *probe};
+		heap.delegate = {proc = owner_delegate_probe, data = *probe};
 		storage := owner.proc(.ALLOCATE, SMALL, 0, null, owner.data);
 		assert(storage && probe.entered == 1 && heap.charged_bytes == heap.byte_limit, "Owner charge %, callbacks %.", heap.charged_bytes, probe.entered);
 		owner.proc(.FREE, 0, SMALL, storage, owner.data);
@@ -22912,7 +22912,7 @@ test_token_buffer_backing_failures :: () {
 	producer_diagnostics := owner.parsed.diagnostics;
 	Diagnostic :: type_of(producer_diagnostics[0]);
 	Related_Info :: type_of(producer_diagnostics[0].related_information[0]);
-	related := Related_Info.[.{message = "related evidence"}];
+	related := Related_Info.[{message = "related evidence"}];
 	diagnostics := Diagnostic.[producer_diagnostics[0], producer_diagnostics[0]];
 	for * diagnostics {
 		it.related_information = related;
@@ -23554,7 +23554,7 @@ END
 				SOURCE,
 				"interned_identifier_backing.jai",
 				*node_pool,
-				.{proc = probe_materialisation_storage, data = *probe}
+				{proc = probe_materialisation_storage, data = *probe}
 			);
 			defer Parser.release_parser_names(*parsed);
 			defer Parser.release_parser_tree(*parsed);
@@ -23651,7 +23651,7 @@ test_parser_materialisation_failures :: () {
 			BAD_SOURCE,
 			"lexer_diagnostics.jai",
 			*node_pool,
-			.{proc = probe_materialisation_storage, data = *probe},
+			{proc = probe_materialisation_storage, data = *probe},
 			resolve_identifiers = false
 		);
 		defer Parser.release_parser_names(*parsed);
@@ -23698,7 +23698,7 @@ test_parser_formatted_lexer_diagnostic_failure :: () {
 				SOURCE,
 				"formatted_lexer_diagnostic.jai",
 				*node_pool,
-				.{proc = probe_materialisation_storage, data = *probe}
+				{proc = probe_materialisation_storage, data = *probe}
 			);
 			defer Parser.release_parser_names(*parsed);
 			defer Parser.release_parser_tree(*parsed);
@@ -23738,19 +23738,19 @@ test_parser_lexer_payload_failures :: () {
 		request: s64;
 		token_type: Parser.Token_Type;
 	}
-	fixtures: [12]Fixture = .[
-		.{QUOTED, DECODED, 4, .STRING},
-		.{QUOTED, DECODED, 8, .STRING},
-		.{QUOTED, DECODED, 16, .STRING},
-		.{HERE, "body\n", "body\r\n".count + 1, .STRING},
-		.{HERE_CR, "body\r\n", "body\r\n".count + 1, .STRING},
-		.{"long_identifier :: 42;", "long_identifier", "long_identifier".count, .IDENT},
-		.{"value :: true;", "true", "true".count, .KEYWORD_TRUE},
-		.{"value :: 42; @plain_note", "plain_note", "plain_note".count, .NOTE},
-		.{"value :: 42; @\"quoted_note\"", "quoted_note", "quoted_note".count, .NOTE},
-		.{HERE, "string", "string".count, .IDENT},
-		.{HERE_CR, "cr", "cr".count, .IDENT},
-		.{HERE, "END", "END".count, .IDENT},
+	fixtures: [12]Fixture = [
+		{QUOTED, DECODED, 4, .STRING},
+		{QUOTED, DECODED, 8, .STRING},
+		{QUOTED, DECODED, 16, .STRING},
+		{HERE, "body\n", "body\r\n".count + 1, .STRING},
+		{HERE_CR, "body\r\n", "body\r\n".count + 1, .STRING},
+		{"long_identifier :: 42;", "long_identifier", "long_identifier".count, .IDENT},
+		{"value :: true;", "true", "true".count, .KEYWORD_TRUE},
+		{"value :: 42; @plain_note", "plain_note", "plain_note".count, .NOTE},
+		{"value :: 42; @\"quoted_note\"", "quoted_note", "quoted_note".count, .NOTE},
+		{HERE, "string", "string".count, .IDENT},
+		{HERE_CR, "cr", "cr".count, .IDENT},
+		{HERE, "END", "END".count, .IDENT},
 	];
 	for fixture: fixtures {
 		for reject: bool.[true, false] {
@@ -23768,7 +23768,7 @@ test_parser_lexer_payload_failures :: () {
 				fixture.source,
 				"lexer_strings.jai",
 				*node_pool,
-				.{proc = probe_materialisation_storage, data = *probe},
+				{proc = probe_materialisation_storage, data = *probe},
 				resolve_identifiers = false
 			);
 			defer Parser.release_parser_names(*parsed);
@@ -23828,7 +23828,7 @@ test_parser_recovery_backing_failures :: () {
 				SOURCE,
 				"parser_recovery.jai",
 				*node_pool,
-				.{proc = probe_materialisation_storage, data = *probe},
+				{proc = probe_materialisation_storage, data = *probe},
 				resolve_identifiers = false
 			);
 			defer Parser.release_parser_names(*parsed);
@@ -23877,14 +23877,14 @@ test_parser_file_metadata_backing_failures :: () {
 		statements: s64;
 		restarts: s64;
 	}
-	fixtures: [7]Fixture = .[
-		.{SOURCE, STATEMENT_SIZE, 4, 0, 1},
-		.{SOURCE, STATEMENT_SIZE, 8, 4, 5},
-		.{SOURCE, RESTART_SIZE, 4, 0, 0},
-		.{SOURCE, RESTART_SIZE, 8, 4, 4},
-		.{SOURCE, 0, 0, 6, 7},
-		.{"", RESTART_SIZE, 4, 0, 0},
-		.{"", 0, 0, 0, 1},
+	fixtures: [7]Fixture = [
+		{SOURCE, STATEMENT_SIZE, 4, 0, 1},
+		{SOURCE, STATEMENT_SIZE, 8, 4, 5},
+		{SOURCE, RESTART_SIZE, 4, 0, 0},
+		{SOURCE, RESTART_SIZE, 8, 4, 4},
+		{SOURCE, 0, 0, 6, 7},
+		{"", RESTART_SIZE, 4, 0, 0},
+		{"", 0, 0, 0, 1},
 	];
 	for fixture: fixtures {
 		{
@@ -23908,7 +23908,7 @@ test_parser_file_metadata_backing_failures :: () {
 				fixture.source,
 				"file_metadata.jai",
 				*node_pool,
-				.{proc = probe_materialisation_storage, data = *probe},
+				{proc = probe_materialisation_storage, data = *probe},
 				resolve_identifiers = false
 			);
 			defer Parser.release_parser_names(*parsed);
@@ -23969,7 +23969,7 @@ test_parser_lexical_backing_failures :: () {
 					source,
 					"lexical_backing.jai",
 					*node_pool,
-					.{proc = probe_materialisation_storage, data = *probe}
+					{proc = probe_materialisation_storage, data = *probe}
 				);
 				defer Parser.release_parser_names(*parsed);
 				defer Parser.release_parser_tree(*parsed);
@@ -24041,7 +24041,7 @@ test_parser_lexical_expression_backing_failures :: () {
 					source,
 					"lexical_expression_backing.jai",
 					*node_pool,
-					.{proc = probe_materialisation_storage, data = *probe}
+					{proc = probe_materialisation_storage, data = *probe}
 				);
 				defer Parser.release_parser_names(*parsed);
 				defer Parser.release_parser_tree(*parsed);
@@ -24098,12 +24098,12 @@ test_parser_nested_statement_backing_failures :: () {
 		statements: s64;
 		usings: s64;
 	}
-	fixtures: [5]Fixture = .[
-		.{4, 2, 0, 0},
-		.{4, 3, 0, 1},
-		.{8, 0, 4, 4},
-		.{8, 1, 4, 5},
-		.{0, 0, 6, 6},
+	fixtures: [5]Fixture = [
+		{4, 2, 0, 0},
+		{4, 3, 0, 1},
+		{8, 0, 4, 4},
+		{8, 1, 4, 5},
+		{0, 0, 6, 6},
 	];
 	for fixture: fixtures {
 		{
@@ -24126,7 +24126,7 @@ test_parser_nested_statement_backing_failures :: () {
 				SOURCE,
 				"nested_statement_backing.jai",
 				*node_pool,
-				.{proc = probe_materialisation_storage, data = *probe}
+				{proc = probe_materialisation_storage, data = *probe}
 			);
 			defer Parser.release_parser_names(*parsed);
 			defer Parser.release_parser_tree(*parsed);
@@ -24189,7 +24189,7 @@ test_parser_singleton_block_backing_failures :: () {
 					source,
 					"singleton_block_backing.jai",
 					*node_pool,
-					.{proc = probe_materialisation_storage, data = *probe}
+					{proc = probe_materialisation_storage, data = *probe}
 				);
 				defer Parser.release_parser_names(*parsed);
 				defer Parser.release_parser_tree(*parsed);
@@ -24263,7 +24263,7 @@ test_parser_switch_backing_failures :: () {
 					source,
 					"switch_backing.jai",
 					*node_pool,
-					.{proc = probe_materialisation_storage, data = *probe}
+					{proc = probe_materialisation_storage, data = *probe}
 				);
 				defer Parser.release_parser_names(*parsed);
 				defer Parser.release_parser_tree(*parsed);
@@ -24348,7 +24348,7 @@ test_parser_aggregate_backing_failures :: () {
 					source,
 					"aggregate_backing.jai",
 					*node_pool,
-					.{proc = probe_materialisation_storage, data = *probe}
+					{proc = probe_materialisation_storage, data = *probe}
 				);
 				defer Parser.release_parser_names(*parsed);
 				defer Parser.release_parser_tree(*parsed);
@@ -24402,14 +24402,14 @@ test_parser_asm_and_quick_lambda_backing_failures :: () {
 		capacity: s64;
 		skip_matches: s64;
 	}
-	fixtures: [7]Fixture = .[
-		.{ASM_SOURCE, 4, 3},
-		.{ASM_SOURCE, 8, 0},
-		.{ASM_CLOSING, 4, 3},
-		.{ASM_EOF, 4, 3},
-		.{ASM_SOURCE, 0, 0},
-		.{QUICK_SOURCE, 4, 2},
-		.{QUICK_SOURCE, 0, 0},
+	fixtures: [7]Fixture = [
+		{ASM_SOURCE, 4, 3},
+		{ASM_SOURCE, 8, 0},
+		{ASM_CLOSING, 4, 3},
+		{ASM_EOF, 4, 3},
+		{ASM_SOURCE, 0, 0},
+		{QUICK_SOURCE, 4, 2},
+		{QUICK_SOURCE, 0, 0},
 	];
 	for fixture: fixtures {
 		{
@@ -24434,7 +24434,7 @@ test_parser_asm_and_quick_lambda_backing_failures :: () {
 				fixture.source,
 				"asm_and_quick_backing.jai",
 				*node_pool,
-				.{proc = probe_materialisation_storage, data = *probe}
+				{proc = probe_materialisation_storage, data = *probe}
 			);
 			defer Parser.release_parser_names(*parsed);
 			defer Parser.release_parser_tree(*parsed);
@@ -24513,7 +24513,7 @@ test_parser_asm_operand_and_modifier_backing_failures :: () {
 					source,
 					"asm_operand_backing.jai",
 					*node_pool,
-					.{proc = probe_materialisation_storage, data = *probe}
+					{proc = probe_materialisation_storage, data = *probe}
 				);
 				defer Parser.release_parser_names(*parsed);
 				defer Parser.release_parser_tree(*parsed);
@@ -24589,7 +24589,7 @@ test_parser_argument_and_asm_feature_backing_failures :: () {
 					source,
 					"arguments_and_features.jai",
 					*node_pool,
-					.{proc = probe_materialisation_storage, data = *probe}
+					{proc = probe_materialisation_storage, data = *probe}
 				);
 				defer Parser.release_parser_names(*parsed);
 				defer Parser.release_parser_tree(*parsed);
@@ -24661,12 +24661,12 @@ test_parser_signature_and_call_context_backing_failures :: () {
 		initial_skip: s64;
 		growth_skip: s64;
 	}
-	fixtures: [5]Fixture = .[
-		.{PARAMETERS, 1, 0},
-		.{PARAMETERS, 2, 1},
-		.{RETURNS, 1, 0},
-		.{ARROW, 1, 0},
-		.{CALL, 1, 0},
+	fixtures: [5]Fixture = [
+		{PARAMETERS, 1, 0},
+		{PARAMETERS, 2, 1},
+		{RETURNS, 1, 0},
+		{ARROW, 1, 0},
+		{CALL, 1, 0},
 	];
 	ITEM_SIZE :: size_of(*Parser.Parser_Node);
 	for fixture: fixtures {
@@ -24695,7 +24695,7 @@ test_parser_signature_and_call_context_backing_failures :: () {
 					fixture.source,
 					"signature_and_call_context.jai",
 					*node_pool,
-					.{proc = probe_materialisation_storage, data = *probe}
+					{proc = probe_materialisation_storage, data = *probe}
 				);
 				defer Parser.release_parser_names(*parsed);
 				defer Parser.release_parser_tree(*parsed);
@@ -24789,7 +24789,7 @@ test_parser_directive_note_and_literal_backing_failures :: () {
 					source,
 					"directives_notes_literals.jai",
 					*node_pool,
-					.{proc = probe_materialisation_storage, data = *probe}
+					{proc = probe_materialisation_storage, data = *probe}
 				);
 				defer Parser.release_parser_names(*parsed);
 				defer Parser.release_parser_tree(*parsed);
@@ -24888,7 +24888,7 @@ test_parser_filter_comma_and_shorthand_backing_failures :: () {
 					source,
 					"filter_comma_and_shorthand.jai",
 					*node_pool,
-					.{proc = probe_materialisation_storage, data = *probe}
+					{proc = probe_materialisation_storage, data = *probe}
 				);
 				defer Parser.release_parser_names(*parsed);
 				defer Parser.release_parser_tree(*parsed);
@@ -24946,7 +24946,7 @@ test_parser_later_declaration_node_block_failure :: (
 	source: string,
 	last_kind: type_of(Code_Node.kind) = .DECLARATION,
 	label := "",
-	prefix_nodes: []s64 = .[],
+	prefix_nodes: []s64 = [],
 	check_child_scope := false
 ) {
 	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
@@ -24989,14 +24989,14 @@ test_parser_later_declaration_node_block_failure :: (
 		};
 		node_pool: Pool;
 		node_pool.memblock_size = block_size;
-		set_allocators(*node_pool, .{proc = probe_materialisation_storage, data = *probe});
+		set_allocators(*node_pool, {proc = probe_materialisation_storage, data = *probe});
 		defer release(*node_pool);
 
 		ok, parsed := Parser.parse_file_with_prepared_node_pool(
 			source,
 			"node_block.jai",
 			*node_pool,
-			.{proc = pool_allocator_proc, data = *storage}
+			{proc = pool_allocator_proc, data = *storage}
 		);
 		defer Parser.release_parser_names(*parsed);
 		defer Parser.release_parser_tree(*parsed);
@@ -25054,28 +25054,28 @@ test_parser_directive_child_node_block_failures :: () {
 		"first :: 42;\n#add_context token: string;\n",
 		.DIRECTIVE_ADD_CONTEXT,
 		"#add_context declaration",
-		.[size_of(Parser.Parser_Directive_Add_Context)]
+		[size_of(Parser.Parser_Directive_Add_Context)]
 	);
 
 	test_parser_later_declaration_node_block_failure(
 		"first :: 42;\n#overlay (value) bits: u64;\n",
 		.DIRECTIVE_OVERLAY,
 		"#overlay declaration",
-		.[size_of(Parser.Parser_Directive_Overlay), size_of(Parser.Parser_Ident)]
+		[size_of(Parser.Parser_Directive_Overlay), size_of(Parser.Parser_Ident)]
 	);
 
 	test_parser_later_declaration_node_block_failure(
 		"first :: 42;\n#overlay (value) using alias;\n",
 		.DIRECTIVE_OVERLAY,
 		"#overlay using",
-		.[size_of(Parser.Parser_Directive_Overlay), size_of(Parser.Parser_Ident)]
+		[size_of(Parser.Parser_Directive_Overlay), size_of(Parser.Parser_Ident)]
 	);
 
 	test_parser_later_declaration_node_block_failure(
 		"first :: 42;\n#code local := 1;\n",
 		.DIRECTIVE_CODE,
 		"#code declaration",
-		.[size_of(Parser.Parser_Directive_Code)]
+		[size_of(Parser.Parser_Directive_Code)]
 	);
 }
 
@@ -25088,16 +25088,16 @@ test_parser_directive_block_entry_failures :: () {
 		prefix_nodes: []s64;
 	}
 	CASES :: Case.[
-		.{"first :: 42;\n#code { local := 1; };\n", .DIRECTIVE_CODE, "#code", .[size_of(Parser.Parser_Directive_Code)]},
-		.{"first :: 42;\n#run {}\n", .DIRECTIVE_RUN, "#run", .[size_of(Parser.Parser_Directive_Run)]},
-		.{"first :: 42;\n#modify {}\n", .DIRECTIVE_MODIFY, "#modify", .[size_of(Parser.Parser_Directive_Modify)]},
-		.{
+		{"first :: 42;\n#code { local := 1; };\n", .DIRECTIVE_CODE, "#code", [size_of(Parser.Parser_Directive_Code)]},
+		{"first :: 42;\n#run {}\n", .DIRECTIVE_RUN, "#run", [size_of(Parser.Parser_Directive_Run)]},
+		{"first :: 42;\n#modify {}\n", .DIRECTIVE_MODIFY, "#modify", [size_of(Parser.Parser_Directive_Modify)]},
+		{
 			"first :: 42;\n#module_parameters {}\n",
 			.DIRECTIVE_MODULE_PARAMETERS,
 			"#module_parameters",
-			.[size_of(Parser.Parser_Directive_Module_Parameters)]
+			[size_of(Parser.Parser_Directive_Module_Parameters)]
 		},
-		.{"first :: 42;\n#if true {}\n", .IF, "#if", .[size_of(Parser.Parser_If), size_of(Parser.Parser_Literal)]}
+		{"first :: 42;\n#if true {}\n", .IF, "#if", [size_of(Parser.Parser_If), size_of(Parser.Parser_Literal)]}
 	];
 	for fixture: CASES {
 		prefix_nodes: [3]s64;
@@ -25128,28 +25128,28 @@ test_parser_initializer_node_block_failures :: () {
 		"first :: 42;\nsecond :: 43;\n",
 		.DECLARATION,
 		"initializer literal",
-		.[DECLARATION_SIZE]
+		[DECLARATION_SIZE]
 	);
 
 	test_parser_later_declaration_node_block_failure(
 		"first :: 42;\nsecond :: ~43;\n",
 		.DECLARATION,
 		"initializer unary operator",
-		.[DECLARATION_SIZE, LITERAL_SIZE]
+		[DECLARATION_SIZE, LITERAL_SIZE]
 	);
 
 	test_parser_later_declaration_node_block_failure(
 		"first :: 42;\nsecond :: xx 43;\n",
 		.DECLARATION,
 		"initializer auto cast",
-		.[DECLARATION_SIZE, LITERAL_SIZE]
+		[DECLARATION_SIZE, LITERAL_SIZE]
 	);
 
 	test_parser_later_declaration_node_block_failure(
 		"first :: 42;\nsecond :: 43 + 44;\n",
 		.DECLARATION,
 		"initializer binary operator",
-		.[DECLARATION_SIZE, LITERAL_SIZE, LITERAL_SIZE]
+		[DECLARATION_SIZE, LITERAL_SIZE, LITERAL_SIZE]
 	);
 }
 
@@ -25161,28 +25161,28 @@ test_parser_directive_call_node_block_failures :: () {
 		"first :: 42;\n#procedure_of_call target();\n",
 		.PROCEDURE_CALL,
 		"call node",
-		.[IDENT_SIZE]
+		[IDENT_SIZE]
 	);
 
 	test_parser_later_declaration_node_block_failure(
 		"first :: 42;\n#procedure_of_call target(value = 1);\n",
 		.PROCEDURE_CALL,
 		"call argument name",
-		.[IDENT_SIZE]
+		[IDENT_SIZE]
 	);
 
 	test_parser_later_declaration_node_block_failure(
 		"first :: 42;\n#procedure_of_call target(,, arena);\n",
 		.PROCEDURE_CALL,
 		"call context modification",
-		.[IDENT_SIZE]
+		[IDENT_SIZE]
 	);
 
 	test_parser_later_declaration_node_block_failure(
 		"first :: 42;\n#import \"Basic\"();\n",
 		.DIRECTIVE_IMPORT,
 		"import module parameter call",
-		.[size_of(Parser.Parser_Directive_Import)]
+		[size_of(Parser.Parser_Directive_Import)]
 	);
 }
 
@@ -25193,15 +25193,15 @@ test_parser_primary_postfix_node_block_failures :: () {
 	LITERAL :: size_of(Parser.Parser_Literal);
 	POINTER_INFO :: size_of(Code_Pointer_Literal_Info);
 	TYPE_INST :: size_of(Parser.Parser_Type_Instantiation);
-	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: \"text\";\n", .DECLARATION, "primary string", .[DECL]);
-	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: true;\n", .DECLARATION, "primary boolean", .[DECL]);
-	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: null;\n", .DECLARATION, "primary null info", .[DECL]);
-	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: null;\n", .DECLARATION, "primary null literal", .[DECL, POINTER_INFO]);
-	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: context;\n", .DECLARATION, "primary context", .[DECL]);
-	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: items[0];\n", .DECLARATION, "postfix index", .[DECL, IDENT, LITERAL]);
-	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: pointer.*;\n", .DECLARATION, "postfix dereference", .[DECL, IDENT]);
-	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: item.field;\n", .DECLARATION, "postfix member", .[DECL, IDENT, IDENT]);
-	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: item.(s64);\n", .DECLARATION, "postfix cast", .[DECL, IDENT, IDENT, TYPE_INST]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: \"text\";\n", .DECLARATION, "primary string", [DECL]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: true;\n", .DECLARATION, "primary boolean", [DECL]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: null;\n", .DECLARATION, "primary null info", [DECL]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: null;\n", .DECLARATION, "primary null literal", [DECL, POINTER_INFO]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: context;\n", .DECLARATION, "primary context", [DECL]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: items[0];\n", .DECLARATION, "postfix index", [DECL, IDENT, LITERAL]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: pointer.*;\n", .DECLARATION, "postfix dereference", [DECL, IDENT]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: item.field;\n", .DECLARATION, "postfix member", [DECL, IDENT, IDENT]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond :: item.(s64);\n", .DECLARATION, "postfix cast", [DECL, IDENT, IDENT, TYPE_INST]);
 }
 
 test_parser_aggregate_literal_node_block_failures :: () {
@@ -25213,11 +25213,11 @@ test_parser_aggregate_literal_node_block_failures :: () {
 	STRUCT_INFO :: size_of(Parser.Parser_Struct_Literal_Info);
 	ARRAY_SOURCE :: "first :: 42;\nsecond :: s64.[1];\n";
 	STRUCT_SOURCE :: "first :: 42;\nsecond :: T.{};\n";
-	test_parser_later_declaration_node_block_failure(ARRAY_SOURCE, .DECLARATION, "array literal", .[DECL, IDENT, LITERAL]);
-	test_parser_later_declaration_node_block_failure(ARRAY_SOURCE, .DECLARATION, "array info", .[DECL, IDENT, LITERAL, LITERAL]);
-	test_parser_later_declaration_node_block_failure(ARRAY_SOURCE, .DECLARATION, "array element type", .[DECL, IDENT, LITERAL, LITERAL, ARRAY_INFO]);
-	test_parser_later_declaration_node_block_failure(STRUCT_SOURCE, .DECLARATION, "struct info", .[DECL, IDENT, LITERAL]);
-	test_parser_later_declaration_node_block_failure(STRUCT_SOURCE, .DECLARATION, "struct literal type", .[DECL, IDENT, LITERAL, STRUCT_INFO]);
+	test_parser_later_declaration_node_block_failure(ARRAY_SOURCE, .DECLARATION, "array literal", [DECL, IDENT, LITERAL]);
+	test_parser_later_declaration_node_block_failure(ARRAY_SOURCE, .DECLARATION, "array info", [DECL, IDENT, LITERAL, LITERAL]);
+	test_parser_later_declaration_node_block_failure(ARRAY_SOURCE, .DECLARATION, "array element type", [DECL, IDENT, LITERAL, LITERAL, ARRAY_INFO]);
+	test_parser_later_declaration_node_block_failure(STRUCT_SOURCE, .DECLARATION, "struct info", [DECL, IDENT, LITERAL]);
+	test_parser_later_declaration_node_block_failure(STRUCT_SOURCE, .DECLARATION, "struct literal type", [DECL, IDENT, LITERAL, STRUCT_INFO]);
 }
 
 test_parser_type_node_block_failures :: () {
@@ -25225,11 +25225,11 @@ test_parser_type_node_block_failures :: () {
 	DECL :: size_of(Parser.Parser_Declaration);
 	IDENT :: size_of(Parser.Parser_Ident);
 	TYPE_INST :: size_of(Parser.Parser_Type_Instantiation);
-	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond: s64;\n", .DECLARATION, "type expression", .[DECL]);
-	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond: s64;\n", .DECLARATION, "type wrapper", .[DECL, IDENT]);
-	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond: *s64;\n", .DECLARATION, "type pointer", .[DECL, IDENT, TYPE_INST]);
-	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond: [4]s64;\n", .DECLARATION, "type array", .[DECL]);
-	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond: [4]s64;\n", .DECLARATION, "type dimension", .[DECL, TYPE_INST]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond: s64;\n", .DECLARATION, "type expression", [DECL]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond: s64;\n", .DECLARATION, "type wrapper", [DECL, IDENT]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond: *s64;\n", .DECLARATION, "type pointer", [DECL, IDENT, TYPE_INST]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond: [4]s64;\n", .DECLARATION, "type array", [DECL]);
+	test_parser_later_declaration_node_block_failure("first :: 42;\nsecond: [4]s64;\n", .DECLARATION, "type dimension", [DECL, TYPE_INST]);
 }
 
 test_parser_procedure_header_node_block_failures :: () {
@@ -25238,14 +25238,14 @@ test_parser_procedure_header_node_block_failures :: () {
 	SCOPE :: size_of(Parser.Parser_Lexical_Scope);
 	HEADER :: size_of(Parser.Parser_Procedure_Header);
 	SOURCE :: "first :: 42;\nsecond :: (value: s64) -> s64;\n";
-	test_parser_later_declaration_node_block_failure(SOURCE, .DECLARATION, "procedure scope", .[DECL]);
-	test_parser_later_declaration_node_block_failure(SOURCE, .DECLARATION, "procedure header", .[DECL, SCOPE]);
-	test_parser_later_declaration_node_block_failure(SOURCE, .DECLARATION, "procedure parameter", .[DECL, SCOPE, HEADER]);
+	test_parser_later_declaration_node_block_failure(SOURCE, .DECLARATION, "procedure scope", [DECL]);
+	test_parser_later_declaration_node_block_failure(SOURCE, .DECLARATION, "procedure header", [DECL, SCOPE]);
+	test_parser_later_declaration_node_block_failure(SOURCE, .DECLARATION, "procedure parameter", [DECL, SCOPE, HEADER]);
 	BODY :: size_of(Parser.Parser_Procedure_Body);
 	BODY_SOURCE :: "first :: 42;\nsecond :: () {}\n";
-	test_parser_later_declaration_node_block_failure(BODY_SOURCE, .DECLARATION, "procedure body", .[DECL, SCOPE, HEADER]);
-	test_parser_later_declaration_node_block_failure(BODY_SOURCE, .DECLARATION, "procedure body scope", .[DECL, SCOPE, HEADER, BODY]);
-	test_parser_later_declaration_node_block_failure(BODY_SOURCE, .DECLARATION, "procedure body block", .[DECL, SCOPE, HEADER, BODY, SCOPE]);
+	test_parser_later_declaration_node_block_failure(BODY_SOURCE, .DECLARATION, "procedure body", [DECL, SCOPE, HEADER]);
+	test_parser_later_declaration_node_block_failure(BODY_SOURCE, .DECLARATION, "procedure body scope", [DECL, SCOPE, HEADER, BODY]);
+	test_parser_later_declaration_node_block_failure(BODY_SOURCE, .DECLARATION, "procedure body block", [DECL, SCOPE, HEADER, BODY, SCOPE]);
 }
 
 test_parser_aggregate_definition_node_block_failures :: () {
@@ -25257,13 +25257,13 @@ test_parser_aggregate_definition_node_block_failures :: () {
 	BLOCK :: size_of(Parser.Parser_Block);
 	STRUCT_SOURCE :: "first :: 42;\nsecond :: struct { field: s64; }\n";
 	ENUM_SOURCE :: "first :: 42;\nsecond :: enum { Member; }\n";
-	test_parser_later_declaration_node_block_failure(STRUCT_SOURCE, .DECLARATION, "aggregate scope", .[DECL]);
-	test_parser_later_declaration_node_block_failure(STRUCT_SOURCE, .DECLARATION, "aggregate struct", .[DECL, SCOPE]);
-	test_parser_later_declaration_node_block_failure(STRUCT_SOURCE, .DECLARATION, "aggregate member scope", .[DECL, SCOPE, STRUCT]);
-	test_parser_later_declaration_node_block_failure(STRUCT_SOURCE, .DECLARATION, "aggregate member block", .[DECL, SCOPE, STRUCT, SCOPE]);
-	test_parser_later_declaration_node_block_failure(STRUCT_SOURCE, .DECLARATION, "aggregate member declaration", .[DECL, SCOPE, STRUCT, SCOPE, BLOCK]);
-	test_parser_later_declaration_node_block_failure(ENUM_SOURCE, .DECLARATION, "aggregate enum", .[DECL, SCOPE]);
-	test_parser_later_declaration_node_block_failure(ENUM_SOURCE, .DECLARATION, "aggregate enum member", .[DECL, SCOPE, ENUM, SCOPE, BLOCK]);
+	test_parser_later_declaration_node_block_failure(STRUCT_SOURCE, .DECLARATION, "aggregate scope", [DECL]);
+	test_parser_later_declaration_node_block_failure(STRUCT_SOURCE, .DECLARATION, "aggregate struct", [DECL, SCOPE]);
+	test_parser_later_declaration_node_block_failure(STRUCT_SOURCE, .DECLARATION, "aggregate member scope", [DECL, SCOPE, STRUCT]);
+	test_parser_later_declaration_node_block_failure(STRUCT_SOURCE, .DECLARATION, "aggregate member block", [DECL, SCOPE, STRUCT, SCOPE]);
+	test_parser_later_declaration_node_block_failure(STRUCT_SOURCE, .DECLARATION, "aggregate member declaration", [DECL, SCOPE, STRUCT, SCOPE, BLOCK]);
+	test_parser_later_declaration_node_block_failure(ENUM_SOURCE, .DECLARATION, "aggregate enum", [DECL, SCOPE]);
+	test_parser_later_declaration_node_block_failure(ENUM_SOURCE, .DECLARATION, "aggregate enum member", [DECL, SCOPE, ENUM, SCOPE, BLOCK]);
 }
 
 test_parser_statement_node_block_failures :: () {
@@ -25282,17 +25282,17 @@ test_parser_statement_node_block_failures :: () {
 	RETURN_SOURCE :: "first :: 42;\nsecond :: () { if true then return; }\n";
 	FOR_SOURCE :: "first :: 42;\nsecond :: () { for value, index: 0..1 {} }\n";
 	SWITCH_SOURCE :: "first :: 42;\nsecond :: () { if 1 == { case 1; return; } }\n";
-	test_parser_later_declaration_node_block_failure(RETURN_SOURCE, .DECLARATION, "statement if", .[DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK]);
-	test_parser_later_declaration_node_block_failure(RETURN_SOURCE, .DECLARATION, "statement return", .[DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK, IF_NODE, LITERAL]);
-	test_parser_later_declaration_node_block_failure(RETURN_SOURCE, .DECLARATION, "statement singleton", .[DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK, IF_NODE, LITERAL, RET]);
-	test_parser_later_declaration_node_block_failure(FOR_SOURCE, .DECLARATION, "statement for", .[DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK]);
-	test_parser_later_declaration_node_block_failure(FOR_SOURCE, .DECLARATION, "statement for index", .[DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK, FOR_NODE, IDENT]);
-	test_parser_later_declaration_node_block_failure(SWITCH_SOURCE, .DECLARATION, "statement case", .[DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK, IF_NODE, LITERAL, SCOPE, BLOCK]);
+	test_parser_later_declaration_node_block_failure(RETURN_SOURCE, .DECLARATION, "statement if", [DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK]);
+	test_parser_later_declaration_node_block_failure(RETURN_SOURCE, .DECLARATION, "statement return", [DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK, IF_NODE, LITERAL]);
+	test_parser_later_declaration_node_block_failure(RETURN_SOURCE, .DECLARATION, "statement singleton", [DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK, IF_NODE, LITERAL, RET]);
+	test_parser_later_declaration_node_block_failure(FOR_SOURCE, .DECLARATION, "statement for", [DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK]);
+	test_parser_later_declaration_node_block_failure(FOR_SOURCE, .DECLARATION, "statement for index", [DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK, FOR_NODE, IDENT]);
+	test_parser_later_declaration_node_block_failure(SWITCH_SOURCE, .DECLARATION, "statement case", [DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK, IF_NODE, LITERAL, SCOPE, BLOCK]);
 	test_parser_later_declaration_node_block_failure(
 		SWITCH_SOURCE,
 		.DECLARATION,
 		"statement case body",
-		.[DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK, IF_NODE, LITERAL, SCOPE, BLOCK, CASE_NODE, LITERAL, SCOPE]
+		[DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK, IF_NODE, LITERAL, SCOPE, BLOCK, CASE_NODE, LITERAL, SCOPE]
 	);
 }
 
@@ -25314,28 +25314,28 @@ test_parser_assembly_and_expression_node_block_failures :: () {
 		ASM_SOURCE,
 		.DECLARATION,
 		"assembly statement",
-		.[DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK, ASM]
+		[DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK, ASM]
 	);
 
 	test_parser_later_declaration_node_block_failure(
 		ASM_SOURCE,
 		.DECLARATION,
 		"assembly operand",
-		.[DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK, ASM, STATEMENT, INSTRUCTION, IDENT]
+		[DECL, SCOPE, HEADER, BODY, SCOPE, BLOCK, ASM, STATEMENT, INSTRUCTION, IDENT]
 	);
 
 	test_parser_later_declaration_node_block_failure(
 		ARROW_SOURCE,
 		.DECLARATION,
 		"arrow header",
-		.[DECL, RUN, SCOPE]
+		[DECL, RUN, SCOPE]
 	);
 
 	test_parser_later_declaration_node_block_failure(
 		"first :: 42;\n#procedure_of_call target(value = 1);\n",
 		.PROCEDURE_CALL,
 		"call argument expression",
-		.[IDENT, IDENT]
+		[IDENT, IDENT]
 	);
 }
 
@@ -25611,7 +25611,7 @@ test_analysis_receipt_interleaving_checks :: () {
 main :: () {
 	init(*allocation_ledger.gate);
 	allocation_ledger.delegate = context.default_allocator;
-	Service.service_test_allocator = .{proc = spy_allocate, data = *allocation_ledger};
+	Service.service_test_allocator = {proc = spy_allocate, data = *allocation_ledger};
 	#if ANALYSIS_TICKET_ONLY {
 		test_analysis_ticket_checks();
 		test_analysis_receipt_interleaving_checks();

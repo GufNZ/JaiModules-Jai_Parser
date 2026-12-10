@@ -173,7 +173,7 @@ test_borrowed_key_views :: () {
 	zero := Service.make_key("empty");
 	defer free(zero.data);
 
-	ok, view = Service.parse_key_into(zero, .[],, allocator);
+	ok, view = Service.parse_key_into(zero, [],, allocator);
 	assert(ok && !view.fields.count && view.tag.(string) == "empty" && !attempts);
 	print("Borrowed bounded key views/no allocation/capacity/framing \e[92mPASS\e[0m\n");
 }
@@ -230,7 +230,7 @@ test_context_identity_scratch :: () {
 	defer free(trailing.data);
 
 	schema := Service.SYNTAX_CONTEXT_SCHEMA.([]u8);
-	candidates: [7][]u8 = .[
+	candidates: [7][]u8 = [
 		Service.make_key("not-context", schema, descriptor),
 		Service.make_key("context", xx "other-schema", descriptor),
 		Service.make_key("context", schema, xx "other-descriptor"),
@@ -245,7 +245,7 @@ test_context_identity_scratch :: () {
 		assert(!admitted.identity.count && !admitted.descriptor.count);
 	}
 
-	failure, admitted = Service.validate_context_registration(.[], .[],, allocator);
+	failure, admitted = Service.validate_context_registration([], [],, allocator);
 	assert(failure == .MALFORMED && !attempts);
 	assert(!admitted.identity.count && !admitted.descriptor.count);
 	failure, admitted = Service.validate_context_registration(identity, descriptor,, allocator);
@@ -261,11 +261,11 @@ test_schema_tuples :: () {
 	assert(implemented.snapshot == "jai-cache-syntax-snapshot/1" && implemented.authored_edges == "jai-cache-authored-edges/1");
 	assert(implemented.syntax_adapter == "jai-cache-syntax-adapter/1");
 
-	ok, single := Service.configuration_id(.[implemented]);
+	ok, single := Service.configuration_id([implemented]);
 	assert(ok);
-	duplicate_ok := Service.configuration_id(.[implemented, implemented]);
+	duplicate_ok := Service.configuration_id([implemented, implemented]);
 	assert(!duplicate_ok, "\e[91mA duplicated tuple is not a set.\e[0m");
-	empty_ok := Service.configuration_id(.[]);
+	empty_ok := Service.configuration_id([]);
 	assert(!empty_ok);
 
 	// Changing any one identifier leaves an unimplemented tuple, which admission rejects rather than mapping to a fallback.
@@ -274,7 +274,7 @@ test_schema_tuples :: () {
 		changed := implemented;
 		field := ((*changed).(*u8) + it.offset_in_bytes).(*string);
 		field.* = tprint("%1x", field.*);
-		changed_ok := Service.configuration_id(.[changed]);
+		changed_ok := Service.configuration_id([changed]);
 		assert(!changed_ok, "\e[91mA tuple with a changed % was admitted.\e[0m", it.name);
 	}
 
@@ -395,9 +395,9 @@ test_descriptor_layout :: () {
 		return Service.digest_end(*state).bytes;
 	}
 
-	parser_digest := digest_of(.["../module.jai", "../parser.jai", "../resolution.jai"]);
-	lexer_digest := digest_of(.["../lexer.jai"]);
-	adapter_digest := digest_of(.["canonical.jai", "context.jai", "diagnostics.jai", "digest.jai", "index.jai", "module.jai", "nodes.jai", "projection.jai", "snapshot.jai"]);
+	parser_digest := digest_of(["../module.jai", "../parser.jai", "../resolution.jai"]);
+	lexer_digest := digest_of(["../lexer.jai"]);
+	adapter_digest := digest_of(["canonical.jai", "context.jai", "diagnostics.jai", "digest.jai", "index.jai", "module.jai", "nodes.jai", "projection.jai", "snapshot.jai"]);
 	assert(Service.bytes_equal(producer[1], parser_digest) && Service.bytes_equal(producer[3], lexer_digest) && Service.bytes_equal(producer[4], adapter_digest), "\e[91mBuild digests match the sources on disk.\e[0m");
 
 	sdk_ok, sdk := Service.parse_key(producer[2], 2);

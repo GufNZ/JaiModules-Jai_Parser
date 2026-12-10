@@ -40,7 +40,7 @@ tracking_allocator :: (
 			for *entry: ledger.allocations {
 				if entry.memory == old_memory {
 					ledger.live -= entry.bytes;
-					entry.* = .{};
+					entry.* = {};
 					ledger.frees += 1;
 					found = true;
 					break;
@@ -55,7 +55,7 @@ tracking_allocator :: (
 		found := false;
 		for *entry: ledger.allocations {
 			if !entry.memory {
-				entry.* = .{memory = result, bytes = size};
+				entry.* = {memory = result, bytes = size};
 				found = true;
 				break;
 			}
@@ -98,12 +98,12 @@ probe_apis :: () {
 	assert(!ledger.live);
 
 	records := Record_Pool.{allocator = allocator};
-	locator, record := bucket_array_add(*records, .{identity = 1, generation = 1});
+	locator, record := bucket_array_add(*records, {identity = 1, generation = 1});
 	old_generation := record.generation;
 	before = ledger.live;
 	bucket_array_remove(*records, locator);
 	assert(ledger.live == before && !records.count);
-	replacement, pointer := bucket_array_add(*records, .{identity = 2, generation = 2});
+	replacement, pointer := bucket_array_add(*records, {identity = 2, generation = 2});
 	assert(pointer == record && pointer.generation != old_generation);
 	assert(replacement.bucket_index == locator.bucket_index && replacement.slot_index == locator.slot_index);
 	bucket_array_reset(*records);
@@ -203,7 +203,7 @@ create_record :: (store: *Store, group_index: s64) -> Handle {
 	store.next_generation += 1;
 	group := *store.groups[group_index];
 	if store.mode != .TYPED && !group.initialized {
-		group.arena = .{memblock_size = 4096, oversized_size = 1024};
+		group.arena = {memblock_size = 4096, oversized_size = 1024};
 		set_allocators(*group.arena, store.allocator);
 		group.initialized = true;
 	}
@@ -213,7 +213,7 @@ create_record :: (store: *Store, group_index: s64) -> Handle {
 	if store.mode == .ARENA {
 		record = get(*group.arena, size_of(Record)).(*Record);
 	} else {
-		locator, record = bucket_array_add(*store.records, .{});
+		locator, record = bucket_array_add(*store.records, {});
 	}
 
 	payload_size := 32 + (generation % 5) * 96;
@@ -233,13 +233,13 @@ create_record :: (store: *Store, group_index: s64) -> Handle {
 
 	assert(record && payload);
 	memset(payload, (generation % 251).(u8), payload_size);
-	record.* = .{
+	record.* = {
 		identity = generation,
 		generation = generation,
-		payload = .{count = payload_size, data = payload}
+		payload = {count = payload_size, data = payload}
 	};
 
-	slot.* = .{
+	slot.* = {
 		record = record,
 		locator = locator,
 		generation = generation,
@@ -259,7 +259,7 @@ create_record :: (store: *Store, group_index: s64) -> Handle {
 	store.live_records += 1;
 	store.live_payload_bytes += payload_size;
 	store.created += 1;
-	return .{slot = index, generation = generation};
+	return {slot = index, generation = generation};
 }
 
 reclaim :: (store: *Store, index: s64) {
@@ -281,7 +281,7 @@ reclaim :: (store: *Store, index: s64) {
 	}
 
 	assert(store.retired_count < SLOT_LIMIT);
-	store.retired[store.retired_count] = .{slot = index, generation = slot.generation};
+	store.retired[store.retired_count] = {slot = index, generation = slot.generation};
 	store.freed_addresses[store.retired_count] = record;
 	store.retired_count += 1;
 	memset(record, 0xDD, size_of(Record));
@@ -439,7 +439,7 @@ run_workload :: (
 	store.ledger.delegate = context.allocator;
 	store.allocator = context.allocator;
 	#if VERIFY {
-		store.allocator = .{proc = tracking_allocator, data = *store.ledger};
+		store.allocator = {proc = tracking_allocator, data = *store.ledger};
 	}
 
 	store.records.allocator = store.allocator;
@@ -458,7 +458,7 @@ run_workload :: (
 	for 0..CHANGE_COUNT - 1 {
 		index := it * 4;
 		evict_current(*store, current[index]);
-		current[index] = .{};
+		current[index] = {};
 	}
 
 	#if VERIFY {
@@ -527,7 +527,7 @@ run_workload :: (
 
 	for *handle: current {
 		evict_current(*store, handle.*);
-		handle.* = .{};
+		handle.* = {};
 	}
 
 	#if VERIFY {
@@ -567,7 +567,7 @@ run_workload :: (
 		save_phase(*store, "destroyed", -1, summary);
 	}
 
-	return .{
+	return {
 		checks = store.checks,
 		negative_controls = store.negative_controls,
 		created = store.created,

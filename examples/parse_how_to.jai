@@ -54,7 +54,7 @@ increment_token_count :: (counts: *[..]Token_Count, token: Parser.Token_Type) {
 	}
 
 
-	array_add(counts, .{token = token, count = 1});
+	array_add(counts, {token = token, count = 1});
 }
 
 token_spelling :: (token: Parser.Token_Type) -> string {
@@ -117,7 +117,7 @@ increment_first_signature :: (counts: *[..]First_Diagnostic_Signature_Count, dia
 
 	array_add(
 		counts,
-		.{
+		{
 			kind = diagnostic.kind,
 			expected_token = diagnostic.expected_token,
 			actual_token = diagnostic.actual_token,
@@ -298,7 +298,7 @@ main :: () {
 			files_requiring_recovery += 1;
 			total_diagnostics += parsed.diagnostics.count;
 			relative_start := how_to_path.count;
-			if filename[relative_start] == #char "/" || filename[relative_start] == #char "\\" {
+			if filename[relative_start] == "/" || filename[relative_start] == "\\" {
 				relative_start += 1;
 			}
 

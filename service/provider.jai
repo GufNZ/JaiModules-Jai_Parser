@@ -320,7 +320,7 @@ document_id :: (provider_namespace: []u8, policy_version: u32, document_key: []u
 // `K("source", [u32 1, u64 byte_count, DIGEST128(bytes)])`:
 source_revision_of :: (bytes: []u8) -> []u8 {
 	digest := digest_128(bytes);
-	version: [4]u8 = .[1, 0, 0, 0];
+	version: [4]u8 = [1, 0, 0, 0];
 	count := epoch_bytes_le(xx bytes.count);
 	return make_key("source", version, count, digest.bytes);
 }
@@ -345,12 +345,12 @@ disk_present :: (
 	source:				Source_Input,
 	source_revision:	[]u8
 ) -> Disk_Observation {
-	return .{
+	return {
 		syntax_context = syntax_context,
 		provenance = provenance,
-		payload = .{
+		payload = {
 			kind = .PRESENT,
-			present = .{
+			present = {
 				source = source,
 				source_revision = source_revision
 			},
@@ -363,10 +363,10 @@ disk_absent :: (
 	provenance:			Observation_Provenance,
 	provider_revision:	[]u8
 ) -> Disk_Observation {
-	return .{
+	return {
 		syntax_context = syntax_context,
 		provenance = provenance,
-		payload = .{
+		payload = {
 			kind = .ABSENT,
 			provider_revision = provider_revision
 		},
@@ -488,7 +488,7 @@ selected_document :: (state: *Document_State) -> Selected_Document {
 	result := Selected_Document.{document = state.document, provider_revision = state.provider_revision};
 	if state.has_overlay {
 		result.kind = .PRESENT;
-		result.present = .{source = state.overlay.source, overlay_revision = state.overlay.installation_revision};
+		result.present = {source = state.overlay.source, overlay_revision = state.overlay.installation_revision};
 		result.syntax_context = state.overlay.syntax_context;
 		result.selection = ifx state.overlay.origin == .RESTORED
 			then .RESTORED_OVERLAY
@@ -502,7 +502,7 @@ selected_document :: (state: *Document_State) -> Selected_Document {
 	if state.disk.kind == {
 		case .PRESENT;
 			result.kind = .PRESENT;
-			result.present = .{source = state.disk.source, provenance = *state.disk.provenance};
+			result.present = {source = state.disk.source, provenance = *state.disk.provenance};
 
 		case .ABSENT;
 			result.kind = .ABSENT;
@@ -542,7 +542,7 @@ try_open_provider_model :: (
 
 
 	model := storage.data;
-	model.* = .{};
+	model.* = {};
 	committed := false;
 	defer {
 		if !committed {
@@ -621,7 +621,7 @@ find_document :: (model: *Provider_Model, document: []u8) -> *Document_State {
 tracked_documents :: (model: *Provider_Model, scratch: Allocator = temp) -> (documents: []*Document_State, ok: bool) {
 	ok, result := try_output_array(scratch, model.documents.count, *Document_State);
 	if !ok || !result.count {
-		return .[], ok;
+		return [], ok;
 	}
 
 
@@ -655,12 +655,12 @@ find_context :: (model: *Provider_Model, identity: []u8) -> *Admitted_Context {
 // Session-level registrations from `OpenSession`; all are admitted or none:
 register_contexts :: (model: *Provider_Model, registrations: []Context_Registration) -> bool, Operation_Error {
 	if !registrations.count {
-		return true, .{};
+		return true, {};
 	}
 
 
 	allocator := context.allocator;
-	exhausted := Operation_Error.{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+	exhausted := Operation_Error.{code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	staging_ok, admitted := try_output_array(allocator, registrations.count, Admitted_Context);
 	if !staging_ok {
 		return false, exhausted;
@@ -748,7 +748,7 @@ register_contexts :: (model: *Provider_Model, registrations: []Context_Registrat
 	append_reserved_provider_entry(*model.batch_storage, pool);
 	pool = null;
 
-	return true, .{};
+	return true, {};
 }
 
 // Validates the whole batch against staged copies, then commits every member and one new frontier together, or nothing:
@@ -756,7 +756,7 @@ register_contexts :: (model: *Provider_Model, registrations: []Context_Registrat
 apply_source_batch :: (model: *Provider_Model, batch: Source_Batch) -> (ok: bool, frontier: []u8, error: Operation_Error) {
 	storage := try_source_batch_pool();
 	if !storage {
-		return false, .[], .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false, [], {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 
@@ -783,7 +783,7 @@ apply_source_batch_with_storage :: (
 	path_allocator:				Allocator = context.allocator,
 	commit_allocator:			Allocator = context.allocator,
 	frontier_allocator:			Allocator = context.allocator,
-	metadata_allocator:			Allocator = .{},
+	metadata_allocator:			Allocator = {},
 	source_quota:				*Source_Byte_Quota = null
 ) -> (ok: bool, frontier: []u8, error: Operation_Error) {
 	staging := Batch_Staging.{
@@ -804,14 +804,14 @@ apply_source_batch_with_storage :: (
 	};
 
 	if !staging.metadata_allocator.proc {
-		staging.metadata_allocator = .{proc = source_batch_metadata_pool_allocate, data = storage};
+		staging.metadata_allocator = {proc = source_batch_metadata_pool_allocate, data = storage};
 	}
 
 	set_allocators(staging.storage);
 	paths_ok, paths := try_output_array(path_allocator, 4, Path_Step);
 	if !paths_ok {
 		discard_staging(*staging);
-		return false, .[], .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false, [], {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 
@@ -824,7 +824,7 @@ apply_source_batch_with_storage :: (
 	ok := stage_batch(*staging, batch);
 	if !ok {
 		discard_staging(*staging);
-		return false, .[], staging.error;
+		return false, [], staging.error;
 	}
 
 
@@ -838,7 +838,7 @@ apply_source_batch_with_storage :: (
 	commit_ok, commit := try_source_batch_commit(model, new_documents, staging.contexts.count, commit_allocator);
 	if !commit_ok {
 		discard_staging(*staging);
-		return false, .[], .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false, [], {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 
@@ -850,7 +850,7 @@ apply_source_batch_with_storage :: (
 	frontier_ok, frontier, counter := try_source_batch_frontier(model, frontier_allocator);
 	if !frontier_ok {
 		discard_staging(*staging);
-		return false, .[], .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false, [], {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 
@@ -858,7 +858,7 @@ apply_source_batch_with_storage :: (
 
 	if !try_source_batch_storage(model, storage_allocator) {
 		discard_staging(*staging);
-		return false, .[], .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		return false, [], {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 
@@ -869,7 +869,7 @@ apply_source_batch_with_storage :: (
 		model.documents.data = commit.documents.data;
 		model.documents.allocated = commit.documents.count;
 		model.documents.allocator = commit_allocator;
-		commit.documents = .[];
+		commit.documents = [];
 		array_free(previous);
 	}
 
@@ -878,7 +878,7 @@ apply_source_batch_with_storage :: (
 		model.contexts.data = commit.contexts.data;
 		model.contexts.allocated = commit.contexts.count;
 		model.contexts.allocator = commit_allocator;
-		commit.contexts = .[];
+		commit.contexts = [];
 		array_free(previous);
 	}
 
@@ -902,13 +902,13 @@ apply_source_batch_with_storage :: (
 	// Publish the frontier only after every record is installed:
 	model.frontier_counter = counter;
 	model.accepted_frontier = frontier;
-	frontier = .[];
+	frontier = [];
 	append_reserved_provider_entry(*model.batch_storage, staging.storage);
 	array_free(staging.states);
 	array_free(staging.contexts);
 	array_free(staging.referenced_contexts);
 	array_free(staging.path);
-	return true, model.accepted_frontier, .{};
+	return true, model.accepted_frontier, {};
 }
 
 try_source_edit_size :: (current: s64, removed: s64, replacement: s64, capacity: s64) -> bool, s64 {
@@ -978,14 +978,14 @@ discard_staging :: (staging: *Batch_Staging) {
 
 own :: (staging: *Batch_Staging, bytes: []u8) -> []u8 {
 	if staging.metadata_failed {
-		return .[];
+		return [];
 	}
 
 
 	ok, copied := try_output_bytes(staging.metadata_allocator, bytes);
 	if !ok {
 		staging.metadata_failed = true;
-		staging.error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		staging.error = {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
 	return copied;
@@ -994,7 +994,7 @@ own :: (staging: *Batch_Staging, bytes: []u8) -> []u8 {
 reject :: (staging: *Batch_Staging, code: Operation_Error_Code) -> bool {
 	ok, path := try_output_array(staging.path_allocator, staging.path.count, Path_Step);
 	if !ok {
-		staging.error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		staging.error = {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		return false;
 	}
 
@@ -1010,7 +1010,7 @@ reject :: (staging: *Batch_Staging, code: Operation_Error_Code) -> bool {
 
 append_staging_path :: (staging: *Batch_Staging, field: Path_Step, element: Path_Step) -> bool {
 	if staging.path.allocated - staging.path.count < 2 {
-		staging.error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		staging.error = {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		return false;
 	}
 
@@ -1023,13 +1023,13 @@ append_staging_path :: (staging: *Batch_Staging, field: Path_Step, element: Path
 
 append_staging_fields :: (staging: *Batch_Staging, names: []string) -> bool {
 	if names.count > staging.path.allocated - staging.path.count {
-		staging.error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		staging.error = {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		return false;
 	}
 
 
 	for names {
-		staging.path.data[staging.path.count] = .{kind = .FIELD, name = it};
+		staging.path.data[staging.path.count] = {kind = .FIELD, name = it};
 		staging.path.count += 1;
 	}
 
@@ -1052,12 +1052,12 @@ base_mismatch :: (staging: *Batch_Staging, scope: Base_Scope, document: []u8) ->
 }
 
 limit :: (staging: *Batch_Staging, name: Limit_Name) -> bool {
-	staging.error.admission = .{kind = .LIMIT, limit = name};
+	staging.error.admission = {kind = .LIMIT, limit = name};
 	return reject(staging, .ADMISSION_DENIED);
 }
 
 capability :: (staging: *Batch_Staging, schema: string) -> bool {
-	staging.error.admission = .{kind = .CAPABILITY, schema = schema};
+	staging.error.admission = {kind = .CAPABILITY, schema = schema};
 	return reject(staging, .ADMISSION_DENIED);
 }
 
@@ -1088,7 +1088,7 @@ new_source :: (staging: *Batch_Staging, bytes: []u8) -> *Source_Backing {
 
 	ok, storage := try_output_array(staging.source_allocator, 1, Source_Backing);
 	if !ok {
-		staging.error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		staging.error = {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		return null;
 	}
 
@@ -1097,12 +1097,12 @@ new_source :: (staging: *Batch_Staging, bytes: []u8) -> *Source_Backing {
 	bytes_ok, copied := try_output_bytes(staging.source_bytes_allocator, bytes);
 	if !bytes_ok {
 		free(backing);
-		staging.error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		staging.error = {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		return null;
 	}
 
 
-	version: [4]u8 = .[1, 0, 0, 0];
+	version: [4]u8 = [1, 0, 0, 0];
 	byte_count: [8]u8;
 	for 0..7 {
 		byte_count[it] = xx ((bytes.count >> (8 * it)) & 0xFF);
@@ -1113,7 +1113,7 @@ new_source :: (staging: *Batch_Staging, bytes: []u8) -> *Source_Backing {
 	if !identity_ok {
 		free(copied.data);
 		free(backing);
-		staging.error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		staging.error = {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		return null;
 	}
 
@@ -1155,13 +1155,13 @@ stage_batch :: (staging: *Batch_Staging, batch: Source_Batch) -> bool {
 
 
 	if !bytes_equal(batch.expected_frontier, model.accepted_frontier) {
-		return base_mismatch(staging, .FRONTIER, .[]);
+		return base_mismatch(staging, .FRONTIER, []);
 	}
 
 
 	contexts_ok, contexts := try_output_array(staging.context_list_allocator, batch.contexts.count, Admitted_Context);
 	if !contexts_ok {
-		staging.error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		staging.error = {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		return false;
 	}
 
@@ -1172,8 +1172,8 @@ stage_batch :: (staging: *Batch_Staging, batch: Source_Batch) -> bool {
 	for registration: batch.contexts {
 		if !append_staging_path(
 			staging,
-			.{kind = .FIELD, name = "contexts"},
-			.{kind = .ELEMENT, index = it_index}
+			{kind = .FIELD, name = "contexts"},
+			{kind = .ELEMENT, index = it_index}
 		) {
 			return false;
 		}
@@ -1223,7 +1223,7 @@ stage_batch :: (staging: *Batch_Staging, batch: Source_Batch) -> bool {
 
 	states_ok, states := try_output_array(staging.state_list_allocator, batch.events.count, *Document_State);
 	if !states_ok {
-		staging.error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		staging.error = {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		return false;
 	}
 
@@ -1233,7 +1233,7 @@ stage_batch :: (staging: *Batch_Staging, batch: Source_Batch) -> bool {
 	staging.states.allocator = staging.state_list_allocator;
 	references_ok, references := try_source_batch_references(batch.events.count, staging.reference_list_allocator);
 	if !references_ok {
-		staging.error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		staging.error = {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		return false;
 	}
 
@@ -1243,8 +1243,8 @@ stage_batch :: (staging: *Batch_Staging, batch: Source_Batch) -> bool {
 	for event, event_index: batch.events {
 		if !append_staging_path(
 			staging,
-			.{kind = .FIELD, name = "events"},
-			.{kind = .ELEMENT, index = event_index}
+			{kind = .FIELD, name = "events"},
+			{kind = .ELEMENT, index = event_index}
 		) {
 			return false;
 		}
@@ -1285,8 +1285,8 @@ stage_batch :: (staging: *Batch_Staging, batch: Source_Batch) -> bool {
 		if !used {
 			if !append_staging_path(
 				staging,
-				.{kind = .FIELD, name = "contexts"},
-				.{kind = .ELEMENT, index = it_index}
+				{kind = .FIELD, name = "contexts"},
+				{kind = .ELEMENT, index = it_index}
 			) {
 				return false;
 			}
@@ -1308,7 +1308,7 @@ append_reserved_provider_entry :: (list: *[..]$T, entry: T) {
 
 append_staging_entry :: (staging: *Batch_Staging, list: *[..]$T, entry: T) -> bool {
 	if list.count >= list.allocated {
-		staging.error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		staging.error = {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		return false;
 	}
 
@@ -1432,7 +1432,7 @@ stage_disk :: (staging: *Batch_Staging, state: *Document_State, observation: Dis
 			release_source(state.disk.source);
 		}
 
-		state.disk = .{
+		state.disk = {
 			kind = .ABSENT,
 			syntax_context = syntax_context,
 			provenance = provenance,
@@ -1465,7 +1465,7 @@ stage_disk :: (staging: *Batch_Staging, state: *Document_State, observation: Dis
 		release_source(state.disk.source);
 	}
 
-	state.disk = .{
+	state.disk = {
 		kind = .PRESENT,
 		source = source,
 		syntax_context = syntax_context,
@@ -1495,7 +1495,7 @@ clear_overlay :: (state: *Document_State) {
 	if state.has_overlay {
 		release_source(state.overlay.source);
 		state.has_overlay = false;
-		state.overlay = .{};
+		state.overlay = {};
 	}
 }
 
@@ -1510,7 +1510,7 @@ install_overlay :: (staging: *Batch_Staging, state: *Document_State, source: *So
 
 	clear_overlay(state);
 	state.has_overlay = true;
-	state.overlay = .{
+	state.overlay = {
 		installation_revision = revision,
 		source = source,
 		syntax_context = syntax_context,
@@ -1529,8 +1529,8 @@ stage_edited_source :: (staging: *Batch_Staging, source: *Source_Backing, edits:
 		if edit.start_byte > edit.end_byte || edit.end_byte > xx current.count {
 			if !append_staging_path(
 				staging,
-				.{kind = .FIELD, name = "edits"},
-				.{kind = .ELEMENT, index = it_index}
+				{kind = .FIELD, name = "edits"},
+				{kind = .ELEMENT, index = it_index}
 			) {
 				return null;
 			}
@@ -1551,7 +1551,7 @@ stage_edited_source :: (staging: *Batch_Staging, source: *Source_Backing, edits:
 
 		ok=, next := try_output_array(staging.edit_allocator, size, u8);
 		if !ok {
-			staging.error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+			staging.error = {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 			return null;
 		}
 
@@ -1657,13 +1657,13 @@ stage_event :: (staging: *Batch_Staging, event: Document_Event, existing: *Docum
 	// Stage a private copy of the tracked state; the model is untouched until commit:
 	state_ok, state_storage := try_output_array(staging.state_allocator, 1, Document_State);
 	if !state_ok {
-		staging.error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		staging.error = {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		return false;
 	}
 
 
 	state := state_storage.data;
-	state.* = .{};
+	state.* = {};
 	if !append_staging_entry(staging, *staging.states, state) {
 		free(state,, staging.state_allocator);
 		return false;
@@ -1672,7 +1672,7 @@ stage_event :: (staging: *Batch_Staging, event: Document_Event, existing: *Docum
 
 	revisions_ok, used_revisions := try_source_batch_revisions(existing, staging.revision_allocator);
 	if !revisions_ok {
-		staging.error = .{code = .ADMISSION_DENIED, admission = .{kind = .RESOURCE_EXHAUSTED}};
+		staging.error = {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 		return false;
 	}
 

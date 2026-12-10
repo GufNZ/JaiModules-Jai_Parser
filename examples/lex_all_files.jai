@@ -110,7 +110,7 @@ push_benchmark_allocator :: () #expand {
 	set_allocators(*storage);
 	`defer release(*storage);
 	previous_allocator := context.allocator;
-	context.allocator = .{proc = pool_allocator_proc, data = *storage};
+	context.allocator = {proc = pool_allocator_proc, data = *storage};
 	`defer context.allocator = previous_allocator;
 }
 
@@ -179,7 +179,7 @@ benchmark_scan :: (sources: []string, $simd: bool, $materialise: bool = true, st
 			}
 		}
 
-		push_allocator(.{proc = pool_allocator_proc, data = active});
+		push_allocator({proc = pool_allocator_proc, data = active});
 		tokens += benchmark_source_scan(source, simd, materialise);
 	}
 
@@ -410,7 +410,7 @@ benchmark_allocation_profile :: (source: string, $simd: bool, expected_tokens: s
 	backing: Benchmark_Allocations;
 	backing.delegate = context.allocator;
 	storage: Pool;
-	set_allocators(*storage, .{proc = benchmark_count_allocator, data = *backing});
+	set_allocators(*storage, {proc = benchmark_count_allocator, data = *backing});
 	defer release(*storage);
 
 	#if reuse {
@@ -420,10 +420,10 @@ benchmark_allocation_profile :: (source: string, $simd: bool, expected_tokens: s
 	}
 
 	requests: Benchmark_Allocations;
-	requests.delegate = .{proc = pool_allocator_proc, data = *storage};
+	requests.delegate = {proc = pool_allocator_proc, data = *storage};
 
 	{
-		push_allocator(.{proc = benchmark_count_allocator, data = *requests});
+		push_allocator({proc = benchmark_count_allocator, data = *requests});
 		assert(benchmark_source_scan(source, simd, materialise) == expected_tokens);
 	}
 

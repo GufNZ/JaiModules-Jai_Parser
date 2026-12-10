@@ -58,7 +58,7 @@ format_epoch_file :: (authority_namespace: []u8, epoch: u64, storage: *[]u8) -> 
 		}
 
 
-		text = .{data = storage.data, count = count};
+		text = {data = storage.data, count = count};
 	} else {
 		ok:, text = try_output_array(context.allocator, count, u8);
 		if !ok {
@@ -69,7 +69,7 @@ format_epoch_file :: (authority_namespace: []u8, epoch: u64, storage: *[]u8) -> 
 
 	memcpy(text.data, EPOCH_FILE_SCHEMA.data, EPOCH_FILE_SCHEMA.count);
 	cursor := EPOCH_FILE_SCHEMA.count;
-	text[cursor] = #char "\n";
+	text[cursor] = "\n";
 	cursor += 1;
 	for authority_namespace {
 		text[cursor] = UPPERCASE_HEX_DIGITS[it >> 4];
@@ -77,9 +77,9 @@ format_epoch_file :: (authority_namespace: []u8, epoch: u64, storage: *[]u8) -> 
 		cursor += 2;
 	}
 
-	text[cursor] = #char "\n";
+	text[cursor] = "\n";
 	memcpy(text.data + cursor + 1, digits.data + start, digits.count - start);
-	text[text.count - 1] = #char "\n";
+	text[text.count - 1] = "\n";
 	return text.(string);
 }
 
@@ -88,7 +88,7 @@ format_epoch_file :: (authority_namespace: []u8, epoch: u64, storage: *[]u8) -> 
 // Strict: the exact schema line, the matching uppercase-hex namespace and a canonical decimal epoch, each LF-terminated, nothing else.
 decode_epoch_file :: (text: string, authority_namespace: []u8) -> (failure: Epoch_Failure, epoch: u64) {
 	if text.count < EPOCH_FILE_SCHEMA.count + 3 || slice(text, 0, EPOCH_FILE_SCHEMA.count) != EPOCH_FILE_SCHEMA
-		|| text[EPOCH_FILE_SCHEMA.count] != #char "\n" || text[text.count - 1] != #char "\n" {
+		|| text[EPOCH_FILE_SCHEMA.count] != "\n" || text[text.count - 1] != "\n" {
 		return .MALFORMED_FILE, 0;
 	}
 
@@ -118,14 +118,14 @@ decode_epoch_file :: (text: string, authority_namespace: []u8) -> (failure: Epoc
 	}
 
 
-	if !digits.count || digits.count > 20 || (digits.count > 1 && digits[0] == #char "0") {
+	if !digits.count || digits.count > 20 || (digits.count > 1 && digits[0] == "0") {
 		return .MALFORMED_FILE, 0;
 	}
 
 
 	value: u64;
 	for digits {
-		if it < #char "0" || it > #char "9" {
+		if it < "0" || it > "9" {
 			return .MALFORMED_FILE, 0;
 		}
 

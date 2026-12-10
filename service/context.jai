@@ -111,14 +111,14 @@ schema_tuple_value :: (tuple: Schema_Tuple) -> bool, []u8 {
 	}
 
 	if !fields[0].count {
-		return false, .[];
+		return false, [];
 	}
 
 
 	for identifiers {
 		ok, value := v_ascii(it);
 		if !ok {
-			return false, .[];
+			return false, [];
 		}
 
 
@@ -139,7 +139,7 @@ tuple_schema :: () -> []u8 {
 // `K("syntax-configuration", [V(Sequence(SchemaTuple), set)])` over a duplicate-free set of implemented tuples, in canonical byte order:
 configuration_id :: (tuples: []Schema_Tuple) -> bool, []u8 {
 	if tuples.count != 1 || tuples[0] != IMPLEMENTED_SCHEMA_TUPLE {
-		return false, .[];
+		return false, [];
 	}
 
 
@@ -165,19 +165,19 @@ configuration_id :: (tuples: []Schema_Tuple) -> bool, []u8 {
 // Exact UTF-16LE code units of a UTF-8 spelling; rejects invalid UTF-8, NUL and empty input:
 windows_path_value :: (spelling: string) -> bool, Path_Value {
 	if !spelling.count || !is_valid_utf8(xx spelling) {
-		return false, .{};
+		return false, {};
 	}
 
 
 	allocator := context.allocator;
 	if spelling.count > S64_MAX / 2 {
-		return false, .{};
+		return false, {};
 	}
 
 
 	storage_ok, storage := try_output_array(allocator, spelling.count * 2, u8);
 	if !storage_ok {
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -210,7 +210,7 @@ windows_path_value :: (spelling: string) -> bool, Path_Value {
 
 		if !code {
 			array_free(units);
-			return false, .{};
+			return false, {};
 		}
 
 
@@ -225,22 +225,22 @@ windows_path_value :: (spelling: string) -> bool, Path_Value {
 		i += length;
 	}
 
-	return true, .{encoding = .WINDOWS_UTF16LE, code_units = units};
+	return true, {encoding = .WINDOWS_UTF16LE, code_units = units};
 }
 
 posix_path_value :: (bytes: string) -> bool, Path_Value {
 	if !bytes.count || find_index_from_left(bytes, 0) >= 0 {
-		return false, .{};
+		return false, {};
 	}
 
 
 	ok, copied := try_output_bytes(context.allocator, xx bytes);
 	if !ok {
-		return false, .{};
+		return false, {};
 	}
 
 
-	return true, .{encoding = .POSIX_BYTES, code_units = copied};
+	return true, {encoding = .POSIX_BYTES, code_units = copied};
 }
 
 // `K("path", [encoding_tag, code_units])`:
@@ -271,7 +271,7 @@ SYNTAX_CONTEXT_FIELDS :: #run enum_names(Syntax_Context_Field);
 // `K("syntax-context-descriptor", [K(field_name, values)...])` for this build's producer and the occurrence's paths:
 syntax_context_descriptor :: (paths: Context_Paths) -> bool, []u8 {
 	if !valid_path(paths.visible_filename) || !valid_path(paths.visible_directory) || !valid_path(paths.relative_base) {
-		return false, .[];
+		return false, [];
 	}
 
 
@@ -290,7 +290,7 @@ syntax_context_descriptor :: (paths: Context_Paths) -> bool, []u8 {
 	for path_fields {
 		slot := visible_filename.(s64) + it_index;
 		encoding := ifx it.encoding == .WINDOWS_UTF16LE then WINDOWS_UTF16LE else POSIX_BYTES;
-		path_values[it_index] = .[xx encoding, it.code_units];
+		path_values[it_index] = [xx encoding, it.code_units];
 		nested_tags[slot] = "path";
 		nested_fields[slot] = path_values[it_index];
 	}
@@ -298,18 +298,18 @@ syntax_context_descriptor :: (paths: Context_Paths) -> bool, []u8 {
 	nested_tags[xx semantic_extension] = "UNSUPPORTED";
 	nested_sizes: [SYNTAX_CONTEXT_FIELDS.count]s64;
 	field_sizes: [SYNTAX_CONTEXT_FIELDS.count]s64;
-	count := measure_key(SYNTAX_CONTEXT_DESCRIPTOR, .[]);
+	count := measure_key(SYNTAX_CONTEXT_DESCRIPTOR, []);
 	for SYNTAX_CONTEXT_FIELDS {
 		field_size := measure_key(it, values[it_index]);
 		if nested_tags[it_index].count {
 			nested_sizes[it_index] = measure_key(nested_tags[it_index], nested_fields[it_index]);
 			if !measure_key_field(*field_size, nested_sizes[it_index]) {
-				return false, .[];
+				return false, [];
 			}
 		}
 
 		if !measure_key_field(*count, field_size) {
-			return false, .[];
+			return false, [];
 		}
 
 
@@ -317,7 +317,7 @@ syntax_context_descriptor :: (paths: Context_Paths) -> bool, []u8 {
 	}
 	ok, descriptor := try_output_array(context.allocator, count, u8);
 	if !ok {
-		return false, .[];
+		return false, [];
 	}
 
 
@@ -370,7 +370,7 @@ Context_Failure :: enum u8 {
 admit_context :: (identity: []u8, descriptor: []u8) -> Context_Failure, Admitted_Context {
 	failure, result := validate_context_registration(identity, descriptor);
 	if failure != .NONE {
-		return failure, .{};
+		return failure, {};
 	}
 
 
@@ -389,7 +389,7 @@ admit_context :: (identity: []u8, descriptor: []u8) -> Context_Failure, Admitted
 				free(slots[it].*.data,, allocator);
 			}
 
-			return .RESOURCE_EXHAUSTED, .{};
+			return .RESOURCE_EXHAUSTED, {};
 		}
 
 
@@ -408,7 +408,7 @@ validate_context_registration :: (identity: []u8, descriptor: []u8) -> Context_F
 	root_storage: [SYNTAX_CONTEXT_FIELDS.count][]u8;
 	ok, root := parse_key_into(descriptor, root_storage);
 	if !ok || root.tag.(string) != SYNTAX_CONTEXT_DESCRIPTOR || root.fields.count != SYNTAX_CONTEXT_FIELDS.count {
-		return .MALFORMED, .{};
+		return .MALFORMED, {};
 	}
 
 
@@ -419,12 +419,12 @@ validate_context_registration :: (identity: []u8, descriptor: []u8) -> Context_F
 	for name: SYNTAX_CONTEXT_FIELDS {
 		field_ok, field := parse_key_into(root.fields[it_index], field_storage);
 		if !field_ok {
-			return .MALFORMED, .{};
+			return .MALFORMED, {};
 		}
 
 
 		if field.tag.(string) != name {
-			return .FIELD_ORDER, .{};
+			return .FIELD_ORDER, {};
 		}
 
 
@@ -432,38 +432,38 @@ validate_context_registration :: (identity: []u8, descriptor: []u8) -> Context_F
 		if it_index.(Syntax_Context_Field) == {
 			case .producer;
 				if !values_equal(values, expected.producer) {
-					return .UNSUPPORTED_PRODUCER, .{};
+					return .UNSUPPORTED_PRODUCER, {};
 				}
 
 			case .syntax_schemas;
 				if !values_equal(values, expected.syntax_schemas) {
-					return .UNSUPPORTED_SCHEMAS, .{};
+					return .UNSUPPORTED_SCHEMAS, {};
 				}
 
 			case .parser_parameters;
 				if values.count != expected.parser_parameters.count {
-					return .MALFORMED, .{};
+					return .MALFORMED, {};
 				}
 
 
 				for values {
 					if it.count != 1 || it[0] > 1 {
-						return .INVALID_BOOLEAN, .{};
+						return .INVALID_BOOLEAN, {};
 					}
 				}
 
 				if !values_equal(values, expected.parser_parameters) {
-					return .UNSUPPORTED_PARAMETERS, .{};
+					return .UNSUPPORTED_PARAMETERS, {};
 				}
 
 			case .parse_profile;
 				if !values_equal(values, expected.parse_profile) {
-					return .UNSUPPORTED_PROFILE, .{};
+					return .UNSUPPORTED_PROFILE, {};
 				}
 
 			case .diagnostic_profile;
 				if !values_equal(values, expected.diagnostic_profile) {
-					return .UNSUPPORTED_PROFILE, .{};
+					return .UNSUPPORTED_PROFILE, {};
 				}
 
 			case .visible_filename;		#through;
@@ -471,7 +471,7 @@ validate_context_registration :: (identity: []u8, descriptor: []u8) -> Context_F
 			case .relative_base;
 				path_ok, path := parse_path_key(values);
 				if !path_ok {
-					return .INVALID_PATH, .{};
+					return .INVALID_PATH, {};
 				}
 
 
@@ -479,12 +479,12 @@ validate_context_registration :: (identity: []u8, descriptor: []u8) -> Context_F
 
 			case .resolver_binding;
 				if values.count != 1 || !bytes_equal(values[0], EXPECTED_NO_RESOLUTION) {
-					return .UNSUPPORTED_RESOLVER, .{};
+					return .UNSUPPORTED_RESOLVER, {};
 				}
 
 			case .semantic_extension;
 				if values.count != 1 || !bytes_equal(values[0], EXPECTED_UNSUPPORTED_SEMANTICS) {
-					return .UNSUPPORTED_SEMANTICS, .{};
+					return .UNSUPPORTED_SEMANTICS, {};
 				}
 		}
 	}
@@ -497,7 +497,7 @@ validate_context_registration :: (identity: []u8, descriptor: []u8) -> Context_F
 		|| !bytes_equal(identity_key.fields[0], xx SYNTAX_CONTEXT_SCHEMA)
 		|| !bytes_equal(identity_key.fields[1], descriptor)
 	) {
-		return .IDENTITY_MISMATCH, .{};
+		return .IDENTITY_MISMATCH, {};
 	}
 
 
@@ -641,14 +641,14 @@ valid_path :: (path: Path_Value) -> bool {
 
 parse_path_key :: (values: [][]u8) -> bool, Path_Value {
 	if values.count != 1 {
-		return false, .{};
+		return false, {};
 	}
 
 
 	storage: [2][]u8;
 	ok, key := parse_key_into(values[0], storage);
 	if !ok || key.tag.(string) != "path" || key.fields.count != 2 {
-		return false, .{};
+		return false, {};
 	}
 
 
@@ -657,7 +657,7 @@ parse_path_key :: (values: [][]u8) -> bool, Path_Value {
 		case WINDOWS_UTF16LE;	path.encoding = .WINDOWS_UTF16LE;
 		case POSIX_BYTES;		path.encoding = .POSIX_BYTES;
 
-		case;					return false, .{};
+		case;					return false, {};
 	}
 
 
@@ -688,7 +688,7 @@ EXPECTED_UNSUPPORTED_SEMANTICS	:: #run make_key("UNSUPPORTED");
 
 expected_field_values :: () -> Expected_Values {
 	result: Expected_Values;
-	result.producer = .[
+	result.producer = [
 		xx PRODUCER_NAMESPACE,
 		parser_build_digest,
 		EXPECTED_COMPILER_SDK,
@@ -696,21 +696,21 @@ expected_field_values :: () -> Expected_Values {
 		adapter_build_digest,
 		EXPECTED_SYNTAX_ADAPTER
 	];
-	result.syntax_schemas = .[
+	result.syntax_schemas = [
 		xx SOURCE_TOKENS_SCHEMA,
 		xx AUTHORED_NODES_SCHEMA,
 		xx RECOVERY_SCHEMA,
 		xx DECLARATION_INDEX_SCHEMA
 	];
-	result.parser_parameters = .[
+	result.parser_parameters = [
 		boolean_byte(Parser.ENABLE_TRIVIA),
 		boolean_byte(Parser.EVALUATE_STRING_ESCAPES),
 		boolean_byte(Parser.INTERN_IDENTIFIERS),
 		boolean_byte(Parser.USE_SIMD),
 		boolean_byte(Parser.TRACK_AST_REUSE)
 	];
-	result.parse_profile = .[xx GRAMMAR_PROFILE, xx RECOVERY_POLICY];
-	result.diagnostic_profile = .[xx SYNTAX_DIAGNOSTICS_SCHEMA, xx MESSAGE_POLICY, xx PRESENTATION_LANGUAGE];
+	result.parse_profile = [xx GRAMMAR_PROFILE, xx RECOVERY_POLICY];
+	result.diagnostic_profile = [xx SYNTAX_DIAGNOSTICS_SCHEMA, xx MESSAGE_POLICY, xx PRESENTATION_LANGUAGE];
 	return result;
 }
 
