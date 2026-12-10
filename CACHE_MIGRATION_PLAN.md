@@ -4247,6 +4247,8 @@ Exit: user decision recorded.
 		- [x] Resolve committed manifest document roots and reject missing records and duplicate or out-of-order document identities.
 		- [x] Resolve disk, recovery and history blob references, bind each recovery candidate to its document and slot stamp, and require readable graphs for source readiness and replay.
 		- [x] Publish a prepared Windows source successor with installed referenced blobs, no-replace manifest installation and identity-checked head replacement; recognise an exact retry.
+		- [x] Capture a bounded detached source projection preserving disk and recovery branches, context descriptors and provenance; encode exact source and context leaves.
+		- [ ] Enqueue owned source intents at source acceptance and preserve independent slot stamps through complete manifest projection and publication.
 	- [ ] Service wiring.
 		- [ ] Store policy admission (`SessionOptions.store_policy`) and store status in `DescribeSession`.
 			- [x] Require a versioned opaque selector, reject missing and unrecognised configuration, and admit an explicitly disabled store without filesystem access.

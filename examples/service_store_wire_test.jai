@@ -948,8 +948,21 @@ test_store_records :: () {
 	assert(descriptor_ok);
 	identity := Service.context_id(syntax);
 	syntax_field := fixture_field_bytes("descriptor", syntax);
-	fixture_record_roundtrip(.CONTEXT, tprint("R 2\n%%", fixture_field_bytes("context", identity), syntax_field), null);
+	context_body := tprint("R 2\n%%", fixture_field_bytes("context", identity), syntax_field);
+	fixture_record_roundtrip(.CONTEXT, context_body, null);
 	fixture_record_roundtrip(.CONTEXT, tprint("R 2\n%%", fixture_field_bytes("context", workspace), syntax_field), null, false);
+	encoded_context, context_artifact := Service.test_encode_store_intent_context({identity, syntax}, {});
+	assert(encoded_context && context_artifact.text == record_fixture(.CONTEXT, context_body));
+	assert(context_artifact.key == Service.digest_128(xx context_artifact.text));
+	free(context_artifact.text.data);
+
+	empty_revision := Service.source_revision_of([]);
+	source_body := tprint("R 2\n%%", fixture_field_bytes("source_revision", empty_revision), fixture_field_bytes("source_bytes", []));
+	encoded_source, source_artifact := Service.test_encode_store_intent_source({empty_revision, []}, {});
+	assert(encoded_source && source_artifact.text == record_fixture(.SOURCE, source_body));
+	assert(!Service.test_encode_store_intent_source({empty_revision, xx "different"}, {}));
+	free(source_artifact.text.data);
+	free(empty_revision.data);
 
 	document := Service.document_id(binding.provider_namespace, 7, xx "doc");
 	document_field := fixture_field_bytes("document", document);

@@ -10,6 +10,7 @@ WORKSPACE	:: "test-workspace";
 
 main :: () {
 	test_open_session();
+	test_store_intent_copy();
 	test_edit_and_query();
 	test_shared_waiters();
 	test_supersession();
@@ -21,6 +22,50 @@ main :: () {
 	test_source_retirement_without_allocation();
 	test_negative_controls();
 	print("Service coordinator \e[92mPASS\e[0m.\n");
+}
+
+test_store_intent_copy :: () {
+	disk_bytes := u8.[65];
+	overlay_bytes := u8.[66];
+	disk := Service.Source_Backing.{revision = xx "disk-revision", bytes = disk_bytes};
+	overlay := Service.Source_Backing.{revision = xx "overlay-revision", bytes = overlay_bytes};
+	document := Service.Document_State.{
+		document = xx "document",
+		binding = {absolute_path = {.POSIX_BYTES, xx "/test.jai"}, provider_policy_version = 1},
+		disk = {
+			kind = .PRESENT,
+			source = *disk,
+			syntax_context = xx "context",
+			provenance = {provider_identity = xx "provider", observation_token = xx "observed"}
+		},
+		has_overlay = true,
+		overlay = {installation_revision = xx "installation", source = *overlay, syntax_context = xx "context"}
+	};
+	documents := (*Service.Document_State).[*document];
+	contexts := Service.Admitted_Context.[{identity = xx "context", descriptor = xx "descriptor"}];
+	model := Service.Provider_Model.{session = xx "session", accepted_frontier = xx "frontier"};
+	model.documents.data = documents.data;
+	model.documents.count = documents.count;
+	model.contexts.data = contexts.data;
+	model.contexts.count = contexts.count;
+	operation: Service.Operation_ID = xx "operation";
+	ok, intent := Service.test_capture_store_intent(*model, operation, 9, 3, {});
+	assert(ok);
+	defer Service.test_free_store_intent(*intent);
+
+	required := intent.backing.count.(u64) + size_of(type_of(intent.documents[0]));
+	assert(!Service.test_capture_store_intent(*model, operation, 9, 3, {transaction_bytes = required - 1}));
+	assert(!Service.test_capture_store_intent(*model, operation, 9, 3, {elements = 0}));
+	document.disk.kind = .UNAVAILABLE;
+	assert(!Service.test_capture_store_intent(*model, operation, 9, 3, {}));
+	disk_bytes[0] = 67;
+	overlay_bytes[0] = 68;
+	assert(intent.writer_epoch == 9 && intent.sequence == 3 && intent.documents.count == 1);
+	assert(intent.frontier.(string) == "frontier" && intent.operation.([]u8).(string) == "operation");
+	item := intent.documents[0];
+	assert(item.disk_kind == .PRESENT && item.disk_source.bytes.(string) == "A");
+	assert(item.disk_context.descriptor.(string) == "descriptor" && item.disk_provenance.observation_token.(string) == "observed");
+	assert(item.has_recovery && item.recovery_source.bytes.(string) == "B" && item.installation.(string) == "installation");
 }
 
 test_take_without_allocation :: () {

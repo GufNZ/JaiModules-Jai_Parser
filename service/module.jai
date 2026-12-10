@@ -80,5 +80,6 @@ Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
 #load "store_wire_body.jai";
 #load "store_records.jai";
 #load "store_policy.jai";
+#load "store_intent.jai";
 #if OS == .WINDOWS #load "store_windows.jai";
 #load "worker.jai";
