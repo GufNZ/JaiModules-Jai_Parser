@@ -4252,10 +4252,12 @@ Exit: user decision recorded.
 			- [x] Encode linked document and recovery records, retain exact unchanged slot values, and classify source events by affected slot, including exact save matching.
 			- [x] Plan an ordered merge with untouched committed document roots, preserve the descriptor and history, and encode the linked successor manifest and head.
 			- [x] Count native managed bytes and files including abandoned staging; reserve capacity and commit a complete detached intent with immutable installation before the atomic head swap.
+			- [x] Transfer accepted detached intents to an independent FIFO worker; verify one authoritative disk event reaches a reopened manifest after shutdown.
 	- [ ] Service wiring.
 		- [ ] Store policy admission (`SessionOptions.store_policy`) and store status in `DescribeSession`.
 			- [x] Require a versioned opaque selector, reject missing and unrecognised configuration, and admit an explicitly disabled store without filesystem access.
 			- [x] Resolve registered host configuration by opaque key and honour a registered opt-out.
+			- [x] Admit a registered enabled Windows store, hold exclusive ownership through source publication, and report process-atomic mode with no durable frontier in descriptions and terminal shutdown observations.
 	- [ ] S1-S8.
 		- [ ] Phase-4 store branches: T5 eviction and rehydration, T8 store-write denial and corrupt artifacts.
 - [ ] Phase 7: integration and acceptance.

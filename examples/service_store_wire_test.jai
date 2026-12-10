@@ -1,6 +1,8 @@
 #import "Basic";
+#import "File";
+#import "File_Utilities";
 #import "String";
-Service :: #import "Jai_Parser/service"(TEST_HOOKS = true);
+Service :: #import "Jai_Parser/service"(TEST_HOOKS = true, REAL_WORKER = true);
 operator == :: Service.operator ==;
 
 #if OS == .WINDOWS {
@@ -91,6 +93,8 @@ operator == :: Service.operator ==;
 			test_store_windows_reconcile(root_name, *admitted);
 			test_store_windows_read_blob(root_name, *admitted);
 			test_store_windows_bootstrap(root_name, units, *admitted);
+			assert(Service.test_store_close_windows_root(*admitted));
+			test_store_session_lane(root_name, project, policy, units);
 		}
 	}
 
@@ -105,6 +109,90 @@ operator == :: Service.operator ==;
 		fixture.floor = floor;
 		fixture.calls += 1;
 		return fixture.next;
+	}
+
+	resolve_fixture_store :: (key: []u8, data: *void) -> (found: bool, registration: Service.Store_Policy_Registration) {
+		return Service.bytes_equal(key, xx "native"), data.(*Service.Store_Policy_Registration).*;
+	}
+
+	test_store_session_lane :: (root_name: string, project: Service.Path_Value, policy: Service.Store_Policy, units: []u16) {
+		issuer := Writer_Epoch_Fixture.{next = 19};
+		configuration := Service.Store_Policy_Registration.{policy, project, true, reserve_fixture_writer_epoch, *issuer};
+		ceilings: Service.Limits;
+		for * ceilings.values it.* = 1 << 20;
+		service := Service.open_service(xx "store-lane-test", 1, ceilings, {}, {resolve_fixture_store, *configuration});
+		_, filename := Service.windows_path_value(tprint("%/lane.jai", root_name));
+		_, descriptor := Service.syntax_context_descriptor(.{filename, project, project});
+		context_registration := Service.Context_Registration.{Service.context_id(descriptor), descriptor};
+		options := Service.Session_Options.{
+			version = Service.INTERFACE_VERSION,
+			workspace = policy.workspace,
+			provider_namespace = policy.provider_namespace,
+			host_authority = xx "test-host",
+			provider_capabilities = {
+				adapter_schema = Service.SOURCE_PROVIDER_SCHEMA,
+				authority_identity = policy.provider_namespace,
+				document_policy_version = 7,
+				path_platform = .WINDOWS_UTF16LE,
+				consistency_capabilities = .IMMUTABLE_CAPTURE,
+			},
+			supported_tuples = [Service.IMPLEMENTED_SCHEMA_TUPLE],
+			contexts = [context_registration],
+			store_policy = {Service.STORE_POLICY_SCHEMA, xx "native"},
+		};
+		ok, opened, open_error := Service.open_session(service, options);
+		assert(ok && issuer.calls == 1 && !issuer.floor, "enabled store admission: %", open_error);
+		assert(opened.description.store_mode == opened.description.store_status.mode && !opened.description.store_status.acknowledged_frontier);
+		contender: Service.Store_Windows_Root;
+		assert(Service.test_store_admit_windows_root(units, *contender) != .NONE);
+		assert(!contender.lock);
+
+		session := Service.session_of(service, opened.session);
+		document := Service.document_id(policy.provider_namespace, 7, xx "lane");
+		binding := Service.Document_Binding.{document = document, provider_policy_version = 7, absolute_path = filename};
+		provider_revision := Service.provider_revision_id(policy.provider_namespace, session.identities.session, document, xx "one");
+		source_revision := Service.source_revision_of(xx "value :: 42;");
+		event := Service.Document_Event.{
+			kind = .OBSERVE_DISK,
+			document = document,
+			binding = *binding,
+			source_context = context_registration.identity,
+			resulting_provider_revision = provider_revision,
+			disk = Service.disk_present(
+				context_registration.identity,
+				.{provider_identity = policy.provider_namespace, observation_token = xx "disk-one"},
+				.{kind = .INLINE_BYTES, bytes = xx "value :: 42;"},
+				source_revision
+			),
+		};
+		submitted, accepted, submit_error := Service.submit_source_batch(service, opened.session, .{
+			version = Service.INTERFACE_VERSION,
+			session = session.identities.session,
+			expected_frontier = session.provider.accepted_frontier,
+			events = [event],
+		});
+		assert(submitted && accepted.frontier.count, "disk observation: %", submit_error);
+		requested, shutdown := Service.request_shutdown(service, opened.session);
+		assert(requested);
+		FOREVER :: 0xFFFFFFFFFFFFFFFF;
+		waited_ok, waited := Service.wait(service, shutdown, .{clock_identity = service.clock_identity, nanoseconds = FOREVER});
+		assert(waited_ok && !waited.timed_out && waited.observation.kind == .SHUTDOWN);
+		assert(waited.observation.persistence_status.mode == .ENABLED && !waited.observation.persistence_status.acknowledged_frontier);
+		assert(Service.release(service, accepted.ticket));
+		assert(Service.release(service, shutdown));
+		assert(Service.release(service, opened.session));
+
+		assert(Service.test_store_admit_windows_root(units, *contender) == .NONE);
+		defer assert(Service.test_store_close_windows_root(*contender));
+		store_binding := Service.Store_Record_Binding.{policy.store_namespace, policy.workspace, policy.provider_namespace, 7};
+		failure, manifest := Service.test_store_read_committed_manifest(*contender, *store_binding, {});
+		assert(failure == .NONE && manifest.values[9].number == 19 && manifest.values[10].number == 1);
+		assert(manifest.values[12].number == 1 && Service.bytes_equal(manifest.values[11].bytes, accepted.frontier));
+		Service.free_store_wire_decoded(*manifest);
+		assert(!!DeleteFileA(tprint("%/acl-false/head.txt\0", root_name).data));
+		assert(!!DeleteFileA(tprint("%/acl-false/descriptor.txt\0", root_name).data));
+		assert(delete_directory(tprint("%/acl-false/staging", root_name)));
+		assert(delete_directory(tprint("%/acl-false/blobs", root_name)));
 	}
 
 	test_store_windows_bootstrap :: (root_name: string, units: []u16, root: *Service.Store_Windows_Root) {

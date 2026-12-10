@@ -2095,6 +2095,21 @@ store_prepare_windows_writer :: (
 	configuration: Store_Policy_Registration,
 	allocator: Allocator = context.allocator
 ) -> (outcome: Store_Layout_Outcome, epoch: u64) {
+	layout, epoch := store_select_windows_writer(root, binding, limits, configuration, allocator);
+	if layout == .INITIALISATION_REQUIRED && epoch {
+		layout = store_prepare_windows_layout(root, binding, epoch, limits, true, allocator);
+	}
+
+	return layout, (ifx layout == .READY then epoch else 0);
+}
+
+store_select_windows_writer :: (
+	root: *Store_Windows_Root,
+	binding: *Store_Record_Binding,
+	limits: Store_Limits,
+	configuration: Store_Policy_Registration,
+	allocator: Allocator
+) -> (outcome: Store_Layout_Outcome, epoch: u64) {
 	if !configuration.reserve_writer_epoch {
 		return .CONFIGURATION_REQUIRED, 0;
 	}
@@ -2119,11 +2134,7 @@ store_prepare_windows_writer :: (
 		return .CONFIGURATION_REQUIRED, 0;
 	}
 
-	if layout == .INITIALISATION_REQUIRED {
-		layout = store_prepare_windows_layout(root, binding, epoch, limits, true, allocator);
-	}
-
-	return layout, (ifx layout == .READY then epoch else 0);
+	return layout, epoch;
 }
 
 store_prepare_windows_layout :: (

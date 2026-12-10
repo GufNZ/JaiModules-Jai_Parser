@@ -92,6 +92,7 @@ Observation :: struct {
 	context_identity:	[]u8;
 	query_kind:			Query_Kind;
 	query:				Query_Terminal;
+	persistence_status:	Store_Status;
 	phase:				Pending_Phase;
 }
 
@@ -132,8 +133,13 @@ Session_Description :: struct {
 	clock_identity:				[]u8;
 	effective_limits:			Limits;
 
-	// No store binding exists before phase 6:
 	store_mode:					Store_Mode;
+	store_status:				Store_Status;
+}
+
+Store_Status :: struct {
+	mode:					Store_Mode;
+	acknowledged_frontier:	*[]u8;
 }
 
 Opened :: struct {
@@ -440,6 +446,10 @@ Session :: struct {
 	workspace:				[]u8;
 	lifecycle:				Lifecycle;
 	provider:				*Provider_Model;
+	store_mode:				Store_Mode = .DISABLED;
+	#if OS == .WINDOWS {
+		store:				*Session_Store;
+	}
 
 	// Resource accounting, public handle slots and registrations, and owned work records:
 	ledger:					Resource_Ledger;
@@ -656,6 +666,8 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 	}
 
 
+	store_configuration: Store_Policy_Registration;
+	enable_store := false;
 	if !bytes_equal(selector.policy_key, xx "disabled") {
 		registry := service.store_policies;
 		if !registry.resolve {
@@ -664,14 +676,30 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 
 
 		found, configuration := registry.resolve(selector.policy_key, registry.data);
-		if !found || configuration.policy.enabled {
+		if !found {
 			return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .CONFIGURATION_REQUIRED}};
 		}
 
 
-		status, _, _ := resolve_store_policy(configuration.policy, configuration.project_root, options.provider_capabilities.document_policy_version);
-		if status != .DISABLED {
-			return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .CONFIGURATION_REQUIRED}};
+		if configuration.policy.enabled {
+			if (
+				!configuration.reserve_writer_epoch || !bytes_equal(configuration.policy.workspace, options.workspace)
+				|| !bytes_equal(configuration.policy.provider_namespace, options.provider_namespace)
+			) {
+				return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .CONFIGURATION_REQUIRED}};
+			}
+
+
+			#if OS != .WINDOWS {
+				return false, {}, capability(STORE_LOCAL_BINDING);
+			}
+			enable_store = true;
+			store_configuration = configuration;
+		} else {
+			status, _, _ := resolve_store_policy(configuration.policy, configuration.project_root, options.provider_capabilities.document_policy_version);
+			if status != .DISABLED {
+				return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .CONFIGURATION_REQUIRED}};
+			}
 		}
 	}
 
@@ -798,6 +826,17 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 	}
 
 
+	#if OS == .WINDOWS {
+		if enable_store {
+			store_ok, store_error := prepare_session_store(session, store_configuration);
+			if !store_ok {
+				destroy_session(session);
+				return false, {}, store_error;
+			}
+		}
+	}
+
+
 	output_ok, description := try_describe(session, output_allocator());
 	#if TEST_HOOKS {
 		output_ok ||= service.allow_failed_open_output;
@@ -852,6 +891,21 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 		return false, {}, {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	}
 
+
+	#if OS == .WINDOWS {
+		if session.store {
+			if !start_session_store(session) {
+				destroy_session_store(session);
+			}
+			lock(
+				*session.gate,
+				#code {
+					description.store_mode = session.store_mode;
+					description.store_status.mode = session.store_mode;
+				}
+			);
+		}
+	}
 
 	return true, {session = handle, description = description}, {};
 }
@@ -1403,11 +1457,24 @@ submit_source_batch_attempt :: (
 	output_ok: bool;
 	output: []u8;
 	error: Operation_Error;
+	#if OS == .WINDOWS {
+		capture_for_store := session.store && session.store.accepting;
+		store_node: *Store_Intent_Node;
+	}
 	unlock(
 		*session.gate,
 		#code {
 			#if TEST_HOOKS {
 				worker_pause(session, .SOURCE_STAGING);
+			}
+
+			#if OS == .WINDOWS {
+				store_changes_ok: bool;
+				store_changes: []Store_Slot_Changes;
+				if capture_for_store {
+					store_changes_ok, store_changes = make_store_event_changes(session, staged, batch);
+				}
+				defer free(store_changes.data);
 			}
 
 			pool_allocator := owner_allocator(session);
@@ -1535,6 +1602,12 @@ submit_source_batch_attempt :: (
 				error = {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 			}
 
+			#if OS == .WINDOWS {
+				if ok && store_changes_ok {
+					store_node = make_session_store_intent(session, staged, batch, store_changes, xx backing.identity);
+				}
+			}
+
 			if ok {
 				documents := backing.documents;
 				for batch.events {
@@ -1626,6 +1699,14 @@ submit_source_batch_attempt :: (
 		*error,
 		allocator
 	);
+
+	#if OS == .WINDOWS {
+		defer {
+			if store_node {
+				unlock(*session.gate, #code free_session_store_intent(store_node));
+			}
+		}
+	}
 
 	current := validate_session(session, handle);
 	#if TEST_HOOKS {
@@ -1747,6 +1828,11 @@ submit_source_batch_attempt :: (
 
 	ticket := register(session, .TICKET, {operation = operation});
 	commit_provider_copy(session.provider, staged, *transfer);
+	#if OS == .WINDOWS {
+		if capture_for_store && enqueue_session_store_intent(session, store_node, operation.identity) {
+			store_node = null;
+		}
+	}
 	append_reserved_candidate_entry(*session.operations, operation);
 	backing.* = {};
 	supersede_obsolete(session);
@@ -4401,7 +4487,8 @@ try_describe :: (session: *Session, allocator: Allocator, measure: *Description_
 		accepted_frontier = session.provider.accepted_frontier,
 		clock_identity = session.service.clock_identity,
 		effective_limits = session.ledger.limits,
-		store_mode = .DISABLED,
+		store_mode = session.store_mode,
+		store_status = {mode = session.store_mode},
 	};
 
 	ok, description := try_output_description(allocator, source, session.provider.documents, measure);
@@ -4904,7 +4991,11 @@ waiter_observation :: (session: *Session, registration: *Registration) -> Observ
 
 shutdown_observation :: (session: *Session) -> Observation {
 	if session.lifecycle == .STOPPED {
-		return {kind = .SHUTDOWN, operation_identity = session.shutdown.identity};
+		return {
+			kind = .SHUTDOWN,
+			operation_identity = session.shutdown.identity,
+			persistence_status = {mode = session.store_mode},
+		};
 	}
 
 
@@ -5260,6 +5351,13 @@ shutdown_cleanup_pending :: (session: *Session) -> bool {
 
 // `.STOPPED` needs every dispatched producer's mailbox consumed; the reserved shutdown operation then completes.
 check_stopped :: (session: *Session) {
+	#if OS == .WINDOWS {
+		if session.store && session.store.started && !session.store.done {
+			return;
+		}
+	}
+
+
 	if (session.lifecycle != .DRAINING
 		|| session.threaded && !session.worker_joined
 		|| shutdown_admission_pending(session)
@@ -5305,6 +5403,10 @@ maybe_destroy :: (session: *Session) {
 
 destroy_session :: (session: *Session) {
 	push_allocator(owner_allocator(session));
+	#if OS == .WINDOWS {
+		destroy_session_store(session);
+	}
+
 	if session.head {
 		release_world(session, session.head);
 	}
