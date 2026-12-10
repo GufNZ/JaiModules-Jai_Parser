@@ -4235,6 +4235,7 @@ Exit: user decision recorded.
 		- [x] Publish the first head without replacement and atomically replace an identity-checked head on the qualified Windows test volume.
 		- [x] Reread the bounded native head under ownership and distinguish the exact proposal, exact predecessor, different valid head and unreadable state.
 		- [ ] Reconcile uncertain head publication before releasing the owning store and its staging state.
+			- [x] Retain exact native head evidence and staging identity, refuse native close while unresolved, and release evidence only after observing the proposal or predecessor.
 	- [ ] Commit, read, recovery, GC and maintenance.
 		- [x] Resolve one Windows immutable blob through private shard handles, checking the exact wire length, registered kind, logical record and full-file digest.
 		- [x] Resolve the committed manifest from a bounded validated head and reject missing manifests or mismatched commit identities.

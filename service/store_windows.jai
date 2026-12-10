@@ -13,6 +13,7 @@
 	test_store_admit_windows_policy :: store_admit_windows_policy;
 	test_store_close_windows_root :: store_close_windows_root;
 	test_store_reconcile_head :: store_reconcile_head;
+	test_store_reconcile_pending :: store_reconcile_pending;
 	test_store_read_blob_record :: store_read_blob_record;
 	test_store_read_committed_manifest :: store_read_committed_manifest;
 	test_store_root_accepts_bootstrap :: store_root_accepts_bootstrap;
@@ -58,7 +59,17 @@ Store_Windows_Root :: struct {
 	directory:	HANDLE;
 	identity:	Store_File_Identity;
 	lock:		HANDLE;
-	uncertain:	bool;
+	pending:	Store_Pending_Head;
+}
+
+Store_Pending_Head :: struct {
+	proposal:	[]u8;
+	predecessor:	[]u8;
+	allocator:	Allocator;
+	epoch:		u64;
+	sequence:	u64;
+	ordinal:	u64;
+	staged:		Store_File_Identity;
 }
 
 store_admit_windows_policy :: (
@@ -90,7 +101,12 @@ store_admit_windows_policy :: (
 	return .READY, store_admit_windows_root({count, units.data}, root), limits;
 }
 
-store_close_windows_root :: (root: *Store_Windows_Root) {
+store_close_windows_root :: (root: *Store_Windows_Root) -> bool {
+	if root.pending.proposal.count {
+		return false;
+	}
+
+
 	if root.lock {
 		CloseHandle(root.lock);
 	}
@@ -101,6 +117,7 @@ store_close_windows_root :: (root: *Store_Windows_Root) {
 	}
 
 	root.* = {};
+	return true;
 }
 
 store_admit_windows_root :: (path: []u16, root: *Store_Windows_Root) -> Store_Lock_Failure {
@@ -987,7 +1004,7 @@ store_publish_source_proposal :: (
 	authorised_takeover: bool,
 	allocator: Allocator = context.allocator
 ) -> Store_Source_Publication {
-	if root.uncertain {
+	if root.pending.proposal.count {
 		return .UNCERTAIN;
 	}
 
@@ -1058,6 +1075,14 @@ store_publish_source_proposal :: (
 	}
 
 
+	evidence_ok, evidence := try_output_bytes(allocator, xx head_text);
+	if !evidence_ok {
+		store_discard_staging(staging, writer_epoch, sequence, 2, staged);
+		return .IO_ERROR;
+	}
+
+
+	defer free(evidence.data,, allocator);
 	publication := store_publish_head(staging, root.directory, writer_epoch, sequence, 2, staged, *expected);
 	if publication == .NONE {
 		return .COMMITTED;
@@ -1072,7 +1097,9 @@ store_publish_source_proposal :: (
 
 
 		if observed != .PREDECESSOR {
-			root.uncertain = true;
+			root.pending = {evidence, predecessor.bytes, allocator, writer_epoch, sequence, 2, staged};
+			evidence = {};
+			predecessor.bytes = {};
 			return .UNCERTAIN;
 		}
 	}
@@ -1165,6 +1192,40 @@ store_reconcile_head :: (
 
 
 	return .DIFFERENT_HEAD;
+}
+
+store_reconcile_pending :: (
+	root: *Store_Windows_Root,
+	binding: *Store_Record_Binding,
+	limits: Store_Wire_Limits,
+	allocator: Allocator = context.allocator
+) -> Store_Head_Observation {
+	pending := *root.pending;
+	if !pending.proposal.count {
+		return .UNREADABLE;
+	}
+
+
+	observed := store_reconcile_head(root, pending.proposal, pending.predecessor, binding, limits, allocator);
+	if observed != .PROPOSAL && observed != .PREDECESSOR {
+		return observed;
+	}
+
+
+	if observed == .PREDECESSOR {
+		failure, staging, _ := store_open_directory(root.directory, root.identity, .STAGING, false);
+		if failure == .NONE {
+			if store_private_acl(staging, false) {
+				store_discard_staging(staging, pending.epoch, pending.sequence, pending.ordinal, pending.staged);
+			}
+			CloseHandle(staging);
+		}
+	}
+
+	free(pending.proposal.data,, pending.allocator);
+	free(pending.predecessor.data,, pending.allocator);
+	pending.* = {};
+	return observed;
 }
 
 Store_Head_Failure :: enum u8 {
@@ -1471,7 +1532,7 @@ store_prepare_windows_layout :: (
 	authorised_initialisation: bool,
 	allocator: Allocator = context.allocator
 ) -> Store_Layout_Outcome {
-	if root.uncertain {
+	if root.pending.proposal.count {
 		return .UNCERTAIN;
 	}
 
@@ -1489,7 +1550,6 @@ store_prepare_windows_layout :: (
 
 		bootstrap := store_bootstrap_windows(root, binding, writer_epoch, limits, true, allocator);
 		if bootstrap == .UNCERTAIN {
-			root.uncertain = true;
 			return .UNCERTAIN;
 		}
 
@@ -1627,7 +1687,14 @@ store_bootstrap_windows :: (
 	}
 
 
-	return ifx observed == .PREDECESSOR then .INCOMPLETE else .UNCERTAIN;
+	if observed == .PREDECESSOR {
+		store_discard_staging(staging, writer_epoch, 0, 4, head_identity);
+		return .INCOMPLETE;
+	}
+
+	root.pending = {xx records.head, {}, allocator, writer_epoch, 0, 4, head_identity};
+	records.head = {};
+	return .UNCERTAIN;
 }
 
 store_stage_manifest_blob :: (
