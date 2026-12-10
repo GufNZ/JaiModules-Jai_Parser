@@ -4234,6 +4234,7 @@ Exit: user decision recorded.
 		- [x] Reread the bounded native head under ownership and distinguish the exact proposal, exact predecessor, different valid head and unreadable state.
 		- [ ] Reconcile uncertain head publication before releasing the owning store and its staging state.
 	- [ ] Commit, read, recovery, GC and maintenance.
+		- [x] Resolve one Windows immutable blob through private shard handles, checking the exact wire length, registered kind, logical record and full-file digest.
 	- [ ] Service wiring.
 		- [ ] Store policy admission (`SessionOptions.store_policy`) and store status in `DescribeSession`.
 	- [ ] S1-S8.

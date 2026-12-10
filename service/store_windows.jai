@@ -12,6 +12,7 @@
 	test_store_admit_windows_root :: store_admit_windows_root;
 	test_store_close_windows_root :: store_close_windows_root;
 	test_store_reconcile_head :: store_reconcile_head;
+	test_store_read_blob_record :: store_read_blob_record;
 }
 
 #scope_module
@@ -245,7 +246,7 @@ store_process_user :: (storage: *[16]u64) -> (sid: *void) {
 	return (cast(* *void) storage.data).*;
 }
 
-store_private_acl :: (directory: HANDLE) -> bool {
+store_private_acl :: (directory: HANDLE, require_protected: bool = true) -> bool {
 	token_user: [16]u64;
 	user_sid := store_process_user(*token_user);
 	if !user_sid {
@@ -268,7 +269,7 @@ store_private_acl :: (directory: HANDLE) -> bool {
 	if (
 		!owner || !dacl || !EqualSid(owner, user_sid)
 		|| !GetSecurityDescriptorControl(descriptor, *control, *revision)
-		|| !(control & 0x1000) || !dacl.ace_count
+		|| (require_protected && !(control & 0x1000)) || !dacl.ace_count
 	) {
 		return false;
 	}
@@ -682,16 +683,7 @@ store_install_blob :: (
 	rename: Store_Native_Blob_Rename;
 	rename.root = blob_directory;
 	rename.name_bytes = size_of(type_of(rename.name));
-	digits :: "0123456789ABCDEF";
-	for key.bytes {
-		rename.name[it_index * 2] = digits[it >> 4];
-		rename.name[it_index * 2 + 1] = digits[it & 0xF];
-	}
-
-	rename.name[32] = #char ".";
-	rename.name[33] = #char "t";
-	rename.name[34] = #char "x";
-	rename.name[35] = #char "t";
+	rename.name = store_blob_filename(key);
 	io_status: Store_Native_IO_Status;
 	rename_status := NtSetInformationFile(file, *io_status, *rename, size_of(Store_Native_Blob_Rename), STORE_FILE_RENAME_INFORMATION);
 	if rename_status < 0 {
@@ -705,6 +697,110 @@ store_install_blob :: (
 
 
 	return .NONE;
+}
+
+store_blob_filename :: (key: Digest_128) -> [36]u16 {
+	filename: [36]u16;
+	digits :: "0123456789ABCDEF";
+	for key.bytes {
+		filename[it_index * 2] = digits[it >> 4];
+		filename[it_index * 2 + 1] = digits[it & 0xF];
+	}
+
+	filename[32] = #char ".";
+	filename[33] = #char "t";
+	filename[34] = #char "x";
+	filename[35] = #char "t";
+	return filename;
+}
+
+store_read_blob_record :: (
+	root: *Store_Windows_Root,
+	key: Digest_128,
+	kind: Store_Wire_Kind,
+	wire_bytes: u64,
+	limits: Store_Wire_Limits,
+	binding: *Store_Record_Binding = null,
+	allocator: Allocator = context.allocator
+) -> (failure: Store_Read_Failure, record: Store_Wire_Decoded) {
+	if !root.lock || kind == .HEAD || !store_record_schema(kind) {
+		return .UNSAFE_FILE, {};
+	}
+
+
+	bound := limits.file_bytes;
+	if kind == .MANIFEST || kind == .DESCRIPTOR {
+		bound = min(bound, limits.manifest_bytes);
+	}
+
+	if !wire_bytes || wire_bytes > bound {
+		return .INVALID_SIZE, {};
+	}
+
+
+	blob_failure, blobs, blobs_identity := store_open_directory(root.directory, root.identity, .BLOBS, false);
+	if blob_failure != .NONE {
+		return .IO_ERROR, {};
+	}
+
+
+	defer CloseHandle(blobs);
+	if !store_private_acl(blobs, false) {
+		return .UNSAFE_FILE, {};
+	}
+
+
+	shard_failure, shard, shard_identity := store_open_directory(blobs, blobs_identity, .SHARD, false, key.bytes[0]);
+	if shard_failure != .NONE {
+		return .IO_ERROR, {};
+	}
+
+
+	defer CloseHandle(shard);
+	if !store_private_acl(shard, false) {
+		return .UNSAFE_FILE, {};
+	}
+
+
+	filename := store_blob_filename(key);
+	status, file := store_open_relative_file(shard, filename, FILE_GENERIC_READ | STORE_SYNCHRONIZE, STORE_FILE_OPEN, FILE_SHARE_READ);
+	if status < 0 {
+		return .IO_ERROR, {};
+	}
+
+
+	defer CloseHandle(file);
+	identity_ok, identity := store_open_file_identity(file);
+	if !identity_ok || identity.volume_serial != shard_identity.volume_serial || !store_private_acl(file, false) {
+		return .UNSAFE_FILE, {};
+	}
+
+
+	read_failure, bytes := store_read_open_file(file, wire_bytes, allocator);
+	if read_failure != .NONE {
+		return read_failure, {};
+	}
+
+
+	defer free(bytes.data,, allocator);
+	if bytes.count.(u64) != wire_bytes {
+		return .INVALID_SIZE, {};
+	}
+
+
+	ok, decoded := decode_store_record(bytes.(string), kind, limits, allocator, binding);
+	if !ok {
+		return .UNSAFE_FILE, {};
+	}
+
+
+	if decoded.blob_key != key {
+		free_store_wire_decoded(*decoded);
+		return .UNSAFE_FILE, {};
+	}
+
+
+	return .NONE, decoded;
 }
 
 store_compare_existing_blob :: (

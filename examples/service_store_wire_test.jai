@@ -64,7 +64,63 @@ operator == :: Service.operator ==;
 		} else {
 			assert(failure == .NONE && admitted.directory && admitted.lock);
 			test_store_windows_reconcile(root_name, *admitted);
+			test_store_windows_read_blob(root_name, *admitted);
 		}
+	}
+
+	test_store_windows_read_blob :: (root_name: string, root: *Service.Store_Windows_Root) {
+		revision := Service.source_revision_of(xx "source bytes");
+		defer free(revision.data);
+
+		body := tprint("R 2\n%%", fixture_field_bytes("source_revision", revision), fixture_field_bytes("source_bytes", xx "source bytes"));
+		text := record_fixture(.SOURCE, body);
+		key := Service.digest_128(xx text);
+		digits :: "0123456789ABCDEF";
+		hex: [32]u8;
+		for key.bytes {
+			hex[it_index * 2] = digits[it / 16];
+			hex[it_index * 2 + 1] = digits[it % 16];
+		}
+
+		prefix := tprint("%/acl-false/blobs", root_name);
+		blob_path := tprint("%\0", prefix);
+		shard_path := tprint("%/%\0", prefix, string.{2, hex.data});
+		file_path := tprint("%/%/%.txt\0", prefix, string.{2, hex.data}, hex.(string));
+		stage_path := tprint("%/acl-false/0000000000000001-0000000000000000-0000000000000002.tmp\0", root_name);
+		defer RemoveDirectoryA(blob_path.data);
+		defer RemoveDirectoryA(shard_path.data);
+		defer DeleteFileA(file_path.data);
+		defer DeleteFileA(stage_path.data);
+
+		failure, blobs, identity := Service.test_store_open_directory(root.directory, root.identity, .BLOBS, true);
+		assert(failure == .NONE);
+		defer CloseHandle(blobs);
+
+		shard_failure, shard, _ := Service.test_store_open_directory(blobs, identity, .SHARD, true, key.bytes[0]);
+		assert(shard_failure == .NONE);
+		defer CloseHandle(shard);
+
+		length := text.count.(u64);
+		stage_failure, staged := Service.test_store_write_staging(root.directory, 1, 0, 2, xx text, length);
+		assert(stage_failure == .NONE);
+		assert(Service.test_store_install_blob(root.directory, shard, 1, 0, 2, staged, key) == .NONE);
+		read_failure, record := Service.test_store_read_blob_record(root, key, .SOURCE, length, {});
+		assert(read_failure == .NONE && record.values[2].bytes.(string) == "source bytes");
+		Service.free_store_wire_decoded(*record);
+		assert(Service.test_store_read_blob_record(root, key, .CONTEXT, length, {}) == .UNSAFE_FILE);
+		assert(Service.test_store_read_blob_record(root, key, .SOURCE, length + 1, {}) == .INVALID_SIZE);
+		assert(Service.test_store_read_blob_record(root, key, .SOURCE, length - 1, {}) == .INVALID_SIZE);
+		assert(!!DeleteFileA(file_path.data));
+		other_revision := Service.source_revision_of(xx "source byte!");
+		defer free(other_revision.data);
+
+		other_body := tprint("R 2\n%%", fixture_field_bytes("source_revision", other_revision), fixture_field_bytes("source_bytes", xx "source byte!"));
+		other_text := record_fixture(.SOURCE, other_body);
+		assert(other_text.count == text.count);
+		other_failure, other_staged := Service.test_store_write_staging(root.directory, 1, 0, 2, xx other_text, length);
+		assert(other_failure == .NONE);
+		assert(Service.test_store_install_blob(root.directory, shard, 1, 0, 2, other_staged, key) == .NONE);
+		assert(Service.test_store_read_blob_record(root, key, .SOURCE, length, {}) == .UNSAFE_FILE);
 	}
 
 	test_store_windows_reconcile :: (root_name: string, root: *Service.Store_Windows_Root) {
