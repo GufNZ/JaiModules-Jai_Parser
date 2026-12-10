@@ -162,6 +162,7 @@ tests=(
 	lex_all_files
 	parse_how_to
 	service_foundations_test
+	service_store_wire_test
 	service_context_test
 	service_provider_test
 	service_snapshot_test

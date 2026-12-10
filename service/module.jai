@@ -76,4 +76,6 @@ Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
 #load "projection.jai";		// digest: adapter
 #load "provider.jai";
 #load "snapshot.jai";		// digest: adapter
+#load "store_wire.jai";
+#load "store_wire_body.jai";
 #load "worker.jai";

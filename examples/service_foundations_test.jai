@@ -577,24 +577,21 @@ test_epoch_issuer :: (executable: string) {
 
 	seen: [..]u64;
 	for * processes {
+		defer deinit(it);
+
+		finished, result := get_process_result(it, 30_000);
+		assert(finished && result.type == .EXITED && result.exit_code == 0, "\e[91mEpoch child failed or timed out.\e[0m");
 		output: [..]u8;
 		buffer: [4096]u8;
 		error_buffer: [4096]u8;
-		while true {
+		capture_started := current_time_monotonic();
+		while !it.output.eof || !it.error.eof {
+			assert(to_milliseconds(current_time_monotonic() - capture_started) < 30_000, "\e[91mEpoch child output capture timed out.\e[0m");
 			read_ok, output_bytes, error_bytes := read_from_process(it, buffer, error_buffer, 100);
+			assert(read_ok, "\e[91mCould not read epoch child output.\e[0m");
+			assert(!error_bytes, "\e[91mUnexpected epoch child stderr: %\e[0m", string.{count = error_bytes, data = error_buffer.data});
 			for 0..output_bytes - 1 {
 				array_add(*output, buffer[it]);
-			}
-
-			finished, result := get_process_result(it, 0);
-			if finished && result.type == .EXITED && !output_bytes && !error_bytes {
-				assert(result.exit_code == 0, "\e[91mEpoch child failed.\e[0m");
-				break;
-			}
-
-
-			if !read_ok && !output_bytes && !error_bytes {
-				sleep_milliseconds(5);
 			}
 		}
 

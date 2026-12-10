@@ -254,10 +254,11 @@ Exit: user decision recorded.
 	With `TEST_HOOKS`, injected failures at the read, staging-write and replace steps each return `IO_ERROR`, leave the epoch file byte-identical and release the lock; a held lock blocks reservation, and the hooks' `shared_lock` switch lets the same holder through (automated negative control).
 	The Linux cross-check type-checks the POSIX hook paths.
 	- [x] Limits and reservation ledger: `-1`/zero/clamped/below-minimum/invalid negotiation; all-or-nothing reservation at exactly the limit, one over, and with overflowing amounts.
-- [ ] Qualify the POSIX epoch issuer (`flock` lock, `fsync`/`F_FULLFSYNC` staging, `rename`, directory flush); deferred until Linux and macOS test environments exist.
+- [_] Qualify the POSIX epoch issuer (`flock` lock, `fsync`/`F_FULLFSYNC` staging, `rename`, directory flush); Linux-local execution is qualified, macOS remains open.
 	- [x] Type-check the service and foundations test for a Linux x64 target from Windows (`os_target = .LINUX`, no output); negative control: an undeclared call in the POSIX branch fails the check.
-	- [ ] Run `service_foundations_test.jai` on Linux x64, including the concurrent-process epoch check.
-	- [ ] Type-check and run on macOS; the Windows cross-check stops in the SDK's `Objective_C` module (`#import "macOS"` filename case) before reaching service code.
+	- [x] Run `service_foundations_test.jai` on Linux x64, including the concurrent-process epoch check.
+	Linux-local Ubuntu under WSL 2 passed on fast x64 and optimised LLVM (2026-12-10), including four child processes reserving 100 unique contiguous epochs and the epoch I/O fault controls.
+	- [_] Type-check and run on macOS; the Windows cross-check stops in the SDK's `Objective_C` module (`#import "macOS"` filename case) before reaching service code.
 - [x] Phase 3: owned snapshot and declaration index.
 	- [x] Owned parse ([snapshot.jai](service/snapshot.jai)): source and filename copied into an owner whose pool backs every parse allocation; `resolve_identifiers = false`.
 	[service_snapshot_test.jai](examples/service_snapshot_test.jai) poisons and frees the input, releases a sibling owner, then compares with an independent fresh parse through `snapshot_oracle.jai` on 16 W1 seeds and all 86 W2 files (56 tutorials, 8 Invaders, 4 parser, 18 Basic).
@@ -4206,7 +4207,14 @@ Exit: user decision recorded.
 	Prior backend evidence is unchanged, not new allocation-recovery qualification.
 	Phase 5 remains open; no allocation-failure contract amendment has been made.
 - [ ] Phase 6: persistent store.
-	- [ ] Wire codec.
+	- [x] Wire codec ([frame preflight](service/store_wire.jai), [typed decoder and encoder](service/store_wire_body.jai)).
+	Strict framing checks the registered kind/schema and digest of the exact input through `END` and its LF before opening `Text_File_Handler` on the same bounded, immutable in-memory input.
+	A trusted body schema supplies field order, enum tags, variant arms, element types and nullability; the codec returns owned preorder values and byte backing, not resolved store references.
+	The fixed iterative stack supports at most 64 value levels including the root.
+	Other codec ceilings follow the signed 64-bit buffer representation and checked allocation sizes; caller limits can further bound input, lines, rows, elements, keys, values, decoded storage and simultaneous transaction bytes.
+	The decoder validates and measures before allocating; the encoder measures before allocating one exact output buffer.
+	Store policies, logical record schemas and reference validation, and bounding the actual opened file before reading belong to the subsequent steps.
+	Windows and Linux-local WSL 2 passed x64 and optimised LLVM [wire vectors](examples/service_store_wire_test.jai) (2026-12-10): exact independent framing, all grammar row types, rehashed malformed bodies, exact limits and allocation denial.
 	- [ ] Records and policy.
 	- [ ] Windows native binding.
 	- [ ] Commit, read, recovery, GC and maintenance.
