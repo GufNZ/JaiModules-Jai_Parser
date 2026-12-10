@@ -165,6 +165,37 @@ operator == :: Service.operator ==;
 		document_key := Service.digest_128(xx document_text);
 		named_ref := fixture_ref("", .DOCUMENT, document_text.count, document_key);
 		ref := slice(named_ref, 3, named_ref.count - 3);
+		descriptor_ok, syntax := Service.syntax_context_descriptor({visible_filename = path, visible_directory = path, relative_base = path});
+		assert(descriptor_ok);
+		context_text := record_fixture(.CONTEXT, tprint("R 2\n%%", fixture_field_bytes("context", Service.context_id(syntax)), fixture_field_bytes("descriptor", syntax)));
+		context_key := Service.digest_128(xx context_text);
+		context_ref := fixture_ref("context", .CONTEXT, context_text.count, context_key);
+		observation := "F provenance\nR 3\nF provider_identity\nB 1 1\nH 70\nF observation_token\nB 1 1\nH 74\nF consistency\nV IMMUTABLE_CAPTURE 0\n";
+		absent_body := tprint("R 4\n%F binding\nR 3\n%%F provider_policy_version\nU 7\nF disk\nR 2\n%F state\nV ABSENT 2\n%%F recovery\nV EMPTY 1\n%", identity, identity, path_field, stamp, context_ref, observation, stamp);
+		absent_text := record_fixture(.DOCUMENT, absent_body);
+		absent_key := Service.digest_128(xx absent_text);
+		absent_named_ref := fixture_ref("", .DOCUMENT, absent_text.count, absent_key);
+		absent_ref := slice(absent_named_ref, 3, absent_named_ref.count - 3);
+		source_revision := Service.source_revision_of(xx "source");
+		defer free(source_revision.data);
+		source_text := record_fixture(.SOURCE, tprint("R 2\n%%", fixture_field_bytes("source_revision", source_revision), fixture_field_bytes("source_bytes", xx "source")));
+		source_key := Service.digest_128(xx source_text);
+		source_ref := fixture_ref("source", .SOURCE, source_text.count, source_key);
+		operation := Service.make_key("operation", session.([]u8), first);
+		installation := Service.provider_revision_id(binding.provider_namespace, session, document, xx "edit");
+		defer free(operation.data);
+		defer free(installation.data);
+		live_stamp := tprint("R 3\nF writer_epoch\nU 9\nF source_sequence\nU 1\nF origin\nV SOURCE 2\n%%", fixture_field_bytes("session", session.([]u8)), fixture_field_bytes("operation", operation));
+		provenance := tprint("F provenance\nR 3\nF origin\n%%%", live_stamp, fixture_field_bytes("installation_revision", installation), frontier_field);
+		recovery_text := record_fixture(.RECOVERY, tprint("R 6\n%%%%%F created_unix_seconds\nS -1\n", fixture_field_bytes("workspace", binding.workspace), identity, source_ref, context_ref, provenance));
+		recovery_key := Service.digest_128(xx recovery_text);
+		recovery_ref := fixture_ref("candidate", .RECOVERY, recovery_text.count, recovery_key);
+		candidate_body := tprint("R 4\n%F binding\nR 3\n%%F provider_policy_version\nU 7\nF disk\nR 2\n%F state\nV UNKNOWN 0\nF recovery\nV CANDIDATE 2\nF stamp\n%%", identity, identity, path_field, stamp, live_stamp, recovery_ref);
+		candidate_text := record_fixture(.DOCUMENT, candidate_body);
+		candidate_key := Service.digest_128(xx candidate_text);
+		candidate_named_ref := fixture_ref("", .DOCUMENT, candidate_text.count, candidate_key);
+		candidate_ref := slice(candidate_named_ref, 3, candidate_named_ref.count - 3);
+		history := tprint("A 1\nR 5\n%%%F origin\nE OVERLAY\nF created_unix_seconds\nS -1\n", identity, source_ref, context_ref);
 		manifest_prefix := tprint("R 9\n%%%%F writer_epoch\nU 9\nF source_sequence\nU 1\n%F documents\n", namespace, descriptor, commit_field, previous_field, frontier_field);
 		staging_failure, staging, _ := Service.test_store_open_directory(root.directory, root.identity, .STAGING, false);
 		assert(staging_failure == .NONE);
@@ -178,15 +209,20 @@ operator == :: Service.operator ==;
 		}
 
 		previous_head := predecessor;
-		for 1..2 {
-			entries := ifx it == 1 then ref else tprint("%%", ref, ref);
-			graph := record_fixture(.MANIFEST, tprint("%A %\n%F history\nA 0\n", manifest_prefix, it, entries));
+		for 1..4 {
+			entries := string.[ref, tprint("%%", ref, ref), absent_ref, candidate_ref][it - 1];
+			entry_count := ifx it == 2 then 2 else 1;
+			history_entries := ifx it == 4 then history else "A 0\n";
+			graph := record_fixture(.MANIFEST, tprint("%A %\n%F history\n%", manifest_prefix, entry_count, entries, history_entries));
 			graph_key := Service.digest_128(xx graph);
 			graph_file, graph_shard := make_store_fixture_blob(root_name, graph_key, graph);
 			defer delete_store_fixture_blob(graph_file, graph_shard);
 
 			graph_ref := fixture_ref("manifest", .MANIFEST, graph.count, graph_key);
 			graph_head := record_fixture(.HEAD, tprint("%%", head_prefix, graph_ref));
+			if it == 1 {
+				assert(Service.test_store_compare_source_proposal(root, graph_head, graph, binding, {}, 9, false) == .INVALID);
+			}
 			stage_failure, staged := Service.test_store_write_staging(staging, 9, 1, it.(u64), xx graph_head, graph_head.count.(u64));
 			assert(stage_failure == .NONE);
 			assert(Service.test_store_publish_head(staging, root.directory, 9, 1, it.(u64), staged, *previous_head) == .NONE);
@@ -198,8 +234,31 @@ operator == :: Service.operator ==;
 				failure, read := Service.test_store_read_committed_manifest(root, binding, {});
 				assert(failure == .NONE && read.blob_key == graph_key, "Document graph read failed: %", failure);
 				Service.free_store_wire_decoded(*read);
-			} else {
+				assert(Service.test_store_compare_source_proposal(root, graph_head, graph, binding, {}, 9, false) == .ALREADY_COMMITTED);
+			} else if it == 2 {
 				assert(Service.test_store_read_committed_manifest(root, binding, {}) == .UNSAFE_FILE);
+			} else if it == 3 {
+				absent_file, absent_shard := make_store_fixture_blob(root_name, absent_key, absent_text);
+				defer delete_store_fixture_blob(absent_file, absent_shard);
+				assert(Service.test_store_read_committed_manifest(root, binding, {}) != .NONE);
+				context_file, context_shard := make_store_fixture_blob(root_name, context_key, context_text);
+				defer delete_store_fixture_blob(context_file, context_shard);
+				failure, read := Service.test_store_read_committed_manifest(root, binding, {});
+				assert(failure == .NONE && read.blob_key == graph_key, "Absent disk graph read failed: %", failure);
+				Service.free_store_wire_decoded(*read);
+			} else {
+				candidate_file, candidate_shard := make_store_fixture_blob(root_name, candidate_key, candidate_text);
+				defer delete_store_fixture_blob(candidate_file, candidate_shard);
+				recovery_file, recovery_shard := make_store_fixture_blob(root_name, recovery_key, recovery_text);
+				defer delete_store_fixture_blob(recovery_file, recovery_shard);
+				context_file, context_shard := make_store_fixture_blob(root_name, context_key, context_text);
+				defer delete_store_fixture_blob(context_file, context_shard);
+				assert(Service.test_store_read_committed_manifest(root, binding, {}) != .NONE);
+				source_file, source_shard := make_store_fixture_blob(root_name, source_key, source_text);
+				defer delete_store_fixture_blob(source_file, source_shard);
+				failure, read := Service.test_store_read_committed_manifest(root, binding, {});
+				assert(failure == .NONE && read.blob_key == graph_key, "Recovery and history graph read failed: %", failure);
+				Service.free_store_wire_decoded(*read);
 			}
 		}
 	}

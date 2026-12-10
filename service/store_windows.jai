@@ -589,10 +589,10 @@ store_read_committed_manifest :: (
 	}
 
 
-	documents_failure := store_check_manifest_documents(root, manifest.values, binding, available, allocator);
-	if documents_failure != .NONE {
+	graph_failure := store_check_manifest_graph(root, manifest.values, binding, available, allocator);
+	if graph_failure != .NONE {
 		free_store_wire_decoded(*manifest);
-		return documents_failure, {};
+		return graph_failure, {};
 	}
 
 
@@ -613,7 +613,7 @@ store_reserve_decoded_bytes :: (limits: *Store_Wire_Limits, record: *Store_Wire_
 	return true;
 }
 
-store_check_manifest_documents :: (
+store_check_manifest_graph :: (
 	root: *Store_Windows_Root,
 	manifest: []Store_Wire_Value,
 	binding: *Store_Record_Binding,
@@ -643,6 +643,13 @@ store_check_manifest_documents :: (
 		}
 
 
+		available = limits;
+		if !store_reserve_decoded_bytes(*available, *document) {
+			free_store_wire_decoded(*document);
+			return .INVALID_SIZE;
+		}
+
+
 		if previous.values.count {
 			ordered := store_document_order_valid(previous.values[1].bytes, document.values[1].bytes);
 			free_store_wire_decoded(*previous);
@@ -653,10 +660,160 @@ store_check_manifest_documents :: (
 		}
 
 		previous = document;
+		document_failure := store_check_document_graph(root, document.values, binding, available, allocator);
+		if document_failure != .NONE {
+			return document_failure;
+		}
+
+
 		cursor += 5;
 	}
 
+	if previous.values.count {
+		free_store_wire_decoded(*previous);
+	}
+
+
+	history_count := manifest[cursor].number.(s64);
+	cursor += 1;
+	for 0..history_count - 1 {
+		failure := store_check_source_context(root, manifest, cursor + 2, binding, limits, allocator);
+		if failure != .NONE {
+			return failure;
+		}
+
+
+		cursor += 14;
+	}
+
 	return .NONE;
+}
+
+store_read_reference :: (
+	root: *Store_Windows_Root,
+	values: []Store_Wire_Value,
+	cursor: s64,
+	kind: Store_Wire_Kind,
+	binding: *Store_Record_Binding,
+	limits: Store_Wire_Limits,
+	allocator: Allocator
+) -> (failure: Store_Read_Failure, record: Store_Wire_Decoded) {
+	key: Digest_128;
+	memcpy(key.bytes.data, values[cursor + 3].bytes.data, key.bytes.count);
+	failure, record := store_read_blob_record(root, key, kind, values[cursor + 4].number, limits, binding, allocator);
+	return failure, record;
+}
+
+store_check_reference :: (
+	root: *Store_Windows_Root,
+	values: []Store_Wire_Value,
+	cursor: s64,
+	kind: Store_Wire_Kind,
+	binding: *Store_Record_Binding,
+	limits: Store_Wire_Limits,
+	allocator: Allocator
+) -> Store_Read_Failure {
+	failure, record := store_read_reference(root, values, cursor, kind, binding, limits, allocator);
+	if failure == .NONE {
+		free_store_wire_decoded(*record);
+	}
+
+	return failure;
+}
+
+store_check_source_context :: (
+	root: *Store_Windows_Root,
+	values: []Store_Wire_Value,
+	cursor: s64,
+	binding: *Store_Record_Binding,
+	limits: Store_Wire_Limits,
+	allocator: Allocator
+) -> Store_Read_Failure {
+	failure := store_check_reference(root, values, cursor, .SOURCE, binding, limits, allocator);
+	if failure != .NONE {
+		return failure;
+	}
+
+
+	return store_check_reference(root, values, cursor + 5, .CONTEXT, binding, limits, allocator);
+}
+
+store_check_document_graph :: (
+	root: *Store_Windows_Root,
+	values: []Store_Wire_Value,
+	binding: *Store_Record_Binding,
+	limits: Store_Wire_Limits,
+	allocator: Allocator
+) -> Store_Read_Failure {
+	cursor := 7;
+	if !stored_stamp_matches(values, *cursor) {
+		return .UNSAFE_FILE;
+	}
+
+
+	state := values[cursor].number;
+	cursor += 1;
+	if state {
+		failure := ifx state == 2
+			then store_check_source_context(root, values, cursor, binding, limits, allocator)
+			else store_check_reference(root, values, cursor, .CONTEXT, binding, limits, allocator);
+		if failure != .NONE {
+			return failure;
+		}
+
+
+		cursor += ifx state == 2 then 10 else 5;
+		if !stored_observation_matches(values, *cursor, binding) {
+			return .UNSAFE_FILE;
+		}
+	}
+
+	if !values[cursor].number {
+		return .NONE;
+	}
+
+
+	cursor += 1;
+	stamp := cursor;
+	if !stored_stamp_matches(values, *cursor) {
+		return .UNSAFE_FILE;
+	}
+
+
+	failure, recovery := store_read_reference(root, values, cursor, .RECOVERY, binding, limits, allocator);
+	if failure != .NONE {
+		return failure;
+	}
+
+
+	defer free_store_wire_decoded(*recovery);
+	if !bytes_equal(values[1].bytes, recovery.values[2].bytes) {
+		return .UNSAFE_FILE;
+	}
+
+
+	recovery_stamp := 14;
+	recovery_end := recovery_stamp;
+	if !stored_stamp_matches(recovery.values, *recovery_end) || recovery_end - recovery_stamp != cursor - stamp {
+		return .UNSAFE_FILE;
+	}
+
+
+	for stamp..cursor - 1 {
+		actual := recovery.values[recovery_stamp + it - stamp];
+		expected := values[it];
+		if actual.type != expected.type || actual.number != expected.number || !bytes_equal(actual.bytes, expected.bytes) {
+			return .UNSAFE_FILE;
+		}
+	}
+
+	available := limits;
+	if !store_reserve_decoded_bytes(*available, *recovery) {
+		return .INVALID_SIZE;
+	}
+
+
+	return store_check_source_context(root, recovery.values, 3, binding, available, allocator);
 }
 
 store_read_manifest_for_head :: (
@@ -746,6 +903,21 @@ store_compare_source_proposal :: (
 	current := store_source_commit_snapshot(head.bytes, head.record.values, *manifest);
 	proposal := store_source_commit_snapshot(xx head_text, next_head.values, *next_manifest);
 	order := store_source_commit_order(current, proposal, writer_epoch, authorised_takeover);
+	if order == .READY || order == .ALREADY_COMMITTED {
+		available := limits;
+		if (
+			!store_reserve_decoded_bytes(*available, *head.record, head.bytes.count.(u64))
+			|| !store_reserve_decoded_bytes(*available, *manifest)
+			|| !store_reserve_decoded_bytes(*available, *next_head, head_text.count.(u64))
+			|| !store_reserve_decoded_bytes(*available, *next_manifest, manifest_text.count.(u64))
+			|| store_check_manifest_graph(root, manifest.values, binding, available, allocator) != .NONE
+			|| (order == .READY && store_check_manifest_graph(root, next_manifest.values, binding, available, allocator) != .NONE)
+		) {
+			return .INVALID, {};
+		}
+	}
+
+
 	return order, head.identity;
 }
 
