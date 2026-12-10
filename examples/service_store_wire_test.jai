@@ -25,6 +25,27 @@ operator == :: Service.operator ==;
 		assert(root != INVALID_HANDLE_VALUE);
 		defer CloseHandle(root);
 
+		staged_path := tprint("%/000000000000000A-0000000000000000-000000000000000F.tmp\0", root_name);
+		defer DeleteFileA(staged_path.data);
+
+		payload :: "staged store bytes";
+		assert(Service.test_store_write_staging(root, 10, 0, 15, xx payload, (payload.count - 1).(u64)) == .INVALID);
+		assert(Service.test_store_write_staging(root, 10, 0, 0, xx payload, payload.count.(u64)) == .INVALID);
+		stage_failure, staged_identity := Service.test_store_write_staging(root, 10, 0, 15, xx payload, payload.count.(u64));
+		assert(stage_failure == .NONE);
+		assert(Service.test_store_write_staging(root, 10, 0, 15, xx "different bytes", payload.count.(u64)) == .COLLISION);
+		{
+			staged := CreateFileA(staged_path.data, FILE_GENERIC_READ, 0);
+			assert(staged != INVALID_HANDLE_VALUE);
+			defer CloseHandle(staged);
+
+			identity_ok, identity := Service.test_store_open_file_identity(staged);
+			assert(identity_ok && Service.test_store_same_file(staged_identity, identity));
+			read_failure, contents := Service.test_store_read_open_file(staged, payload.count.(u64), context.allocator);
+			assert(read_failure == .NONE && contents.(string) == payload);
+			free(contents.data);
+		}
+
 		first_identity: Service.Store_File_Identity;
 		{
 			failure, lock := Service.test_store_acquire_owner_lock(root);
@@ -34,6 +55,8 @@ operator == :: Service.operator ==;
 			identity_ok, identity := Service.test_store_open_file_identity(lock);
 			assert(identity_ok);
 			first_identity = identity;
+			wrong_root_failure, wrong_root_lock := Service.test_store_acquire_owner_lock(lock);
+			assert(wrong_root_failure == .UNSAFE_FILE && wrong_root_lock == INVALID_HANDLE_VALUE);
 			contender_failure, contender := Service.test_store_acquire_owner_lock(root);
 			assert(contender_failure == .CONTENDED && contender == INVALID_HANDLE_VALUE);
 		}

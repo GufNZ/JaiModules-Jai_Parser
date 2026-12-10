@@ -4215,8 +4215,18 @@ Exit: user decision recorded.
 	The decoder validates and measures before allocating; the encoder measures before allocating one exact output buffer.
 	Store policies, logical record schemas and reference validation, and bounding the actual opened file before reading belong to the subsequent steps.
 	Windows and Linux-local WSL 2 passed x64 and optimised LLVM [wire vectors](examples/service_store_wire_test.jai) (2026-12-10): exact independent framing, all grammar row types, rehashed malformed bodies, exact limits and allocation denial.
-	- [ ] Records and policy.
+	- [x] Records and policy ([record schemas and validation](service/store_records.jai), [policy resolution](service/store_policy.jai)).
+	All seven record kinds have typed schemas and logical validation.  References check the registered kind, schema, blob key and wire length; resolving referenced files belongs to the store read path.
+	`StorePolicy` resolves the default `.jaiParserCache` root or a validated explicit root, computes effective `StoreLimits`, and reports unsupported durability without claiming native admission.
+	Windows x64 and optimised LLVM [store vectors](examples/service_store_wire_test.jai) cover all seven kinds, rehashed logical failures, reference mismatches, root selection and effective limit boundaries.
 	- [ ] Windows native binding.
+		- [x] Bound reads of opened files and compare native volume/file identities.
+		- [x] Validate opened directory type and local NTFS/ReFS volume before taking the relative zero-sharing `owner.lock`.
+		- [x] Create and flush bounded staging files under an open directory without replacing existing files.
+		- [ ] Admit only a trusted private root and open its children relative to validated directory handles.
+		- [ ] Verify contention with a second process and retain the lock through store shutdown.
+		- [ ] Install immutable blobs without replacement and verify existing content before reuse.
+		- [ ] Publish the first head without replacement and replace later heads atomically.
 	- [ ] Commit, read, recovery, GC and maintenance.
 	- [ ] Service wiring.
 		- [ ] Store policy admission (`SessionOptions.store_policy`) and store status in `DescribeSession`.
