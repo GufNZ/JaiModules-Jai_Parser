@@ -4231,6 +4231,7 @@ Exit: user decision recorded.
 		- [ ] Retain the lock through store shutdown and until all store jobs and pins stop.
 		- [x] Install staged immutable blobs without replacement and compare complete existing bytes before reuse.
 		- [x] Publish the first head without replacement and atomically replace an identity-checked head on the qualified Windows test volume.
+		- [x] Reread the bounded native head under ownership and distinguish the exact proposal, exact predecessor, different valid head and unreadable state.
 		- [ ] Reconcile uncertain head publication before releasing the owning store and its staging state.
 	- [ ] Commit, read, recovery, GC and maintenance.
 	- [ ] Service wiring.

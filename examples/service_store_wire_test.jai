@@ -63,7 +63,33 @@ operator == :: Service.operator ==;
 			assert(GetFileAttributesA(lock_path.data) == 0xFFFFFFFF);
 		} else {
 			assert(failure == .NONE && admitted.directory && admitted.lock);
+			test_store_windows_reconcile(root_name, *admitted);
 		}
+	}
+
+	test_store_windows_reconcile :: (root_name: string, root: *Service.Store_Windows_Root) {
+		head_path := tprint("%/acl-false/head.txt\0", root_name);
+		defer DeleteFileA(head_path.data);
+
+		stage_path := tprint("%/acl-false/0000000000000001-0000000000000000-0000000000000001.tmp\0", root_name);
+		defer DeleteFileA(stage_path.data);
+
+		binding := Service.Store_Record_Binding.{xx "store", xx "workspace", xx "provider", 7};
+		token: [8]u8 = [1, 0, 0, 0, 0, 0, 0, 0];
+		namespace := fixture_field_bytes("store_namespace", binding.store_namespace);
+		commit := fixture_field_bytes("commit", Service.make_key("store-commit", binding.store_namespace, token, token));
+		manifest := fixture_ref("manifest", .MANIFEST, 500, Service.digest_128(xx "manifest"));
+		first := record_fixture(.HEAD, tprint("R 4\n%%F generation\nU 1\n%", namespace, commit, manifest));
+		second := record_fixture(.HEAD, tprint("R 4\n%%F generation\nU 2\n%", namespace, commit, manifest));
+		assert(Service.test_store_reconcile_head(root, xx first, {}, *binding, {}) == .PREDECESSOR);
+		assert(Service.test_store_reconcile_head(root, xx second, xx first, *binding, {}) == .UNREADABLE);
+		stage_failure, staged := Service.test_store_write_staging(root.directory, 1, 0, 1, xx first, first.count.(u64));
+		assert(stage_failure == .NONE);
+		assert(Service.test_store_publish_head(root.directory, root.directory, 1, 0, 1, staged, null) == .NONE);
+		assert(Service.test_store_reconcile_head(root, xx first, {}, *binding, {}) == .PROPOSAL);
+		assert(Service.test_store_reconcile_head(root, xx second, xx first, *binding, {}) == .PREDECESSOR);
+		assert(Service.test_store_reconcile_head(root, xx second, {}, *binding, {}) == .DIFFERENT_HEAD);
+		assert(Service.test_store_reconcile_head(root, xx first, {}, *binding, {file_bytes = 1}) == .UNREADABLE);
 	}
 
 	store_lock_child :: (root_name: string) {

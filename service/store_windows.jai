@@ -11,6 +11,7 @@
 	test_store_process_user :: store_process_user;
 	test_store_admit_windows_root :: store_admit_windows_root;
 	test_store_close_windows_root :: store_close_windows_root;
+	test_store_reconcile_head :: store_reconcile_head;
 }
 
 #scope_module
@@ -390,6 +391,74 @@ Store_Staging_Failure :: enum u8 {
 	UNSAFE_DIRECTORY;
 	COLLISION;
 	IO_ERROR;
+}
+
+Store_Head_Observation :: enum u8 {
+	PROPOSAL;
+	PREDECESSOR;
+	DIFFERENT_HEAD;
+	UNREADABLE;
+}
+
+store_reconcile_head :: (
+	root: *Store_Windows_Root,
+	proposal: []u8,
+	predecessor: []u8,
+	binding: *Store_Record_Binding,
+	limits: Store_Wire_Limits,
+	allocator: Allocator = context.allocator
+) -> Store_Head_Observation {
+	if !root.lock || !proposal.count {
+		return .UNREADABLE;
+	}
+
+
+	root_failure, identity := store_check_open_root(root.directory);
+	if root_failure != .NONE || !store_same_file(identity, root.identity) {
+		return .UNREADABLE;
+	}
+
+
+	name := u16.[#char "h", #char "e", #char "a", #char "d", #char ".", #char "t", #char "x", #char "t"];
+	status, file := store_open_relative_file(root.directory, name, FILE_GENERIC_READ | STORE_SYNCHRONIZE, STORE_FILE_OPEN, FILE_SHARE_READ);
+	if status < 0 {
+		if !predecessor.count && status.(u32, no_check) == STORE_STATUS_OBJECT_NAME_NOT_FOUND {
+			return .PREDECESSOR;
+		}
+
+
+		return .UNREADABLE;
+	}
+
+
+	defer CloseHandle(file);
+
+	read_failure, bytes := store_read_open_file(file, min(limits.file_bytes, limits.manifest_bytes), allocator);
+	if read_failure != .NONE {
+		return .UNREADABLE;
+	}
+
+
+	defer free(bytes.data,, allocator);
+
+	ok, decoded := decode_store_record(bytes.(string), .HEAD, limits, allocator, binding);
+	if !ok {
+		return .UNREADABLE;
+	}
+
+
+	free_store_wire_decoded(*decoded);
+	if bytes_equal(bytes, proposal) {
+		return .PROPOSAL;
+	}
+
+
+	if bytes_equal(bytes, predecessor) {
+		return .PREDECESSOR;
+	}
+
+
+	return .DIFFERENT_HEAD;
 }
 
 Store_Head_Failure :: enum u8 {
@@ -924,6 +993,7 @@ STORE_FILE_DIRECTORY_FILE			:: 0x1;
 STORE_FILE_OPEN_REPARSE_POINT		:: 0x00200000;
 STORE_STATUS_SHARING_VIOLATION		:: 0xC0000043;
 STORE_STATUS_OBJECT_NAME_COLLISION	:: 0xC0000035;
+STORE_STATUS_OBJECT_NAME_NOT_FOUND	:: 0xC0000034;
 
 Store_Native_Name :: struct {
 	length:			u16;
