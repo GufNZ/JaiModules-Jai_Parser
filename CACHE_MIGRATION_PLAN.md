@@ -1,5 +1,3 @@
-/^(\t+)([^\t|][^\n]+)
-/$1$2\n$1/g
 # Cache Migration Plan
 
 How the current parser becomes the signed-off syntax-first cache service.
@@ -113,8 +111,7 @@ One shared tail parses comma-separated targets (expressions, with an optional pe
 Both entry points call it.
 Record on the compound node the shared operator token index, each target's modifier token index (or none), and each separating comma's token index.
 Binding classification becomes a function of recorded tokens: declared when the target carries `:`, or carries no modifier under a shared `:`; otherwise assigned.
-Declared targets must be identifiers; anything$1$2
-$1 is diagnosed.
+Declared targets must be identifiers; anything else is diagnosed.
 2. Keep scope-binding registration, notes, metadata and the existing node fields working; update `reuse_simple_declaration`'s compound guard for the new shape.
 3. **`#program_export` prefix.**
 The compiler, its `Program_Print` module and every corpus use put `#program_export ["name"]` before the declaration, in declaration and imperative contexts; parse that form only and stop accepting it as trailing metadata.
@@ -256,10 +253,10 @@ Exit: user decision recorded.
 	With `TEST_HOOKS`, injected failures at the read, staging-write and replace steps each return `IO_ERROR`, leave the epoch file byte-identical and release the lock; a held lock blocks reservation, and the hooks' `shared_lock` switch lets the same holder through (automated negative control).
 	The Linux cross-check type-checks the POSIX hook paths.
 	- [x] Limits and reservation ledger: `-1`/zero/clamped/below-minimum/invalid negotiation; all-or-nothing reservation at exactly the limit, one over, and with overflowing amounts.
-- [_] Qualify the POSIX epoch issuer (`flock` lock, `fsync`/`F_FULLFSYNC` staging, `rename`, directory flush); deferred until Linux and macOS test environments exist.
+- [ ] Qualify the POSIX epoch issuer (`flock` lock, `fsync`/`F_FULLFSYNC` staging, `rename`, directory flush); deferred until Linux and macOS test environments exist.
 	- [x] Type-check the service and foundations test for a Linux x64 target from Windows (`os_target = .LINUX`, no output); negative control: an undeclared call in the POSIX branch fails the check.
-	- [_] Run `service_foundations_test.jai` on Linux x64, including the concurrent-process epoch check.
-	- [_] Type-check and run on macOS; the Windows cross-check stops in the SDK's `Objective_C` module (`#import "macOS"` filename case) before reaching service code.
+	- [ ] Run `service_foundations_test.jai` on Linux x64, including the concurrent-process epoch check.
+	- [ ] Type-check and run on macOS; the Windows cross-check stops in the SDK's `Objective_C` module (`#import "macOS"` filename case) before reaching service code.
 - [x] Phase 3: owned snapshot and declaration index.
 	- [x] Owned parse ([snapshot.jai](service/snapshot.jai)): source and filename copied into an owner whose pool backs every parse allocation; `resolve_identifiers = false`.
 	[service_snapshot_test.jai](examples/service_snapshot_test.jai) poisons and frees the input, releases a sibling owner, then compares with an independent fresh parse through `snapshot_oracle.jai` on 16 W1 seeds and all 86 W2 files (56 tutorials, 8 Invaders, 4 parser, 18 Basic).
@@ -371,20 +368,23 @@ Exit: user decision recorded.
 		Real-worker T7 also checks obsolete-world cancellation and late delivery.
 			- [x] Detect a false `.CALLER` reply after completion wins; verify that both waiters' stored outcomes and completion count remain correct.
 		- [x] X3: release while waiting, immediate slot reuse, stale generation waking with `INVALID_HANDLE`, and stale lookup after final owner removal.
-			- [x] Bypass the waiter generation check in the control and observe the replacement's terminal outcome through the old handle.  Only the replacement generation receives a queued record in either variant.
+			- [x] Bypass the waiter generation check in the control and observe the replacement's terminal outcome through the old handle.
+			Only the replacement generation receives a queued record in either variant.
 		- [x] X4: host dispatch re-enters query, retain/release, cancellation and shutdown; nested dispatch defers, a handler failure is not redelivered, and its independently retained payload stays readable.
-			- [x] Leave an independent second completion queued during the first handler.  Normal nested dispatch leaves it for the outer drain; bypassing the guard delivers it in the nested call.
+			- [x] Leave an independent second completion queued during the first handler.
+			Normal nested dispatch leaves it for the outer drain; bypassing the guard delivers it in the nested call.
 			The X2-X4 controls passed on Windows x64 (`run.ID400G`) and optimised LLVM (`run.KuOdvs`); x64 passed these controls before a later analysis fixture timed out in the combined run, then passed the full x64 rerun.
 		- [x] X5: delayed/zero-sized drain, exact handle capacity, reserved shutdown and an automated removed-reservation negative control.
 		- [x] X6: required background FIFO under later joined demand, optional fallback/promotion and an automated optional-first negative control; held provider admission does not block unrelated diagnostics compute.
 		- [x] X7/X8: quiescing rejects a held source commit, repeated shutdown identity is stable, held parser/publication/cleanup boundaries keep shutdown pending past its deadline, and reaper completion requires no host polling.
 		Retained results remain exact after session release.
-		- [x] Independent allocator spy reconciles allocation/free addresses and bytes, detects double/wrong-owner release, and reaches zero session-owned allocations after each final release.
 			- [x] Pair both source admission orderings at `.SOURCE_STAGING`: shutdown rejects the held submission, while a submission that publishes first keeps its terminal ticket through shutdown.
-			- [x] Hold detached cleanup after the compute worker joins.  Normal shutdown remains `.DRAINING`, while `ignore_shutdown_cleanup_pin` exposes premature `.STOPPED` with the pin still live.
+			- [x] Hold detached cleanup after the compute worker joins.
+			Normal shutdown remains `.DRAINING`, while `ignore_shutdown_cleanup_pin` exposes premature `.STOPPED` with the pin still live.
 			- [x] At `.PARSED` and `.PUBLICATION`, verify that a ticket accepted before shutdown reports `.CANCELLED` with reason `.SHUTDOWN`, and that the late producer return preserves its operation identity and frontier.
 			Windows x64 (`run.e2MH5d`) and optimised LLVM (`run.IT8LGb`) passed, including the host smoke test that counts attached waiters independently of immediate terminal observations.
 			Both Windows backends passed their full service suites (`run.sPuaF3` and `run.Kucobj`).
+		- [x] Independent allocator spy reconciles allocation/free addresses and bytes, detects double/wrong-owner release, and reaches zero session-owned allocations after each final release.
 		Caller-owned service/host scaffolding and descriptive outputs are outside this ledger; heap sweeping at final destruction does not qualify steady-state byte bounds.
 		- [x] Caller-output allocation failures for `drain_completions`, `poll` and `wait`: fail each allocation ordinal through the first successful copy; partial copies reach zero in an independent caller ledger, failures preserve terminal observations and completion charges, and a successful drain preserves authored waiter order.
 		- [x] Caller-output interleavings for those three operations: direct reentrant and synchronously blocking allocators permit waiter retirement and immediate slot reuse; a competing drain emits each record once, and stopped-session retirement during drain frees staged outputs and returns `INVALID_HANDLE`.
@@ -589,12 +589,10 @@ Exit: user decision recorded.
 						Static checks, Windows x64 and optimised LLVM snapshot tests, and all twelve Windows service configurations passed.
 						Native POSIX execution remains unverified.
 						- [x] Finish the owner-allocation audit and callback qualification.
-							- [x] Map source candidate-join backing coverage: existing ordinal denial, direct and blocking callbacks, retry races, and exact-free controls; add the missing held-session-gate allocation control.
-							Both new variants attain the first backing allocation and reject it without publishing state.
-							A signalled waiter acquires the gate before the real callback returns, but only after the deliberately held gate is released in the control.
 							- [x] Qualify direct and blocking reentry at the final `Session` record free and the final `release_owner_heap` sweep.
 							The exact-address probe rejects the retired handle and opens a replacement with a fresh owner token before the delegate free returns.
-							Suppressed-callback controls still require the exact physical free and zero final ledger entries.  Windows x64 (`run.yoKtmT`), optimised LLVM (`run.wvfGep`) and static checks passed.
+							Suppressed-callback controls still require the exact physical free and zero final ledger entries.
+							Windows x64 (`run.yoKtmT`), optimised LLVM (`run.wvfGep`) and static checks passed.
 							- [x] Qualify session record and native worker scratch allocation during direct and blocking service-allocator reentry.
 							Retire and replace the published directory entry inside the callback, then allow or reject the exact target request.
 							Denial publishes no outer session, does not reuse its issued token, preserves the replacement and frees staged caller output on the scratch path.
@@ -606,6 +604,9 @@ Exit: user decision recorded.
 							Each ordinal permits direct and blocking directory retirement/reopen before success or denial, with no prematurely visible session, no token reuse and zero final caller and owner ledger entries.
 							A `.SELECTED` barrier holds successful new-world analysis work during its exact admission assertions, preventing publication from changing the world count underneath the test.
 							Windows x64 (`run.4ibu8T`), optimised LLVM (`run.UJ4f1g`) and static checks passed.
+							- [x] Map source candidate-join backing coverage: existing ordinal denial, direct and blocking callbacks, retry races, and exact-free controls; add the missing held-session-gate allocation control.
+							Both new variants attain the first backing allocation and reject it without publishing state.
+							A signalled waiter acquires the gate before the real callback returns, but only after the deliberately held gate is released in the control.
 							- [x] Qualify the first source candidate-capture allocation with a held-session-gate negative control in the existing ordinal-denial, direct and blocking callback fixture.
 							- [x] Qualify all three source candidate-world backing allocation ordinals with paired normal and held-session-gate callbacks.
 							Both variants reject through `submit_source_batch` and check unpublished state and rollback of any earlier backing.
@@ -2651,9 +2652,12 @@ Exit: user decision recorded.
 	- [x] Record the milestone-4 C3/C5 exit evidence after X1-X8, allocation/admission and callback qualification.
 		- [x] Re-run the service matrix and no-compiler-child audit on the exit code.
 		Windows x64 (`run.amw081`) and optimised LLVM (`run.4QddvZ`), plus Linux-local x64 (`run.J3a5pJ`) and optimised LLVM (`run.MjNnxl`), passed all 24 service configurations and Windows static checks.
-		The Linux host and V8 fixtures caught directory handles being accepted as source.  POSIX capture now checks the opened descriptor for a regular file before reading it.
-		The worker matrix attains the X1-X8 barriers and checks zero owned allocations after final release.  Deterministic and real-worker `T1`-`T8` and `V1`-`V8` pass; the fresh Linux LLVM `strace` log contains just the runner launch, and the child-launch control records both processes.
-		This sign-off covers Windows and Linux-local storage under WSL 2.  It does not qualify the Windows-mounted WSL checkout, macOS, or the Phase 6 store branches.
+		The Linux host and V8 fixtures caught directory handles being accepted as source.
+		POSIX capture now checks the opened descriptor for a regular file before reading it.
+		The worker matrix attains the X1-X8 barriers and checks zero owned allocations after final release.
+		Deterministic and real-worker `T1`-`T8` and `V1`-`V8` pass; the fresh Linux LLVM `strace` log contains just the runner launch, and the child-launch control records both processes.
+		This sign-off covers Windows and Linux-local storage under WSL 2.
+		It does not qualify the Windows-mounted WSL checkout, macOS, or the Phase 6 store branches.
 		- [x] Record the exercised ownership and publication obligations for `C3`: `T5` verifies exact retained results after newer publication and rejects reused generations; `T6` and `T7` verify shared cancellation, duplicate or late delivery rejection, and exact surviving source; `V7` verifies caller input release; `X3` and `X8` verify retirement and final allocation accounting.
 		The store eviction and rehydration branches remain Phase 6 work.
 		- [x] Record the exercised outcome obligations for `C5`: `T1`, `T6`, `T7` and `V6` check syntax publication, cancellation, supersession and failed analysis without rolling back accepted source; `T8` checks explicit unsupported outcomes for `.SEMANTIC_QUERY` and `.COMPILER_EVALUATION`, no new service task, and continued exact syntax reads.

@@ -25715,9 +25715,9 @@ main :: () {
 		test_directory_allocation_failures();
 		test_session_record_allocation_interleavings();
 		test_session_record_allocation_interleavings(worker_scratch = true);
-		   for 2..8 {
-			   test_session_record_allocation_interleavings(private_allocation_at = it);
-		   }
+		for 2..8 {
+			test_session_record_allocation_interleavings(private_allocation_at = it);
+		}
 		test_directory_allocation_interleavings();
 		test_directory_allocation_interleavings(direct = true);
 		test_source_receipt_failures();

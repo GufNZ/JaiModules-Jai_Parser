@@ -3,3 +3,5 @@
 *.prj
 *.rdi
 **/.build/*
+
+/chat.json

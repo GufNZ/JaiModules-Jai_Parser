@@ -386,8 +386,8 @@ stop_requested :: (session: *Session, task: *Task) -> bool {
 	return stopped;
 }
 
-// Join computation before final reclamation.  Admissions and cleanup keep separate pins because
-// either can still hold session-owned storage after the compute thread has stopped.
+// Join computation before final reclamation.
+// Admissions and cleanup keep separate pins because either can still hold session-owned storage after the compute thread has stopped.
 reaper_job :: (thread: *Thread) -> s64 {
 	session := thread.data.(*Session);
 	push_allocator(owner_allocator(session));
