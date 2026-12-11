@@ -155,7 +155,7 @@ operator == :: Service.operator ==;
 	reset_denial_attained: HANDLE;
 
 	deny_reset_head_replacement :: (checkpoint: Service.Store_Publication_Checkpoint, sequence: u64, ordinal: u64) {
-		if checkpoint == .STAGED && sequence == 3 && ordinal == 2 {
+		if checkpoint == .STAGED && sequence == 5 && ordinal == 2 {
 			reset_denial_handle = CreateFileA(reset_denial_path.data, FILE_GENERIC_READ, 0);
 			assert(reset_denial_handle != INVALID_HANDLE_VALUE);
 			assert(!!SetEvent(reset_denial_attained));
@@ -306,27 +306,70 @@ operator == :: Service.operator ==;
 			}
 		);
 		assert(edited_ok, "overlay submission: %", edit_error);
-		reset := Service.Document_Event.{
-			kind = .RESET_OVERLAY,
-			document = document,
-			expected_provider_state = {.REVISION, overlay.resulting_provider_revision},
-			source_context = context_registration.identity,
-			resulting_provider_revision = Service.provider_revision_id(policy.provider_namespace, session.identities.session, document, xx "reset"),
-			reset_overlay = {disk = event.disk, host_confirmation = {
-				host_authority = options.host_authority,
-				confirmation_token = xx "explicit reset",
-				document = document,
-				expected_provider_state = {.REVISION, overlay.resulting_provider_revision},
-				action = .RESET,
-			}},
-		};
-		reset_ok, reset_receipt, reset_error := Service.submit_source_batch(service, opened.session, .{
+		newer := overlay;
+		newer.expected_provider_state.revision = overlay.resulting_provider_revision;
+		newer.resulting_provider_revision = Service.provider_revision_id(policy.provider_namespace, session.identities.session, document, xx "newer");
+		defer free(newer.resulting_provider_revision.data);
+		newer_ok, newer_receipt := Service.submit_source_batch(service, opened.session, .{
 			version = Service.INTERFACE_VERSION,
 			session = session.identities.session,
 			expected_frontier = edited.frontier,
-			events = [reset],
+			events = [newer],
 		});
-		assert(reset_ok && !Service.bytes_equal(reset_receipt.frontier, edited.frontier), "reset submission: %", reset_error);
+		assert(newer_ok);
+		written := Service.source_revision_of(overlay.source.bytes);
+		save := Service.Document_Event.{
+			kind = .ACK_SAVE,
+			document = document,
+			expected_provider_state = {.REVISION, newer.resulting_provider_revision},
+			source_context = context_registration.identity,
+			resulting_provider_revision = Service.provider_revision_id(policy.provider_namespace, session.identities.session, document, xx "late save"),
+			ack_save = {
+				disk = Service.disk_present(context_registration.identity, .{
+					provider_identity = policy.provider_namespace, observation_token = xx "late save"
+				}, overlay.source, written),
+				written_source_revision = written,
+				expected_overlay_revision = overlay.resulting_provider_revision,
+			},
+		};
+		defer free(save.resulting_provider_revision.data);
+		saved_ok, saved_receipt := Service.submit_source_batch(service, opened.session, .{
+			version = Service.INTERFACE_VERSION,
+			session = session.identities.session,
+			expected_frontier = newer_receipt.frontier,
+			events = [save],
+		});
+		assert(saved_ok);
+		before_reset := Service.find_document(session.provider, document);
+		assert(before_reset && before_reset.has_overlay && Service.bytes_equal(before_reset.overlay.installation_revision, newer.resulting_provider_revision));
+		reset := Service.Document_Event.{
+			kind = .RESET_OVERLAY,
+			document = document,
+			expected_provider_state = {.REVISION, save.resulting_provider_revision},
+			source_context = context_registration.identity,
+			resulting_provider_revision = Service.provider_revision_id(policy.provider_namespace, session.identities.session, document, xx "reset"),
+			reset_overlay = {
+				disk = event.disk,
+				host_confirmation = {
+					host_authority = options.host_authority,
+					confirmation_token = xx "explicit reset",
+					document = document,
+					expected_provider_state = {.REVISION, save.resulting_provider_revision},
+					action = .RESET,
+				}
+			},
+		};
+		reset_ok, reset_receipt, reset_error := Service.submit_source_batch(
+			service,
+			opened.session,
+			{
+				version = Service.INTERFACE_VERSION,
+				session = session.identities.session,
+				expected_frontier = saved_receipt.frontier,
+				events = [reset],
+			}
+		);
+		assert(reset_ok && !Service.bytes_equal(reset_receipt.frontier, saved_receipt.frontier), "reset submission: %", reset_error);
 		reset_live := Service.find_document(session.provider, document);
 		assert(reset_live && !reset_live.has_overlay);
 		assert(WaitForSingleObject(reset_denial_attained, 10000) == 0);
@@ -344,6 +387,8 @@ operator == :: Service.operator ==;
 		assert(persistence.diagnostics.count == 1 && persistence.diagnostics.codes[0] == .WRITE_FAILED);
 		assert(Service.release(service, accepted.ticket));
 		assert(Service.release(service, edited.ticket));
+		assert(Service.release(service, newer_receipt.ticket));
+		assert(Service.release(service, saved_receipt.ticket));
 		assert(Service.release(service, reset_receipt.ticket));
 		assert(Service.release(service, shutdown));
 		assert(Service.release(service, opened.session));
@@ -351,8 +396,12 @@ operator == :: Service.operator ==;
 		assert(Service.test_store_admit_windows_root(units, *contender) == .NONE);
 		store_binding := Service.Store_Record_Binding.{policy.store_namespace, policy.workspace, policy.provider_namespace, 7};
 		failure, manifest := Service.test_store_read_committed_manifest(*contender, *store_binding, {});
-		assert(failure == .NONE && manifest.values[9].number == 19 && manifest.values[10].number == 2);
-		assert(manifest.values[12].number == 1 && Service.bytes_equal(manifest.values[11].bytes, edited.frontier));
+		assert(failure == .NONE && manifest.values[9].number == 19 && manifest.values[10].number == 4);
+		assert(manifest.values[12].number == 1 && Service.bytes_equal(manifest.values[11].bytes, saved_receipt.frontier));
+		recovery_failure, persisted := Service.test_store_read_recovery(*contender, *store_binding, *binding, {});
+		assert(recovery_failure == .NONE && persisted.candidate.values[16].number == 3);
+		assert(Service.bytes_equal(persisted.candidate.values[20].bytes, newer.resulting_provider_revision));
+		Service.test_store_free_recovery(*persisted);
 		Service.free_store_wire_decoded(*manifest);
 		assert(Service.test_store_close_windows_root(*contender));
 
@@ -843,15 +892,17 @@ operator == :: Service.operator ==;
 		root: Service.Store_Windows_Root;
 		assert(Service.test_store_admit_windows_root(units, *root) == .NONE);
 		defer assert(Service.test_store_close_windows_root(*root));
+
 		assert(Service.test_store_read_recovery(*root, binding, document, {}) == .NOT_FOUND);
 		failure, manifest := Service.test_store_read_committed_manifest(*root, binding, {});
 		assert(failure == .NONE && manifest.values[12].number == 1 && manifest.values[9].number == 21);
 		defer Service.free_store_wire_decoded(*manifest);
+
 		assert(Service.bytes_equal(manifest.values[7].bytes, cleared.commit));
 		key: Service.Digest_128;
 		memcpy(key.bytes.data, manifest.values[16].bytes.data, key.bytes.count);
 		read_failure, stored := Service.test_store_read_blob_record(*root, key, .DOCUMENT, manifest.values[17].number, {}, binding);
-		assert(read_failure == .NONE && stored.values[8].number == 19 && stored.values[9].number == 1);
+		assert(read_failure == .NONE && stored.values[8].number == 19 && stored.values[9].number == 4);
 		Service.free_store_wire_decoded(*stored);
 	}
 

@@ -4271,6 +4271,7 @@ Exit: user decision recorded.
 	- [ ] S1-S8.
 		- [x] Kill a Windows writer at eight first-initialisation and six source-successor staging/install/head boundaries; reopen under exclusive ownership and verify the interrupted bootstrap fault or complete old/new graph. Power-loss durability is not claimed.
 		- [x] Deny reset head replacement using a Windows sharing conflict after staging; verify live reset acceptance, a write-failure diagnostic with no durable frontier, and a detached old recovery offer after restart.
+		- [x] Persist a late save of an older overlay without replacing the newer byte-identical recovery: the reopened disk slot bears the save's sequence and the recovery record retains the newer installation key and sequence.
 		- [x] Attain a pinned recovery read and a waiting writer; verify pressure collection cannot enter until the reader releases, and a copied offer stays exact after its backing is physically deleted.
 		- [x] Phase-4 T8 store branches: exercise real head-write denial and a corrupt referenced recovery artifact; fresh source syntax remains available, cache failures stay in persistence diagnostics, and semantic/evaluator requests are terminal unsupported.
 		- [ ] Phase-4 T5 store branch: eviction and rehydration.
