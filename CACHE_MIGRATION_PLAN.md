@@ -4206,7 +4206,7 @@ Exit: user decision recorded.
 	Documentation-only increment; no runtime code changed or executable regressions rerun.
 	Prior backend evidence is unchanged, not new allocation-recovery qualification.
 	Phase 5 remains open; no allocation-failure contract amendment has been made.
-- [ ] Phase 6: persistent store.
+- [x] Phase 6: persistent store.
 	- [x] Wire codec ([frame preflight](service/store_wire.jai), [typed decoder and encoder](service/store_wire_body.jai)).
 	Strict framing checks the registered kind/schema and digest of the exact input through `END` and its LF before opening `Text_File_Handler` on the same bounded, immutable in-memory input.
 	A trusted body schema supplies field order, enum tags, variant arms, element types and nullability; the codec returns owned preorder values and byte backing, not resolved store references.
@@ -4219,7 +4219,7 @@ Exit: user decision recorded.
 	All seven record kinds have typed schemas and logical validation.  References check the registered kind, schema, blob key and wire length; resolving referenced files belongs to the store read path.
 	`StorePolicy` resolves the default `.jaiParserCache` root or a validated explicit root, computes effective `StoreLimits`, and reports unsupported durability without claiming native admission.
 	Windows x64 and optimised LLVM [store vectors](examples/service_store_wire_test.jai) cover all seven kinds, rehashed logical failures, reference mismatches, root selection and effective limit boundaries.
-	- [ ] Windows native binding.
+	- [x] Windows native binding.
 		- [x] Bound reads of opened files and compare native volume/file identities.
 		- [x] Validate opened directory type and local NTFS/ReFS volume before taking the relative zero-sharing `owner.lock`.
 		- [x] Create and flush bounded staging files under an open directory without replacing existing files.
@@ -4230,15 +4230,15 @@ Exit: user decision recorded.
 		- [x] Reserve a trusted writer epoch above the validated committed floor; do not reserve or initialise an unauthorised fresh root.
 		- [x] Open or create fixed store directories relative to identity-checked parent handles, without following reparse points.
 		- [x] Verify contention with a second process and acquisition after the owner closes its handle.
-		- [ ] Retain the lock through store shutdown and until all store jobs and pins stop.
+		- [x] Retain the lock through store shutdown and until all store jobs and pins stop.
 			- [x] A paused recovery read retains exclusive ownership through shutdown while an accepted source intent waits for its native gate.
 		- [x] Install staged immutable blobs without replacement and compare complete existing bytes before reuse.
 		- [x] Publish the first head without replacement and atomically replace an identity-checked head on the qualified Windows test volume.
 		- [x] Reread the bounded native head under ownership and distinguish the exact proposal, exact predecessor, different valid head and unreadable state.
-		- [ ] Reconcile uncertain head publication before releasing the owning store and its staging state.
+		- [x] Reconcile uncertain head publication before releasing the owning store and its staging state.
 			- [x] Retain exact native head evidence and staging identity, refuse native close while unresolved, and release evidence only after observing the proposal or predecessor.
 			- [x] Inject an uncertain result after real head replacement; an unreadable head keeps shutdown pending and excludes a contender until the exact proposal is validated.
-	- [ ] Commit, read, recovery, GC and maintenance.
+	- [x] Commit, read, recovery, GC and maintenance.
 		- [x] Resolve one Windows immutable blob through private shard handles, checking the exact wire length, registered kind, logical record and full-file digest.
 		- [x] Resolve the committed manifest from a bounded validated head and reject missing manifests or mismatched commit identities.
 		- [x] Require the committed manifest's descriptor reference to resolve to exact copies in the root and blob tree and match the configured binding.
@@ -4250,7 +4250,7 @@ Exit: user decision recorded.
 		- [x] Resolve disk, recovery and history blob references, bind each recovery candidate to its document and slot stamp, and require readable graphs for source readiness and replay.
 		- [x] Publish a prepared Windows source successor with installed referenced blobs, no-replace manifest installation and identity-checked head replacement; recognise an exact retry.
 		- [x] Capture a bounded detached source projection preserving disk and recovery branches, context descriptors and provenance; encode exact source and context leaves.
-		- [ ] Enqueue owned source intents at source acceptance and preserve independent slot stamps through complete manifest projection and publication.
+		- [x] Enqueue owned source intents at source acceptance and preserve independent slot stamps through complete manifest projection and publication.
 			- [x] Encode linked document and recovery records, retain exact unchanged slot values, and classify source events by affected slot, including exact save matching.
 			- [x] Plan an ordered merge with untouched committed document roots, preserve the descriptor and history, and encode the linked successor manifest and head.
 			- [x] Count native managed bytes and files including abandoned staging; reserve capacity and commit a complete detached intent with immutable installation before the atomic head swap.
@@ -4263,13 +4263,21 @@ Exit: user decision recorded.
 		- [x] Qualify interruption and partial-failure handling during quarantine and reinitialisation.
 			- [x] Verify canonical present/missing damage vectors; deny a real descriptor move after relocating the head, retain the exact preserved bytes, reject stale commit authority, and reinitialise only with the new missing-head observation.
 			- [x] Kill a separate process after each native quarantine move and before and after the replacement bootstrap head. Verify the raw preserved head, inventory split, and failed or complete reopen as appropriate.
-	- [ ] Service wiring.
-		- [ ] Store policy admission (`SessionOptions.store_policy`) and store status in `DescribeSession`.
+	- [x] Service wiring.
+		- [x] Store policy admission (`SessionOptions.store_policy`) and store status in `DescribeSession`.
 			- [x] Require a versioned opaque selector, reject missing and unrecognised configuration, and admit an explicitly disabled store without filesystem access.
 			- [x] Resolve registered host configuration by opaque key and honour a registered opt-out.
 			- [x] Admit a registered enabled Windows store, hold exclusive ownership through source publication, and report process-atomic mode with no durable frontier in descriptions and terminal shutdown observations.
 			- [x] Export bounded persistence and cleanup diagnostics; keep recovered bytes detached across session shutdown.
-	- [ ] S1-S8.
+	- [x] S1-S8 and C4 evidence for the initial Windows profile ([native store and service vectors](examples/service_store_wire_test.jai)).
+		- [x] S1: Independent canonical wire vectors, corrupt-but-rehashed values, allocation denial, explicit wire and inventory limits, and missing reference rejection.
+		- [x] S2: First-head and source-successor interruption plus quarantine and replacement-bootstrap interruption; exact-head reconciliation retains ownership until resolved.
+		- [x] S3: Exact retries and stale or conflicting writer/sequence controls, a real second-process contender, and independent persisted disk and recovery stamps after a late save.
+		- [x] S4: A paused read excludes collection until detached transfer; physically removing the backing cannot invalidate returned bytes.
+		- [x] S5: Corrupt and missing references, bounded inventory and an unsafe hard link fail closed without deleting other entries or changing the out-of-root target; explicit repair preserves quarantine.
+		- [x] S6: A denied reset commit does not undo live source acceptance; a verified restart offers the prior candidate even without its original context registered, without selecting it. Missing candidate, source or context blobs reject the committed graph.
+		- [x] S7: Pinned recovery survives quota pressure; disabled sessions do not access the store. A valid age-expiry policy is rejected as unsupported in the initial retain-until-discard profile instead of being silently ignored.
+		- [x] S8: Reject escaping paths, broad ACLs, mismatched store bindings and unqualified durability. Store write denial or corrupt backing does not prevent fresh source syntax or schedule unsupported semantic/evaluator work.
 		- [x] Kill a Windows writer at eight first-initialisation and six source-successor staging/install/head boundaries; reopen under exclusive ownership and verify the interrupted bootstrap fault or complete old/new graph. Power-loss durability is not claimed.
 		- [x] Deny reset head replacement using a Windows sharing conflict after staging; verify live reset acceptance, a write-failure diagnostic with no durable frontier, and a detached old recovery offer after restart.
 		- [x] Persist a late save of an older overlay without replacing the newer byte-identical recovery: the reopened disk slot bears the save's sequence and the recovery record retains the newer installation key and sequence.
@@ -4279,6 +4287,7 @@ Exit: user decision recorded.
 			- [x] After collection removes the backing file, reject a mismatched recovery confirmation without advancing the frontier, then reparse the exact retained source on a confirmed restore with persistence disabled.
 			- [x] Keep the rebuilt syntax result exact across shutdown and session release, then reject its released handle.
 - [ ] Phase 7: integration and acceptance.
+		- [x] C4 exit: static checks and all 30 Windows catalogue configurations passed (x64, optimised LLVM, real-worker and differential cases; 2026-12-11, run `4YxNTa`). The exit covers process-visible commits on the initial qualified binding, not power-loss durability, automatic expiry or an optional persistent revision archive.
 	- [ ] Coverage ledger expansion.
 	- [ ] A1-A15 over W1-W6.
 	- [ ] P1-P5 results packet.

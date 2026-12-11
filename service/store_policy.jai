@@ -235,6 +235,10 @@ resolve_store_policy :: (
 		return .INVALID, {}, {};
 	}
 
+	if policy.recovery_retention.kind == .EXPIRE {
+		return .UNSUPPORTED, {}, {};
+	}
+
 
 	binding := Store_Record_Binding.{policy.store_namespace, policy.workspace, policy.provider_namespace, policy_version};
 	if !valid_store_binding(*binding) {
