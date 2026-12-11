@@ -4286,8 +4286,8 @@ Exit: user decision recorded.
 		- [x] Phase-4 T5 store branch: eviction and rehydration.
 			- [x] After collection removes the backing file, reject a mismatched recovery confirmation without advancing the frontier, then reparse the exact retained source on a confirmed restore with persistence disabled.
 			- [x] Keep the rebuilt syntax result exact across shutdown and session release, then reject its released handle.
-- [ ] Phase 7: integration and acceptance.
 		- [x] C4 exit: static checks and all 30 Windows catalogue configurations passed (x64, optimised LLVM, real-worker and differential cases; 2026-12-11, run `4YxNTa`). The exit covers process-visible commits on the initial qualified binding, not power-loss durability, automatic expiry or an optional persistent revision archive.
+- [ ] Phase 7: integration and acceptance.
 	- [ ] Coverage ledger expansion.
 	- [ ] A1-A15 over W1-W6.
 	- [ ] P1-P5 results packet.
