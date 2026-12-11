@@ -1,9 +1,11 @@
+// Defines the effective storage bounds used during admission, scanning, and cleanup.
 Store_Limits :: struct {
 	using wire:	Store_Wire_Limits;
 	disk_bytes:	u64 = STORE_WIRE_MAX;
 	files:		u64 = STORE_WIRE_MAX;
 }
 
+// Carries caller-selected bounds before policy resolves them into effective limits.
 Store_Limit_Request :: struct {
 	file_bytes:			s64 = -1;
 	manifest_bytes:		s64 = -1;
@@ -19,26 +21,26 @@ Store_Limit_Request :: struct {
 	files:				s64 = -1;
 }
 
+// States the failure model a caller expects publication to withstand.
 Store_Guarantee :: enum { PROCESS_ATOMIC; POWER_LOSS_DURABLE; }
+
+// Identifies the ownership contract required before a process can modify the store.
 Store_Ownership :: enum { WORKSPACE_EXCLUSIVE; }
+
+// States whether opening a store is allowed to repair it implicitly.
 Store_Repair :: enum { DISABLED; }
-Store_Retention :: union kind: enum { UNTIL_HOST_DISCARD; EXPIRE; } {
-	.EXPIRE,, max_age_seconds: u64;
-}
 
 STORE_LOCAL_BINDING :: "jai-cache-store-local/1";
 STORE_ROOT_NAME :: ".jaiParserCache";
 STORE_POLICY_SCHEMA :: "jai-cache-store-policy/1";
 
+// Identifies the registered policy a caller requests without requiring its full resolved settings.
 Store_Policy_Selector :: struct {
 	policy_schema:	string;
 	policy_key:		[]u8;
 }
 
-disabled_store_policy :: () -> Store_Policy_Selector {
-	return {STORE_POLICY_SCHEMA, xx "disabled"};
-}
-
+// Combines the validated storage limits and operating guarantees a session will use.
 Store_Policy :: struct {
 	profile:			string = STORE_PROFILE;
 	store_namespace:	[]u8;
@@ -54,16 +56,18 @@ Store_Policy :: struct {
 	platform_binding:	string = STORE_LOCAL_BINDING;
 }
 
+// Pairs policy registration inputs with the information needed to identify the resulting policy.
 Store_Policy_Registration :: struct {
-	policy:					Store_Policy;
-	project_root:			Path_Value;
+	policy:						Store_Policy;
+	project_root:				Path_Value;
 	authorise_initialisation:	bool;
 	reserve_writer_epoch:		(floor: u64, data: *void) -> u64;
-	epoch_data:				*void;
-	verify_continuity:		(proof: *Store_Continuity_Proof, data: *void) -> bool;
-	continuity_data:		*void;
+	epoch_data:					*void;
+	verify_continuity:			(proof: *Store_Continuity_Proof, data: *void) -> bool;
+	continuity_data:			*void;
 }
 
+// Carries evidence that persisted history belongs to the source state being recovered.
 Store_Continuity_Proof :: struct {
 	workspace:					[]u8;
 	provider_namespace:			[]u8;
@@ -72,25 +76,85 @@ Store_Continuity_Proof :: struct {
 	document_bindings:			[]Document_Binding;
 }
 
+// Separates the absence of recoverable data from contention, faults, and a usable offer.
 Store_Recovery_Outcome :: enum u8 { MISS; OFFERED; BUSY; FAULT; }
 
+// Keeps the data behind a recovery offer valid after the store read completes.
 Store_Owned_Recovery :: struct {
 	candidate:		Store_Wire_Decoded;
 	source:			Store_Wire_Decoded;
 	source_context:	Store_Wire_Decoded;
 }
 
+// Presents a recovery candidate without treating it as an already accepted session state.
 Recovery_Offer :: struct {
-	candidate_key:			Digest_128;
-	store_namespace:		[]u8;
-	document:				[]u8;
-	source_revision:		[]u8;
-	source_bytes:			[]u8;
-	context_identity:		[]u8;
+	candidate_key:		Digest_128;
+	store_namespace:	[]u8;
+	document:			[]u8;
+	source_revision:	[]u8;
+	source_bytes:		[]u8;
+	context_identity:	[]u8;
 	context_descriptor:	[]u8;
-	provenance:				[]Store_Wire_Value;
-	storage:				Store_Owned_Recovery;
-	allocator:				Allocator;
+	provenance:			[]Store_Wire_Value;
+	storage:			Store_Owned_Recovery;
+	allocator:			Allocator;
+}
+
+STORE_MAINTENANCE_SCHEMA :: "jai-cache-store-admin/1";
+
+// Identifies the explicit operation a caller authorizes against existing store contents.
+Store_Maintenance_Action :: enum u8 { INSPECT; CLEAR_HISTORY; CLEAR_RECOVERY; CLEAR_ALL; REINITIALISE; DELETE_QUARANTINE; }
+
+// Tells a caller how far maintenance progressed and whether anything on disk changed.
+Store_Maintenance_State :: enum u8 { REJECTED; NO_CHANGE; COMMITTED; PARTIAL; }
+
+// Carries the action and authorization inputs needed to validate a maintenance request.
+Store_Maintenance_Request :: struct {
+	version:			string;
+	store_namespace:	[]u8;
+	expected_commit:	[]u8;
+	damage_fingerprint:	[]u8;
+	action:				Store_Maintenance_Action;
+	quarantine_epochs:	[]u64;
+	host_confirmation:	[]u8;
+}
+
+// Returns the observed outcome of maintenance, including changes that persisted after a partial operation.
+Store_Maintenance_Result :: struct {
+	state:				Store_Maintenance_State;
+	commit:				[]u8;
+	damage_fingerprint:	[]u8;
+	cleanup_complete:	bool;
+	quarantine_epoch:	u64;
+	diagnostics:		Store_Diagnostics;
+	pending_owner:		*void;
+	allocator:			Allocator;
+}
+
+Store_Maintenance_Verifier :: #type (request: *Store_Maintenance_Request, data: *void) -> bool;
+
+// Holds registered policies so session opening can resolve a selector to validated settings.
+Store_Policy_Registry :: struct {
+	resolve:	(policy_key: []u8, data: *void) -> (found: bool, registration: Store_Policy_Registration);
+	data:		*void;
+}
+
+// Distinguishes success from validation and registration failures when resolving store policy.
+Store_Policy_Status :: enum {
+	READY;
+	DISABLED;
+	INVALID;
+	LIMIT;
+	UNSUPPORTED;
+	EXHAUSTED;
+}
+
+Store_Retention :: union kind: enum { UNTIL_HOST_DISCARD; EXPIRE; } {
+	.EXPIRE,, max_age_seconds: u64;
+}
+
+disabled_store_policy :: () -> Store_Policy_Selector {
+	return {STORE_POLICY_SCHEMA, xx "disabled"};
 }
 
 free_recovery_offer :: (offer: *Recovery_Offer) {
@@ -118,34 +182,6 @@ store_free_recovery :: (recovery: *Store_Owned_Recovery) {
 	free_store_wire_decoded(*recovery.source);
 	free_store_wire_decoded(*recovery.source_context);
 }
-
-STORE_MAINTENANCE_SCHEMA :: "jai-cache-store-admin/1";
-
-Store_Maintenance_Action :: enum u8 { INSPECT; CLEAR_HISTORY; CLEAR_RECOVERY; CLEAR_ALL; REINITIALISE; DELETE_QUARANTINE; }
-Store_Maintenance_State :: enum u8 { REJECTED; NO_CHANGE; COMMITTED; PARTIAL; }
-
-Store_Maintenance_Request :: struct {
-	version:			string;
-	store_namespace:	[]u8;
-	expected_commit:	[]u8;
-	damage_fingerprint:	[]u8;
-	action:				Store_Maintenance_Action;
-	quarantine_epochs:	[]u64;
-	host_confirmation:	[]u8;
-}
-
-Store_Maintenance_Result :: struct {
-	state:				Store_Maintenance_State;
-	commit:				[]u8;
-	damage_fingerprint:	[]u8;
-	cleanup_complete:	bool;
-	quarantine_epoch:	u64;
-	diagnostics:		Store_Diagnostics;
-	pending_owner:		*void;
-	allocator:			Allocator;
-}
-
-Store_Maintenance_Verifier :: #type (request: *Store_Maintenance_Request, data: *void) -> bool;
 
 maintain_store :: (
 	configuration: Store_Policy_Registration,
@@ -180,20 +216,6 @@ free_store_maintenance :: (result: *Store_Maintenance_Result) -> bool {
 	free(result.damage_fingerprint.data,, result.allocator);
 	result.* = {};
 	return true;
-}
-
-Store_Policy_Registry :: struct {
-	resolve:	(policy_key: []u8, data: *void) -> (found: bool, registration: Store_Policy_Registration);
-	data:	*void;
-}
-
-Store_Policy_Status :: enum {
-	READY;
-	DISABLED;
-	INVALID;
-	LIMIT;
-	UNSUPPORTED;
-	EXHAUSTED;
 }
 
 resolve_store_limits :: (requested: Store_Limit_Request) -> bool, Store_Limits {
@@ -234,6 +256,7 @@ resolve_store_policy :: (
 	if policy.recovery_retention.kind == .EXPIRE && (!policy.recovery_retention.max_age_seconds || policy.recovery_retention.max_age_seconds > STORE_WIRE_MAX) {
 		return .INVALID, {}, {};
 	}
+
 
 	if policy.recovery_retention.kind == .EXPIRE {
 		return .UNSUPPORTED, {}, {};
@@ -316,7 +339,7 @@ store_limit_assignments :: () -> string {
 	text := "";
 	for STORE_LIMIT_MEMBERS {
 		text = tprint(
-			"%1if requested.%2 < -1 then return false, .{};\nif requested.%2 >= 0 then limits.%2 = requested.%2.(u64);\n",
+			"%1if requested.%2 < -1 { return false, .{}; }\nif requested.%2 >= 0 { limits.%2 = requested.%2.(u64); }\n",
 			text,
 			it
 		);
@@ -326,17 +349,18 @@ store_limit_assignments :: () -> string {
 }
 
 store_root_native :: (encoding: Path_Encoding) -> bool {
-	#if OS == .WINDOWS
-		then return encoding == .WINDOWS_UTF16LE;
+	#if OS == .WINDOWS {
+		return encoding == .WINDOWS_UTF16LE;
+	}
 
 
 	return encoding == .POSIX_BYTES;
 }
 
 store_path_unit :: (path: Path_Value, index: s64) -> u16 {
-	if path.encoding == .POSIX_BYTES
-		then return path.code_units[index];
-	return path.code_units[index * 2].(u16) | (path.code_units[index * 2 + 1].(u16) << 8);
+	return ifx path.encoding == .POSIX_BYTES
+		then path.code_units[index].(u16)
+		else path.code_units[index * 2].(u16) | (path.code_units[index * 2 + 1].(u16) << 8);
 }
 
 store_path_separator :: (path: Path_Value, index: s64) -> bool {
@@ -389,7 +413,11 @@ store_root_is_clean :: (path: Path_Value) -> bool {
 
 
 		length := it - start;
-		if length == 0 && it == end && !segments then break;
+		if length == 0 && it == end && !segments {
+			break;
+		}
+
+
 		if length <= 0 {
 			return false;
 		}

@@ -8,6 +8,15 @@
 #import "String";
 
 Service :: #import "Jai_Parser/service"(TEST_HOOKS = true);
+// Injects epoch allocation rejection and records callbacks to verify unlocked cleanup and retry.
+Epoch_Allocation_Probe :: struct {
+	delegate:		Allocator;
+	lock_directory:	string;
+	reject_at:		s64;
+	attempts:		s64;
+	live:			s64;
+}
+
 // Operators from a named import are not visible here, so alias the one the tests use.
 operator == :: Service.operator ==;
 
@@ -406,14 +415,6 @@ test_canonical_allocation_denial :: () {
 	assert(!Service.encode_epoch_file(field, 23).count);
 }
 
-Epoch_Allocation_Probe :: struct {
-	delegate: Allocator;
-	lock_directory: string;
-	reject_at: s64;
-	attempts: s64;
-	live: s64;
-}
-
 probe_epoch_allocation :: (mode: Allocator_Mode, size: s64, old_size: s64, memory: *void, data: *void) -> *void {
 	probe := data.(*Epoch_Allocation_Probe);
 	if probe.lock_directory.count && (mode == .ALLOCATE || mode == .FREE && memory) {
@@ -439,12 +440,13 @@ probe_epoch_allocation :: (mode: Allocator_Mode, size: s64, old_size: s64, memor
 }
 
 test_epoch_allocation_failures :: (directory: string, epoch_path: string, authority: []u8) {
-	staging_path := tprint("%.staging", epoch_path);
 	STAGING_BASELINE :: "previous unfinished write";
+	POSITIONS :: #ifx OS == .WINDOWS then 6 else 7;
+
+	staging_path := tprint("%.staging", epoch_path);
 	assert(write_entire_file(staging_path, STAGING_BASELINE));
 	baseline := Service.encode_epoch_file(authority, 13);
 	defer free(baseline.data);
-	POSITIONS :: #ifx OS == .WINDOWS then 6 else 7;
 	for reject_at: 1..POSITIONS {
 		probe := Epoch_Allocation_Probe.{
 			delegate = context.allocator,
@@ -488,6 +490,10 @@ test_canonical_single_allocation :: () {
 }
 
 test_epoch_issuer :: (executable: string) {
+	NAMESPACE_HEX :: "70726F6A6563743A443A2F6578616D706C65";
+	PROCESSES :: 4;
+	PER_PROCESS :: 25;
+
 	directory := tprint("%/.build/epoch_test", #filepath);
 	make_directory_if_it_does_not_exist(directory, recursive = true);
 	epoch_path := tprint("%/%", directory, Service.EPOCH_FILE_NAME);
@@ -512,7 +518,6 @@ test_epoch_issuer :: (executable: string) {
 	assert(ok_after_mismatch && after_mismatch == 13, "\e[91mA rejected reservation must not consume or reset the epoch.\e[0m");
 	test_epoch_allocation_failures(directory, epoch_path, authority);
 
-	NAMESPACE_HEX :: "70726F6A6563743A443A2F6578616D706C65";
 	malformed_files := string.[
 		"",
 		"jai-cache-epoch/1\n",
@@ -567,8 +572,6 @@ test_epoch_issuer :: (executable: string) {
 
 	// Concurrent processes must never receive the same epoch.
 	file_delete(epoch_path);
-	PROCESSES :: 4;
-	PER_PROCESS :: 25;
 	processes: [PROCESSES]Process;
 	for * processes {
 		started := create_process(it, executable, "--reserve-epochs", directory, "project:D:/example", tprint("%", PER_PROCESS), capture_and_return_output = true);

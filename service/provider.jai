@@ -6,11 +6,13 @@
 INTERFACE_VERSION		:: "jai-cache-interface/1";
 SOURCE_PROVIDER_SCHEMA	:: "jai-cache-source-provider/1";
 
+// Selects the path conventions used by a provider independently of the running host.
 Path_Platform :: enum u8 {
 	WINDOWS_UTF16LE;
 	POSIX_BYTES;
 }
 
+// States which path aliases the provider treats as referring to the same document.
 Alias_Policy :: struct {
 	kind: enum u8 {
 		DISTINCT_KEYS;
@@ -19,6 +21,7 @@ Alias_Policy :: struct {
 	policy_identity: string;
 }
 
+// Describes the lease evidence a provider can supply to justify a source observation.
 Lease_Capability :: struct {
 	kind: enum u8 {
 		COPY_ONLY;
@@ -27,6 +30,7 @@ Lease_Capability :: struct {
 	lease_schema: string;
 }
 
+// Declares the provider's path, consistency, and lease contract at admission.
 Provider_Adapter_Descriptor :: struct {
 	adapter_schema:				string;
 	authority_identity:			[]u8;
@@ -38,12 +42,14 @@ Provider_Adapter_Descriptor :: struct {
 	lease_capabilities:			Lease_Capability;
 }
 
+// Associates an admitted document identity with the provider binding used to select its source.
 Document_Binding :: struct {
 	document:					[]u8;
 	absolute_path:				Path_Value;
 	provider_policy_version:	u32;
 }
 
+// Carries candidate source content and identity inputs before the provider admits them.
 Source_Input :: struct {
 	kind: enum u8 {
 		INLINE_BYTES;
@@ -52,6 +58,7 @@ Source_Input :: struct {
 	bytes: []u8;
 }
 
+// Records the consistency evidence supporting a source observation or selection.
 Consistency :: struct {
 	kind: enum u8 {
 		IMMUTABLE_CAPTURE;
@@ -61,12 +68,14 @@ Consistency :: struct {
 	capture_token:		[]u8;
 }
 
+// Records where source evidence came from so the provider can distinguish independently observed states.
 Observation_Provenance :: struct {
 	provider_identity:	[]u8;
 	observation_token:	[]u8;
 	consistency:		Consistency;
 }
 
+// Represents what the host observed on disk without making it the selected document automatically.
 Disk_Observation :: struct {
 	syntax_context:		[]u8;
 	provenance:			Observation_Provenance;
@@ -81,6 +90,7 @@ Disk_Observation :: struct {
 	};
 }
 
+// States the provider state an operation depends on so stale changes can be rejected.
 Expected_Provider_State :: struct {
 	kind: enum u8 {
 		UNTRACKED;
@@ -89,6 +99,7 @@ Expected_Provider_State :: struct {
 	revision: []u8;
 }
 
+// Captures host confirmation evidence for a transition the provider cannot infer from content alone.
 Host_Confirmation :: struct {
 	host_authority:				[]u8;
 	confirmation_token:			[]u8;
@@ -102,12 +113,14 @@ Host_Confirmation :: struct {
 	recovery_candidate:			[]u8;
 }
 
+// Describes a change to an identified source range without requiring a full replacement input.
 Range_Edit :: struct {
 	start_byte:		u64;
 	end_byte:		u64;
 	replacement:	[]u8;
 }
 
+// Carries one disk, overlay, or confirmation event for staging against document state.
 Document_Event :: struct {
 	document:						[]u8;
 	expected_provider_state:		Expected_Provider_State;
@@ -144,11 +157,13 @@ Document_Event :: struct {
 	};
 }
 
+// Describes a context registration to admit alongside the document events that may rely on it.
 Context_Registration :: struct {
 	identity:	[]u8;
 	descriptor:	[]u8;
 }
 
+// Groups provider updates into a single admission and commit unit.
 Source_Batch :: struct {
 	version:			string;
 	session:			Session_ID;
@@ -157,6 +172,7 @@ Source_Batch :: struct {
 	events:				[]Document_Event;
 }
 
+// Identifies the input condition behind a rejected batch or event.
 Admission_Reason :: struct {
 	kind: enum u8 {
 		LIMIT;
@@ -170,6 +186,7 @@ Admission_Reason :: struct {
 }
 
 // Only the arm selected by `code` is meaningful:
+// Returns a structured provider error with the context needed to identify the rejected operation.
 Operation_Error :: struct {
 	code:			Operation_Error_Code;
 	path:			[]Path_Step;
@@ -181,12 +198,14 @@ Operation_Error :: struct {
 	handle_kind:	Handle_Kind;
 }
 
+// Accounts for source bytes while provider operations and retained observations overlap.
 Source_Byte_Quota :: struct {
 	gate:	Mutex;
 	limit:	s64;
 	bytes:	s64;
 }
 
+// Owns or tracks source bytes separately from the document states that may share them.
 Source_Backing :: struct {
 	quota:				*Source_Byte_Quota;
 	revision:			[]u8;
@@ -196,6 +215,7 @@ Source_Backing :: struct {
 	next_retired:		*Source_Backing;
 }
 
+// Retains the accepted disk-side state even when an overlay is currently selected.
 Disk_State :: struct {
 	kind: enum u8 {
 		UNKNOWN;
@@ -209,6 +229,7 @@ Disk_State :: struct {
 	reason:			Unavailable_Reason;
 }
 
+// Tracks live overlay content and its relationship to the underlying source observation.
 Overlay_State :: struct {
 	installation_revision:	[]u8;
 	source:					*Source_Backing;
@@ -216,6 +237,7 @@ Overlay_State :: struct {
 	origin:					Overlay_Origin;
 }
 
+// Keeps the source alternatives and selection evidence for one admitted document.
 Document_State :: struct {
 	document:			[]u8;
 	provider_revision:	[]u8;
@@ -228,6 +250,7 @@ Document_State :: struct {
 	used_revisions:		[..][]u8;
 }
 
+// Presents the effective source or unavailability reason without exposing mutable provider state.
 Selected_Document :: struct {
 	document:			[]u8;
 	provider_revision:	[]u8;
@@ -251,6 +274,7 @@ Selected_Document :: struct {
 	};
 }
 
+// Owns the admitted document and context model against which provider updates are staged.
 Provider_Model :: struct {
 	descriptor:			Provider_Adapter_Descriptor;
 	provider_namespace:	[]u8;
@@ -266,16 +290,19 @@ Provider_Model :: struct {
 	batch_storage:		[..]*Pool;
 }
 
+// Controls how a provider treats a document that comes back after being unavailable.
 Reappearance_Policy :: enum u8 {
 	SAME_KEY;
 	FRESH_KEY;
 }
 
+// Advertises which consistency evidence a provider is able to supply.
 Consistency_Capability :: enum_flags u8 {
 	IMMUTABLE_CAPTURE;
 	COHERENT_CAPTURE;
 }
 
+// Classifies failures of provider operations separately from document-state outcomes.
 Provider_Failure :: enum u8 {
 	NONE;
 	SCHEMA;
@@ -283,6 +310,85 @@ Provider_Failure :: enum u8 {
 	ALIAS_POLICY;
 	CONSISTENCY;
 	LEASE;
+}
+
+// Identifies which disk observation was supplied and which payload is meaningful.
+Disk_Observation_Kind :: enum u8 {
+	PRESENT;
+	ABSENT;
+}
+
+// Selects the provider transition a host confirmation authorizes.
+Confirmation_Action :: enum u8 {
+	RESET;
+	RESTORE;
+}
+
+// Selects the document-event payload and state transition to validate.
+Event_Kind :: enum u8 {
+	SET_OVERLAY;
+	EDIT_OVERLAY;
+	OBSERVE_DISK;
+	ACK_SAVE;
+	RESET_OVERLAY;
+	RESTORE_OVERLAY;
+	RENAME;
+}
+
+// Gives the caller stable reason codes for rejected provider operations.
+Operation_Error_Code :: enum u8 {
+	INVALID_VERSION;
+	INVALID_ARGUMENT;
+	INVALID_HANDLE;
+	BASE_MISMATCH;
+	UNSUPPORTED_EVENT;
+	ADMISSION_DENIED;
+	ACTIVE_SESSION;
+	SERVICE_CLOSED;
+}
+
+// Identifies which argument constraint a rejected provider request violated.
+Argument_Rule :: enum u8 {
+	MISSING;
+	UNKNOWN_FIELD;
+	UNKNOWN_TAG;
+	DUPLICATE;
+	WRONG_KIND;
+	OUT_OF_RANGE;
+	INVALID_ENCODING;
+	INCONSISTENT_BINDING;
+	INVALID_CONFIRMATION;
+}
+
+// Identifies the state against which an expected base is checked.
+Base_Scope :: enum u8 {
+	FRONTIER;
+	DOCUMENT;
+	SOURCE;
+	OVERLAY;
+}
+
+// Preserves why selection could not supply source content for a document.
+Unavailable_Reason :: enum u8 {
+	NOT_CAPTURED;
+	SOURCE_ABSENT;
+	SOURCE_UNKNOWN;
+	REVISION_UNAVAILABLE;
+	PROVIDER_UNAVAILABLE;
+}
+
+// Distinguishes how an overlay originated so later transitions can interpret its baseline.
+Overlay_Origin :: enum u8 {
+	ACTIVE;
+	RESTORED;
+}
+
+// Identifies which source alternative was selected or whether none was available.
+Selected_Document_Kind :: enum u8 {
+	PRESENT;
+	ABSENT;
+	UNKNOWN;
+	UNAVAILABLE;
 }
 
 // Only what this build implements: distinct host-issued keys and copied inline bytes.
@@ -334,11 +440,6 @@ provider_frontier_id :: (provider_namespace: []u8, session: Session_ID, token: u
 	return make_key("provider-frontier", provider_namespace, xx session, encoded);
 }
 
-Disk_Observation_Kind :: enum u8 {
-	PRESENT;
-	ABSENT;
-}
-
 disk_present :: (
 	syntax_context:		[]u8,
 	provenance:			Observation_Provenance,
@@ -373,51 +474,6 @@ disk_absent :: (
 	};
 }
 
-Confirmation_Action :: enum u8 {
-	RESET;
-	RESTORE;
-}
-
-Event_Kind :: enum u8 {
-	SET_OVERLAY;
-	EDIT_OVERLAY;
-	OBSERVE_DISK;
-	ACK_SAVE;
-	RESET_OVERLAY;
-	RESTORE_OVERLAY;
-	RENAME;
-}
-
-Operation_Error_Code :: enum u8 {
-	INVALID_VERSION;
-	INVALID_ARGUMENT;
-	INVALID_HANDLE;
-	BASE_MISMATCH;
-	UNSUPPORTED_EVENT;
-	ADMISSION_DENIED;
-	ACTIVE_SESSION;
-	SERVICE_CLOSED;
-}
-
-Argument_Rule :: enum u8 {
-	MISSING;
-	UNKNOWN_FIELD;
-	UNKNOWN_TAG;
-	DUPLICATE;
-	WRONG_KIND;
-	OUT_OF_RANGE;
-	INVALID_ENCODING;
-	INCONSISTENT_BINDING;
-	INVALID_CONFIRMATION;
-}
-
-Base_Scope :: enum u8 {
-	FRONTIER;
-	DOCUMENT;
-	SOURCE;
-	OVERLAY;
-}
-
 retain_source :: (backing: *Source_Backing) {
 	atomic_add(*backing.references, 1);
 }
@@ -445,26 +501,6 @@ return_source_bytes :: (quota: *Source_Byte_Quota, count: s64) {
 			}
 		);
 	}
-}
-
-Unavailable_Reason :: enum u8 {
-	NOT_CAPTURED;
-	SOURCE_ABSENT;
-	SOURCE_UNKNOWN;
-	REVISION_UNAVAILABLE;
-	PROVIDER_UNAVAILABLE;
-}
-
-Overlay_Origin :: enum u8 {
-	ACTIVE;
-	RESTORED;
-}
-
-Selected_Document_Kind :: enum u8 {
-	PRESENT;
-	ABSENT;
-	UNKNOWN;
-	UNAVAILABLE;
 }
 
 selected_source :: (selected: Selected_Document) -> *Source_Backing {
@@ -928,6 +964,7 @@ try_source_edit_size :: (current: s64, removed: s64, replacement: s64, capacity:
 
 #scope_file
 
+// Holds provisional batch updates so admission can fail without changing the published provider model.
 Batch_Staging :: struct {
 	model:					*Provider_Model;
 	states:					[..]*Document_State;

@@ -7,78 +7,25 @@
 OUTPUT_DIRECTORY :: ".build/source_context";
 TIMEOUT_MS :: 30_000;
 
-PREAMBLE :: #string JAI
-#import "Compiler";
-#import "Basic";
-#run set_build_options_dc(.{do_output=false, write_added_strings=false});
-JAI
-
-MODULE_SOURCE :: #string JAI
-#scope_module
-#import "Basic";
-#scope_export
-Nominal :: struct {}
-source_directory :: #filepath;
-anchor :: 21;
-source_location :: #location(anchor);
-#load "neighbor.jai";
-Sibling :: #import,file "sibling.jai";
-sibling_value :: Sibling.value;
-#run print("E4_UNIT\n");
-JAI
-
-PAIR_REPORT :: #string JAI
-#run print("E4_SAME %\n", Left.Nominal == Right.Nominal);
-#run print("E4_LEFT_PATH %\n", Left.source_directory);
-#run print("E4_RIGHT_PATH %\n", Right.source_directory);
-#run print("E4_LEFT_LOCATION %\n", Left.source_location);
-#run print("E4_RIGHT_LOCATION %\n", Right.source_location);
-#run print("E4_VALUES % % % %\n", Left.neighbor_value, Right.neighbor_value, Left.sibling_value, Right.sibling_value);
-#assert Left.neighbor_value == Left.sibling_value;
-#assert Right.neighbor_value == Right.sibling_value;
-JAI
-
-LOAD_REPORT :: #string JAI
-#run print("E4_PATH %\n", source_directory);
-#run print("E4_LOCATION %\n", source_location);
-#run print("E4_VALUES % %\n", neighbor_value, sibling_value);
-#assert neighbor_value == sibling_value;
-JAI
-
-LINK_SCRIPT :: #string JAI
-$ErrorActionPreference = "Stop"
-$kind = "%"
-$target = (Resolve-Path -LiteralPath "%").Path
-$alias = "%"
-if (!(Test-Path -LiteralPath $alias)) {
-	New-Item -ItemType $kind -Path $alias -Target $target | Out-Null
-}
-$item = Get-Item -LiteralPath $alias
-if ($item.LinkType -ne $kind -or $item.Target -ne $target) {
-	throw "Existing alias does not match the required link"
-}
-Write-Output "LinkType=$($item.LinkType)"
-Write-Output "Target=$($item.Target)"
-JAI
-
+// Varies source and context settings to test which inputs change compiler observations.
 Probe :: struct {
-	name: string;
-	source: string;
-	accepted: bool = true;
-	pair: bool;
-	load_report: bool;
-	absolute: bool;
-	from_branch: bool;
-	link: string;
-	same: s64 = -1;
-	units: s64 = -1;
-	error: string;
-	directory: string = "Original/";
-	filename: string = "Original/module.jai";
-	right_directory: string = "Original/";
-	right_filename: string = "Original/module.jai";
-	line: s64 = 6;
-	values: string;
+	name:				string;
+	source:				string;
+	accepted:			bool = true;
+	pair:				bool;
+	load_report:		bool;
+	absolute:			bool;
+	from_branch:		bool;
+	link:				string;
+	same:				s64 = -1;
+	units:				s64 = -1;
+	error:				string;
+	directory:			string = "Original/";
+	filename:			string = "Original/module.jai";
+	right_directory:	string = "Original/";
+	right_filename:		string = "Original/module.jai";
+	line:				s64 = 6;
+	values:				string;
 }
 
 PROBES :: Probe.[
@@ -470,6 +417,60 @@ Right :: #import,dir "Branch/Original";
 JAI
 	},
 ];
+
+PREAMBLE :: #string JAI
+#import "Compiler";
+#import "Basic";
+#run set_build_options_dc(.{do_output=false, write_added_strings=false});
+JAI
+
+MODULE_SOURCE :: #string JAI
+#scope_module
+#import "Basic";
+#scope_export
+Nominal :: struct {}
+source_directory :: #filepath;
+anchor :: 21;
+source_location :: #location(anchor);
+#load "neighbor.jai";
+Sibling :: #import,file "sibling.jai";
+sibling_value :: Sibling.value;
+#run print("E4_UNIT\n");
+JAI
+
+PAIR_REPORT :: #string JAI
+#run print("E4_SAME %\n", Left.Nominal == Right.Nominal);
+#run print("E4_LEFT_PATH %\n", Left.source_directory);
+#run print("E4_RIGHT_PATH %\n", Right.source_directory);
+#run print("E4_LEFT_LOCATION %\n", Left.source_location);
+#run print("E4_RIGHT_LOCATION %\n", Right.source_location);
+#run print("E4_VALUES % % % %\n", Left.neighbor_value, Right.neighbor_value, Left.sibling_value, Right.sibling_value);
+#assert Left.neighbor_value == Left.sibling_value;
+#assert Right.neighbor_value == Right.sibling_value;
+JAI
+
+LOAD_REPORT :: #string JAI
+#run print("E4_PATH %\n", source_directory);
+#run print("E4_LOCATION %\n", source_location);
+#run print("E4_VALUES % %\n", neighbor_value, sibling_value);
+#assert neighbor_value == sibling_value;
+JAI
+
+LINK_SCRIPT :: #string JAI
+$ErrorActionPreference = "Stop"
+$kind = "%"
+$target = (Resolve-Path -LiteralPath "%").Path
+$alias = "%"
+if (!(Test-Path -LiteralPath $alias)) {
+	New-Item -ItemType $kind -Path $alias -Target $target | Out-Null
+}
+$item = Get-Item -LiteralPath $alias
+if ($item.LinkType -ne $kind -or $item.Target -ne $target) {
+	throw "Existing alias does not match the required link"
+}
+Write-Output "LinkType=$($item.LinkType)"
+Write-Output "Target=$($item.Target)"
+JAI
 
 prepare_link :: (directory: string, link: string) -> bool {
 	kind := link;

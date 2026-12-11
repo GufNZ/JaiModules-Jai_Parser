@@ -3,6 +3,7 @@
 
 SYNTAX_SNAPSHOT_SCHEMA :: "jai-cache-syntax-snapshot/1";
 
+// Keeps the parser state and backing together so snapshot consumers can safely retain syntax.
 Owned_Syntax :: struct {
 	backing: *Syntax_Backing;
 	source: string;
@@ -14,6 +15,7 @@ Owned_Syntax :: struct {
 }
 
 // The `jai-cache-syntax-snapshot/1` envelope: one exact capture, or no envelope at all if any part fails conversion:
+// Publishes syntax and its observations as one immutable result for a source revision.
 Syntax_Snapshot :: struct {
 	allocator:			Allocator;
 	owner:				*Owned_Syntax;
@@ -30,6 +32,12 @@ Syntax_Snapshot :: struct {
 	parse_status:		Parse_Status_Observation;
 	token_projection:	*Token_Projection;
 	node_projection:	*Node_Projection;
+}
+
+// Centralizes the allocations that must outlive a published syntax snapshot.
+Syntax_Backing :: struct {
+	previous:	*Syntax_Backing;
+	next:		*Syntax_Backing;
 }
 
 // Copies `source` and `filename` first, so the caller's buffers can be released or overwritten immediately afterwards:
@@ -112,11 +120,6 @@ release_owned_syntax :: (owned: *Owned_Syntax) {
 	free(owned.filename.data);
 	free(owned.source.data);
 	free(owned);
-}
-
-Syntax_Backing :: struct {
-	previous: *Syntax_Backing;
-	next: *Syntax_Backing;
 }
 
 syntax_backing_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, memory: *void, data: *void) -> *void {

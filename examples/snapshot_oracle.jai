@@ -1,17 +1,25 @@
 #import "Hash_Table";
 
+// Holds a node visit that the independent snapshot traversal has yet to resolve.
 Oracle_Pending :: struct {
-	info: *Type_Info;
-	actual: *void;
-	expected: *void;
-	path: string;
+	info:		*Type_Info;
+	actual:		*void;
+	expected:	*void;
+	path:		string;
 }
 
+// Keeps the independent traversal's work and observations together for snapshot comparison.
 Oracle_State :: struct {
-	forward: Table(*void, *void);
-	reverse: Table(*void, *void);
-	pending: [..]Oracle_Pending;
-	error: string;
+	forward:	Table(*void, *void);
+	reverse:	Table(*void, *void);
+	pending:	[..]Oracle_Pending;
+	error:		string;
+}
+
+// Associates a node type with the oracle description used to traverse its layout.
+Oracle_Node_Type :: struct {
+	kind: type_of(Parser.Parser_Node.kind);
+	info: *Type_Info_Struct;
 }
 
 oracle_fail :: (state: *Oracle_State, path: string, reason: string) -> bool {
@@ -20,11 +28,6 @@ oracle_fail :: (state: *Oracle_State, path: string, reason: string) -> bool {
 	}
 
 	return false;
-}
-
-Oracle_Node_Type :: struct {
-	kind: type_of(Parser.Parser_Node.kind);
-	info: *Type_Info_Struct;
 }
 
 #insert -> string {
@@ -371,12 +374,13 @@ check_snapshot :: (actual: *Parser.Parsed_Source, expected: *Parser.Parsed_Sourc
 }
 
 test_snapshot_oracle :: () {
+	SOURCE :: "value :: 1; value :: 1; result := value; items :: .[1, 2]; text :: \"hello\"; access := result.member; #if true { inner :: value; }";
+
 	storage: Pool;
 	set_allocators(*storage);
 	defer release(*storage);
 
 	push_allocator({proc = pool_allocator_proc, data = *storage});
-	SOURCE :: "value :: 1; value :: 1; result := value; items :: .[1, 2]; text :: \"hello\"; access := result.member; #if true { inner :: value; }";
 	actual := Parser.parse_file(SOURCE);
 	expected := Parser.parse_file(SOURCE);
 	defer Parser.release_parser_tree(*actual);

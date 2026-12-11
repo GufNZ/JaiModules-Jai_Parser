@@ -1,5 +1,6 @@
 // The fifteen `jai-cache-interface/1` operations share a pinned session gate; worker computation and recursive cleanup run outside it.
 
+// Describes the session phases that govern admission, drain, and shutdown.
 Lifecycle :: enum u8 {
 	OPEN;
 	QUIESCING;
@@ -7,6 +8,7 @@ Lifecycle :: enum u8 {
 	STOPPED;
 }
 
+// Selects which observation the coordinator should produce from an acquired world.
 Query_Kind :: enum u8 {
 	SYNTAX_SNAPSHOT;
 	SYNTAX_DIAGNOSTICS;
@@ -15,6 +17,7 @@ Query_Kind :: enum u8 {
 	COMPILER_EVALUATION;
 }
 
+// Records why work stopped so callers can distinguish explicit cancellation from lifecycle effects.
 Cancellation_Reason :: enum u8 {
 	CALLER;
 	WORLD_SUPERSEDED;
@@ -22,6 +25,7 @@ Cancellation_Reason :: enum u8 {
 	PRESSURE;
 }
 
+// Returns structured failure information across coordinator calls that cannot produce their normal result.
 Failure :: struct {
 	stage: enum u8 {
 		ADMISSION;
@@ -43,6 +47,7 @@ Failure :: struct {
 	};
 }
 
+// Captures the final ticket outcome independently of the execution state that produced it.
 Ticket_Terminal :: struct {
 	kind: enum u8 {
 		PUBLISHED;
@@ -59,6 +64,7 @@ Ticket_Terminal :: struct {
 	failure:		Failure;
 }
 
+// Captures a final query outcome for observation after the underlying task stops running.
 Query_Terminal :: struct {
 	kind: enum u8 {
 		AVAILABLE;
@@ -76,6 +82,7 @@ Query_Terminal :: struct {
 
 // Flattened `Observation`: only the fields of the arm selected by `kind` are meaningful.
 // Identity bytes are immutable session-owned values that outlive every registration that can observe them.
+// Presents coordinator state to callers without handing them mutable worker records.
 Observation :: struct {
 	kind: enum u8 {
 		UPDATE;
@@ -83,20 +90,21 @@ Observation :: struct {
 		SHUTDOWN;
 		PENDING;
 	};
-	operation_identity:	Operation_ID;
-	provider_frontier:	[]u8;
-	documents:			[][]u8;
-	update:				Ticket_Terminal;
-	world_identity:		World_ID;
-	document:			[]u8;
-	context_identity:	[]u8;
-	query_kind:			Query_Kind;
-	query:				Query_Terminal;
-	persistence_status:	Store_Status;
+	operation_identity:		Operation_ID;
+	provider_frontier:		[]u8;
+	documents:				[][]u8;
+	update:					Ticket_Terminal;
+	world_identity:			World_ID;
+	document:				[]u8;
+	context_identity:		[]u8;
+	query_kind:				Query_Kind;
+	query:					Query_Terminal;
+	persistence_status:		Store_Status;
 	cleanup_diagnostics:	Store_Diagnostics;
-	phase:				Pending_Phase;
+	phase:					Pending_Phase;
 }
 
+// Collects optional settings applied together when admitting a new session.
 Session_Options :: struct {
 	version:				string;
 	workspace:				[]u8;
@@ -109,6 +117,7 @@ Session_Options :: struct {
 	store_policy:			Store_Policy_Selector;
 }
 
+// Identifies a document the session includes in its tracked source set.
 Tracked_Document :: struct {
 	document:						[]u8;
 	provider_revision:				[]u8;
@@ -124,6 +133,7 @@ Tracked_Document :: struct {
 	selection:						type_of(Selected_Document.selection);
 }
 
+// Exports an observation of session configuration and state without exposing session-owned internals.
 Session_Description :: struct {
 	session_identity:			Session_ID;
 	workspace:					[]u8;
@@ -138,12 +148,14 @@ Session_Description :: struct {
 	store_status:				Store_Status;
 }
 
+// Reports what store integration is active for a session and how it is operating.
 Store_Status :: struct {
 	mode:					Store_Mode;
 	acknowledged_frontier:	*[]u8;
 	diagnostics:			Store_Diagnostics;
 }
 
+// Identifies store conditions the coordinator can surface without exposing backend-specific errors.
 Store_Diagnostic :: enum u8 {
 	NONE;
 	UNAVAILABLE;
@@ -156,37 +168,39 @@ Store_Diagnostic :: enum u8 {
 	CLEANUP_INCOMPLETE;
 }
 
+// Groups store diagnostic evidence for a session-level description.
 Store_Diagnostics :: struct {
 	count:	s64;
 	codes:	[1]Store_Diagnostic;
 }
 
-store_diagnostics :: (code: Store_Diagnostic) -> Store_Diagnostics {
-	return ifx code != .NONE then Store_Diagnostics.{1, [code]} else .{};
-}
-
+// Returns the identities and handles made available by successful session admission.
 Opened :: struct {
 	session:		Handle(.SESSION);
 	description:	Session_Description;
 }
 
+// Returns the receipt for accepted work so callers can observe it separately from submission.
 Accepted :: struct {
 	ticket:		Handle(.TICKET);
 	frontier:	[]u8;
 }
 
+// Specifies the source and context selection to analyze before the coordinator creates or joins work.
 Analysis_Request :: struct {
 	version:			string;
 	expected_frontier:	[]u8;
 	documents:			[][]u8;
 }
 
+// Reports a ticket's observed state without granting ownership of its world.
 Ticket_Observation :: struct {
 	terminal:		bool;
 	observation:	Observation;
 	waiter:			Handle(.WAITER);
 }
 
+// Selects a world by the caller's available evidence, such as a head or ticket reference.
 World_Selector :: struct {
 	using payload: union kind: enum u8 {
 		PUBLISHED_UPDATE;
@@ -206,6 +220,7 @@ World_Selector :: struct {
 	};
 }
 
+// Reports the outcome of converting a world selection into a retained handle.
 World_Acquisition :: struct {
 	kind: enum u8 {
 		ACQUIRED;
@@ -223,6 +238,7 @@ World_Acquisition :: struct {
 	observation:		Observation;
 }
 
+// Identifies which observation to compute and the target to query.
 Query_Request :: struct {
 	version:	string;
 	world:		Handle(.WORLD);
@@ -230,6 +246,7 @@ Query_Request :: struct {
 	kind:		Query_Kind;
 }
 
+// Reports how a query started so callers can observe immediate or deferred completion appropriately.
 Query_Start :: struct {
 	kind: enum u8 {
 		AVAILABLE;
@@ -241,16 +258,19 @@ Query_Start :: struct {
 	observation:	Observation;
 }
 
+// Represents the deadline applied to a wait without pooling it into the lifetime of the underlying work.
 Deadline :: struct {
 	clock_identity:	[]u8;
 	nanoseconds:	u64;
 }
 
+// Reports what a waiter observed, distinguishing completion from the wait ending first.
 Wait_Observation :: struct {
 	timed_out:		bool;
 	observation:	Observation;
 }
 
+// Reports whether a query result can be acquired as a retained registration.
 Result_Acquisition :: struct {
 	kind: enum u8 {
 		ACQUIRED;
@@ -261,22 +281,26 @@ Result_Acquisition :: struct {
 	observation:	Observation;
 }
 
+// Reports the effect of attempting cancellation without assuming the work was still pending.
 Cancel_Outcome :: struct {
 	already_terminal:	bool;
 	observation:		Observation;
 }
 
+// Publishes terminal work evidence for delivery to observers after the worker finishes.
 Completion_Record :: struct {
 	registration:	Handle(.WAITER);
 	observation:	Observation;
 }
 
+// Qualifies diagnostics from a world so callers know when the observation is incomplete.
 Diagnostics_Status :: struct {
 	parse_status:	Parse_Status_Observation;
 	error_count:	u64;
 	warning_count:	u64;
 }
 
+// Records which document state a world member represents, including selection provenance.
 Selected_Member :: struct {
 	document:			[]u8;
 	provider_revision:	[]u8;
@@ -286,6 +310,7 @@ Selected_Member :: struct {
 	filename:			string;
 }
 
+// Associates a selected world member with its syntax or the reason syntax is unavailable.
 Member_Syntax :: struct {
 	owner:			*Owned_Syntax;
 	snapshot:		*Syntax_Snapshot;
@@ -296,6 +321,7 @@ Member_Syntax :: struct {
 	diagnostics:	*Diagnostics_Projection;
 }
 
+// Owns the coherent source and syntax view against which queries run.
 World :: struct {
 	identity:		World_ID;
 	frontier:		[]u8;
@@ -319,6 +345,7 @@ World :: struct {
 	next_retired:	*World;
 }
 
+// Retains produced query data independently of the worker task that built it.
 Query_Result :: struct {
 	next_retired:	*Query_Result;
 	identity:		Result_ID;
@@ -328,6 +355,7 @@ Query_Result :: struct {
 	references:		s64;
 }
 
+// Exposes result metadata and observations without handing callers the mutable result record.
 Result_Description :: struct {
 	result_identity:	Result_ID;
 	world_identity:		World_ID;
@@ -345,6 +373,7 @@ Result_Description :: struct {
 	index:				*Declaration_Index;
 }
 
+// Tracks the coordinator-visible lifetime of submitted work and its terminal observation.
 Operation :: struct {
 	next_retired:	*Operation;
 	identity:		Operation_ID;
@@ -377,6 +406,7 @@ Operation :: struct {
 	waiters:		[..]Slot_Reference;
 }
 
+// Carries the worker-side execution state and payload for scheduled work.
 Task :: struct {
 	optional: bool;
 	kind: enum u8 {
@@ -398,6 +428,7 @@ Task :: struct {
 }
 
 // One per dispatch; the producer fills it once and the coordinator consumes it once:
+// Holds pending delivery state so waiters can observe completions independently of the worker.
 Mailbox :: struct {
 	session:		*Session;
 	task:			*Task;
@@ -410,11 +441,13 @@ Mailbox :: struct {
 	retired_output:	Retired_Output;
 }
 
+// Identifies a slot and its generation so internal references can detect reuse.
 Slot_Reference :: struct {
 	slot:		u64;
 	generation:	u64;
 }
 
+// Associates a live handle registration with the resource or observation it keeps available.
 Registration :: struct {
 	kind:			Handle_Kind;
 	operation:		*Operation;
@@ -429,89 +462,96 @@ Registration :: struct {
 	delivered:		bool;
 }
 
+// Keeps a waiter observation live across work performed without the session gate.
 Waiter_Observation_Pin :: struct {
 	previous: *Waiter_Observation_Pin;
 	next:     *Waiter_Observation_Pin;
 	retired:  bool;
 }
 
+// Carries detached output backing to cleanup after it can no longer be looked up through the session.
 Retired_Output :: struct {
 	syntax:			[]Member_Syntax;
 	diagnostics:	*Diagnostics_Projection;
 	next_retired:	*Retired_Output;
 }
 
+// Owns the provider model, worker coordination, and registrations for one admitted session.
 Session :: struct {
 	// Owning service and allocator state for session-owned storage:
-	service:				*Service;
-	heap:					Owned_Heap;
-	source_quota:			Source_Byte_Quota;
+	service:					*Service;
+	heap:						Owned_Heap;
+	source_quota:				Source_Byte_Quota;
 
 	// Session state lock, change notification, and native worker handles:
-	gate:					Mutex;
-	changed:				Condition_Variable;
-	compute:				Thread;
-	reaper:					Thread;
-	threaded:				bool;
-	worker_joined:			bool;
+	gate:						Mutex;
+	changed:					Condition_Variable;
+	compute:					Thread;
+	reaper:						Thread;
+	threaded:					bool;
+	worker_joined:				bool;
 
 	// Directory-protected pins held by calls using this session:
-	call_pins:				s64;
+	call_pins:					s64;
+
 	// Admissions and retired-object cleanup still in progress:
-	active_admissions:		s64;
-	cleanup_pins:			s64;
+	active_admissions:			s64;
+	cleanup_pins:				s64;
+
 	// Session retirement decision and its directory-side counterpart:
-	retiring:				bool;
-	directory_retiring:		bool;
+	retiring:					bool;
+	directory_retiring:			bool;
 
 	// Identity issuance, workspace binding, and accepted provider state:
-	identities:				Session_Identities;
-	workspace:				[]u8;
-	lifecycle:				Lifecycle;
-	provider:				*Provider_Model;
-	store_mode:				Store_Mode = .DISABLED;
+	identities:					Session_Identities;
+	workspace:					[]u8;
+	lifecycle:					Lifecycle;
+	provider:					*Provider_Model;
+	store_mode:					Store_Mode = .DISABLED;
 	store_diagnostic:			Store_Diagnostic;
 	store_cleanup_diagnostic:	Store_Diagnostic;
 	#if OS == .WINDOWS {
-		store:				*Session_Store;
+		store:						*Session_Store;
 	}
 
 	// Resource accounting, public handle slots and registrations, and owned work records:
-	ledger:					Resource_Ledger;
-	registry:				Handle_Registry;
-	registrations:			[..]*Registration;
-	operations:				[..]*Operation;
-	worlds:					[..]*World;
-	tasks:					[..]*Task;
+	ledger:						Resource_Ledger;
+	registry:					Handle_Registry;
+	registrations:				[..]*Registration;
+	operations:					[..]*Operation;
+	worlds:						[..]*World;
+	tasks:						[..]*Task;
+
 	// Required and optional runnable work, and observation delivery storage:
-	ready:					[..]*Task;
-	optional_ready:			[..]*Task;
-	last_dispatched_mailbox: *Mailbox;
+	ready:						[..]*Task;
+	optional_ready:				[..]*Task;
+	last_dispatched_mailbox:	*Mailbox;
 
 	// Retirement queues detached under `gate` for destruction outside it:
-	retired_world_head:		*World;
-	retired_world_tail:		*World;
-	retired_output_head:	*Retired_Output;
-	retired_output_tail:	*Retired_Output;
-	retired_source_head:	*Source_Backing;
-	retired_source_tail:	*Source_Backing;
-	retired_operations:		*Operation;
-	retired_results:		*Query_Result;
+	retired_world_head:			*World;
+	retired_world_tail:			*World;
+	retired_output_head:		*Retired_Output;
+	retired_output_tail:		*Retired_Output;
+	retired_source_head:		*Source_Backing;
+	retired_source_tail:		*Source_Backing;
+	retired_operations:			*Operation;
+	retired_results:			*Query_Result;
+
 	// References queued for completion delivery:
-	completions:			[..]Slot_Reference;
+	completions:				[..]Slot_Reference;
 
 	// Published head and the world selected to become head when ready:
-	head:					*World;
-	head_target:			*World;
+	head:						*World;
+	head_target:				*World;
 	// Active shutdown operation and preallocated control storage and registration:
-	shutdown:				*Operation;
-	shutdown_control:		*Operation;
-	shutdown_registration:	Handle(.SHUTDOWN);
+	shutdown:					*Operation;
+	shutdown_control:			*Operation;
+	shutdown_registration:		Handle(.SHUTDOWN);
 	// The public session handle has been released:
-	session_released:		bool;
+	session_released:			bool;
 
 	// Deterministic monotonic clock, advanced only by `wait`:
-	now: u64;
+	now:						u64;
 
 	#if TEST_HOOKS {
 		// == Per-session controls and deterministic barriers ==
@@ -522,6 +562,7 @@ Session :: struct {
 	}
 }
 
+// Owns the session directory and service-wide identity state used to admit and look up sessions.
 Service :: struct {
 	directory:	Mutex;
 	clock_base:	Apollo_Time;
@@ -569,6 +610,7 @@ Service :: struct {
 	store_policies:	Store_Policy_Registry;
 }
 
+// Distinguishes the coordinator phases of work that has not reached a terminal state.
 Pending_Phase :: enum u8 {
 	QUEUED;
 	RUNNING;
@@ -576,21 +618,29 @@ Pending_Phase :: enum u8 {
 	DRAINING;
 }
 
-is_terminal :: (observation: Observation) -> bool {
-	return observation.kind != .PENDING;
-}
-
+// Selects how a session uses persistent storage without changing the source submission interface.
 Store_Mode :: enum u8 {
 	ENABLED;
 	DISABLED;
 	DEGRADED;
 }
 
+// Describes the availability and processing outcome of an individual world member.
 Member_State :: enum u8 {
 	PRESENT;
 	ABSENT;
 	UNKNOWN;
 	UNAVAILABLE;
+}
+
+store_diagnostics :: (code: Store_Diagnostic) -> Store_Diagnostics {
+	return ifx code != .NONE
+		then Store_Diagnostics.{1, [code]}
+		else .{};
+}
+
+is_terminal :: (observation: Observation) -> bool {
+	return observation.kind != .PENDING;
 }
 
 // `epoch` must come from the trusted issuer (phase 2 `reserve_epoch`).
@@ -2700,6 +2750,14 @@ poll_pinned :: (call: *Session, handle: Handle($K)) -> bool, Observation, Operat
 
 #scope_export
 
+// Determines how completion evidence is delivered to the observer of an operation.
+Delivery :: enum u8 {
+	PUBLISHED;
+	FAILED;
+	DISCARDED;
+	REJECTED;
+}
+
 // Native waits release the state gate atomically; deterministic tests retain the stepped clock.
 wait :: (service: *Service, handle: Handle($K), deadline: Deadline) -> (ok: bool, waited: Wait_Observation, error: Operation_Error) {
 	#assert K == .TICKET || K == .WAITER || K == .SHUTDOWN;
@@ -3580,15 +3638,9 @@ free_observation :: (observation: *Observation) {
 	observation.* = {};
 }
 
-Delivery :: enum u8 {
-	PUBLISHED;
-	FAILED;
-	DISCARDED;
-	REJECTED;
-}
-
 // Compiled only for `TEST_HOOKS`: tests choose when the step executor dispatches and delivers, and may inspect session state.
 #if TEST_HOOKS {
+	// Identifies coordinator transition points at which tests can control interleavings.
 	Test_Boundary :: enum {
 		CLEANUP;
 		SOURCE_STAGING;
@@ -3601,6 +3653,7 @@ Delivery :: enum u8 {
 		WAIT_SLEEP;
 	}
 
+	// Holds one test-controlled pause so the harness can overlap a competing action with a transition.
 	Test_Pause :: struct {
 		// == One-shot worker and trace barriers ==
 		// Armed by `arm_pause`, cleared at the boundary; worker interleaving and native trace tests:
@@ -3609,60 +3662,6 @@ Delivery :: enum u8 {
 		arrived: Semaphore;
 		// Waited on at the boundary; `resume_pause` releases the worker after the test's intervening action:
 		proceed: Semaphore;
-	}
-
-	pause_locked :: (session: *Session, boundary: Test_Boundary) {
-		pause := *session.pauses[boundary];
-		if !pause.enabled {
-			return;
-		}
-
-
-		pause.enabled = false;
-		unlock(
-			*session.gate,
-			#code {
-				signal(*pause.arrived);
-				wait_for(*pause.proceed);
-			}
-		);
-	}
-
-	worker_pause :: (session: *Session, boundary: Test_Boundary) {
-		if session.threaded {
-			lock(
-				*session.gate,
-				#code {
-					pause_locked(session, boundary);
-				}
-			);
-		}
-	}
-
-	arm_pause :: (session: *Session, boundary: Test_Boundary) {
-		lock(
-			*session.gate,
-			#code {
-				session.pauses[boundary].enabled = true;
-			}
-		);
-	}
-
-	await_pause :: (session: *Session, boundary: Test_Boundary) -> bool {
-		return wait_for(*session.pauses[boundary].arrived, 10_000) == .SUCCESS;
-	}
-
-	resume_pause :: (session: *Session, boundary: Test_Boundary) {
-		signal(*session.pauses[boundary].proceed);
-	}
-
-	wake_test_waiters :: (session: *Session) {
-		lock(
-			*session.gate,
-			#code {
-				wake_all(*session.changed);
-			}
-		);
 	}
 
 	// Per-session instrumentation, compiled only with `TEST_HOOKS`; zero initialization preserves normal behaviour.
@@ -3678,6 +3677,7 @@ Delivery :: enum u8 {
 	//    `test_source_registration_failures`, `test_source_registration_receipt_retry` (isolated backing modes).
 	// - storage = `test_source_batch_storage_admission`, `test_source_batch_storage_cleanup`,
 	//    `test_source_registration_receipt_retry` (private pool-transfer backing).
+	// Carries fault injection controls separately from production coordinator state.
 	Test_Faults :: struct {
 		// Allocation hooks reject the attempted allocation when they return `false`; `null` disables interception.
 		// Hook data pointers borrow test-owned probe state; installing a hook does not transfer ownership.
@@ -3972,6 +3972,60 @@ Delivery :: enum u8 {
 		// == Parse failure containment ==
 		// Fail conversion of the named member in its candidate parse task; `service_traces_test.jai` `trace_v6` failure containment:
 		fail_parse_document: []u8;
+	}
+
+	pause_locked :: (session: *Session, boundary: Test_Boundary) {
+		pause := *session.pauses[boundary];
+		if !pause.enabled {
+			return;
+		}
+
+
+		pause.enabled = false;
+		unlock(
+			*session.gate,
+			#code {
+				signal(*pause.arrived);
+				wait_for(*pause.proceed);
+			}
+		);
+	}
+
+	worker_pause :: (session: *Session, boundary: Test_Boundary) {
+		if session.threaded {
+			lock(
+				*session.gate,
+				#code {
+					pause_locked(session, boundary);
+				}
+			);
+		}
+	}
+
+	arm_pause :: (session: *Session, boundary: Test_Boundary) {
+		lock(
+			*session.gate,
+			#code {
+				session.pauses[boundary].enabled = true;
+			}
+		);
+	}
+
+	await_pause :: (session: *Session, boundary: Test_Boundary) -> bool {
+		return wait_for(*session.pauses[boundary].arrived, 10_000) == .SUCCESS;
+	}
+
+	resume_pause :: (session: *Session, boundary: Test_Boundary) {
+		signal(*session.pauses[boundary].proceed);
+	}
+
+	wake_test_waiters :: (session: *Session) {
+		lock(
+			*session.gate,
+			#code {
+				wake_all(*session.changed);
+			}
+		);
 	}
 
 	session_of :: (service: *Service, handle: Handle(.SESSION)) -> *Session {

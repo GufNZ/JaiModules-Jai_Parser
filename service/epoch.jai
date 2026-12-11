@@ -14,6 +14,7 @@ EPOCH_LOCK_ATTEMPTS :: 500;
 
 EPOCH_LOCK_RETRY_MILLISECONDS :: 10;
 
+// Identifies why an epoch operation could not advance its state.
 Epoch_Failure :: enum u8 {
 	NONE;
 	UNSUPPORTED_PLATFORM;
@@ -301,6 +302,7 @@ reserve_epoch :: (directory: string, authority_namespace: []u8, floor: u64 = 0) 
 }
 
 #if TEST_HOOKS && EPOCH_ISSUER_SUPPORTED {
+	// Selects the epoch transition where tests can inject a failure.
 	Epoch_Fault_Point :: enum u8 {
 		NONE;
 		READ;
@@ -309,6 +311,7 @@ reserve_epoch :: (directory: string, authority_namespace: []u8, floor: u64 = 0) 
 	}
 
 	// `shared_lock` drops the exclusion the lock provides; `lock_attempts` shortens contention waits:
+	// Carries test-only epoch fault controls without changing the normal transition interface.
 	Epoch_Test_Hooks :: struct {
 		fail_at:		Epoch_Fault_Point;
 		shared_lock:	bool;
@@ -367,6 +370,10 @@ prepare_native_service_path :: (path: string) -> Native_Service_Path {
 #if OS == .WINDOWS {
 	Epoch_Path :: *u16;
 
+	MOVEFILE_REPLACE_EXISTING	:: 0x1;
+	MOVEFILE_WRITE_THROUGH		:: 0x8;
+	ERROR_SHARING_VIOLATION		:: 0x20;
+
 	prepare_epoch_path :: (path: string) -> Epoch_Path {
 		if !path.count || path.count > 0x7FFFFFFF || find_index_from_left(path, 0) >= 0 {
 			return null;
@@ -395,10 +402,6 @@ prepare_native_service_path :: (path: string) -> Native_Service_Path {
 	}
 
 	MoveFileExW :: (existing: *u16, replacement: *u16, flags: u32) -> BOOL #foreign kernel32;
-	MOVEFILE_REPLACE_EXISTING	:: 0x1;
-	MOVEFILE_WRITE_THROUGH		:: 0x8;
-	ERROR_SHARING_VIOLATION		:: 0x20;
-
 	// Share mode 0 is the exclusive lock; closing the handle releases it:
 	acquire_epoch_lock :: (path: Epoch_Path) -> (failure: Epoch_Failure, lock: HANDLE) {
 		attempts := EPOCH_LOCK_ATTEMPTS;
@@ -505,6 +508,10 @@ prepare_native_service_path :: (path: string) -> Native_Service_Path {
 } else #if OS == .LINUX || OS == .MACOS {
 	Epoch_Path :: *u8;
 
+	epoch_libc :: #library,system "libc";
+
+	EPOCH_FILE_MODE :: S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH;
+
 	prepare_epoch_path :: (path: string) -> Epoch_Path {
 		if path.count <= 0 || path.count == S64_MAX || find_index_from_left(path, 0) >= 0 {
 			return null;
@@ -523,10 +530,6 @@ prepare_native_service_path :: (path: string) -> Native_Service_Path {
 
 	// Linux bindings only declare the `flock` struct, so bind the function under another name:
 	epoch_flock :: (fd: s32, operation: s32) -> s32 #foreign epoch_libc "flock";
-	epoch_libc :: #library,system "libc";
-
-	EPOCH_FILE_MODE :: S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH;
-
 	// `flock` excludes other open descriptions, including threads of this process; `O_CLOEXEC` keeps children from inheriting the lock:
 	acquire_epoch_lock :: (path: Epoch_Path) -> (failure: Epoch_Failure, descriptor: s32) {
 		fd := open(path, O_RDWR | O_CREAT | O_CLOEXEC, EPOCH_FILE_MODE);

@@ -14,9 +14,19 @@ Simd		:: #import "Jai_Parser"(ENABLE_TRIVIA = true, USE_SIMD = true);
 
 for_expansion	:: Extended.for_expansion;
 
+// Captures scanner diagnostics for comparison between scalar and vectorized paths.
+Simd_Diagnostic :: struct {
+	message:	string;
+	line:		s32;
+	column:		s32;
+	is_detail:	bool;
+}
+
 #assert(size_of(Default.Token) == size_of(Original.Token));
 
 main :: () {
+	input :: " \tfoo\\  bar /* outer /* inner */ end */ 1_000 (.*) ptr // tail";
+
 	default_lexer: Default.Lexer;
 	extended_lexer: Extended.Lexer;
 
@@ -32,7 +42,6 @@ main :: () {
 	assert(Default.peek_next_token(*default_lexer).ident_value.name == "value");
 	assert(Default.peek_next_token(*default_lexer).c0 == 1);
 
-	input :: " \tfoo\\  bar /* outer /* inner */ end */ 1_000 (.*) ptr // tail";
 	Extended.set_input_from_string(*extended_lexer, input);
 
 	token := Extended.peek_next_token(*extended_lexer);
@@ -82,13 +91,6 @@ main :: () {
 	test_simd_line_comments();
 	test_simd_diagnostics_and_truncations();
 	print("Scalar/SIMD token and comment parity \e[92mPASS\e[0m.\n");
-}
-
-Simd_Diagnostic :: struct {
-	message: string;
-	line: s32;
-	column: s32;
-	is_detail: bool;
 }
 
 test_simd_diagnostics_and_truncations :: () {
@@ -453,13 +455,16 @@ test_long_identifier :: () {
 }
 
 test_here_string_bounds :: () {
-	lexer: Extended.Lexer;
-
+	// Describes a heredoc boundary case so tests can check scanning does not read beyond the input.
 	Here_String_Bounds_Case :: struct {
-		input: string;
-		body: string;
-		terminator_trivia: string;
+		input:				string;
+		body:				string;
+		terminator_trivia:	string;
 	}
+
+	unterminated_input :: "\n    X";
+
+	lexer: Extended.Lexer;
 
 	for fixture: Here_String_Bounds_Case.[
 		{"#string END\nvalue\n   END", "value\n", "   "},
@@ -480,7 +485,6 @@ test_here_string_bounds :: () {
 		assert(terminator.original_text == "END");
 	}
 
-	unterminated_input :: "\n    X";
 	Extended.set_input_from_string(*lexer, unterminated_input);
 
 	// Exercise the logical EOF before the end of the backing allocation.
@@ -560,6 +564,7 @@ test_directive_trivia_round_trip :: () {
 }
 
 test_scope_tokenisation :: () {
+	// Captures the expected scanned values and positions for comparison across scanner configurations.
 	Expected :: struct {
 		type: Extended.Token_Type;
 		text: string;
@@ -642,6 +647,8 @@ assert_source_span :: (source: string, cursor: *s64, span: string) {
 
 test_structured_trivia :: (lexer: *Extended.Lexer) {
 	input :: "#!/usr/bin/env jai\r\n// line\r\n/* outer /* inner */ end */\t";
+	ignored_input :: "\xC2\xA0value";
+
 	Extended.set_input_from_string(lexer, input);
 
 	eof := Extended.peek_next_token(lexer);
@@ -681,7 +688,6 @@ test_structured_trivia :: (lexer: *Extended.Lexer) {
 	assert(item_index == expected_kinds.count);
 	assert(expected_offset == input.count);
 
-	ignored_input :: "\xC2\xA0value";
 	Extended.set_input_from_string(lexer, ignored_input);
 	token := Extended.peek_next_token(lexer);
 	assert(token.type == .IDENT);

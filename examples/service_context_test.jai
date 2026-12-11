@@ -20,6 +20,16 @@ FIELDS :: string.[
 	"semantic_extension"
 ];
 
+// Targets backing allocation during context canonicalization to check cleanup and error reporting.
+Canonical_Backing_Probe :: struct {
+	allocator:		Allocator;
+	reject_at:		s64;
+	attempts:		s64;
+	live:			s64;
+	requested_size:	s64;
+}
+
+
 main :: () {
 	test_schema_tuples();
 	test_canonical_backing_failures();
@@ -30,14 +40,6 @@ main :: () {
 	test_descriptor_layout();
 	test_admission_controls();
 	print("Service context \e[92mPASS\e[0m.\n");
-}
-
-Canonical_Backing_Probe :: struct {
-	allocator: Allocator;
-	reject_at: s64;
-	attempts: s64;
-	live: s64;
-	requested_size: s64;
 }
 
 probe_canonical_backing :: (mode: Allocator_Mode, size: s64, old_size: s64, memory: *void, data: *void) -> *void {
@@ -288,6 +290,8 @@ test_schema_tuples :: () {
 }
 
 test_paths :: () {
+	SPELLING :: "D:/jai/é😀.jai";
+
 	attempts: s64;
 	allocator := Allocator.{proc = reject_view_allocation, data = *attempts};
 	windows_ok, rejected_windows := Service.windows_path_value("D:/jai/file.jai",, allocator);
@@ -301,7 +305,6 @@ test_paths :: () {
 	assert(path.code_units.count == 28);
 	assert(path.code_units[14] == 0xE9 && path.code_units[15] == 0x00);
 	assert(path.code_units[16] == 0x3D && path.code_units[17] == 0xD8 && path.code_units[18] == 0x00 && path.code_units[19] == 0xDE);
-	SPELLING :: "D:/jai/é😀.jai";
 	for 0..1 {
 		probe := Canonical_Backing_Probe.{allocator = context.allocator, reject_at = it};
 		spelling_allocator := Allocator.{proc = probe_canonical_backing, data = *probe};

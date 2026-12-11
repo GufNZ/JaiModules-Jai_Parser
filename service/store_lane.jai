@@ -1,33 +1,36 @@
 #if TEST_HOOKS {
+	// Identifies store-lane boundaries where tests can pause I/O and check interleavings.
 	Store_Lane_Checkpoint :: enum { READ_LOCKED; WRITE_WAITING; COLLECTING; RECONCILING; }
 	test_store_lane_checkpoint: #type (checkpoint: Store_Lane_Checkpoint);
 }
 
 #scope_module
 
+// Keeps a session's store policy, ownership, and pending work together outside the analysis pipeline.
 Session_Store :: struct {
-	root:			Store_Windows_Root;
-	binding:		Store_Record_Binding;
-	limits:			Store_Limits;
-	writer_epoch:	u64;
-	nonce:			u64 = 1;
-	initialise:		bool;
-	ready:			bool;
-	verify_continuity: type_of(Store_Policy_Registration.verify_continuity);
+	root:				Store_Windows_Root;
+	binding:			Store_Record_Binding;
+	limits:				Store_Limits;
+	writer_epoch:		u64;
+	nonce:				u64 = 1;
+	initialise:			bool;
+	ready:				bool;
+	verify_continuity:	type_of(Store_Policy_Registration.verify_continuity);
 	continuity_data:	*void;
-	sequence:		u64;
-	thread:			Thread;
+	sequence:			u64;
+	thread:				Thread;
 	native_gate:		Mutex;
 	readers:			s64;
-	started:		bool;
-	done:			bool;
-	accepting:		bool;
-	write_failed:	bool;
-	charged_bytes:	u64;
-	first:			*Store_Intent_Node;
-	last:			*Store_Intent_Node;
+	started:			bool;
+	done:				bool;
+	accepting:			bool;
+	write_failed:		bool;
+	charged_bytes:		u64;
+	first:				*Store_Intent_Node;
+	last:				*Store_Intent_Node;
 }
 
+// Links a publication intent into the lane's pending work while retaining its backing.
 Store_Intent_Node :: struct {
 	intent:	Store_Intent;
 	charge:	u64;
@@ -288,11 +291,14 @@ find_windows_recovery_offer :: (
 		if !it.document.count || (previous.count && compare_canonical(previous, it.document) >= 0) {
 			return .MISS, {};
 		}
+
+
 		if bytes_equal(it.document, document) {
 			expected = it;
 		}
 		previous = it.document;
 	}
+
 
 	if !expected || expected.provider_policy_version != proof.document_policy_version {
 		return .MISS, {};
@@ -334,7 +340,9 @@ find_windows_recovery_offer :: (
 				*store.native_gate,
 				#code {
 					#if TEST_HOOKS {
-						if test_store_lane_checkpoint test_store_lane_checkpoint(.READ_LOCKED);
+						if test_store_lane_checkpoint {
+							test_store_lane_checkpoint(.READ_LOCKED);
+						}
 					}
 					limits := store.limits.wire;
 					limits.transaction_bytes -= limits.transaction_bytes / 2;
@@ -378,6 +386,8 @@ find_windows_recovery_offer :: (
 			);
 		}
 	);
+
+
 	return .FAULT, {};
 }
 
@@ -412,7 +422,9 @@ session_store_job :: (thread: *Thread) -> s64 {
 				} else if layout != .READY {
 					store.accepting = false;
 					store.write_failed = true;
-					session.store_diagnostic = ifx store.root.pending.proposal.count then .PUBLICATION_UNCERTAIN else .WRITE_FAILED;
+					session.store_diagnostic = ifx store.root.pending.proposal.count
+						then .PUBLICATION_UNCERTAIN
+						else .WRITE_FAILED;
 				}
 				wake_all(*session.changed);
 			}
@@ -453,7 +465,9 @@ session_store_job :: (thread: *Thread) -> s64 {
 			work_limits := store.limits;
 			work_limits.transaction_bytes -= work_limits.transaction_bytes / 2;
 			#if TEST_HOOKS {
-				if test_store_lane_checkpoint test_store_lane_checkpoint(.WRITE_WAITING);
+				if test_store_lane_checkpoint {
+					test_store_lane_checkpoint(.WRITE_WAITING);
+				}
 			}
 			lock(
 				*store.native_gate,
@@ -461,7 +475,9 @@ session_store_job :: (thread: *Thread) -> s64 {
 					outcome = store_commit_intent(*store.root, *node.intent, store.nonce, *store.binding, work_limits, true);
 					if outcome == .PRESSURE {
 						#if TEST_HOOKS {
-							if test_store_lane_checkpoint test_store_lane_checkpoint(.COLLECTING);
+							if test_store_lane_checkpoint {
+								test_store_lane_checkpoint(.COLLECTING);
+							}
 						}
 						collected, removed := store_collect_windows(*store.root, *store.binding, work_limits, store.writer_epoch);
 						cleanup_incomplete = !collected;
@@ -486,8 +502,11 @@ session_store_job :: (thread: *Thread) -> s64 {
 					store.accepting = false;
 					store.write_failed = true;
 					session.store_mode = .DEGRADED;
-					session.store_diagnostic = ifx store.root.pending.proposal.count then .PUBLICATION_UNCERTAIN
-						else ifx outcome == .PRESSURE then .PRESSURE else .WRITE_FAILED;
+					session.store_diagnostic = ifx store.root.pending.proposal.count
+						then .PUBLICATION_UNCERTAIN
+						else ifx outcome == .PRESSURE
+							then .PRESSURE
+							else .WRITE_FAILED;
 				}
 
 				wake_all(*session.changed);
@@ -497,7 +516,9 @@ session_store_job :: (thread: *Thread) -> s64 {
 
 	while store.root.pending.proposal.count {
 		#if TEST_HOOKS {
-			if test_store_lane_checkpoint test_store_lane_checkpoint(.RECONCILING);
+			if test_store_lane_checkpoint {
+				test_store_lane_checkpoint(.RECONCILING);
+			}
 		}
 		store_reconcile_pending(*store.root, *store.binding, store.limits.wire);
 		if store.root.pending.proposal.count {

@@ -8,6 +8,14 @@ NAMESPACE	:: "test-provider";
 HOST		:: "test-host";
 WORKSPACE	:: "test-workspace";
 
+// Bundles the coordinator session and its handles so scenarios can drive the same admitted state.
+Fixture :: struct {
+	service:	*Service.Service;
+	handle:		Service.Handle(.SESSION);
+	session:	*Service.Session;
+	revisions:	s64;
+}
+
 main :: () {
 	test_open_session();
 	test_store_intent_copy();
@@ -31,15 +39,25 @@ test_store_intent_copy :: () {
 	overlay := Service.Source_Backing.{revision = xx "overlay-revision", bytes = overlay_bytes};
 	document := Service.Document_State.{
 		document = xx "document",
-		binding = {absolute_path = {.POSIX_BYTES, xx "/test.jai"}, provider_policy_version = 1},
+		binding = {
+			absolute_path = {.POSIX_BYTES, xx "/test.jai"},
+			provider_policy_version = 1
+		},
 		disk = {
 			kind = .PRESENT,
 			source = *disk,
 			syntax_context = xx "context",
-			provenance = {provider_identity = xx "provider", observation_token = xx "observed"}
+			provenance = {
+				provider_identity = xx "provider",
+				observation_token = xx "observed"
+			}
 		},
 		has_overlay = true,
-		overlay = {installation_revision = xx "installation", source = *overlay, syntax_context = xx "context"}
+		overlay = {
+			installation_revision = xx "installation",
+			source = *overlay,
+			syntax_context = xx "context"
+		}
 	};
 	saved := Service.Document_Event.{
 		kind = .ACK_SAVE,
@@ -221,13 +239,6 @@ options :: () -> Service.Session_Options {
 		contexts = contexts,
 		store_policy = Service.disabled_store_policy(),
 	};
-}
-
-Fixture :: struct {
-	service: *Service.Service;
-	handle: Service.Handle(.SESSION);
-	session: *Service.Session;
-	revisions: s64;
 }
 
 open :: () -> Fixture {

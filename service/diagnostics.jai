@@ -3,6 +3,7 @@
 
 SYNTAX_DIAGNOSTICS_SCHEMA :: "jai-cache-syntax-diagnostics/1";
 
+// Places an observation in its source and syntax context so a consumer can attribute it correctly.
 Origin :: struct {
 	using payload: union kind: enum u8 {
 		SOURCE;
@@ -23,6 +24,7 @@ Origin :: struct {
 	};
 }
 
+// Associates the parser's local observations with the origin used by the service.
 Parser_Observation :: struct {
 	token_span:			Token_Span_Observation;
 	expected_token:		Token_Tag;
@@ -32,11 +34,13 @@ Parser_Observation :: struct {
 	lexer_column:		s32;
 }
 
+// Gives a primary diagnostic additional source evidence without reporting a second error.
 Related_Diagnostic :: struct {
 	origin:			Origin;
 	message_utf8:	string;
 }
 
+// Exposes one diagnostic with service-level provenance for presentation and comparison.
 Diagnostic_Record :: struct {
 	code:				Diagnostic_Code;
 	severity:			Diagnostic_Severity;
@@ -46,6 +50,7 @@ Diagnostic_Record :: struct {
 	parser_observation:	Parser_Observation;
 }
 
+// Groups the diagnostic records projected from an observed syntax result.
 Diagnostics_Projection :: struct {
 	allocator:		Allocator;
 	owner:			*Owned_Syntax;
@@ -211,12 +216,13 @@ fill_diagnostics :: (projection: *Diagnostics_Projection) -> Projection_Fault {
 
 // An inserted missing token maps through its one correlated recovery record and synthetic token; anything else maps its token span:
 primary_origin :: (tokens: *Token_Projection, diagnostic: Raw_Diagnostic, diagnostic_index: s64) -> Projection_Failure, Origin {
+	unlocated :: Origin.{kind = .UNLOCATED, reason = .RECOVERED_LOCATION_UNAVAILABLE};
+
 	if diagnostic.recovery_action != .INSERT_MISSING_TOKEN {
 		return .NONE, span_origin(tokens, diagnostic.token_span);
 	}
 
 
-	unlocated :: Origin.{kind = .UNLOCATED, reason = .RECOVERED_LOCATION_UNAVAILABLE};
 	correlated: *Recovery_Observation;
 	matches := 0;
 	for * tokens.recoveries {

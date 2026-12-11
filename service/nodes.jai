@@ -5,6 +5,7 @@
 
 AUTHORED_NODES_SCHEMA :: "jai-cache-authored-nodes/1";
 
+// Identifies one edge of a projected syntax path so records can be located independently of parser pointers.
 Path_Step :: struct {
 	kind: enum u8 {
 		FIELD;
@@ -14,6 +15,7 @@ Path_Step :: struct {
 	index:	s64;
 }
 
+// Carries a projected scalar or reference in a common representation for syntax observations.
 Field_Value :: struct {
 	using payload: union kind: enum u8 {
 		INACTIVE;
@@ -72,11 +74,13 @@ Field_Value :: struct {
 	};
 }
 
+// Associates a named syntax field with its projected value.
 Field_Observation :: struct {
 	path:	[]Path_Step;
 	value:	Field_Value;
 }
 
+// Publishes one syntax node using stable observation data rather than a parser address.
 Node_Record :: struct {
 	local_node_id:	u64;
 	kind:			string;
@@ -87,12 +91,14 @@ Node_Record :: struct {
 	fields:			[]Field_Observation;
 }
 
+// Exposes syntax carried by an embedded helper that is not itself a parser node.
 Helper_Record :: struct {
 	local_helper_id:	u64;
 	layout:				string;
 	fields:				[]Field_Observation;
 }
 
+// Groups projected nodes and helpers into one traversable syntax observation.
 Node_Projection :: struct {
 	owner:		*Owned_Syntax;
 	root:		s64;
@@ -180,6 +186,7 @@ release_node_projection :: (projection: *Node_Projection) {
 
 #scope_file
 
+// Selects how an embedded helper is read when projecting parser fields.
 Helper_Layout :: enum u8 {
 	NONE;
 	ARGUMENT;
@@ -218,11 +225,13 @@ HELPER_LAYOUT_NAMES :: string.[
 	"Parser_Asm_Memory_Operand"
 ];
 
+// Holds pending work in the projection traversal so recursive syntax can be walked explicitly.
 Walk_Item :: struct {
 	pointer:	*void;
 	layout:		Helper_Layout;
 }
 
+// Keeps traversal and output state together while producing one node projection.
 Node_Projector :: struct {
 	scratch:		Allocator;
 	storage:		*Pool;
@@ -241,6 +250,7 @@ Node_Projector :: struct {
 	import_calls:	Table(*void, *void);
 }
 
+// Maps one parser flag to its stable spelling in a projected observation.
 Flag_Name :: struct {
 	name:	string;
 	bit:	u64;
@@ -415,6 +425,74 @@ PROCEDURE_FLAGS :: Flag_Name.[
 	{"SYNTACTICALLY_MARKED_AS_NO_CONTEXT",		0x200},
 	{"TYPE_ONLY",								0x40}
 ];
+
+INACTIVE :: Field_Value.{kind = .INACTIVE};
+
+Node_Kind :: type_of(Parser.Parser_Node.kind);
+
+REGISTERED_NODE_KINDS :: Node_Kind.[
+	.ASM,
+	.BINARY_OPERATOR,
+	.BLOCK,
+	.CASE,
+	.CAST,
+	.COMMA_SEPARATED_ARGUMENTS,
+	.COMPOUND_DECLARATION,
+	.CONTEXT,
+	.DECLARATION,
+	.DEFER,
+	.DIRECTIVE_ADD_CONTEXT,
+	.DIRECTIVE_BAKE,
+	.DIRECTIVE_BYTES,
+	.DIRECTIVE_CODE,
+	.DIRECTIVE_CONTEXT_TYPE,
+	.DIRECTIVE_EXISTS,
+	.DIRECTIVE_IMPORT,
+	.DIRECTIVE_INSERT,
+	.DIRECTIVE_LIBRARY,
+	.DIRECTIVE_LOAD,
+	.DIRECTIVE_LOCATION,
+	.DIRECTIVE_MODIFY,
+	.DIRECTIVE_MODULE_PARAMETERS,
+	.DIRECTIVE_OVERLAY,
+	.DIRECTIVE_POKE_NAME,
+	.DIRECTIVE_PROCEDURE_NAME,
+	.DIRECTIVE_RUN,
+	.DIRECTIVE_SET_SCOPE,
+	.DIRECTIVE_GET_SCOPE,
+	.DIRECTIVE_BIND_SCOPE,
+	.DIRECTIVE_THIS,
+	.DIRECTIVE_THROUGH,
+	.DIRECTIVE_WILDCARD,
+	.ENUM,
+	.EXPRESSION_QUERY,
+	.FOR,
+	.IDENT,
+	.IF,
+	.LITERAL,
+	.LOOP_CONTROL,
+	.NOTE,
+	.PLACEHOLDER,
+	.PROCEDURE_BODY,
+	.PROCEDURE_CALL,
+	.PROCEDURE_HEADER,
+	.PUSH_CONTEXT,
+	.RETURN,
+	.STRUCT,
+	.TYPE_INSTANTIATION,
+	.TYPE_QUERY,
+	.UNARY_OPERATOR,
+	.USING,
+	.WHILE
+];
+
+TYPE_CHILD_FIELDS :: string.["type_valued_expression", "must_implement", "pointer_to", "type_directive_target", "array_element_type", "array_dimension"];
+
+FIELD_STEP_OVERHEAD :: #run -> s64 {
+	ok, name := v_ascii("x");
+	assert(ok);
+	return v_variant(xx interface_schema("PathStep"), "FIELD", name).count - 1;
+}
 
 try_push_node_walk_item :: (allocator: Allocator, items: *[..]Walk_Item, item: Walk_Item) -> bool {
 	if items.count == items.allocated {
@@ -940,66 +1018,6 @@ empty_list :: (p: *Node_Projector, list: []$T, field_name: string) -> Field_Valu
 
 	return {kind = .LIST};
 }
-
-INACTIVE :: Field_Value.{kind = .INACTIVE};
-
-Node_Kind :: type_of(Parser.Parser_Node.kind);
-
-REGISTERED_NODE_KINDS :: Node_Kind.[
-	.ASM,
-	.BINARY_OPERATOR,
-	.BLOCK,
-	.CASE,
-	.CAST,
-	.COMMA_SEPARATED_ARGUMENTS,
-	.COMPOUND_DECLARATION,
-	.CONTEXT,
-	.DECLARATION,
-	.DEFER,
-	.DIRECTIVE_ADD_CONTEXT,
-	.DIRECTIVE_BAKE,
-	.DIRECTIVE_BYTES,
-	.DIRECTIVE_CODE,
-	.DIRECTIVE_CONTEXT_TYPE,
-	.DIRECTIVE_EXISTS,
-	.DIRECTIVE_IMPORT,
-	.DIRECTIVE_INSERT,
-	.DIRECTIVE_LIBRARY,
-	.DIRECTIVE_LOAD,
-	.DIRECTIVE_LOCATION,
-	.DIRECTIVE_MODIFY,
-	.DIRECTIVE_MODULE_PARAMETERS,
-	.DIRECTIVE_OVERLAY,
-	.DIRECTIVE_POKE_NAME,
-	.DIRECTIVE_PROCEDURE_NAME,
-	.DIRECTIVE_RUN,
-	.DIRECTIVE_SET_SCOPE,
-	.DIRECTIVE_GET_SCOPE,
-	.DIRECTIVE_BIND_SCOPE,
-	.DIRECTIVE_THIS,
-	.DIRECTIVE_THROUGH,
-	.DIRECTIVE_WILDCARD,
-	.ENUM,
-	.EXPRESSION_QUERY,
-	.FOR,
-	.IDENT,
-	.IF,
-	.LITERAL,
-	.LOOP_CONTROL,
-	.NOTE,
-	.PLACEHOLDER,
-	.PROCEDURE_BODY,
-	.PROCEDURE_CALL,
-	.PROCEDURE_HEADER,
-	.PUSH_CONTEXT,
-	.RETURN,
-	.STRUCT,
-	.TYPE_INSTANTIATION,
-	.TYPE_QUERY,
-	.UNARY_OPERATOR,
-	.USING,
-	.WHILE
-];
 
 node_kind_name :: (kind: Node_Kind) -> bool, string {
 	if kind == .DIRECTIVE_SET_SCOPE {
@@ -1608,6 +1626,8 @@ describe_run :: (p: *Node_Projector, run: *Parser.Parser_Directive_Run) {
 
 // Replacement clauses follow their source order (break, continue, remove on a tie), between the scope prefix and the payload:
 describe_insert :: (p: *Node_Projector, insert: *Parser.Parser_Directive_Insert) {
+	names :: string.["break_replacement", "continue_replacement", "remove_replacement"];
+
 	if insert.expansion {
 		fail(p, .UNEXPECTED_ACTIVE_FIELD, "Parser_Directive_Insert.expansion");
 		return;
@@ -1616,7 +1636,6 @@ describe_insert :: (p: *Node_Projector, insert: *Parser.Parser_Directive_Insert)
 
 	field(p, node_value(p, insert.scope_redirection), "scope_redirection");
 	replacements: [3]*Parser.Parser_Node = [insert.break_replacement, insert.continue_replacement, insert.remove_replacement];
-	names :: string.["break_replacement", "continue_replacement", "remove_replacement"];
 	order: [3]s64 = [0, 1, 2];
 	for i: 1..2 {
 		j := i;
@@ -1824,10 +1843,19 @@ describe_literal :: (p: *Node_Projector, literal: *Parser.Parser_Literal) {
 	}
 }
 
-TYPE_CHILD_FIELDS :: string.["type_valued_expression", "must_implement", "pointer_to", "type_directive_target", "array_element_type", "array_dimension"];
-
 // Selects one source form from flags and the leading token, then visits only that form's children in registry order:
 describe_type_instantiation :: (p: *Node_Projector, wrapper: *Parser.Parser_Type_Instantiation) {
+	// Identifies child positions independently of the parser struct layout.
+	Child_Slot :: enum s64 {
+		TYPE_VALUED;
+		MUST_IMPLEMENT;
+		POINTER_TO;
+		DIRECTIVE_TARGET;
+		ELEMENT;
+		DIMENSION;
+		NONE :: -1;
+	}
+
 	flags := wrapper.inst_flags.(u64);
 	field(p, flags_value(p, "TYPE_INSTANTIATION", flags, TYPE_INSTANTIATION_FLAGS), "inst_flags");
 	children: [6]*Parser.Parser_Node = [
@@ -1838,16 +1866,6 @@ describe_type_instantiation :: (p: *Node_Projector, wrapper: *Parser.Parser_Type
 		xx wrapper.array_element_type,
 		wrapper.array_dimension
 	];
-
-	Child_Slot :: enum s64 {
-		TYPE_VALUED;
-		MUST_IMPLEMENT;
-		POINTER_TO;
-		DIRECTIVE_TARGET;
-		ELEMENT;
-		DIMENSION;
-		NONE :: -1;
-	}
 
 	// A parenthesised type's interval starts at `(`; the form's own leading token follows:
 	leading: Parser.Token_Type = .ERROR;
@@ -1990,10 +2008,4 @@ compare_field_paths :: (left: []Path_Step, right: []Path_Step) -> s64 {
 
 
 	return 0;
-}
-
-FIELD_STEP_OVERHEAD :: #run -> s64 {
-	ok, name := v_ascii("x");
-	assert(ok);
-	return v_variant(xx interface_schema("PathStep"), "FIELD", name).count - 1;
 }

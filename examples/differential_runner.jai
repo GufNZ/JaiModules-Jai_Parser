@@ -70,9 +70,187 @@ A real Cygwin PTY run verifies four worker rows plus one summary row and a final
 #import "Windows_Utf8";
 
 runner_kernel32 :: #library,system "kernel32";
+Runner_Control_Handler :: #type (event: u32) -> BOOL #c_call;
+MIB :: 1024 * 1024;
+RUNNER_LINE_LIMIT :: 2048;
+RUNNER_TAIL_BUDGET :: 65536;
+
+// Holds one formatted terminal cell for composing the runner display.
+Runner_Cell :: struct {
+	bytes:			[4]u8;
+	count:			s64;
+	width:			s64;
+	style:			[64]u8;
+	style_count:	s64;
+}
+
+// Groups terminal cells as a row that can be rendered or replaced together.
+Runner_Line :: struct {
+	cells:			[RUNNER_LINE_LIMIT]Runner_Cell;
+	count:			s64;
+	cursor:			s64;
+	style:			[64]u8;
+	style_count:	s64;
+	escape:			[128]u8;
+	escape_count:	s64;
+	escape_state:	s64;
+	utf8:			[4]u8;
+	utf8_count:		s64;
+	utf8_expected:	s64;
+	truncated:		bool;
+	dirty:			bool;
+	label:			string;
+	committed:		s64;
+	snapshot_count:	s64;
+}
+
+// Keeps the progress UI state separate from the workers and their results.
+Runner_Display :: struct {
+	vt:					bool;
+	capture:			*[..]u8;
+	handle:				HANDLE;
+	original_mode:		u32;
+	restore_mode:		bool;
+	width:				s64 = 80;
+	height:				s64 = 25;
+	painted:			s64;
+	redraw_ms:			u64 = 100;
+	last_draw:			u64;
+	last_snapshot:		string;
+	workers:			[5]*Runner_Worker;
+	slot_count:			s64;
+	stopping:			bool;
+	bounded:			bool;
+	notice:				string;
+	summary_enabled:	bool;
+	summary_final:		bool;
+	summary_status:		string = "RUN";
+	category_index:		s64 = -1;
+	category:			string;
+	category_completed:	s64;
+	category_total:		s64;
+	fixtures_completed:	s64;
+	fixtures_total:		s64;
+	jobs_completed:		s64;
+	jobs_total:			s64;
+	jobs_launched:		s64;
+}
+
+// Counts work and outcomes so the runner can verify that each selected test is accounted for.
+Runner_Accounting :: struct {
+	total_user_time:		u64;
+	total_kernel_time:		u64;
+	period_user_time:		u64;
+	period_kernel_time:		u64;
+	page_faults:			u32;
+	total_processes:		u32;
+	active_processes:		u32;
+	terminated_processes:	u32;
+}
+
+// Represents a selectable test section in the runner's execution plan.
+Runner_Section :: struct {
+	name:			string;
+	total:			s64;
+	runtime:		bool;
+	batchable:		bool;
+	selected_total:	s64;
+	completed:		s64;
+}
+
+// Describes a scheduled unit of differential test work for a worker to execute.
+Runner_Job :: struct {
+	section:	s64;
+	first:		s64;
+	last:		s64;
+	expected:	s64;
+	directory:	string;
+}
+
+// Carries validated command-line settings used to build and execute the test plan.
+Runner_Options :: struct {
+	selection:			string;
+	all:				bool;
+	list:				bool;
+	self_test:			bool;
+	workers:			s64 = 4;//TODO: s64 is the default type for integers in Jai so just do := defaultVal;
+	batch_size:			s64 = 16;
+	memory_mib:			s64 = 2048;
+	reserve_mib:		s64 = 2048;
+	timeout_seconds:	s64 = 30;
+	redraw_ms:			s64 = 100;
+	first:				s64;
+	last:				s64;
+}
+
+// Gives supported command-line options stable identities for parsing and validation.
+Runner_Option :: enum {
+	ALL;
+	LIST;
+	SELF_TEST;
+	WORKERS;
+	BATCH_SIZE;
+	MEMORY_MIB;
+	RESERVE_MIB;
+	TIMEOUT;
+	FIRST;
+	LAST;
+	REDRAW_MS;
+	UNKNOWN;
+}
+
+// Selects an internal runner check without launching the regular differential workload.
+Runner_Self_Test_Mode :: enum {
+	OK;
+	FAIL;
+	NATIVE_FAIL;
+	MEMORY;
+	WAIT;
+	TREE;
+	STREAM;
+	CANCEL;
+	UNKNOWN;
+}
+
+RUNNER_SELF_TEST_NAMES :: string.["ok", "fail", "native-fail", "memory", "wait", "tree", "stream", "cancel"];
+
+// Aggregates job observations for the final run report.
+Runner_Statistics :: struct {
+	max_active:					s64;
+	max_job_commit:				u64;
+	max_active_high_water_sum:	u64;
+	min_available_physical:		u64 = 0xFFFF_FFFF_FFFF_FFFF;
+	min_commit_headroom:		u64 = 0xFFFF_FFFF_FFFF_FFFF;
+	max_system_commit:			u64;
+	initial_system_commit:		u64;
+	cpu_time:					u64;
+	page_faults:				u64;
+}
+
+// Holds per-worker execution state so parallel jobs can be tracked independently.
+Runner_Worker :: struct {
+	info:				PROCESS_INFORMATION;
+	job:				HANDLE;
+	log:				HANDLE;
+	job_index:			s64 = -1;
+	started:			u64;
+	runtime_phase:		bool;
+	reader:				HANDLE;
+	read_offset:		u64;
+	first_output_ms:	u64;
+	line:				*Runner_Line;
+	tail_failed:		bool;
+	marker:				string;
+	marker_found:		bool;
+	retention_found:	bool;
+	marker_tail:		[512]u8;
+	marker_tail_count:	s64;
+	inventory_capture:	bool;
+	inventory_output:	[..]u8;
+}
+
 QueryInformationJobObject :: (job: HANDLE, information_class: JOBOBJECTINFOCLASS, information: *void, information_size: u32, returned_size: *u32) -> BOOL #foreign runner_kernel32;
 GetTickCount64 :: () -> u64 #foreign runner_kernel32;
-Runner_Control_Handler :: #type (event: u32) -> BOOL #c_call;
 SetConsoleCtrlHandler :: (handler: Runner_Control_Handler, add: BOOL) -> BOOL #foreign runner_kernel32;
 SetEvent :: (event: HANDLE) -> BOOL #foreign runner_kernel32;
 OpenProcess :: (desired_access: u32, inherit: BOOL, process_id: u32) -> HANDLE #foreign runner_kernel32;
@@ -81,69 +259,7 @@ SetEnvironmentVariableW :: (name: *u16, value: *u16) -> BOOL #foreign runner_ker
 GetFileType :: (handle: HANDLE) -> u32 #foreign runner_kernel32;
 TerminateJobObject :: (job: HANDLE, exit_code: u32) -> BOOL #foreign runner_kernel32;
 
-MIB :: 1024 * 1024;
 runner_cancel_event: HANDLE;
-
-RUNNER_LINE_LIMIT :: 2048;
-RUNNER_TAIL_BUDGET :: 65536;
-
-Runner_Cell :: struct {
-	bytes: [4]u8;
-	count: s64;
-	width: s64;
-	style: [64]u8;
-	style_count: s64;
-}
-
-Runner_Line :: struct {
-	cells: [RUNNER_LINE_LIMIT]Runner_Cell;
-	count: s64;
-	cursor: s64;
-	style: [64]u8;
-	style_count: s64;
-	escape: [128]u8;
-	escape_count: s64;
-	escape_state: s64;
-	utf8: [4]u8;
-	utf8_count: s64;
-	utf8_expected: s64;
-	truncated: bool;
-	dirty: bool;
-	label: string;
-	committed: s64;
-	snapshot_count: s64;
-}
-
-Runner_Display :: struct {
-	vt: bool;
-	capture: *[..]u8;
-	handle: HANDLE;
-	original_mode: u32;
-	restore_mode: bool;
-	width: s64 = 80;
-	height: s64 = 25;
-	painted: s64;
-	redraw_ms: u64 = 100;
-	last_draw: u64;
-	last_snapshot: string;
-	workers: [5]*Runner_Worker;
-	slot_count: s64;
-	stopping: bool;
-	bounded: bool;
-	notice: string;
-	summary_enabled: bool;
-	summary_final: bool;
-	summary_status: string = "RUN";
-	category_index: s64 = -1;
-	category: string;
-	category_completed: s64;
-	category_total: s64;
-	fixtures_completed: s64;
-	fixtures_total: s64;
-	jobs_completed: s64;
-	jobs_total: s64;
-	jobs_launched: s64;
-}
 
 runner_display: Runner_Display;
 
@@ -495,15 +611,16 @@ runner_pty_name :: (name: string) -> bool {
 }
 
 runner_is_pty :: (handle: HANDLE) -> bool {
+	// Matches the Windows filename query buffer used to recognize pseudo-terminal pipes.
+	Name_Info :: struct {
+		length:	u32;
+		name:	[1024]u16;
+	}
+
 	if GetFileType(handle) != 3 {
 		return false;
 	}
 
-
-	Name_Info :: struct {
-		length: u32;
-		name: [1024]u16;
-	}
 
 	info: Name_Info;
 	if !GetFileInformationByHandleEx(handle, .FileNameInfo, *info, size_of(Name_Info)) || info.length > size_of(type_of(info.name)) || info.length % 2 {
@@ -860,111 +977,6 @@ runner_line_finish :: (line: *Runner_Line) {
 
 	line.escape_count = 0;
 	line.escape_state = 0;
-}
-
-Runner_Accounting :: struct {
-	total_user_time: u64;
-	total_kernel_time: u64;
-	period_user_time: u64;
-	period_kernel_time: u64;
-	page_faults: u32;
-	total_processes: u32;
-	active_processes: u32;
-	terminated_processes: u32;
-}
-
-Runner_Section :: struct {
-	name: string;
-	total: s64;
-	runtime: bool;
-	batchable: bool;
-	selected_total: s64;
-	completed: s64;
-}
-
-Runner_Job :: struct {
-	section: s64;
-	first: s64;
-	last: s64;
-	expected: s64;
-	directory: string;
-}
-
-Runner_Options :: struct {
-	selection: string;
-	all: bool;
-	list: bool;
-	self_test: bool;
-	workers: s64 = 4;
-	batch_size: s64 = 16;
-	memory_mib: s64 = 2048;
-	reserve_mib: s64 = 2048;
-	timeout_seconds: s64 = 30;
-	redraw_ms: s64 = 100;
-	first: s64;
-	last: s64;
-}
-
-Runner_Option :: enum {
-	ALL;
-	LIST;
-	SELF_TEST;
-	WORKERS;
-	BATCH_SIZE;
-	MEMORY_MIB;
-	RESERVE_MIB;
-	TIMEOUT;
-	FIRST;
-	LAST;
-	REDRAW_MS;
-	UNKNOWN;
-}
-
-Runner_Self_Test_Mode :: enum {
-	OK;
-	FAIL;
-	NATIVE_FAIL;
-	MEMORY;
-	WAIT;
-	TREE;
-	STREAM;
-	CANCEL;
-	UNKNOWN;
-}
-
-RUNNER_SELF_TEST_NAMES :: string.["ok", "fail", "native-fail", "memory", "wait", "tree", "stream", "cancel"];
-
-Runner_Statistics :: struct {
-	max_active: s64;
-	max_job_commit: u64;
-	max_active_high_water_sum: u64;
-	min_available_physical: u64 = 0xFFFF_FFFF_FFFF_FFFF;
-	min_commit_headroom: u64 = 0xFFFF_FFFF_FFFF_FFFF;
-	max_system_commit: u64;
-	initial_system_commit: u64;
-	cpu_time: u64;
-	page_faults: u64;
-}
-
-Runner_Worker :: struct {
-	info: PROCESS_INFORMATION;
-	job: HANDLE;
-	log: HANDLE;
-	job_index: s64 = -1;
-	started: u64;
-	runtime_phase: bool;
-	reader: HANDLE;
-	read_offset: u64;
-	first_output_ms: u64;
-	line: *Runner_Line;
-	tail_failed: bool;
-	marker: string;
-	marker_found: bool;
-	retention_found: bool;
-	marker_tail: [512]u8;
-	marker_tail_count: s64;
-	inventory_capture: bool;
-	inventory_output: [..]u8;
 }
 
 runner_scan_output :: (worker: *Runner_Worker, text: string) {
@@ -1333,8 +1345,9 @@ runner_integer :: (text: string) -> bool, s64 {
 }
 
 parse_runner_options :: (arguments: []string) -> bool, Runner_Options {
-	options: Runner_Options;
 	option_names :: string.["--all", "--list", "--self-test", "--workers", "--batch-size", "--memory-mib", "--reserve-mib", "--timeout", "--first", "--last", "--redraw-ms"];
+
+	options: Runner_Options;
 	index := 1;
 	while index < arguments.count {
 		argument := arguments[index];

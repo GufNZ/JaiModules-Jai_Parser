@@ -2,6 +2,7 @@ Wire_Text :: #import "Text_File_Handler";
 
 STORE_WIRE_DEPTH_MAX :: 64;
 
+// Selects the encoding and validation rules for a value in a stored record.
 Store_Wire_Type :: enum {
 	NULL;
 	UNSIGNED;
@@ -17,6 +18,7 @@ Store_Wire_Type :: enum {
 	ARRAY;
 }
 
+// Describes the expected body layout so different record kinds can share encoder and decoder code.
 Store_Wire_Schema :: struct {
 	type:			Store_Wire_Type;
 	nullable:		bool;
@@ -27,22 +29,26 @@ Store_Wire_Schema :: struct {
 	element:		*Store_Wire_Schema;
 }
 
+// Describes one field's wire identity and accepted shape within a schema.
 Store_Wire_Field :: struct {
 	name:	string;
 	schema:	*Store_Wire_Schema;
 }
 
+// Associates a tagged alternative with the schema needed to decode that variant.
 Store_Wire_Arm :: struct {
 	name:	string;
 	fields:	[]Store_Wire_Field;
 }
 
+// Provides a common value representation for schema-driven encoding and decoding.
 Store_Wire_Value :: struct {
 	type:	Store_Wire_Type;
 	number:	u64;
 	bytes:	[]u8;
 }
 
+// Returns a decoded body with the backing needed to keep its values available.
 Store_Wire_Decoded :: struct {
 	values:		[]Store_Wire_Value;
 	blob_key:	Digest_128;
@@ -170,6 +176,7 @@ measure_store_wire :: (kind: Store_Wire_Kind, schema: *Store_Wire_Schema, values
 
 #scope_file
 
+// Carries body processing state shared across nested wire values.
 Wire_Body :: struct {
 	limits:			Store_Wire_Limits;
 	reader:			Wire_Text.Text_File_Handler;
@@ -183,6 +190,7 @@ Wire_Body :: struct {
 	output_limit:	u64;
 }
 
+// Holds the continuation for one nesting level when walking a wire body.
 Wire_Level :: struct {
 	fields:		[]Store_Wire_Field;
 	element:	*Store_Wire_Schema;

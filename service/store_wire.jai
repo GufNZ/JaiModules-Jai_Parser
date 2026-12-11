@@ -1,3 +1,4 @@
+// Tags persisted frames so readers can reject a record of the wrong kind before decoding its body.
 Store_Wire_Kind :: enum {
 	DESCRIPTOR;
 	SOURCE;
@@ -10,6 +11,7 @@ Store_Wire_Kind :: enum {
 
 STORE_WIRE_MAX :u64: 0x7FFF_FFFF_FFFF_FFFF;
 
+// Bounds work and storage while processing untrusted persisted frames.
 Store_Wire_Limits :: struct {
 	file_bytes:			u64 = STORE_WIRE_MAX;
 	manifest_bytes:		u64 = STORE_WIRE_MAX;
@@ -23,6 +25,7 @@ Store_Wire_Limits :: struct {
 	transaction_bytes:	u64 = STORE_WIRE_MAX;
 }
 
+// Represents the validated outer envelope independently of the schema used for the payload.
 Store_Wire_Frame :: struct {
 	body:		string;
 	rows:		s64;

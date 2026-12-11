@@ -1,8 +1,6 @@
 #if TEST_HOOKS {
+	// Identifies observable publication boundaries for Windows store interruption tests.
 	Store_Publication_Checkpoint :: enum { STAGED; INSTALLED; HEAD_REPLACED; QUARANTINED; }
-	test_store_publication_checkpoint: #type (checkpoint: Store_Publication_Checkpoint, sequence: u64, ordinal: u64);
-	test_store_report_uncertain_after_replace: #type (sequence: u64) -> bool;
-
 	test_store_read_open_file :: store_read_open_file;
 	test_store_open_file_identity :: store_open_file_identity;
 	test_store_quarantine_windows_layout :: store_quarantine_windows_layout;
@@ -37,10 +35,15 @@
 	test_store_free_intent_merge :: store_free_intent_merge;
 	test_store_measure_usage :: store_measure_usage;
 	test_store_commit_intent :: store_commit_intent;
+
+	test_store_publication_checkpoint: #type (checkpoint: Store_Publication_Checkpoint, sequence: u64, ordinal: u64);
+	test_store_report_uncertain_after_replace: #type (sequence: u64) -> bool;
+
 }
 
 #scope_module
 
+// Distinguishes missing data from errors that prevent a reliable Windows store read.
 Store_Read_Failure :: enum u8 {
 	NONE;
 	NOT_FOUND;
@@ -50,16 +53,19 @@ Store_Read_Failure :: enum u8 {
 	OUT_OF_MEMORY;
 }
 
+// Matches the Windows query buffer used to inspect file attributes and reparse tags together.
 Store_File_Attribute_Tag :: struct {
 	attributes:		u32;
 	reparse_tag:	u32;
 }
 
+// Carries filesystem identity evidence so the code can compare opened objects rather than names.
 Store_File_Identity :: struct {
 	volume_serial:	u64;
 	file_id:		[16]u8;
 }
 
+// Separates lock contention from other reasons store ownership cannot be acquired.
 Store_Lock_Failure :: enum u8 {
 	NONE;
 	CONTENDED;
@@ -68,6 +74,7 @@ Store_Lock_Failure :: enum u8 {
 	IO_ERROR;
 }
 
+// Keeps the Windows handles and root state used to access store contents under the admitted root.
 Store_Windows_Root :: struct {
 	ancestors:	[128]HANDLE;
 	count:		s64;
@@ -77,14 +84,152 @@ Store_Windows_Root :: struct {
 	pending:	Store_Pending_Head;
 }
 
+// Holds a prepared head change until its installation and publication outcome are known.
 Store_Pending_Head :: struct {
-	proposal:	[]u8;
+	proposal:		[]u8;
 	predecessor:	[]u8;
+	allocator:		Allocator;
+	epoch:			u64;
+	sequence:		u64;
+	ordinal:		u64;
+	staged:			Store_File_Identity;
+}
+
+// Summarizes counted store resources for quota checks and maintenance results.
+Store_Usage :: struct {
+	bytes:	u64;
+	files:	u64;
+}
+
+// Couples usage observations with scan state so incomplete measurements are not treated as authoritative.
+Store_Usage_Scan :: struct {
+	usage:				Store_Usage;
+	limits:				Store_Limits;
+	parent:				HANDLE;
+	identity:			Store_File_Identity;
+	level:				enum { ROOT; STAGING; BLOBS; SHARD; QUARANTINE; PRESERVED; };
+	collection:			*Store_Collection_Scan;
+	shard:				u8;
+	quarantine_epochs:	u64;
+	seen_staging:		bool;
+	seen_blobs:			bool;
+	validate_files:		bool;
+	delete_preserved:	bool;
+}
+
+// Tracks observed collection work and its outcome while inspecting or removing store contents.
+Store_Collection_Scan :: struct {
+	marks:			*Store_Blob_Marks;
+	writer_epoch:	u64;
+	sweep:			bool;
+	removed:		u64;
+}
+
+// Matches the native ACL header needed to inspect store access rules.
+Store_Native_Acl :: struct {
+	revision:	u8;
+	reserved:	u8;
+	size:		u16;
+	ace_count:	u16;
+	reserved2:	u16;
+}
+
+// Matches the native access entry layout used when checking permissions on store objects.
+Store_Native_Access_Ace :: struct {
+	kind:		u8;
+	flags:		u8;
+	size:		u16;
+	mask:		u32;
+	sid_start:	u32;
+}
+
+store_advapi32 :: #system_library "advapi32";
+
+// Identifies why a Windows store write failed before it could be published.
+Store_Staging_Failure :: enum u8 {
+	NONE;
+	ALREADY_PRESENT;
+	INVALID;
+	UNSAFE_DIRECTORY;
+	COLLISION;
+	IO_ERROR;
+}
+
+// Distinguishes present, absent, and untrustworthy persisted head observations.
+Store_Head_Observation :: enum u8 {
+	PROPOSAL;
+	PREDECESSOR;
+	DIFFERENT_HEAD;
+	UNREADABLE;
+}
+
+// Keeps the result of reading a Windows store head together with the evidence used to interpret it.
+Store_Windows_Head :: struct {
+	bytes:		[]u8;
+	record:		Store_Wire_Decoded;
+	identity:	Store_File_Identity;
+}
+
+// Tracks reachable blobs so collection can distinguish live storage from removable data.
+Store_Blob_Marks :: struct {
+	keys:		[]Digest_128;
+	count:		s64;
 	allocator:	Allocator;
-	epoch:		u64;
-	sequence:	u64;
-	ordinal:	u64;
-	staged:		Store_File_Identity;
+}
+
+// Accumulates the state needed to merge queued changes before publishing a store update.
+Store_Intent_Merge :: struct {
+	references:	[]Store_Intent_Document_Ref;
+	edits:		[]Store_Intent_Artifacts;
+	count:		s64;
+	bytes:		u64;
+	allocator:	Allocator;
+}
+
+// Describes the disposition of a source publication attempt on disk.
+Store_Source_Publication :: enum u8 {
+	COMMITTED;
+	ALREADY_COMMITTED;
+	REJECTED;
+	PRESSURE;
+	IO_ERROR;
+	UNCERTAIN;
+}
+
+// Classifies why an attempted head update could not be completed safely.
+Store_Head_Failure :: enum u8 {
+	NONE;
+	INVALID;
+	UNSAFE_DIRECTORY;
+	STALE;
+	IO_ERROR;
+	UNCERTAIN;
+}
+
+// Reports what was found or established when examining the store directory layout.
+Store_Layout_Outcome :: enum u8 {
+	READY;
+	INITIALISATION_REQUIRED;
+	CONFIGURATION_REQUIRED;
+	UNAVAILABLE;
+	UNCERTAIN;
+}
+
+// Reports whether the initial store state could be recognized or established.
+Store_Bootstrap_Outcome :: enum u8 {
+	COMMITTED;
+	NOT_AUTHORISED;
+	NOT_EMPTY;
+	NOT_PREPARED;
+	INCOMPLETE;
+	UNCERTAIN;
+}
+
+// Identifies store-managed directories so scans and cleanup apply the correct rules.
+Store_Directory_Kind :: enum u8 {
+	STAGING;
+	BLOBS;
+	SHARD;
 }
 
 store_admit_windows_policy :: (
@@ -101,6 +246,7 @@ store_admit_windows_policy :: (
 
 
 	defer free(resolved.root.code_units.data,, allocator);
+
 	count := resolved.root.code_units.count / 2;
 	if count > 32767 {
 		return .READY, .UNSAFE_FILE, limits;
@@ -250,6 +396,8 @@ store_windows_separator :: (unit: u16) -> bool {
 }
 
 store_root_accepts_bootstrap :: (root: *Store_Windows_Root, allow_quarantine := false) -> bool {
+	header :: #run store_full_directory_name_offset();
+
 	if !root.lock {
 		return false;
 	}
@@ -263,7 +411,6 @@ store_root_accepts_bootstrap :: (root: *Store_Windows_Root, allow_quarantine := 
 
 	buffer: [512]u64;
 	capacity := size_of(type_of(buffer));
-	header :: #run store_full_directory_name_offset();
 	class := FILE_INFO_BY_HANDLE_CLASS.FileFullDirectoryRestartInfo;
 	lock_name := u16.[#char "o", #char "w", #char "n", #char "e", #char "r", #char ".", #char "l", #char "o", #char "c", #char "k"];
 	seen_lock := false;
@@ -325,26 +472,6 @@ store_root_accepts_bootstrap :: (root: *Store_Windows_Root, allow_quarantine := 
 	return GetLastError() == 18 && seen_lock;
 }
 
-Store_Usage :: struct {
-	bytes:	u64;
-	files:	u64;
-}
-
-Store_Usage_Scan :: struct {
-	usage:				Store_Usage;
-	limits:				Store_Limits;
-	parent:				HANDLE;
-	identity:			Store_File_Identity;
-	level:				enum { ROOT; STAGING; BLOBS; SHARD; QUARANTINE; PRESERVED; };
-	collection:			*Store_Collection_Scan;
-	shard:				u8;
-	quarantine_epochs:	u64;
-	seen_staging:		bool;
-	seen_blobs:			bool;
-	validate_files:		bool;
-	delete_preserved:	bool;
-}
-
 store_measure_usage :: (
 	root: *Store_Windows_Root,
 	limits: Store_Limits,
@@ -379,6 +506,7 @@ store_measure_usage :: (
 
 
 		defer CloseHandle(directory);
+
 		if !store_private_acl(directory, false) {
 			return false, {};
 		}
@@ -397,9 +525,10 @@ store_measure_usage :: (
 }
 
 store_visit_usage_entries :: (directory: HANDLE, scan: *Store_Usage_Scan) -> bool {
+	header :: #run store_full_directory_name_offset();
+
 	buffer: [512]u64;
 	capacity := size_of(type_of(buffer));
-	header :: #run store_full_directory_name_offset();
 	class := FILE_INFO_BY_HANDLE_CLASS.FileFullDirectoryRestartInfo;
 	while GetFileInformationByHandleEx(directory, class, buffer.data, capacity.(u32)) {
 		class = .FileFullDirectoryInfo;
@@ -544,6 +673,7 @@ store_count_usage_entry :: (scan: *Store_Usage_Scan, name: []u16, attributes: u3
 
 
 		defer CloseHandle(child);
+
 		if !store_private_acl(child, false) {
 			return false;
 		}
@@ -629,6 +759,7 @@ store_delete_quarantine_epochs :: (root: *Store_Windows_Root, epochs: []u64, lim
 		return false, false;
 	}
 
+
 	previous: u64;
 	for epochs {
 		if it <= previous {
@@ -637,16 +768,20 @@ store_delete_quarantine_epochs :: (root: *Store_Windows_Root, epochs: []u64, lim
 		previous = it;
 	}
 
+
 	quarantine_name := u16.[#char "q", #char "u", #char "a", #char "r", #char "a", #char "n", #char "t", #char "i", #char "n", #char "e"];
 	failure, quarantine, identity := store_open_named_directory(root.directory, root.identity, quarantine_name, STORE_FILE_OPEN);
 	if failure != .NONE {
 		return false, false;
 	}
 
+
 	defer CloseHandle(quarantine);
+
 	if !store_private_acl(quarantine, false) {
 		return false, false;
 	}
+
 
 	for deleting: bool.[false, true] {
 		scan := Store_Usage_Scan.{limits = limits, parent = quarantine, identity = identity, validate_files = true, delete_preserved = deleting};
@@ -659,14 +794,8 @@ store_delete_quarantine_epochs :: (root: *Store_Windows_Root, epochs: []u64, lim
 		}
 	}
 
-	return true, true;
-}
 
-Store_Collection_Scan :: struct {
-	marks:			*Store_Blob_Marks;
-	writer_epoch:	u64;
-	sweep:			bool;
-	removed:		u64;
+	return true, true;
 }
 
 store_visit_collection_file :: (scan: *Store_Usage_Scan, name: []u16, length: s64) -> bool {
@@ -738,6 +867,7 @@ store_check_inventory_file :: (parent: HANDLE, parent_identity: Store_File_Ident
 
 
 	defer CloseHandle(file);
+
 	identity_ok, identity := store_open_file_identity(file);
 	size_failure, size := store_open_file_size(file);
 	if !identity_ok || identity.volume_serial != parent_identity.volume_serial || size_failure != .NONE || size != length || !store_private_acl(file, false) {
@@ -789,6 +919,7 @@ store_collect_windows :: (
 
 
 	defer store_free_windows_head(*head, allocator);
+
 	available := limits.wire;
 	if !store_reserve_decoded_bytes(*available, *head.record, head.bytes.count.(u64)) {
 		return false, 0;
@@ -802,6 +933,7 @@ store_collect_windows :: (
 
 
 	defer store_free_marks(*marks);
+
 	if (
 		!store_charge_intent_items(*available, marks.keys.count, size_of(Digest_128))
 		|| manifest_key != store_reference_key(head.record.values, 4)
@@ -974,23 +1106,6 @@ store_private_acl :: (directory: HANDLE, require_protected: bool = true) -> bool
 	return true;
 }
 
-Store_Native_Acl :: struct {
-	revision:	u8;
-	reserved:	u8;
-	size:		u16;
-	ace_count:	u16;
-	reserved2:	u16;
-}
-
-Store_Native_Access_Ace :: struct {
-	kind:		u8;
-	flags:		u8;
-	size:		u16;
-	mask:		u32;
-	sid_start:	u32;
-}
-
-store_advapi32 :: #system_library "advapi32";
 OpenProcessToken :: (process: HANDLE, access: u32, token: *HANDLE) -> BOOL #foreign store_advapi32;
 GetTokenInformation :: (token: HANDLE, kind: u32, buffer: *void, size: u32, needed: *u32) -> BOOL #foreign store_advapi32;
 GetSecurityInfo :: (
@@ -1066,28 +1181,6 @@ store_acquire_owner_lock :: (trusted_root: HANDLE) -> (failure: Store_Lock_Failu
 
 
 	return .NONE, lock;
-}
-
-Store_Staging_Failure :: enum u8 {
-	NONE;
-	ALREADY_PRESENT;
-	INVALID;
-	UNSAFE_DIRECTORY;
-	COLLISION;
-	IO_ERROR;
-}
-
-Store_Head_Observation :: enum u8 {
-	PROPOSAL;
-	PREDECESSOR;
-	DIFFERENT_HEAD;
-	UNREADABLE;
-}
-
-Store_Windows_Head :: struct {
-	bytes:		[]u8;
-	record:		Store_Wire_Decoded;
-	identity:	Store_File_Identity;
 }
 
 store_free_windows_head :: (head: *Store_Windows_Head, allocator: Allocator) {
@@ -1310,12 +1403,6 @@ store_check_manifest_graph :: (
 	return .NONE;
 }
 
-Store_Blob_Marks :: struct {
-	keys:		[]Digest_128;
-	count:		s64;
-	allocator:	Allocator;
-}
-
 store_free_marks :: (marks: *Store_Blob_Marks) {
 	free(marks.keys.data,, marks.allocator);
 	marks.* = {};
@@ -1374,6 +1461,7 @@ store_mark_committed :: (
 
 
 	defer free_store_wire_decoded(*manifest);
+
 	values := manifest.values;
 	documents := values[12].number.(s64);
 	history := 13 + 5 * documents;
@@ -1441,6 +1529,7 @@ store_mark_document :: (
 	}
 
 	defer free_store_wire_decoded(*document);
+
 	values := document.values;
 	cursor := 7;
 	if !stored_stamp_matches(values, *cursor) {
@@ -1486,17 +1575,10 @@ store_mark_document :: (
 	}
 
 	defer free_store_wire_decoded(*candidate);
+
 	store_mark_reference(marks, candidate.values, 3);
 	store_mark_reference(marks, candidate.values, 8);
 	return .NONE;
-}
-
-Store_Intent_Merge :: struct {
-	references:	[]Store_Intent_Document_Ref;
-	edits:		[]Store_Intent_Artifacts;
-	count:		s64;
-	bytes:		u64;
-	allocator:	Allocator;
 }
 
 store_free_intent_merge :: (merge: *Store_Intent_Merge) {
@@ -1548,6 +1630,7 @@ store_merge_intent :: (
 
 
 	defer free(changed.data,, allocator);
+
 	changed_cursor: s64;
 	for * intent.documents {
 		if it.changes {
@@ -1599,6 +1682,7 @@ store_merge_intent :: (
 
 
 		defer free_store_wire_decoded(*previous);
+
 		working := available;
 		if !store_reserve_decoded_bytes(*working, *previous) {
 			return false, {};
@@ -1682,6 +1766,8 @@ store_merge_append_edit :: (
 ) -> bool {
 	preserved_disk, preserved_recovery: []Store_Wire_Value;
 	if previous.count {
+		DISK_START :: 6;
+
 		path_fields: [2][]u8;
 		parsed, path := parse_key_into(previous[4].bytes, path_fields);
 		encoding := ifx document.path.encoding == .POSIX_BYTES then POSIX_BYTES else WINDOWS_UTF16LE;
@@ -1693,8 +1779,7 @@ store_merge_append_edit :: (
 		}
 
 
-		disk_start :: 6;
-		cursor := disk_start + 1;
+		cursor := DISK_START + 1;
 		if !stored_stamp_matches(previous, *cursor) {
 			return false;
 		}
@@ -1711,7 +1796,7 @@ store_merge_append_edit :: (
 
 
 		if !(document.changes & .DISK) {
-			preserved_disk = {cursor - disk_start, previous.data + disk_start};
+			preserved_disk = {cursor - DISK_START, previous.data + DISK_START};
 		}
 
 		if !(document.changes & .RECOVERY) {
@@ -1789,6 +1874,7 @@ store_read_recovery :: (
 
 
 	defer free_store_wire_decoded(*manifest);
+
 	available := limits;
 	if !store_reserve_decoded_bytes(*available, *manifest) {
 		return .INVALID_SIZE, {};
@@ -1803,6 +1889,7 @@ store_read_recovery :: (
 
 
 		defer free_store_wire_decoded(*document);
+
 		order := compare_canonical(document.values[1].bytes, expected.document);
 		if order < 0 {
 			continue;
@@ -1967,6 +2054,7 @@ store_check_document_graph :: (
 
 
 	defer free_store_wire_decoded(*recovery);
+
 	if !bytes_equal(values[1].bytes, recovery.values[2].bytes) {
 		return .UNSAFE_FILE;
 	}
@@ -2116,15 +2204,6 @@ store_source_commit_snapshot :: (head_bytes: []u8, head: []Store_Wire_Value, man
 	};
 }
 
-Store_Source_Publication :: enum u8 {
-	COMMITTED;
-	ALREADY_COMMITTED;
-	REJECTED;
-	PRESSURE;
-	IO_ERROR;
-	UNCERTAIN;
-}
-
 store_commit_intent :: (
 	root: *Store_Windows_Root,
 	intent: *Store_Intent,
@@ -2161,6 +2240,7 @@ store_commit_intent :: (
 
 
 	defer store_free_windows_head(*head, allocator);
+
 	if !store_reserve_decoded_bytes(*available, *head.record, head.bytes.count.(u64)) {
 		return .PRESSURE;
 	}
@@ -2173,6 +2253,7 @@ store_commit_intent :: (
 
 
 	defer free_store_wire_decoded(*manifest);
+
 	if !store_reserve_decoded_bytes(*available, *manifest) {
 		return .PRESSURE;
 	}
@@ -2200,6 +2281,7 @@ store_commit_intent :: (
 
 
 	defer store_free_intent_merge(*merge);
+
 	if (
 		!store_charge_intent_items(*available, merge.edits.count, size_of(Store_Intent_Artifacts))
 		|| !store_charge_intent_items(*available, manifest.values[12].number.(s64) + merge.edits.count, size_of(Store_Intent_Document_Ref))
@@ -2216,6 +2298,7 @@ store_commit_intent :: (
 
 
 	defer free_store_intent_successor(*proposal);
+
 	measured, usage := store_measure_usage(root, limits);
 	if !measured || !store_reserve_intent_disk(*usage, limits, *merge, *proposal) {
 		return .PRESSURE;
@@ -2286,6 +2369,7 @@ store_install_intent_artifacts :: (root: *Store_Windows_Root, intent: *Store_Int
 
 
 	defer CloseHandle(blobs);
+
 	if !store_private_acl(blobs, false) {
 		return false;
 	}
@@ -2340,6 +2424,7 @@ store_publish_source_proposal :: (
 
 
 	defer store_free_windows_head(*predecessor, allocator);
+
 	if !store_same_file(predecessor.identity, expected) {
 		return .REJECTED;
 	}
@@ -2352,6 +2437,7 @@ store_publish_source_proposal :: (
 
 
 	defer free_store_wire_decoded(*manifest);
+
 	return store_install_prepared_head(
 		root, *predecessor, head_text, manifest_text, manifest.blob_key, binding, limits,
 		writer_epoch, manifest.values[10].number, allocator
@@ -2406,7 +2492,9 @@ store_install_prepared_head :: (
 		return .IO_ERROR;
 	}
 	#if TEST_HOOKS {
-		if test_store_publication_checkpoint test_store_publication_checkpoint(.STAGED, sequence, 2);
+		if test_store_publication_checkpoint {
+			test_store_publication_checkpoint(.STAGED, sequence, 2);
+		}
 	}
 
 
@@ -2427,7 +2515,9 @@ store_install_prepared_head :: (
 	}
 	if publication == .NONE {
 		#if TEST_HOOKS {
-			if test_store_publication_checkpoint test_store_publication_checkpoint(.HEAD_REPLACED, sequence, 2);
+			if test_store_publication_checkpoint {
+				test_store_publication_checkpoint(.HEAD_REPLACED, sequence, 2);
+			}
 		}
 		return .COMMITTED;
 	}
@@ -2527,6 +2617,7 @@ store_reconcile_head :: (
 
 
 	defer store_free_windows_head(*head, allocator);
+
 	if bytes_equal(head.bytes, proposal) {
 		return .PROPOSAL;
 	}
@@ -2572,15 +2663,6 @@ store_reconcile_pending :: (
 	free(pending.predecessor.data,, pending.allocator);
 	pending.* = {};
 	return observed;
-}
-
-Store_Head_Failure :: enum u8 {
-	NONE;
-	INVALID;
-	UNSAFE_DIRECTORY;
-	STALE;
-	IO_ERROR;
-	UNCERTAIN;
 }
 
 store_publish_head :: (
@@ -2824,14 +2906,6 @@ store_install_immutable :: (
 	return .NONE;
 }
 
-Store_Layout_Outcome :: enum u8 {
-	READY;
-	INITIALISATION_REQUIRED;
-	CONFIGURATION_REQUIRED;
-	UNAVAILABLE;
-	UNCERTAIN;
-}
-
 store_prepare_windows_writer :: (
 	root: *Store_Windows_Root,
 	binding: *Store_Record_Binding,
@@ -2943,15 +3017,6 @@ store_prepare_windows_layout :: (
 	return .READY;
 }
 
-Store_Bootstrap_Outcome :: enum u8 {
-	COMMITTED;
-	NOT_AUTHORISED;
-	NOT_EMPTY;
-	NOT_PREPARED;
-	INCOMPLETE;
-	UNCERTAIN;
-}
-
 store_bootstrap_windows :: (
 	root: *Store_Windows_Root,
 	binding: *Store_Record_Binding,
@@ -2973,6 +3038,7 @@ store_bootstrap_windows :: (
 
 
 	defer store_free_bootstrap(*records, allocator);
+
 	if !store_root_accepts_bootstrap(root, allow_quarantine) {
 		return .NOT_EMPTY;
 	}
@@ -2985,6 +3051,7 @@ store_bootstrap_windows :: (
 
 
 	defer CloseHandle(staging);
+
 	if !store_private_acl(staging, false) {
 		return .INCOMPLETE;
 	}
@@ -2997,6 +3064,7 @@ store_bootstrap_windows :: (
 
 
 	defer CloseHandle(blobs);
+
 	if !store_private_acl(blobs, false) {
 		return .INCOMPLETE;
 	}
@@ -3013,7 +3081,9 @@ store_bootstrap_windows :: (
 		return .INCOMPLETE;
 	}
 	#if TEST_HOOKS {
-		if test_store_publication_checkpoint test_store_publication_checkpoint(.STAGED, 0, 2);
+		if test_store_publication_checkpoint {
+			test_store_publication_checkpoint(.STAGED, 0, 2);
+		}
 	}
 
 
@@ -3022,7 +3092,9 @@ store_bootstrap_windows :: (
 		return .INCOMPLETE;
 	}
 	#if TEST_HOOKS {
-		if test_store_publication_checkpoint test_store_publication_checkpoint(.INSTALLED, 0, 2);
+		if test_store_publication_checkpoint {
+			test_store_publication_checkpoint(.INSTALLED, 0, 2);
+		}
 	}
 
 
@@ -3036,14 +3108,18 @@ store_bootstrap_windows :: (
 		return .INCOMPLETE;
 	}
 	#if TEST_HOOKS {
-		if test_store_publication_checkpoint test_store_publication_checkpoint(.STAGED, 0, 4);
+		if test_store_publication_checkpoint {
+			test_store_publication_checkpoint(.STAGED, 0, 4);
+		}
 	}
 
 
 	publication := store_publish_head(staging, root.directory, writer_epoch, 0, 4, head_identity, null);
 	if publication == .NONE {
 		#if TEST_HOOKS {
-			if test_store_publication_checkpoint test_store_publication_checkpoint(.HEAD_REPLACED, 0, 4);
+			if test_store_publication_checkpoint {
+				test_store_publication_checkpoint(.HEAD_REPLACED, 0, 4);
+			}
 		}
 		return .COMMITTED;
 	}
@@ -3064,6 +3140,7 @@ store_bootstrap_windows :: (
 		store_discard_staging(staging, writer_epoch, 0, 4, head_identity);
 		return .INCOMPLETE;
 	}
+
 
 	root.pending = {xx records.head, {}, allocator, writer_epoch, 0, 4, head_identity};
 	records.head = {};
@@ -3087,6 +3164,7 @@ store_stage_manifest_blob :: (
 
 
 	defer CloseHandle(shard);
+
 	if !store_private_acl(shard, false) {
 		return false;
 	}
@@ -3096,8 +3174,12 @@ store_stage_manifest_blob :: (
 	if stage_failure != .NONE {
 		return false;
 	}
+
+
 	#if TEST_HOOKS {
-		if test_store_publication_checkpoint test_store_publication_checkpoint(.STAGED, sequence, ordinal);
+		if test_store_publication_checkpoint {
+			test_store_publication_checkpoint(.STAGED, sequence, ordinal);
+		}
 	}
 
 
@@ -3107,7 +3189,9 @@ store_stage_manifest_blob :: (
 	}
 	#if TEST_HOOKS {
 		if installation == .NONE || installation == .ALREADY_PRESENT {
-			if test_store_publication_checkpoint test_store_publication_checkpoint(.INSTALLED, sequence, ordinal);
+			if test_store_publication_checkpoint {
+				test_store_publication_checkpoint(.INSTALLED, sequence, ordinal);
+			}
 		}
 	}
 
@@ -3115,11 +3199,12 @@ store_stage_manifest_blob :: (
 }
 
 store_blob_filename :: (key: Digest_128) -> [36]u16 {
+	DIGITS :: "0123456789ABCDEF";
+
 	filename: [36]u16;
-	digits :: "0123456789ABCDEF";
 	for key.bytes {
-		filename[it_index * 2] = digits[it >> 4];
-		filename[it_index * 2 + 1] = digits[it & 0xF];
+		filename[it_index * 2] = DIGITS[it >> 4];
+		filename[it_index * 2 + 1] = DIGITS[it & 0xF];
 	}
 
 	filename[32] = #char ".";
@@ -3296,12 +3381,6 @@ store_staging_filename :: (owner_epoch: u64, sequence: u64, ordinal: u64) -> [54
 	return filename;
 }
 
-Store_Directory_Kind :: enum u8 {
-	STAGING;
-	BLOBS;
-	SHARD;
-}
-
 store_open_directory :: (
 	parent: HANDLE,
 	expected_parent: Store_File_Identity,
@@ -3309,10 +3388,11 @@ store_open_directory :: (
 	create: bool,
 	shard: u8 = 0
 ) -> (failure: Store_Lock_Failure, directory: HANDLE, identity: Store_File_Identity) {
+	DIGITS :: "0123456789ABCDEF";
+
 	staging := u16.[#char "s", #char "t", #char "a", #char "g", #char "i", #char "n", #char "g"];
 	blobs := u16.[#char "b", #char "l", #char "o", #char "b", #char "s"];
-	digits :: "0123456789ABCDEF";
-	shard_name := u16.[digits[shard >> 4], digits[shard & 0xF]];
+	shard_name := u16.[DIGITS[shard >> 4], DIGITS[shard & 0xF]];
 	filename: []u16;
 	if kind == {
 		case .STAGING;	filename = staging;
@@ -3378,6 +3458,7 @@ store_quarantine_windows_layout :: (root: *Store_Windows_Root, epoch: u64, head_
 
 
 	defer CloseHandle(quarantine);
+
 	if !store_private_acl(quarantine, false) {
 		return false, false;
 	}
@@ -3392,6 +3473,7 @@ store_quarantine_windows_layout :: (root: *Store_Windows_Root, epoch: u64, head_
 
 
 	defer CloseHandle(destination);
+
 	if !store_private_acl(destination, false) {
 		return false, true;
 	}
@@ -3410,21 +3492,30 @@ store_quarantine_windows_layout :: (root: *Store_Windows_Root, epoch: u64, head_
 			if it_index == 0 && head_identity.volume_serial {
 				return false, true;
 			}
+
+
 			continue;
 		}
+
+
 		if status < 0 {
 			return false, true;
 		}
 
 
 		defer CloseHandle(file);
+
 		ok, identity := store_open_file_identity(file);
 		if !ok || identity.volume_serial != root.identity.volume_serial || !store_private_acl(file, false) {
 			return false, true;
 		}
+
+
 		if it_index == 0 && !store_same_file(identity, head_identity) {
 			return false, true;
 		}
+
+
 		if directory {
 			if store_check_open_root(file) != .NONE {
 				return false, true;
@@ -3442,8 +3533,12 @@ store_quarantine_windows_layout :: (root: *Store_Windows_Root, epoch: u64, head_
 		if NtSetInformationFile(file, *io_status, *rename, size_of(Store_Native_Blob_Rename), STORE_FILE_RENAME_INFORMATION) < 0 {
 			return false, true;
 		}
+
+
 		#if TEST_HOOKS {
-			if test_store_publication_checkpoint test_store_publication_checkpoint(.QUARANTINED, epoch, it_index.(u64) + 1);
+			if test_store_publication_checkpoint {
+				test_store_publication_checkpoint(.QUARANTINED, epoch, it_index.(u64) + 1);
+			}
 		}
 	}
 
@@ -3488,9 +3583,9 @@ store_open_relative_file :: (
 }
 
 store_write_staging_hex :: (destination: *u16, value: u64) {
-	digits :: "0123456789ABCDEF";
+	DIGITS :: "0123456789ABCDEF";
 	for 0..15 {
-		destination[it] = digits[(value >> ((15 - it) * 4)) & 0xF];
+		destination[it] = DIGITS[(value >> ((15 - it) * 4)) & 0xF];
 	}
 }
 
@@ -3606,12 +3701,14 @@ STORE_STATUS_SHARING_VIOLATION		:: 0xC0000043;
 STORE_STATUS_OBJECT_NAME_COLLISION	:: 0xC0000035;
 STORE_STATUS_OBJECT_NAME_NOT_FOUND	:: 0xC0000034;
 
+// Matches the counted UTF-16 name expected by Windows-native path operations.
 Store_Native_Name :: struct {
 	length:			u16;
 	maximum_length:	u16;
 	buffer:			*u16;
 }
 
+// Supplies the native object attributes used for opening a name relative to an existing handle.
 Store_Native_Object_Attributes :: struct {
 	length:							u32;
 	root:							HANDLE;
@@ -3621,16 +3718,19 @@ Store_Native_Object_Attributes :: struct {
 	security_quality_of_service:	*void;
 }
 
+// Receives native I/O completion status and operation-specific result information.
 Store_Native_IO_Status :: struct {
 	status_or_pointer:	*void;
 	information:		u64;
 }
 
+// Receives the native volume device information used when qualifying a store root.
 Store_Native_Volume_Device :: struct {
 	kind:				u32;
 	characteristics:	u32;
 }
 
+// Supplies the native rename operation with its destination directory and name.
 Store_Native_Blob_Rename :: struct {
 	flags:		u32;
 	root:		HANDLE;
@@ -3639,6 +3739,8 @@ Store_Native_Blob_Rename :: struct {
 }
 
 store_ntdll :: #library,system "Ntdll";
+store_kernel32 :: #library,system "Kernel32";
+
 NtCreateFile :: (
 	file: *HANDLE,
 	access: u32,
@@ -3669,7 +3771,6 @@ NtSetInformationFile :: (
 	information_class: u32
 ) -> s32 #foreign store_ntdll;
 
-store_kernel32 :: #library,system "Kernel32";
 GetVolumeInformationByHandleW :: (
 	file: HANDLE,
 	volume_name: *u16,

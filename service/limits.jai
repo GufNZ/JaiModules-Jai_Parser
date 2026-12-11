@@ -1,5 +1,6 @@
 // Limit negotiation and the reservation ledger (CACHE_CONTRACTS.md milestone 2 "Required Limit Negotiation", milestone 4 "Reservation Ledger").
 
+// Names independently governed resources for limit negotiation and failure reporting.
 Limit_Name :: enum u8 {
 	VALUE_BYTES;
 	SOURCE_BYTES;
@@ -26,10 +27,12 @@ LIMIT_COUNT :: #run enum_names(Limit_Name).count;
 
 NO_CONFIGURED_QUOTA :: -1;
 
+// Carries the effective resource ceilings used to admit and account for service work.
 Limits :: struct {
 	values: [LIMIT_COUNT]s64;
 }
 
+// Represents requested settings before the service resolves them into effective ceilings.
 Limit_Request :: struct {
 	values: [LIMIT_COUNT]s64 = #run no_quota_values();
 }
@@ -45,6 +48,7 @@ no_quota_values :: () -> [LIMIT_COUNT]s64 {
 }
 #scope_export
 
+// Distinguishes reasons a requested limit or resource charge cannot be accepted.
 Limit_Failure :: enum u8 {
 	NONE;
 	INVALID_ARGUMENT;
@@ -52,12 +56,14 @@ Limit_Failure :: enum u8 {
 }
 
 // Aggregate accounting: live + reserved + requested must stay within each effective limit:
+// Tracks charges against governed resources while work and its retained results are outstanding.
 Resource_Ledger :: struct {
 	limits:		Limits;
 	live:		[LIMIT_COUNT]s64;
 	reserved:	[LIMIT_COUNT]s64;
 }
 
+// Associates a charge amount with its resource so related ledger adjustments can be applied together.
 Ledger_Amount :: struct {
 	name:	Limit_Name;
 	amount:	s64;

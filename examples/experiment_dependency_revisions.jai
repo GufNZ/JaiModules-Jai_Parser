@@ -8,6 +8,7 @@
 OUTPUT_DIRECTORY :: ".build/dependency_revisions";
 COMPILER_VERSION :: #run compiler_get_version_info(null);
 
+// Names the computations the experiment uses to model dependency relationships.
 Query :: enum {
 	CONSTANT;
 	SIGNATURE;
@@ -24,33 +25,38 @@ Query :: enum {
 
 QUERY_COUNT :: #run enum_names(Query).count;
 
+// Distinguishes successful query evidence from outcomes the cache must handle separately.
 Query_Status :: enum {
 	COMPLETE;
 	MISSING;
 	AMBIGUOUS;
 }
 
+// Holds a query's observable value separately from the evidence that supports cache reuse.
 Query_Value :: struct {
-	status: Query_Status;
-	value: s64;
+	status:	Query_Status;
+	value:	s64;
 }
 
+// Identifies a query and its input dimensions for evaluating dependencies and revisions.
 Query_Input :: struct {
-	revision: s64 = 1;
-	identity: s64;
-	context_key: s64 = 1;
-	literal: s64;
-	argument: s64;
-	dependency_count: s64;
-	targets: [2]Query;
+	revision:			s64 = 1;
+	identity:			s64;
+	context_key:		s64 = 1;
+	literal:			s64;
+	argument:			s64;
+	dependency_count:	s64;
+	targets:			[2]Query;
 }
 
+// Groups the inputs of one simulated revision so old and new queries can be compared.
 World :: struct {
-	identity: s64;
-	module_revision: s64 = 1;
-	inputs: [QUERY_COUNT]Query_Input;
+	identity:			s64;
+	module_revision:	s64 = 1;
+	inputs:				[QUERY_COUNT]Query_Input;
 }
 
+// Selects which revision evidence must match before reusing a cached result.
 Validation_Policy :: enum {
 	TRACKED;
 	CONSERVATIVE_MODULE;
@@ -63,37 +69,297 @@ Validation_Policy :: enum {
 	SKIP_PARENT_RELATION;
 }
 
+// Records a dependency observation so the cache can revalidate precisely what a query read.
 Dependency_Link :: struct {
-	target: Query;
-	target_identity: s64;
-	target_context: s64;
-	checked_parent_revision: s64;
-	observed_dependency_revision: s64;
-	value: Query_Value;
+	target:							Query;
+	target_identity:				s64;
+	target_context:					s64;
+	checked_parent_revision:		s64;
+	observed_dependency_revision:	s64;
+	value:							Query_Value;
 }
 
+// Pairs the computed output with the dependency evidence required to justify reuse.
 Query_Result :: struct {
-	world_identity: s64;
-	module_revision: s64;
-	query: Query;
-	input: Query_Input;
-	revision: s64;
-	value: Query_Value;
-	links: [2]Dependency_Link;
-	computed: bool;
+	world_identity:		s64;
+	module_revision:	s64;
+	query:				Query;
+	input:				Query_Input;
+	revision:			s64;
+	value:				Query_Value;
+	links:				[2]Dependency_Link;
+	computed:			bool;
 }
 
+// Retains experimental query results for comparing reuse and recomputation across revisions.
 Query_Cache :: struct {
-	policy: Validation_Policy;
-	results: [..]Query_Result;
-	next_revision: s64 = 1;
-	computations: [QUERY_COUNT]s64;
-	reuses: [QUERY_COUNT]s64;
-	comparisons: s64;
-	link_checks: s64;
-	parent_checks: s64;
-	stamp_checks: s64;
+	policy:			Validation_Policy;
+	results:		[..]Query_Result;
+	next_revision:	s64 = 1;
+	computations:	[QUERY_COUNT]s64;
+	reuses:			[QUERY_COUNT]s64;
+	comparisons:	s64;
+	link_checks:	s64;
+	parent_checks:	s64;
+	stamp_checks:	s64;
 }
+
+// Names the input change applied to a world to test selective invalidation.
+Revision_Change :: enum {
+	UNCHANGED;
+	PARENT_ONLY;
+	PARENT_RETARGET;
+	PARENT_ARGUMENT;
+	DEPENDENCY_ONLY;
+	BODY_ONLY;
+	SAME_SIGNATURE;
+	NEW_OVERLOAD;
+	AMBIGUOUS_OVERLOAD;
+	REMOVED_OVERLOADS;
+	MISSING_NAME_APPEARS;
+	NAME_REMOVED;
+	ABSENT_LINK_APPEARS;
+	DEPENDENCY_IDENTITY;
+	DEPENDENCY_IDENTITY_SAME_VALUE;
+	PARENT_IDENTITY;
+	CONTEXT;
+	SIGNATURE;
+	TRANSITIVE_LAYOUT;
+	SAME_BODY;
+	BOTH;
+	PARENT_LINK_REMOVED;
+	SAME_CONSTANT;
+}
+
+// Defines a reproducible revision change and the observations expected when testing it.
+Scenario :: struct {
+	name:					string;
+	change:					Revision_Change;
+	expected_computations:	[]Query;
+	focus:					Query = .VALUE;
+	expected_value:			Query_Value = {value = 4};
+}
+
+SCENARIOS :: Scenario.[
+	{
+		name = "unchanged_world",
+		change = .UNCHANGED
+	},
+	{
+		name = "parent_only",
+		change = .PARENT_ONLY
+	},
+	{
+		name = "parent_retarget",
+		change = .PARENT_RETARGET,
+		expected_computations = Query.[.VALUE, .LAYOUT, .LAYOUT_USER],
+		expected_value = {value = 6}
+	},
+	{
+		name = "parent_argument",
+		change = .PARENT_ARGUMENT,
+		expected_computations = Query.[.VALUE, .LAYOUT, .LAYOUT_USER],
+		expected_value = {value = 7}
+	},
+	{
+		name = "dependency_only",
+		change = .DEPENDENCY_ONLY,
+		expected_computations = Query.[.CONSTANT, .VALUE, .LAYOUT, .LAYOUT_USER],
+		expected_value = {value = 10}
+	},
+	{
+		name = "body_only",
+		change = .BODY_ONLY,
+		expected_computations = Query.[.BODY, .ANALYSIS],
+		focus = .ANALYSIS,
+		expected_value = {value = 8}
+	},
+	{
+		name = "same_signature_new_revision",
+		change = .SAME_SIGNATURE,
+		focus = .CALL,
+		expected_value = {value = 641}
+	},
+	{
+		name = "new_overload",
+		change = .NEW_OVERLOAD,
+		expected_computations = Query.[.CANDIDATES, .CALL],
+		focus = .CALL,
+		expected_value = {value = 642}
+	},
+	{
+		name = "ambiguous_overload",
+		change = .AMBIGUOUS_OVERLOAD,
+		expected_computations = Query.[.CANDIDATES, .CALL],
+		focus = .CALL,
+		expected_value = {status = .AMBIGUOUS}
+	},
+	{
+		name = "removed_overloads",
+		change = .REMOVED_OVERLOADS,
+		expected_computations = Query.[.CANDIDATES, .CALL],
+		focus = .CALL,
+		expected_value = {status = .MISSING}
+	},
+	{
+		name = "previously_missing_name",
+		change = .MISSING_NAME_APPEARS,
+		expected_computations = Query.[.SCOPE, .LOOKUP],
+		focus = .LOOKUP,
+		expected_value = {value = 77}
+	},
+	{
+		name = "name_removed",
+		change = .NAME_REMOVED,
+		expected_computations = Query.[.SCOPE, .LOOKUP],
+		focus = .LOOKUP,
+		expected_value = {status = .MISSING}
+	},
+	{
+		name = "absent_link_appears",
+		change = .ABSENT_LINK_APPEARS,
+		expected_computations = Query.[.SCOPE, .LOOKUP],
+		focus = .LOOKUP,
+		expected_value = {value = 77}
+	},
+	{
+		name = "dependency_identity_same_revision",
+		change = .DEPENDENCY_IDENTITY,
+		expected_computations = Query.[.CONSTANT, .VALUE, .LAYOUT, .LAYOUT_USER],
+		expected_value = {value = 10}
+	},
+	{
+		name = "dependency_identity_same_value",
+		change = .DEPENDENCY_IDENTITY_SAME_VALUE,
+		expected_computations = Query.[.CONSTANT, .VALUE]
+	},
+	{
+		name = "parent_identity_same_revision",
+		change = .PARENT_IDENTITY,
+		expected_computations = Query.[.VALUE, .LAYOUT, .LAYOUT_USER],
+		expected_value = {value = 7}
+	},
+	{
+		name = "context_same_revision",
+		change = .CONTEXT,
+		expected_computations = Query.[.CONSTANT, .VALUE, .LAYOUT, .LAYOUT_USER],
+		expected_value = {value = 10}
+	},
+	{
+		name = "signature_changed",
+		change = .SIGNATURE,
+		expected_computations = Query.[.SIGNATURE, .CALL],
+		focus = .CALL,
+		expected_value = {value = 321}
+	},
+	{
+		name = "transitive_constant_layout",
+		change = .TRANSITIVE_LAYOUT,
+		expected_computations = Query.[.CONSTANT, .VALUE, .LAYOUT, .LAYOUT_USER],
+		focus = .LAYOUT_USER,
+		expected_value = {value = 88}
+	},
+	{
+		name = "same_body_new_revision",
+		change = .SAME_BODY,
+		focus = .ANALYSIS,
+		expected_value = {value = 5}
+	},
+	{
+		name = "parent_and_dependency",
+		change = .BOTH,
+		expected_computations = Query.[.CONSTANT, .VALUE, .LAYOUT, .LAYOUT_USER],
+		expected_value = {value = 13}
+	},
+	{
+		name = "parent_link_removed",
+		change = .PARENT_LINK_REMOVED,
+		expected_computations = Query.[.VALUE, .LAYOUT, .LAYOUT_USER],
+		expected_value = {status = .MISSING}
+	},
+	{
+		name = "same_constant_new_revision",
+		change = .SAME_CONSTANT
+	}
+];
+
+// Records experiment observations needed to compare cache behavior with fresh evaluation.
+Experiment_Audit :: struct {
+	scenarios:				s64;
+	comparisons:			s64;
+	stamp_checks:			s64;
+	tracked_computations:	s64;
+	coarse_computations:	s64;
+	old_world_checks:		s64;
+	negative_controls:		s64;
+}
+
+// Pairs an intentionally weak validation case with the stale behavior it should expose.
+Negative_Control :: struct {
+	policy:			Validation_Policy;
+	change:			Revision_Change;
+	focus:			Query;
+	request_old:	bool;
+}
+
+NEGATIVE_CONTROLS :: Negative_Control.[
+	{
+		policy = .PARENT_ONLY,
+		change = .DEPENDENCY_ONLY,
+		focus = .VALUE
+	},
+	{
+		policy = .UNVALIDATED_DEPENDENCIES,
+		change = .TRANSITIVE_LAYOUT,
+		focus = .LAYOUT_USER
+	},
+	{
+		policy = .IGNORE_SCOPE,
+		change = .NEW_OVERLOAD,
+		focus = .CALL
+	},
+	{
+		policy = .IGNORE_SCOPE,
+		change = .MISSING_NAME_APPEARS,
+		focus = .LOOKUP
+	},
+	{
+		policy = .IGNORE_BODY,
+		change = .BODY_ONLY,
+		focus = .ANALYSIS
+	},
+	{
+		policy = .IGNORE_IDENTITIES,
+		change = .DEPENDENCY_IDENTITY,
+		focus = .VALUE
+	},
+	{
+		policy = .IGNORE_IDENTITIES,
+		change = .CONTEXT,
+		focus = .VALUE
+	},
+	{
+		policy = .SKIP_PARENT_RELATION,
+		change = .PARENT_RETARGET,
+		focus = .VALUE
+	},
+	{
+		policy = .SKIP_PARENT_RELATION,
+		change = .ABSENT_LINK_APPEARS,
+		focus = .LOOKUP
+	},
+	{
+		policy = .SKIP_PARENT_RELATION,
+		change = .PARENT_LINK_REMOVED,
+		focus = .VALUE
+	},
+	{
+		policy = .LATEST_WORLD,
+		change = .DEPENDENCY_ONLY,
+		focus = .VALUE,
+		request_old = true
+	}
+];
 
 operator == :: (left: Query_Value, right: Query_Value) -> bool {
 	return left.status == right.status && left.value == right.value;
@@ -350,183 +616,6 @@ check_world :: (cache: *Query_Cache, world: *World) {
 	}
 }
 
-Revision_Change :: enum {
-	UNCHANGED;
-	PARENT_ONLY;
-	PARENT_RETARGET;
-	PARENT_ARGUMENT;
-	DEPENDENCY_ONLY;
-	BODY_ONLY;
-	SAME_SIGNATURE;
-	NEW_OVERLOAD;
-	AMBIGUOUS_OVERLOAD;
-	REMOVED_OVERLOADS;
-	MISSING_NAME_APPEARS;
-	NAME_REMOVED;
-	ABSENT_LINK_APPEARS;
-	DEPENDENCY_IDENTITY;
-	DEPENDENCY_IDENTITY_SAME_VALUE;
-	PARENT_IDENTITY;
-	CONTEXT;
-	SIGNATURE;
-	TRANSITIVE_LAYOUT;
-	SAME_BODY;
-	BOTH;
-	PARENT_LINK_REMOVED;
-	SAME_CONSTANT;
-}
-
-Scenario :: struct {
-	name: string;
-	change: Revision_Change;
-	expected_computations: []Query;
-	focus: Query = .VALUE;
-	expected_value: Query_Value = {value = 4};
-}
-
-SCENARIOS :: Scenario.[
-	{
-		name = "unchanged_world",
-		change = .UNCHANGED
-	},
-	{
-		name = "parent_only",
-		change = .PARENT_ONLY
-	},
-	{
-		name = "parent_retarget",
-		change = .PARENT_RETARGET,
-		expected_computations = Query.[.VALUE, .LAYOUT, .LAYOUT_USER],
-		expected_value = {value = 6}
-	},
-	{
-		name = "parent_argument",
-		change = .PARENT_ARGUMENT,
-		expected_computations = Query.[.VALUE, .LAYOUT, .LAYOUT_USER],
-		expected_value = {value = 7}
-	},
-	{
-		name = "dependency_only",
-		change = .DEPENDENCY_ONLY,
-		expected_computations = Query.[.CONSTANT, .VALUE, .LAYOUT, .LAYOUT_USER],
-		expected_value = {value = 10}
-	},
-	{
-		name = "body_only",
-		change = .BODY_ONLY,
-		expected_computations = Query.[.BODY, .ANALYSIS],
-		focus = .ANALYSIS,
-		expected_value = {value = 8}
-	},
-	{
-		name = "same_signature_new_revision",
-		change = .SAME_SIGNATURE,
-		focus = .CALL,
-		expected_value = {value = 641}
-	},
-	{
-		name = "new_overload",
-		change = .NEW_OVERLOAD,
-		expected_computations = Query.[.CANDIDATES, .CALL],
-		focus = .CALL,
-		expected_value = {value = 642}
-	},
-	{
-		name = "ambiguous_overload",
-		change = .AMBIGUOUS_OVERLOAD,
-		expected_computations = Query.[.CANDIDATES, .CALL],
-		focus = .CALL,
-		expected_value = {status = .AMBIGUOUS}
-	},
-	{
-		name = "removed_overloads",
-		change = .REMOVED_OVERLOADS,
-		expected_computations = Query.[.CANDIDATES, .CALL],
-		focus = .CALL,
-		expected_value = {status = .MISSING}
-	},
-	{
-		name = "previously_missing_name",
-		change = .MISSING_NAME_APPEARS,
-		expected_computations = Query.[.SCOPE, .LOOKUP],
-		focus = .LOOKUP,
-		expected_value = {value = 77}
-	},
-	{
-		name = "name_removed",
-		change = .NAME_REMOVED,
-		expected_computations = Query.[.SCOPE, .LOOKUP],
-		focus = .LOOKUP,
-		expected_value = {status = .MISSING}
-	},
-	{
-		name = "absent_link_appears",
-		change = .ABSENT_LINK_APPEARS,
-		expected_computations = Query.[.SCOPE, .LOOKUP],
-		focus = .LOOKUP,
-		expected_value = {value = 77}
-	},
-	{
-		name = "dependency_identity_same_revision",
-		change = .DEPENDENCY_IDENTITY,
-		expected_computations = Query.[.CONSTANT, .VALUE, .LAYOUT, .LAYOUT_USER],
-		expected_value = {value = 10}
-	},
-	{
-		name = "dependency_identity_same_value",
-		change = .DEPENDENCY_IDENTITY_SAME_VALUE,
-		expected_computations = Query.[.CONSTANT, .VALUE]
-	},
-	{
-		name = "parent_identity_same_revision",
-		change = .PARENT_IDENTITY,
-		expected_computations = Query.[.VALUE, .LAYOUT, .LAYOUT_USER],
-		expected_value = {value = 7}
-	},
-	{
-		name = "context_same_revision",
-		change = .CONTEXT,
-		expected_computations = Query.[.CONSTANT, .VALUE, .LAYOUT, .LAYOUT_USER],
-		expected_value = {value = 10}
-	},
-	{
-		name = "signature_changed",
-		change = .SIGNATURE,
-		expected_computations = Query.[.SIGNATURE, .CALL],
-		focus = .CALL,
-		expected_value = {value = 321}
-	},
-	{
-		name = "transitive_constant_layout",
-		change = .TRANSITIVE_LAYOUT,
-		expected_computations = Query.[.CONSTANT, .VALUE, .LAYOUT, .LAYOUT_USER],
-		focus = .LAYOUT_USER,
-		expected_value = {value = 88}
-	},
-	{
-		name = "same_body_new_revision",
-		change = .SAME_BODY,
-		focus = .ANALYSIS,
-		expected_value = {value = 5}
-	},
-	{
-		name = "parent_and_dependency",
-		change = .BOTH,
-		expected_computations = Query.[.CONSTANT, .VALUE, .LAYOUT, .LAYOUT_USER],
-		expected_value = {value = 13}
-	},
-	{
-		name = "parent_link_removed",
-		change = .PARENT_LINK_REMOVED,
-		expected_computations = Query.[.VALUE, .LAYOUT, .LAYOUT_USER],
-		expected_value = {status = .MISSING}
-	},
-	{
-		name = "same_constant_new_revision",
-		change = .SAME_CONSTANT
-	}
-];
-
 make_scenario_worlds :: (change: Revision_Change) -> (World, World) {
 	initial := make_world(1);
 	if change == {
@@ -672,16 +761,6 @@ freeze_results :: (results: []Query_Result) -> string {
 	return builder_to_string(*builder);
 }
 
-Experiment_Audit :: struct {
-	scenarios: s64;
-	comparisons: s64;
-	stamp_checks: s64;
-	tracked_computations: s64;
-	coarse_computations: s64;
-	old_world_checks: s64;
-	negative_controls: s64;
-}
-
 save_cache_trace :: (
 	name: string,
 	cache: *Query_Cache,
@@ -817,72 +896,6 @@ run_scenario :: (
 
 	print("E7 %: tracked %, conservative % recomputations.\n", scenario.name, tracked_delta, coarse_delta);
 }
-
-Negative_Control :: struct {
-	policy: Validation_Policy;
-	change: Revision_Change;
-	focus: Query;
-	request_old: bool;
-}
-
-NEGATIVE_CONTROLS :: Negative_Control.[
-	{
-		policy = .PARENT_ONLY,
-		change = .DEPENDENCY_ONLY,
-		focus = .VALUE
-	},
-	{
-		policy = .UNVALIDATED_DEPENDENCIES,
-		change = .TRANSITIVE_LAYOUT,
-		focus = .LAYOUT_USER
-	},
-	{
-		policy = .IGNORE_SCOPE,
-		change = .NEW_OVERLOAD,
-		focus = .CALL
-	},
-	{
-		policy = .IGNORE_SCOPE,
-		change = .MISSING_NAME_APPEARS,
-		focus = .LOOKUP
-	},
-	{
-		policy = .IGNORE_BODY,
-		change = .BODY_ONLY,
-		focus = .ANALYSIS
-	},
-	{
-		policy = .IGNORE_IDENTITIES,
-		change = .DEPENDENCY_IDENTITY,
-		focus = .VALUE
-	},
-	{
-		policy = .IGNORE_IDENTITIES,
-		change = .CONTEXT,
-		focus = .VALUE
-	},
-	{
-		policy = .SKIP_PARENT_RELATION,
-		change = .PARENT_RETARGET,
-		focus = .VALUE
-	},
-	{
-		policy = .SKIP_PARENT_RELATION,
-		change = .ABSENT_LINK_APPEARS,
-		focus = .LOOKUP
-	},
-	{
-		policy = .SKIP_PARENT_RELATION,
-		change = .PARENT_LINK_REMOVED,
-		focus = .VALUE
-	},
-	{
-		policy = .LATEST_WORLD,
-		change = .DEPENDENCY_ONLY,
-		focus = .VALUE,
-		request_old = true
-	}
-];
 
 run_negative_controls :: (summary: *String_Builder, audit: *Experiment_Audit) {
 	for control: NEGATIVE_CONTROLS {

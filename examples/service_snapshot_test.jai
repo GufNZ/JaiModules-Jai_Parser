@@ -7,24 +7,178 @@
 #import "Pool";
 #import "String";
 
+#load "snapshot_oracle.jai";//FIXME: make all root level import and loads be at the top.
+
 Service :: #import "Jai_Parser/service";
 // Operators from a named import are not visible here, so alias the overloads the tests use.
 operator == :: Service.operator ==;
 Parser :: Service.Parser;
 // The oracle's reuse-tracking self-checks need a TRACK_AST_REUSE parser; this one has the default.
 VERIFY_ONLY :: false;
-#load "snapshot_oracle.jai";
 
+// Rejects selected projection allocations to verify that partial observations are not published or leaked.
 Projection_Allocation_Probe :: struct {
-	delegate: Allocator;
-	attempts: s64;
-	reject_at: s64;
-	live: s64;
-	frees: s64;
-	lexer_scratch: [2]*void;
-	lexer_scratch_freed: [2]bool;
-	track_lexer_scratch: bool;
+	delegate:				Allocator;
+	attempts:				s64;
+	reject_at:				s64;
+	live:					s64;
+	frees:					s64;
+	lexer_scratch:			[2]*void;
+	lexer_scratch_freed:	[2]bool;
+	track_lexer_scratch:	bool;
 }
+
+INPUT_POISON :: 0xDD;
+JAI_ROOT :: #run tprint("%../../..", #filepath);
+
+// W1 seeds for the owned-parse step: malformed, trivia-only and value-route sources.  Registry-route vectors extend this list in later steps.
+W1_SOURCES :: string.[
+	"",
+	"\xEF\xBB\xBF",
+	"// comment only\n",
+	"/* unterminated /* nested",
+	"#!shebang\nvalue :: 1;",
+	"value :: ;",
+	"broken: := ;\nnext :: 2;",
+	"a, b := 1, 2; a=, b := f(); x.y, z[0] = v;",
+	"#program_export \"exported\" entry :: () {}",
+	"text :: \"tab\\t\\x41\"; raw :: #string END\nhere\nEND;",
+	"hex :: 0xFF_FF; big :: 18446744073709551615; over :: 18446744073709551616; f :: 1.5e300; tiny :: 0.1;",
+	"note :: 1 @note @\"quoted note\";",
+	"proc :: (a: int, b := 2) -> int { return a + b; }",
+	"S :: struct { x: int; #as using base: Base; } E :: enum u8 { A; B :: 3; }",
+	"main :: () { if x == { case 1; #through; case 2; } for < it: items { defer free(it); } }",
+	"\x01\xFF garbage ` tokens ### here"
+];
+
+// Records observed node layouts so snapshot tests can report gaps in adapter coverage.
+Node_Coverage :: struct {
+	projected:		s64;
+	diagnostics:	s64;
+	entries:		s64;
+	partial:		s64;
+	recoveries:		s64;
+	unpublished:	s64;
+}
+
+// Describes an enum domain whose values need stable coverage in projected observations.
+Enum_Domain :: struct {
+	domain:	string;
+	type:	Type;
+}
+
+ENUM_DOMAINS :: Enum_Domain.[
+	{"Code_Comma_Separated_Argument.modifier",	type_of(Parser.Parser_Comma_Separated_Argument.modifier)},
+	{"Parser_Asm_Statement.kind",				Parser.Parser_Asm_Statement_Kind},
+	{"Parser_Asm_Mnemonic_Size.kind",			Parser.Parser_Asm_Mnemonic_Size_Kind},
+	{"Parser_Asm_Operand.kind",					Parser.Parser_Asm_Operand_Kind},
+	{"Parser_Asm_Operand_Modifier.kind",		Parser.Parser_Asm_Operand_Modifier_Kind},
+	{"Code_Expression_Query.query_kind",		type_of(Parser.Parser_Expression_Query.query_kind)},
+	{"Code_Type_Query.query_kind",				type_of(Parser.Parser_Type_Query.query_kind)},
+	{"Code_Block.block_type",					type_of(Parser.Parser_Block.block_type)},
+	{"Code_Loop_Control.control_type",			type_of(Parser.Parser_Loop_Control.control_type)},
+	{"Code_Using.filter_type",					type_of(Parser.Parser_Using.filter_type)},
+	{"Code_Directive_Import.import_type",		type_of(Parser.Parser_Directive_Import.import_type)},
+	{"Code_Directive_Bake.bake_type",			type_of(Parser.Parser_Directive_Bake.bake_type)},
+	{"Code_Directive_Scope.scope_type",			type_of(Parser.Parser_Directive_Scope.scope_type)},
+	{"Code_Literal.value_type",					type_of(Parser.Parser_Literal.value_type)}
+];
+
+HELPER_LAYOUTS :: string.[
+	"Parser_Argument",
+	"Parser_Context_Modification",
+	"Parser_Comma_Separated_Argument",
+	"Parser_Struct_Literal_Info",
+	"Parser_Array_Literal_Info",
+	"Parser_Asm_Feature",
+	"Parser_Asm_Statement",
+	"Parser_Asm_Instruction",
+	"Parser_Asm_Mnemonic_Size",
+	"Parser_Asm_Operand",
+	"Parser_Asm_Operand_Modifier",
+	"Parser_Asm_Value",
+	"Parser_Asm_Register_Declaration",
+	"Parser_Asm_Register_Pinning",
+	"Parser_Asm_Memory_Operand"
+];
+
+FLAG_DOMAINS :: Enum_Domain.[
+	{"NODE",				type_of(Parser.Parser_Node.node_flags)},
+	{"IDENT",				type_of(Parser.Parser_Ident.flags)},
+	{"BINARY",				type_of(Parser.Parser_Binary_Operator.flags)},
+	{"CALL",				type_of(Parser.Parser_Procedure_Call.flags)},
+	{"BLOCK",				type_of(Parser.Parser_Block.block_flags)},
+	{"DECLARATION",			type_of(Parser.Parser_Declaration.flags)},
+	{"IF",					type_of(Parser.Parser_If.if_flags)},
+	{"FOR",					type_of(Parser.Parser_For.for_flags)},
+	{"RETURN",				type_of(Parser.Parser_Return.return_flags)},
+	{"PUSH_CONTEXT",		type_of(Parser.Parser_Push_Context.push_context_flags)},
+	{"STRUCT",				type_of(Parser.Parser_Struct.textual_flags)},
+	{"IMPORT",				type_of(Parser.Parser_Directive_Import.flags)},
+	{"LIBRARY",				type_of(Parser.Parser_Directive_Library.library_flags)},
+	{"RUN",					type_of(Parser.Parser_Directive_Run.flags)},
+	{"PROCEDURE",			type_of(Parser.Parser_Procedure_Header.procedure_flags)},
+	{"CAST",				type_of(Parser.Parser_Cast.cast_flags)},
+	{"LITERAL",				type_of(Parser.Parser_Literal.value_flags)},
+	{"TYPE_INSTANTIATION",	type_of(Parser.Parser_Type_Instantiation.inst_flags)},
+	{"ARRAY_LITERAL",		type_of(Parser.Parser_Array_Literal_Info.array_literal_flags)}
+];
+
+// Routes no other vector or W1/W2 file reaches: rarely used directives, using filters, import forms, `---` and assembly arms.
+ROUTE_SOURCE :: #string END
+#placeholder P;
+w :: #wildcard;
+e :: #exists(Foo);
+e2 :: #exists(Foo, true);
+n :: #procedure_name();
+n2 :: #procedure_name(g);
+bytes :: #bytes "abc";
+#poke_name Basic poked;
+F :: #import,file "a.jai";
+D :: #import,dir "lib";
+S :: #import,string "x :: 1;";
+g :: () {
+	#through;
+	using,only(a) s;
+	using,except(b) t;
+	using,map(m) u;
+	x = ---;
+	#asm {
+		5;
+		mov p === rax, q;
+		mov c !n, d !d, e !u, f &h;
+	}
+}
+END
+
+// Source flags that only rare modifiers set.
+FLAG_SOURCE :: #string END
+h :: () #compiler #no_context #intrinsic #no_debug #entry_point #entry_point_hook #no_call {}
+St :: struct #foreign #type_info_no_size_complaint { x: int; }
+v: int #elsewhere;
+k :: cast,truncate,very_force(int) 1;
+L :: #library,no_static_library "lib";
+r :: #run,stallable h();
+precise :: 1.2345678;
+g :: () {
+	no_inline h();
+	push_context,defer_pop c;
+	`push_context c {
+	}
+}
+END
+
+ASSEMBLY_SOURCE :: #string END
+f :: () {
+	#asm AVX512F {
+		mov.64 apple:, 10;
+		banana: gpr;
+		gatherdps dest:, [base + index*4], mask;
+		cvtps2dq v5: &* mask, v4 !z;
+		popcnt?BITS result, value;
+	}
+}
+END
 
 probe_projection_allocation :: (mode: Allocator_Mode, size: s64, old_size: s64, memory: *void, data: *void) -> *void {
 	probe := data.(*Projection_Allocation_Probe);
@@ -164,29 +318,6 @@ verify_node_growth_rollback :: (owner: *Service.Owned_Syntax, probe: *Projection
 
 	assert(false, "Node allocation sweep did not reach a successful projection.");
 }
-
-INPUT_POISON :: 0xDD;
-JAI_ROOT :: #run tprint("%../../..", #filepath);
-
-// W1 seeds for the owned-parse step: malformed, trivia-only and value-route sources.  Registry-route vectors extend this list in later steps.
-W1_SOURCES :: string.[
-	"",
-	"\xEF\xBB\xBF",
-	"// comment only\n",
-	"/* unterminated /* nested",
-	"#!shebang\nvalue :: 1;",
-	"value :: ;",
-	"broken: := ;\nnext :: 2;",
-	"a, b := 1, 2; a=, b := f(); x.y, z[0] = v;",
-	"#program_export \"exported\" entry :: () {}",
-	"text :: \"tab\\t\\x41\"; raw :: #string END\nhere\nEND;",
-	"hex :: 0xFF_FF; big :: 18446744073709551615; over :: 18446744073709551616; f :: 1.5e300; tiny :: 0.1;",
-	"note :: 1 @note @\"quoted note\";",
-	"proc :: (a: int, b := 2) -> int { return a + b; }",
-	"S :: struct { x: int; #as using base: Base; } E :: enum u8 { A; B :: 3; }",
-	"main :: () { if x == { case 1; #through; case 2; } for < it: items { defer free(it); } }",
-	"\x01\xFF garbage ` tokens ### here"
-];
 
 main :: () {
 	route_allocator = context.allocator;
@@ -549,6 +680,8 @@ test_token_tags :: () {
 // Authored expectations for each active value arm, independent of the producer's discriminator logic.
 test_token_values :: () {
 	SOURCE :: "h :: 0x10; f :: 1.5; s :: \"t\\tz\"; o :: 18446744073709551616; k := cast(int) x; n :: 1 @\"quoted note\" @plain;";
+	MISSING :: "value :: (";
+
 	owned := Service.own_parse(SOURCE, "values.jai");
 	defer Service.release_owned_syntax(owned);
 
@@ -593,7 +726,6 @@ test_token_values :: () {
 	last := projection.tokens[projection.tokens.count - 1];
 	assert(last.tag.name == "END_OF_INPUT" && last.origin.start == SOURCE.count && last.origin.end == SOURCE.count && last.value.kind == .NO_VALUE);
 
-	MISSING :: "value :: (";
 	missing := Service.own_parse(MISSING, "missing.jai");
 	defer Service.release_owned_syntax(missing);
 
@@ -669,15 +801,6 @@ test_projection_negative_controls :: () {
 }
 
 #import "Sort";
-
-Node_Coverage :: struct {
-	projected: s64;
-	diagnostics: s64;
-	entries: s64;
-	partial: s64;
-	recoveries: s64;
-	unpublished: s64;
-}
 
 node_coverage: Node_Coverage;
 
@@ -1060,6 +1183,8 @@ node_projection_invariants :: (projection: *Service.Node_Projection) -> bool, st
 
 // Literal K/V layout of a field path, written out from the contract rather than through the service's encoders.
 authored_path_key :: (path: []Service.Path_Step) -> []u8 {
+	SCHEMA :: "jai-cache-interface/1/PathStep";
+
 	frame :: (builder: *String_Builder, bytes: string) {
 		count := bytes.count;
 		for 0..7 {
@@ -1086,7 +1211,6 @@ authored_path_key :: (path: []Service.Path_Step) -> []u8 {
 		return builder_to_string(*builder,, temp);
 	}
 
-	SCHEMA :: "jai-cache-interface/1/PathStep";
 	schema := key("ascii", SCHEMA);
 	steps := NewArray(path.count + 1, string,, temp);
 	steps[0] = schema;
@@ -1713,33 +1837,6 @@ test_directive_vectors :: () {
 	print("Directive vectors \e[92mPASS\e[0m\n");
 }
 
-// Routes no other vector or W1/W2 file reaches: rarely used directives, using filters, import forms, `---` and assembly arms.
-ROUTE_SOURCE :: #string END
-#placeholder P;
-w :: #wildcard;
-e :: #exists(Foo);
-e2 :: #exists(Foo, true);
-n :: #procedure_name();
-n2 :: #procedure_name(g);
-bytes :: #bytes "abc";
-#poke_name Basic poked;
-F :: #import,file "a.jai";
-D :: #import,dir "lib";
-S :: #import,string "x :: 1;";
-g :: () {
-	#through;
-	using,only(a) s;
-	using,except(b) t;
-	using,map(m) u;
-	x = ---;
-	#asm {
-		5;
-		mov p === rax, q;
-		mov c !n, d !d, e !u, f &h;
-	}
-}
-END
-
 test_route_vectors :: () {
 	owned, projection := project_source_nodes(ROUTE_SOURCE);
 	defer Service.release_owned_syntax(owned);
@@ -1789,23 +1886,6 @@ test_route_vectors :: () {
 	print("Route vectors \e[92mPASS\e[0m\n");
 }
 
-// Source flags that only rare modifiers set.
-FLAG_SOURCE :: #string END
-h :: () #compiler #no_context #intrinsic #no_debug #entry_point #entry_point_hook #no_call {}
-St :: struct #foreign #type_info_no_size_complaint { x: int; }
-v: int #elsewhere;
-k :: cast,truncate,very_force(int) 1;
-L :: #library,no_static_library "lib";
-r :: #run,stallable h();
-precise :: 1.2345678;
-g :: () {
-	no_inline h();
-	push_context,defer_pop c;
-	`push_context c {
-	}
-}
-END
-
 test_flag_vectors :: () {
 	owned, projection := project_source_nodes(FLAG_SOURCE);
 	defer Service.release_owned_syntax(owned);
@@ -1814,18 +1894,6 @@ test_flag_vectors :: () {
 	assert(!owned.parsed.diagnostics.count, "\e[91mFlag vectors should parse cleanly; first diagnostic: %.\e[0m", ifx owned.parsed.diagnostics.count then owned.parsed.diagnostics[0].message);
 	print("Flag vectors \e[92mPASS\e[0m\n");
 }
-
-ASSEMBLY_SOURCE :: #string END
-f :: () {
-	#asm AVX512F {
-		mov.64 apple:, 10;
-		banana: gpr;
-		gatherdps dest:, [base + index*4], mask;
-		cvtps2dq v5: &* mask, v4 !z;
-		popcnt?BITS result, value;
-	}
-}
-END
 
 // Authored expectations for assembly helpers: kind-selected arms, embedded value slots, sizes and modifiers.
 test_assembly_vectors :: () {
@@ -2362,16 +2430,6 @@ region_summary :: (index: *Service.Declaration_Index) -> string {
 
 // Authored expectations for containers, regions, names, enum members, program exports, recovery and same-list scope provenance.
 test_declaration_index_vectors :: () {
-	check :: (source: string, expected: string, expected_regions := "") {
-		owned, snapshot, index := project_source_index(source);
-		summary := index_summary(index);
-		assert(summary == expected, "\e[91mIndex of '%':\n  got      %\n  expected %\e[0m", source, summary, expected);
-		regions := region_summary(index);
-		assert(regions == expected_regions, "\e[91mRegions of '%': got '%', expected '%'.\e[0m", source, regions, expected_regions);
-		assert(index.coverage.kind == .COMPLETE_SYNTAX_TRAVERSAL, "\e[91m'%' should be complete.\e[0m", source);
-		release_source_index(owned, snapshot, index);
-	}
-
 	NESTED :: #string END
 #scope_file
 A :: 1;
@@ -2386,7 +2444,6 @@ f :: (p: int, $T: Type) -> (r: int, float) {
 	return 0, 0;
 }
 END
-	check(NESTED, "D A R F; D Outer R F; D x D1 -; D y D1 E; D f R E; D p D4 E; D T D4 E; D r D4 E; D #anon D4 E; D inner D4 -");
 
 	SCOPE_OPERANDS :: #string END
 #scope_file
@@ -2399,9 +2456,22 @@ last :: #scope_ident(first);
 #scope_export
 exported :: 2;
 END
-	check(SCOPE_OPERANDS, "D target R F; D first R F; D last R F; D exported R E");
 
 	RETURN_PREFIX :: "macro :: () -> int #expand { defer,scope(#scope_parent()) work(); push_context,defer_pop(#scope_parent()) context; #insert,scope(#scope_parent()) body; return,";
+
+	check :: (source: string, expected: string, expected_regions := "") {
+		owned, snapshot, index := project_source_index(source);
+		summary := index_summary(index);
+		assert(summary == expected, "\e[91mIndex of '%':\n  got      %\n  expected %\e[0m", source, summary, expected);
+		regions := region_summary(index);
+		assert(regions == expected_regions, "\e[91mRegions of '%': got '%', expected '%'.\e[0m", source, regions, expected_regions);
+		assert(index.coverage.kind == .COMPLETE_SYNTAX_TRAVERSAL, "\e[91m'%' should be complete.\e[0m", source);
+		release_source_index(owned, snapshot, index);
+	}
+
+	check(NESTED, "D A R F; D Outer R F; D x D1 -; D y D1 E; D f R E; D p D4 E; D T D4 E; D r D4 E; D #anon D4 E; D inner D4 -");
+	check(SCOPE_OPERANDS, "D target R F; D first R F; D last R F; D exported R E");
+
 	source := sprint("%%invoker 5; }", SCOPE_OPERANDS, RETURN_PREFIX);
 	check_owned_parse(source, "scope_operands.jai");
 
@@ -2814,78 +2884,8 @@ tally_routes :: (projection: *Service.Node_Projection) {
 	reset_temporary_storage();
 }
 
-Enum_Domain :: struct {
-	domain: string;
-	type: Type;
-}
-
-ENUM_DOMAINS :: Enum_Domain.[
-	{"Code_Comma_Separated_Argument.modifier",		type_of(Parser.Parser_Comma_Separated_Argument.modifier)},
-	{"Parser_Asm_Statement.kind",					Parser.Parser_Asm_Statement_Kind},
-	{"Parser_Asm_Mnemonic_Size.kind",				Parser.Parser_Asm_Mnemonic_Size_Kind},
-	{"Parser_Asm_Operand.kind",					Parser.Parser_Asm_Operand_Kind},
-	{"Parser_Asm_Operand_Modifier.kind",			Parser.Parser_Asm_Operand_Modifier_Kind},
-	{"Code_Expression_Query.query_kind",			type_of(Parser.Parser_Expression_Query.query_kind)},
-	{"Code_Type_Query.query_kind",					type_of(Parser.Parser_Type_Query.query_kind)},
-	{"Code_Block.block_type",						type_of(Parser.Parser_Block.block_type)},
-	{"Code_Loop_Control.control_type",				type_of(Parser.Parser_Loop_Control.control_type)},
-	{"Code_Using.filter_type",						type_of(Parser.Parser_Using.filter_type)},
-	{"Code_Directive_Import.import_type",			type_of(Parser.Parser_Directive_Import.import_type)},
-	{"Code_Directive_Bake.bake_type",				type_of(Parser.Parser_Directive_Bake.bake_type)},
-	{"Code_Directive_Scope.scope_type",			type_of(Parser.Parser_Directive_Scope.scope_type)},
-	{"Code_Literal.value_type",					type_of(Parser.Parser_Literal.value_type)}
-];
-
-HELPER_LAYOUTS :: string.[
-	"Parser_Argument",
-	"Parser_Context_Modification",
-	"Parser_Comma_Separated_Argument",
-	"Parser_Struct_Literal_Info",
-	"Parser_Array_Literal_Info",
-	"Parser_Asm_Feature",
-	"Parser_Asm_Statement",
-	"Parser_Asm_Instruction",
-	"Parser_Asm_Mnemonic_Size",
-	"Parser_Asm_Operand",
-	"Parser_Asm_Operand_Modifier",
-	"Parser_Asm_Value",
-	"Parser_Asm_Register_Declaration",
-	"Parser_Asm_Register_Pinning",
-	"Parser_Asm_Memory_Operand"
-];
-
 // Prints every registered route this run never observed, so each can be given a vector or a recorded disposition.
 report_route_coverage :: () {
-	missing: [..]string;
-	kinds := type_info(type_of(Parser.Parser_Node.kind)).(*Type_Info_Enum);
-	for kinds.names {
-		name := ifx it == "DIRECTIVE_SET_SCOPE" then "DIRECTIVE_SCOPE" else it;
-		if !table_find_pointer(*route_counts, tprint("kind:%", name)) {
-			array_add(*missing, tprint("kind:%", name));
-		}
-	}
-
-	for HELPER_LAYOUTS {
-		if !table_find_pointer(*route_counts, tprint("helper:%", it)) {
-			array_add(*missing, tprint("helper:%", it));
-		}
-	}
-
-	for domain: ENUM_DOMAINS {
-		info := domain.type.(*Type_Info_Enum);
-		for info.names {
-			key := tprint("enum:%=%", domain.domain, it);
-			if !table_find_pointer(*route_counts, key) {
-				array_add(*missing, key);
-			}
-		}
-	}
-
-	print("Route coverage: % distinct routes observed; % registered enum names or kinds never observed:\n", route_counts.count, missing.count);
-	for missing {
-		print("  %\n", it);
-	}
-
 	// Compiler-only kinds and arms: no parser builder function produces them, and projection rejects unregistered kinds.
 	COMPILER_ONLY :: string.[
 		"kind:UNINITIALIZED",
@@ -2902,10 +2902,6 @@ report_route_coverage :: () {
 		"enum:Code_Block.block_type=CONSTANTS",
 		"enum:Code_Literal.value_type=TYPE_INFO"
 	];
-	for missing {
-		assert(array_find(COMPILER_ONLY, it), "\e[91mRegistered route % has neither a vector nor a recorded disposition.\e[0m", it);
-	}
-
 	// Flags no parser builder function sets: the first group is in the projection's closed source-flag domains, the rest are compiler-only.
 	UNPRODUCED_FLAGS :: string.[
 		"NODE.EXPRESSION_IS_SPREAD",
@@ -2946,6 +2942,41 @@ report_route_coverage :: () {
 		"CAST.AS",
 		"CAST.ISA"
 	];
+
+	missing: [..]string;
+	kinds := type_info(type_of(Parser.Parser_Node.kind)).(*Type_Info_Enum);
+	for kinds.names {
+		name := ifx it == "DIRECTIVE_SET_SCOPE" then "DIRECTIVE_SCOPE" else it;
+		if !table_find_pointer(*route_counts, tprint("kind:%", name)) {
+			array_add(*missing, tprint("kind:%", name));
+		}
+	}
+
+	for HELPER_LAYOUTS {
+		if !table_find_pointer(*route_counts, tprint("helper:%", it)) {
+			array_add(*missing, tprint("helper:%", it));
+		}
+	}
+
+	for domain: ENUM_DOMAINS {
+		info := domain.type.(*Type_Info_Enum);
+		for info.names {
+			key := tprint("enum:%=%", domain.domain, it);
+			if !table_find_pointer(*route_counts, key) {
+				array_add(*missing, key);
+			}
+		}
+	}
+
+	print("Route coverage: % distinct routes observed; % registered enum names or kinds never observed:\n", route_counts.count, missing.count);
+	for missing {
+		print("  %\n", it);
+	}
+
+	for missing {
+		assert(array_find(COMPILER_ONLY, it), "\e[91mRegistered route % has neither a vector nor a recorded disposition.\e[0m", it);
+	}
+
 	for domain: FLAG_DOMAINS {
 		info := domain.type.(*Type_Info_Enum);
 		for info.names {
@@ -2956,25 +2987,3 @@ report_route_coverage :: () {
 		}
 	}
 }
-
-FLAG_DOMAINS :: Enum_Domain.[
-	{"NODE",				type_of(Parser.Parser_Node.node_flags)},
-	{"IDENT",				type_of(Parser.Parser_Ident.flags)},
-	{"BINARY",				type_of(Parser.Parser_Binary_Operator.flags)},
-	{"CALL",				type_of(Parser.Parser_Procedure_Call.flags)},
-	{"BLOCK",				type_of(Parser.Parser_Block.block_flags)},
-	{"DECLARATION",		type_of(Parser.Parser_Declaration.flags)},
-	{"IF",					type_of(Parser.Parser_If.if_flags)},
-	{"FOR",				type_of(Parser.Parser_For.for_flags)},
-	{"RETURN",				type_of(Parser.Parser_Return.return_flags)},
-	{"PUSH_CONTEXT",		type_of(Parser.Parser_Push_Context.push_context_flags)},
-	{"STRUCT",				type_of(Parser.Parser_Struct.textual_flags)},
-	{"IMPORT",				type_of(Parser.Parser_Directive_Import.flags)},
-	{"LIBRARY",			type_of(Parser.Parser_Directive_Library.library_flags)},
-	{"RUN",				type_of(Parser.Parser_Directive_Run.flags)},
-	{"PROCEDURE",			type_of(Parser.Parser_Procedure_Header.procedure_flags)},
-	{"CAST",				type_of(Parser.Parser_Cast.cast_flags)},
-	{"LITERAL",			type_of(Parser.Parser_Literal.value_flags)},
-	{"TYPE_INSTANTIATION",	type_of(Parser.Parser_Type_Instantiation.inst_flags)},
-	{"ARRAY_LITERAL",		type_of(Parser.Parser_Array_Literal_Info.array_literal_flags)}
-];

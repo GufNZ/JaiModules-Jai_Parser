@@ -7,6 +7,8 @@ KEY_SCHEMA_VERSION		:u32: 1;
 // Logical record schemas can evolve without changing the binary key framing, and vice versa.
 INTERFACE_SCHEMA_PREFIX	:: #run sprint("%/", INTERFACE_VERSION);
 
+UPPERCASE_HEX_DIGITS :: "0123456789ABCDEF";
+
 append_bytes :: (bytes: *[..]u8, data: []u8) {
 	old_count := bytes.count;
 	array_resize(bytes, old_count + data.count, initialize = false);
@@ -52,8 +54,6 @@ make_key :: (tag: string, fields: .. []u8) -> []u8 {
 	ok, key := try_output_key(context.allocator, tag, ..fields);
 	return ifx ok then key;
 }
-
-UPPERCASE_HEX_DIGITS :: "0123456789ABCDEF";
 
 append_uppercase_hex :: (builder: *String_Builder, bytes: []u8) {
 	for bytes {
@@ -144,9 +144,10 @@ numeric_value :: (tag: string, bits: u64, width: s64) -> []u8 {
 }
 #scope_export
 
+// Couples canonical key bytes with their digest for identity comparisons.
 Key_View :: struct {
-	tag: []u8;
-	fields: [..][]u8;
+	tag:	[]u8;
+	fields:	[..][]u8;
 }
 
 v_record :: (schema: []u8, fields: .. []u8) -> []u8 {
@@ -192,9 +193,10 @@ bytes_equal :: (a: []u8, b: []u8) -> bool {
 
 #scope_module
 
+// Exposes a key's canonical bytes without implying that the caller owns their backing.
 Borrowed_Key_View :: struct {
-	tag: []u8;
-	fields: [][]u8;
+	tag:	[]u8;
+	fields:	[][]u8;
 }
 
 #scope_file

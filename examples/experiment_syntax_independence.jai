@@ -10,73 +10,78 @@
 OUTPUT_DIRECTORY :: ".build/syntax_independence";
 COMPILER_VERSION :: #run compiler_get_version_info(null);
 
-syntax_checks: s64;
-context_creations: s64;
-context_releases: s64;
-text_mutations: s64;
-
-SOURCE :: #string JAI
-number :: 7;
-reference :: external;
-text :: "first\nsecond\t\"quoted\"";
-JAI
-
+// Copies token information needed after the parser and original input have been released.
 Owned_Token :: struct {
-	type: Token_Type;
-	start: s64;
-	end: s64;
-	text: string;
-	leading_start: s64;
-	l0, c0, l1, c1: s32;
+	type:			Token_Type;
+	start:			s64;
+	end:			s64;
+	text:			string;
+	leading_start:	s64;
+	l0, c0, l1, c1:	s32;
 }
 
+// Preserves declaration syntax for later semantic experiments without retaining parser nodes.
 Owned_Declaration :: struct {
-	name: string;
-	span: Token_Span;
-	start: s64;
-	end: s64;
-	kind: enum u8 { OPAQUE; INTEGER; TEXT; REFERENCE; }
-	text: string;
-	number: u64;
-	flags: u32;
-	expression_kind: s64 = -1;
-	expression_span: Token_Span;
+	name:				string;
+	span:				Token_Span;
+	start:				s64;
+	end:				s64;
+	kind:				enum u8 { OPAQUE; INTEGER; TEXT; REFERENCE; }
+	text:				string;
+	number:				u64;
+	flags:				u32;
+	expression_kind:	s64 = -1;
+	expression_span:	Token_Span;
 }
 
+// Retains a diagnostic's related source evidence independently of the parser's storage.
 Owned_Related :: struct {
-	span: Token_Span;
-	message: string;
+	span:		Token_Span;
+	message:	string;
 }
 
+// Copies diagnostic data so semantic consumers can inspect it after parse teardown.
 Owned_Diagnostic :: struct {
-	kind, severity: s64;
-	span: Token_Span;
-	message: string;
-	lexer_line, lexer_column: s32;
-	expected, actual: Token_Type;
-	action: Recovery_Action;
-	related: []Owned_Related;
+	kind:				s64;
+	severity:			s64;
+	span:				Token_Span;
+	message:			string;
+	lexer_line:			s32;
+	lexer_column:		s32;
+	expected:			Token_Type;
+	actual:				Token_Type;
+	action:				Recovery_Action;
+	related:			[]Owned_Related;
 }
+
+// Preserves a recovery insertion in the standalone syntax observation.
 Owned_Synthetic :: struct {
-	type: Token_Type;
-	index: Token_Index;
-	text: string;
-	l0, c0, l1, c1: s32;
+	type:			Token_Type;
+	index:			Token_Index;
+	text:			string;
+	l0, c0, l1, c1:	s32;
 }
 
+// Groups projected syntax and its backing to test whether it is sufficient without the original parser.
 Owned_Syntax :: struct {
-	source: string;
-	filename: string;
-	tokens: []Owned_Token;
-	declarations: []Owned_Declaration;
-	status: Parse_Status;
-	diagnostics: []Owned_Diagnostic;
-	recovery: []Recovery_Record;
-	restarts: []Restart_Point;
-	synthetic: []Owned_Synthetic;
+	source:			string;
+	filename:		string;
+	tokens:			[]Owned_Token;
+	declarations:	[]Owned_Declaration;
+	status:			Parse_Status;
+	diagnostics:	[]Owned_Diagnostic;
+	recovery:		[]Recovery_Record;
+	restarts:		[]Restart_Point;
+	synthetic:		[]Owned_Synthetic;
 }
 
-Fixture :: struct { name: string; source: string; status: Parse_Status; }
+// Pairs a source input with the parse status expected before testing independent syntax use.
+Fixture :: struct {
+	name:	string;
+	source:	string;
+	status:	Parse_Status;
+}
+
 FIXTURES :: Fixture.[
 	{"scalar_and_decoded",	SOURCE,																		.COMPLETE},
 	{
@@ -98,22 +103,36 @@ JAI
 	{"empty_and_wide",		"empty :: \"\";\nwide :: 18446744073709551615;\nreference :: external;",	.COMPLETE},
 ];
 
-
+// Represents a semantic name layered over owned syntax rather than stored in the syntax itself.
 Semantic_Symbol :: struct {
-	name: string;
-	value: u64;
+	name:	string;
+	value:	u64;
 }
 
+// Connects a use to a semantic symbol without mutating the underlying syntax projection.
 Semantic_Binding :: struct {
-	target: *Semantic_Symbol;
-	text: string;
+	target:	*Semantic_Symbol;
+	text:	string;
 }
 
+// Groups a semantic interpretation so multiple interpretations can share the same owned syntax.
 Semantic_Context :: struct {
-	syntax: *Owned_Syntax;
-	symbol: *Semantic_Symbol;
-	bindings: []Semantic_Binding;
+	syntax:		*Owned_Syntax;
+	symbol:		*Semantic_Symbol;
+	bindings:	[]Semantic_Binding;
 }
+
+SOURCE :: #string JAI
+number :: 7;
+reference :: external;
+text :: "first\nsecond\t\"quoted\"";
+JAI
+
+syntax_checks: s64;
+context_creations: s64;
+context_releases: s64;
+text_mutations: s64;
+
 
 project_syntax :: (parsed: *Parsed_Source, storage: *Pool) -> Owned_Syntax {
 	previous := context.allocator;

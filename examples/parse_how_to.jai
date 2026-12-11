@@ -8,37 +8,41 @@
 
 Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
 
+// Pairs a token kind with its observed count for corpus summaries.
 Token_Count :: struct {
 	token: Parser.Token_Type;
 	count: s64;
 }
 
+// Preserves the first reported problem in a file so corpus failures can be compared consistently.
 First_Diagnostic :: struct {
-	filename: string;
-	line: s64;
-	source_line: string;
-	status: Parser.Parse_Status;
-	diagnostic_count: s64;
-	has_diagnostic: bool;
-	kind: type_of(Parser.Parse_Diagnostic.kind);
-	expected_token: Parser.Token_Type;
-	actual_token: Parser.Token_Type;
-	recovery_action: Parser.Recovery_Action;
-	message: string;
+	filename:			string;
+	line:				s64;
+	source_line:		string;
+	status:				Parser.Parse_Status;
+	diagnostic_count:	s64;
+	has_diagnostic:		bool;
+	kind:				type_of(Parser.Parse_Diagnostic.kind);
+	expected_token:		Parser.Token_Type;
+	actual_token:		Parser.Token_Type;
+	recovery_action:	Parser.Recovery_Action;
+	message:			string;
 }
 
+// Records an expected per-file outcome used to detect changes in corpus parsing.
 Corpus_Baseline_Entry :: struct {
-	filename: string;
-	diagnostic_count: s64;
+	filename:			string;
+	diagnostic_count:	s64;
 }
 
+// Counts files that share a first diagnostic signature to make recurring issues visible.
 First_Diagnostic_Signature_Count :: struct {
-	kind: type_of(Parser.Parse_Diagnostic.kind);
-	expected_token: Parser.Token_Type;
-	actual_token: Parser.Token_Type;
-	recovery_action: Parser.Recovery_Action;
-	count: s64;
-	representative_filename: string;
+	kind:						type_of(Parser.Parse_Diagnostic.kind);
+	expected_token:				Parser.Token_Type;
+	actual_token:				Parser.Token_Type;
+	recovery_action:			Parser.Recovery_Action;
+	count:						s64;
+	representative_filename:	string;
 }
 
 CORPUS_BASELINE_DATE :: "2026-10-19";

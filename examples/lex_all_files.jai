@@ -6,8 +6,15 @@
 #import "Sort";
 #import "String";
 
-Parser_Lexer :: #import "Jai_Parser"(ENABLE_TRIVIA = true, USE_SIMD = false);
-Simd_Lexer :: #import "Jai_Parser"(ENABLE_TRIVIA = true, USE_SIMD = true);
+Parser_Lexer	:: #import "Jai_Parser"(ENABLE_TRIVIA = true, USE_SIMD = false);
+Simd_Lexer		:: #import "Jai_Parser"(ENABLE_TRIVIA = true, USE_SIMD = true);
+
+// Counts allocations made by corpus lexing so throughput measurements can expose allocation costs too.
+Benchmark_Allocations :: struct {
+	delegate:	Allocator;
+	requests:	s64;
+	bytes:		s64;
+}
 
 main :: () {
 	arguments := get_command_line_arguments();
@@ -291,6 +298,8 @@ benchmark_workloads :: () {
 }
 
 benchmark_sources :: (name: string, sources: []string, isolate_allocations: bool = false, clock_mode: string = "") {
+	frequency :: 1000000000;
+
 	bytes: s64;
 	token_count: s64;
 
@@ -311,7 +320,6 @@ benchmark_sources :: (name: string, sources: []string, isolate_allocations: bool
 		token_count += scalar.tokens.count;
 	}
 
-	frequency :: 1000000000;
 	if clock_mode != "" {
 		print("Clock probe: %; % files, % bytes, % tokens; token parity PASS\n", clock_mode, sources.count, bytes, token_count);
 		if clock_mode == "simd" {
@@ -388,12 +396,6 @@ benchmark_measure :: (sources: []string, bytes: s64, token_count: s64, frequency
 		simd_requests, simd_bytes := benchmark_allocation_profile(sources[0], true, token_count, materialise, reuse);
 		assert(scalar_requests == simd_requests && scalar_bytes == simd_bytes);
 	}
-}
-
-Benchmark_Allocations :: struct {
-	delegate: Allocator;
-	requests: s64;
-	bytes: s64;
 }
 
 benchmark_count_allocator :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {

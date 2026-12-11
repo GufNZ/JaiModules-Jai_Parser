@@ -22,47 +22,50 @@ The program prints the artifact directory containing `results.tsv` and the stand
 TIMEOUT_MS :: 30_000;
 REJECTED :: "rejected";
 
+// Names a magnitude at a type boundary so generated probes can test acceptance on either side.
 Boundary :: struct {
-	target: string;
-	below_min: string;
-	minimum: string;
-	min_plus_one: string;
-	max_minus_one: string;
-	maximum: string;
-	above_max: string;
+	target:			string;
+	below_min:		string;
+	minimum:		string;
+	min_plus_one:	string;
+	max_minus_one:	string;
+	maximum:		string;
+	above_max:		string;
 }
 
 BOUNDARIES :: Boundary.[
-	{"s8", "-129", "-128", "-127", "126", "127", "128"},
-	{"s16", "-32769", "-32768", "-32767", "32766", "32767", "32768"},
-	{"s32", "-2147483649", "-2147483648", "-2147483647", "2147483646", "2147483647", "2147483648"},
-	{"s64", "-9223372036854775809", "-9223372036854775808", "-9223372036854775807", "9223372036854775806", "9223372036854775807", "9223372036854775808"},
-	{"u8", "-1", "0", "1", "254", "255", "256"},
-	{"u16", "-1", "0", "1", "65534", "65535", "65536"},
-	{"u32", "-1", "0", "1", "4294967294", "4294967295", "4294967296"},
-	{"u64", "-1", "0", "1", "18446744073709551614", "18446744073709551615", "18446744073709551616"},
+	{"s8",	"-129",					"-128",					"-127",					"126",					"127",					"128"},
+	{"s16",	"-32769",				"-32768",				"-32767",				"32766",				"32767",				"32768"},
+	{"s32",	"-2147483649",			"-2147483648",			"-2147483647",			"2147483646",			"2147483647",			"2147483648"},
+	{"s64",	"-9223372036854775809",	"-9223372036854775808",	"-9223372036854775807",	"9223372036854775806",	"9223372036854775807",	"9223372036854775808"},
+	{"u8",	"-1",					"0",					"1",					"254",					"255",					"256"},
+	{"u16",	"-1",					"0",					"1",					"65534",				"65535",				"65536"},
+	{"u32",	"-1",					"0",					"1",					"4294967294",			"4294967295",			"4294967296"},
+	{"u64",	"-1",					"0",					"1",					"18446744073709551614",	"18446744073709551615",	"18446744073709551616"},
 ];
 
+// Describes a source spelling variant to run against each integer magnitude.
 Form :: struct {
-	name: string;
-	named: bool;
-	overload: bool;
+	name:		string;
+	named:		bool;
+	overload:	bool;
 }
 
 FORMS :: Form.[
 	{name = "assignment"},
 	{name = "call_literal"},
-	{name = "call_named", named = true},
-	{name = "overload_literal", overload = true},
-	{name = "overload_named", named = true, overload = true},
+	{name = "call_named",		named = true},
+	{name = "overload_literal",					overload = true},
+	{name = "overload_named",	named = true,	overload = true},
 ];
 
+// Pairs a boundary and spelling scenario with the data needed to check the compiler's result.
 Probe :: struct {
-	directory: string;
-	total: int;
-	mismatches: int;
-	errors: int;
-	rows: String_Builder;
+	directory:	string;
+	total:		int;
+	mismatches:	int;
+	errors:		int;
+	rows:		String_Builder;
 }
 
 main :: () {
@@ -196,6 +199,8 @@ make_source :: (target: string, value: string, form: Form) -> string {
 }
 
 compile_and_run :: (directory: string, stem: string, source: string) -> observed: string, probe_error: bool {
+	suffix :: #ifx OS == .WINDOWS then ".exe" else "";
+
 	file := tprint("%.jai", stem);
 	if !write_entire_file(tprint("%/%", directory, file), source) {
 		return "source-write-error", true;
@@ -227,7 +232,6 @@ compile_and_run :: (directory: string, stem: string, source: string) -> observed
 		return "compile-error", true;
 	}
 
-	suffix :: #ifx OS == .WINDOWS then ".exe" else "";
 	executable := tprint("%/%%", directory, stem, suffix);
 	ran, runtime_output, runtime_errors, runtime_timed_out := run_command(
 		executable,

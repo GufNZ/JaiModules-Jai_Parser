@@ -7,6 +7,25 @@
 
 Service :: #import "Jai_Parser/service";
 
+// Targets host opening allocations to observe rollback before a usable session exists.
+Host_Open_Probe :: struct {
+	allocator:		Allocator;
+	reject_size:	s64;
+	reject_at:		s64;
+	attempts:		s64;
+	rejected:		bool;
+	live:			s64;
+}
+
+FOREVER :: 0xFFFF_FFFF_FFFF_FFFF;
+
+// Records host dispatch observations so tests can compare ordering and rejected delivery behavior.
+Dispatch_Log :: struct {
+	host:				*Service.Harness_Host;
+	delivered:			s64;
+	nested_returned:	s64;
+}
+
 main :: () {
 	root := tprint("%.build/host_test", #filepath);
 	if file_exists(root) {
@@ -25,15 +44,6 @@ main :: () {
 	test_absence_and_unavailability(root);
 	test_dispatch(root);
 	print("Service host \e[92mPASS\e[0m.\n");
-}
-
-Host_Open_Probe :: struct {
-	allocator: Allocator;
-	reject_size: s64;
-	reject_at: s64;
-	attempts: s64;
-	rejected: bool;
-	live: s64;
 }
 
 probe_host_open :: (mode: Allocator_Mode, size: s64, old_size: s64, memory: *void, data: *void) -> *void {
@@ -200,12 +210,13 @@ test_host_event_allocation_sweep :: (root: string) {
 }
 
 test_batch_backing_failures :: (root: string) {
+	RELATIVE :: "fault_target.jai";
+
 	host := open(root);
 	defer {
 		assert(Service.close_harness_host(host));
 	}
 
-	RELATIVE :: "fault_target.jai";
 	document := Service.harness_document(host, RELATIVE,, temp);
 	token: [8]u8;
 	revision := Service.provider_revision_id(host.provider_namespace, host.session_identity, document, token,, temp);
@@ -281,13 +292,14 @@ test_batch_backing_failures :: (root: string) {
 }
 
 test_host_retained_backing_failures :: (root: string) {
+	RELATIVE :: "retained_fault.jai";
+	BODY :: "retained_fault :: 123456789;";
+
 	host := open(root);
 	defer {
 		assert(Service.close_harness_host(host));
 	}
 
-	RELATIVE :: "retained_fault.jai";
-	BODY :: "retained_fault :: 123456789;";
 	assert(write_entire_file(tprint("%/%", root, RELATIVE), BODY));
 
 	batch: Service.Host_Batch;
@@ -373,8 +385,6 @@ open :: (root: string) -> *Service.Harness_Host {
 	assert(failure == .NONE, "\e[91mHost failed to open: % %.\e[0m", failure, error);
 	return host;
 }
-
-FOREVER :: 0xFFFF_FFFF_FFFF_FFFF;
 
 // Waits for the ticket's milestone through the public condition-variable wait.
 await :: (host: *Service.Harness_Host, ticket: Service.Handle(.TICKET)) -> Service.Observation {
@@ -520,6 +530,8 @@ test_disk_and_overlay :: (root: string) {
 
 // A deleted file is confirmed absence with no syntax; an unreadable path is not absence and produces no event.
 test_absence_and_unavailability :: (root: string) {
+	EXHAUSTED :: 0xFFFF_FFFF_FFFF_FFFF;
+
 	host := open(root);
 	path := tprint("%/gone.jai", root);
 	write_entire_file(path, "x :: 1;");
@@ -541,7 +553,6 @@ test_absence_and_unavailability :: (root: string) {
 	assert(!Service.observe_disk(*batch, "folder.jai"), "\e[91mAn unreadable path was reported.\e[0m");
 	assert(!batch.events.count && !batch.contexts.count);
 
-	EXHAUSTED :: 0xFFFF_FFFF_FFFF_FFFF;
 	host.confirmations.next = EXHAUSTED;
 	assert(!Service.restore_overlay(*batch, "new.jai", "a :: 1;", xx "candidate"));
 	assert(!batch.events.count && !batch.contexts.count);
@@ -560,12 +571,6 @@ test_absence_and_unavailability :: (root: string) {
 	closed := Service.close_harness_host(host);
 	assert(closed);
 	print("Absence and unavailability \e[92mPASS\e[0m\n");
-}
-
-Dispatch_Log :: struct {
-	host: *Service.Harness_Host;
-	delivered: s64;
-	nested_returned: s64;
 }
 
 dispatch_log: Dispatch_Log;

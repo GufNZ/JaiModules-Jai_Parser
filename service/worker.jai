@@ -264,6 +264,8 @@ admit_directory :: (session: *Session) -> bool {
 }
 
 start_workers :: (session: *Session) -> bool {
+	SCRATCH_BYTES :: 16384;
+
 	#if TEST_HOOKS {
 		if session.service.fail_worker_startup {
 			return false;
@@ -279,7 +281,6 @@ start_workers :: (session: *Session) -> bool {
 	session.threaded = true;
 	session.compute.data = session;
 	session.reaper.data = session;
-	SCRATCH_BYTES :: 16384;
 	scratch_ok, scratch := try_output_array(owner_allocator(session), 2 * SCRATCH_BYTES, u8);
 	if !scratch_ok {
 		return false;

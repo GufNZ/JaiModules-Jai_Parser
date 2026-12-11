@@ -12,16 +12,61 @@
 Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
 #load "snapshot_oracle.jai";
 
-snapshot_checks: s64;
+VERIFY_ONLY :: false;//TODO: document me, and all the other constants while we are at it...
 
-VERIFY_ONLY :: false;
-
+// Captures the project observations that later experiment runs compare with the baseline.
 Snapshot :: struct {
-	parsed: Parser.Parsed_Source;
-	storage: Pool;
-	source: string;
-	digest: u64;
+	parsed:		Parser.Parsed_Source;
+	storage:	Pool;
+	source:		string;
+	digest:		u64;
 }
+
+MAX_SOURCE_BYTES :: 524288;
+MAX_FILES :: 64;
+TRIALS :: 21;
+HEX :: "0123456789ABCDEF";
+
+// Selects the project-processing path measured against the baseline.
+Mode :: enum {
+	FRESH;
+	RESIDENT;
+	TEXT_SOURCE_REPARSE;
+}
+
+// Names one project input so repeated baseline measurements can compare the same units of work.
+Entry :: struct {
+	filename:	string;
+	artifact:	string;
+	current:	*Snapshot;
+}
+
+// Collects the costs and resulting observations of one baseline run.
+Measurement :: struct {
+	elapsed:		s64;
+	read:			s64;
+	hash:			s64;
+	decode:			s64;
+	parse:			s64;
+	cleanup:		s64;
+	source_bytes:	s64;
+	artifact_bytes:	s64;
+	parses:			s64;
+	hits:			s64;
+	tokens:			s64;
+	diagnostics:	s64;
+}
+
+// Tracks allocations made during a baseline run so memory cost can be compared independently of time.
+Ledger :: struct {
+	delegate:		Allocator;
+	allocations:	Table(*void, s64);
+	live:			s64;
+	peak:			s64;
+	requests:		s64;
+}
+
+snapshot_checks: s64;
 
 make_snapshot :: (source: string, filename: string, digest: u64) -> *Snapshot {
 	snapshot := New(Snapshot);
@@ -44,46 +89,6 @@ elapsed_ns :: (start: Apollo_Time) -> s64 {
 	value, ok := to_nanoseconds(current_time_monotonic() - start);
 	assert(ok && value >= 0);
 	return value;
-}
-
-MAX_SOURCE_BYTES :: 524288;
-MAX_FILES :: 64;
-TRIALS :: 21;
-HEX :: "0123456789ABCDEF";
-
-Mode :: enum {
-	FRESH;
-	RESIDENT;
-	TEXT_SOURCE_REPARSE;
-}
-
-Entry :: struct {
-	filename: string;
-	artifact: string;
-	current: *Snapshot;
-}
-
-Measurement :: struct {
-	elapsed: s64;
-	read: s64;
-	hash: s64;
-	decode: s64;
-	parse: s64;
-	cleanup: s64;
-	source_bytes: s64;
-	artifact_bytes: s64;
-	parses: s64;
-	hits: s64;
-	tokens: s64;
-	diagnostics: s64;
-}
-
-Ledger :: struct {
-	delegate: Allocator;
-	allocations: Table(*void, s64);
-	live: s64;
-	peak: s64;
-	requests: s64;
 }
 
 tracking_allocator :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {

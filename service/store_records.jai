@@ -1,3 +1,14 @@
+// Ties a stored record to the identity evidence used to validate it when loading.
+Store_Record_Binding :: struct {
+	store_namespace:			[]u8;
+	workspace:					[]u8;
+	provider_namespace:			[]u8;
+	document_policy_version:	u32;
+}
+
+STORE_PROFILE :: "jai-cache-store/1";
+STORE_TEXT_SCHEMA :: "jai-cache-store-text/1";
+
 decode_store_record :: (
 	input: string,
 	kind: Store_Wire_Kind,
@@ -54,17 +65,37 @@ encode_store_record :: (
 	return true, text, key;
 }
 
-Store_Record_Binding :: struct {
-	store_namespace:			[]u8;
-	workspace:					[]u8;
-	provider_namespace:			[]u8;
-	document_policy_version:	u32;
+#scope_module
+
+// Records a published source state so readers can reconstruct and verify a committed snapshot.
+Store_Source_Commit :: struct {
+	commit:			[]u8;
+	predecessor:	[]u8;
+	head:			[]u8;
+	manifest:		Digest_128;
+	frontier:		[]u8;
+	generation:		u64;
+	writer_epoch:	u64;
+	sequence:		u64;
 }
 
-STORE_PROFILE :: "jai-cache-store/1";
-STORE_TEXT_SCHEMA :: "jai-cache-store-text/1";
+// Describes the ordering relationship used when comparing stored commits.
+Store_Commit_Order :: enum u8 {
+	READY;
+	ALREADY_COMMITTED;
+	STALE;
+	CONFLICT;
+	INVALID;
+}
 
-#scope_module
+// Groups the records needed to establish or inspect a store's initial state.
+Store_Bootstrap_Records :: struct {
+	descriptor:		string;
+	descriptor_key:	Digest_128;
+	manifest:		string;
+	manifest_key:	Digest_128;
+	head:			string;
+}
 
 store_descriptor_values :: (binding: *Store_Record_Binding) -> [8]Store_Wire_Value {
 	return Store_Wire_Value.[
@@ -134,25 +165,6 @@ store_head_values :: (
 	#scope_module
 }
 
-Store_Source_Commit :: struct {
-	commit:			[]u8;
-	predecessor:	[]u8;
-	head:			[]u8;
-	manifest:		Digest_128;
-	frontier:		[]u8;
-	generation:		u64;
-	writer_epoch:	u64;
-	sequence:		u64;
-}
-
-Store_Commit_Order :: enum u8 {
-	READY;
-	ALREADY_COMMITTED;
-	STALE;
-	CONFLICT;
-	INVALID;
-}
-
 store_source_commit_order :: (
 	current: Store_Source_Commit,
 	proposal: Store_Source_Commit,
@@ -198,6 +210,7 @@ store_source_commit_order :: (
 		}
 	}
 
+
 	if current.generation == U64_MAX || proposal.generation != current.generation + 1 {
 		return .STALE;
 	}
@@ -209,14 +222,6 @@ store_source_commit_order :: (
 
 
 	return .READY;
-}
-
-Store_Bootstrap_Records :: struct {
-	descriptor:		string;
-	descriptor_key:	Digest_128;
-	manifest:		string;
-	manifest_key:	Digest_128;
-	head:			string;
 }
 
 store_free_bootstrap :: (records: *Store_Bootstrap_Records, allocator: Allocator = context.allocator) {
@@ -300,6 +305,7 @@ store_encode_bootstrap :: (
 
 		remaining -= it;
 	}
+
 
 	records.head = head_text;
 	return true, records;

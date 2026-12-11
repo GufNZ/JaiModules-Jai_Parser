@@ -23,6 +23,21 @@ VERIFY_ONLY :: false;
 
 FOREVER :: 0xFFFF_FFFF_FFFF_FFFF;
 
+// Accumulates observed service events so tests can check lifecycle and failure ordering.
+Trace :: struct {
+	name:		string;
+	root:		string;
+	host:		*Service.Harness_Host;
+	session:	*Service.Session;
+}
+
+// Injects startup allocation failure and tracks backing to verify partial startup cleanup.
+Startup_Allocation_Probe :: struct {
+	delegate:				Allocator;
+	live:					s64;
+	scratch_allocations:	s64;
+}
+
 main :: () {
 	#if REAL_WORKER {
 		trace_owned_startup_budget();
@@ -46,13 +61,6 @@ main :: () {
 	trace_v7();
 	trace_v8();
 	print("Service traces \e[92mPASS\e[0m.\n");
-}
-
-Trace :: struct {
-	name: string;
-	root: string;
-	host: *Service.Harness_Host;
-	session: *Service.Session;
 }
 
 start :: (name: string) -> Trace {
@@ -87,12 +95,6 @@ reopen :: (trace: *Trace, owned_bytes: s64 = 64 << 20) {
 	assert(failure == .NONE, "\e[91m%: host failed to open: % %.\e[0m", trace.name, failure, error);
 	trace.host = host;
 	trace.session = Service.session_of(host.service, host.session);
-}
-
-Startup_Allocation_Probe :: struct {
-	delegate: Allocator;
-	live: s64;
-	scratch_allocations: s64;
 }
 
 count_startup_allocation :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {
@@ -430,8 +432,9 @@ trace_t5 :: () {
 
 // T6: two waiters share one task; the caller-cancelled one gets no payload, a duplicate completion is rejected and one task ran.
 trace_t6 :: () {
-	trace := start("T6");
 	text :: "a :: ;\nb :: 1";
+
+	trace := start("T6");
 	ticket := overlay(*trace, "a.jai", text);
 	world := world_of(*trace, ticket);
 	#if REAL_WORKER {

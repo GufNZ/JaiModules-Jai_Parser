@@ -4,6 +4,7 @@ Prepare replacement storage before publishing state so allocation failure cannot
 When preparation runs outside the session gate, the coordinator must revalidate what it planned to change before using that storage: another call may have advanced the session meanwhile.
 */
 
+// Records the backing and charge needed to free an owner allocation exactly once.
 Owned_Allocation :: struct {
 	previous:	*Owned_Allocation;
 	next:		*Owned_Allocation;
@@ -11,6 +12,7 @@ Owned_Allocation :: struct {
 	heap:		*Owned_Heap;
 }
 
+// Coordinates delegated allocations with quota accounting across concurrent owner operations.
 Owned_Heap :: struct {
 	gate:			Mutex;
 	service:		*Service;
@@ -50,16 +52,19 @@ free_description :: (description: *Session_Description) {
 
 #scope_module
 
+// Tracks one allocation used to prepare source-batch metadata for cleanup or handoff.
 Source_Batch_Metadata_Allocation :: struct {
 	session: *Session;
 	storage: *Pool;
 }
 
+// Keeps allocations needed to commit a source batch separate from provisional metadata.
 Source_Batch_Commit_Backing :: struct {
 	documents:	[]*Document_State;
 	contexts:	[]Admitted_Context;
 }
 
+// Tracks provider storage that a source update can prepare before publishing it.
 Source_Provider_Backing :: struct {
 	model:			*Provider_Model;
 	documents:		[]*Document_State;
@@ -67,17 +72,20 @@ Source_Provider_Backing :: struct {
 	states_count:	s64;
 }
 
+// Holds the backing for the operation describing an admitted source update.
 Source_Operation_Backing :: struct {
 	storage:		[]*Operation;
 	old_storage:	[]*Operation;
 }
 
+// Carries prepared storage for joining a source candidate so stale preparation can be discarded.
 Source_Candidate_Join_Backing :: struct {
 	task:		*Task;
 	operations:	[]*Operation;
 	ready:		[]*Task;
 }
 
+// Holds the allocations that a source candidate's task needs until publication or rollback.
 Source_Candidate_Task_Backing :: struct {
 	task:					*Task;
 	key:					[]u8;
@@ -87,12 +95,14 @@ Source_Candidate_Task_Backing :: struct {
 	ready:					[]*Task;
 }
 
+// Holds the unpublished world backing associated with a source candidate.
 Source_Candidate_World_Backing :: struct {
 	world:		*World;
 	identity:	[] u8;
 	worlds:		[] *World;
 }
 
+// Records source candidate state that must be rechecked after preparation outside the session gate.
 Source_Candidate_Capture :: struct {
 	members:		[]Selected_Member;
 	key:			[]u8;
@@ -100,6 +110,7 @@ Source_Candidate_Capture :: struct {
 	capturable:		bool;
 }
 
+// Captures analysis candidate evidence for revalidation before committing prepared output.
 Analysis_Candidate_Snapshot :: struct {
 	model:		Provider_Model;
 	states:		[]Document_State;
@@ -108,17 +119,20 @@ Analysis_Candidate_Snapshot :: struct {
 	metadata:	[]u8;
 }
 
+// Groups the provisional storage for a source update so each part can be published or unwound.
 Source_Update_Backing :: struct {
 	operation:	*Operation;
 	documents:	[][]u8;
 	identity:	[]u8;
 }
 
+// Tracks prepared storage for a result that can be delivered without queuing a worker task.
 Immediate_Result_Backing :: struct {
 	result:		*Query_Result;
 	identity:	[]u8;
 }
 
+// Holds prepared storage used to publish registrations without allocating under the session gate.
 Registration_Backing :: struct {
 	slots:				[]Registration_Slot;
 	registrations:		[]*Registration;
@@ -127,9 +141,16 @@ Registration_Backing :: struct {
 	old_registrations:	[]*Registration;
 }
 
+// Tracks provisional waiter storage until admission succeeds or the registration is discarded.
 Waiter_Backing :: struct {
 	storage:		[]Slot_Reference;
 	old_storage:	[]Slot_Reference;
+}
+
+// Owns copied description data so an exported description does not borrow mutable session state.
+Description_Storage :: struct {
+	bytes:	[]u8;
+	used:	s64;
 }
 
 owner_allocator :: (session: *Session) -> Allocator {
@@ -354,6 +375,8 @@ try_prepare_pool_block :: (pool: *Pool) -> bool {
 }
 
 try_source_batch_metadata_storage :: (pool: *Pool, count: s64) -> (ok: bool, storage: []u8) {
+	header_size :: size_of(type_of(pool.current_memblock.*));
+
 	if count < 0 {
 		return false, [];
 	}
@@ -364,7 +387,6 @@ try_source_batch_metadata_storage :: (pool: *Pool, count: s64) -> (ok: bool, sto
 	}
 
 
-	header_size :: size_of(type_of(pool.current_memblock.*));
 	if (pool.alignment <= 0 || pool.alignment > 0x80000000
 		|| (pool.alignment & (pool.alignment - 1))
 		|| count > S64_MAX - header_size - (pool.alignment - 1)
@@ -583,6 +605,22 @@ try_source_batch_storage :: (model: *Provider_Model, allocator: Allocator = cont
 }
 
 #if TEST_HOOKS {
+	source_batch_revisions_allocate :: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_revisions");
+
+	source_batch_frontier_allocate			:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_frontier");
+	source_batch_commit_allocate			:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_commit");
+	source_batch_path_allocate				:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_path");
+	source_batch_context_list_allocate		:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_context_list");
+	source_batch_reference_list_allocate	:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_reference_list");
+	source_batch_state_list_allocate		:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_state_list");
+	source_batch_edit_allocate				:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_edit");
+	source_batch_source_identity_allocate	:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_source_identity");
+	source_batch_source_bytes_allocate		:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_source_bytes");
+	source_batch_source_allocate			:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_source");
+	source_batch_state_allocate				:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_state");
+	source_batch_storage_allocate			:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_storage");
+	source_batch_pool_allocate				:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_pool");
+
 	hooked_owner_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void, $hook_prefix: string) -> *void {
 		session := data.(*Session);
 		if mode == .ALLOCATE || mode == .RESIZE {
@@ -619,8 +657,6 @@ try_source_batch_storage :: (model: *Provider_Model, allocator: Allocator = cont
 		return hooked_owner_allocate(mode, size, old_size, old_memory, data, hook_prefix);
 	}
 
-	source_batch_revisions_allocate :: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_revisions");
-
 	source_batch_metadata_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {
 		allocation := data.(*Source_Batch_Metadata_Allocation);
 		if mode == .ALLOCATE || mode == .RESIZE {
@@ -634,19 +670,6 @@ try_source_batch_storage :: (model: *Provider_Model, allocator: Allocator = cont
 		return source_batch_metadata_pool_allocate(mode, size, old_size, old_memory, allocation.storage);
 	}
 
-	source_batch_frontier_allocate			:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_frontier");
-	source_batch_commit_allocate			:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_commit");
-	source_batch_path_allocate				:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_path");
-	source_batch_context_list_allocate		:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_context_list");
-	source_batch_reference_list_allocate	:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_reference_list");
-	source_batch_state_list_allocate		:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_state_list");
-	source_batch_edit_allocate				:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_edit");
-	source_batch_source_identity_allocate	:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_source_identity");
-	source_batch_source_bytes_allocate		:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_source_bytes");
-	source_batch_source_allocate			:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_source");
-	source_batch_state_allocate				:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_state");
-	source_batch_storage_allocate			:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_storage");
-	source_batch_pool_allocate				:: #bake_arguments hooked_owner_allocate(hook_prefix = "source_batch_pool");
 }
 
 #if TEST_HOOKS {
@@ -1777,6 +1800,7 @@ try_source_candidate_capture :: (
 
 
 	defer free(members_key.data,, allocator);
+
 	key_ok, key := try_output_key(allocator, "execution-capture", xx identity, frontier, members_key, xx "SYNTAX_INDEX");
 	if !key_ok {
 		return false, {};
@@ -2637,11 +2661,6 @@ try_output_tracked_document :: (
 
 
 	return true, result;
-}
-
-Description_Storage :: struct {
-	bytes: []u8;
-	used: s64;
 }
 
 reserve_description_storage :: (storage: *Description_Storage, size: s64) -> s64 {

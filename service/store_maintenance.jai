@@ -1,5 +1,6 @@
 #scope_module
 
+// Holds the Windows store resources that must remain owned throughout a maintenance operation.
 Windows_Maintenance_Owner :: struct {
 	root:			Store_Windows_Root;
 	binding:		Store_Record_Binding;
@@ -98,6 +99,8 @@ maintain_windows_store :: (
 		if request.action == .INSPECT {
 			return inspect_windows_store_damage(owner, available);
 		}
+
+
 		return rejected;
 	}
 
@@ -115,6 +118,8 @@ maintain_windows_store :: (
 			store_free_windows_head(*head, allocator);
 			return inspect_windows_store_damage(owner, available);
 		}
+
+
 		return rejected;
 	}
 
@@ -130,6 +135,8 @@ maintain_windows_store :: (
 			store_free_windows_head(*head, allocator);
 			return inspect_windows_store_damage(owner, available);
 		}
+
+
 		return rejected;
 	}
 
@@ -155,14 +162,19 @@ maintain_windows_store :: (
 		if request.quarantine_epochs.count.(u64) > limits.elements {
 			return rejected;
 		}
+
+
 		previous: u64;
 		for request.quarantine_epochs {
 			if it <= previous {
 				return rejected;
 			}
+
+
 			previous = it;
 		}
 	}
+
 
 	floor := manifest.values[9].number;
 	epoch := configuration.reserve_writer_epoch(floor, configuration.epoch_data);
@@ -180,8 +192,11 @@ maintain_windows_store :: (
 				diagnostics = store_diagnostics(.CLEANUP_INCOMPLETE),
 			};
 		}
+
+
 		return {state = .COMMITTED, cleanup_complete = true};
 	}
+
 
 	mergable, merge := store_plan_clear(owner, request, manifest.values, epoch, *available, allocator);
 	if !mergable {
@@ -256,6 +271,8 @@ store_damage_fingerprint :: (
 	owner: *Windows_Maintenance_Owner,
 	limits: Store_Wire_Limits
 ) -> (ok: bool, fingerprint: []u8, identity: Store_File_Identity) {
+	OBSERVATION_SCHEMA :: "jai-cache-interface/1/StoreDamageObservation";
+
 	name := u16.[#char "h", #char "e", #char "a", #char "d", #char ".", #char "t", #char "x", #char "t"];
 	failure, bytes, identity := store_read_owned_bytes(*owner.root, name, limits, owner.allocator);
 	if failure != .NONE && failure != .NOT_FOUND {
@@ -265,7 +282,6 @@ store_damage_fingerprint :: (
 
 	defer free(bytes.data,, owner.allocator);
 
-	OBSERVATION_SCHEMA :: "jai-cache-interface/1/StoreDamageObservation";
 	present := failure == .NONE;
 	marker := ifx present then "PRESENT" else "MISSING";
 	fields: [3][]u8 = [xx OBSERVATION_SCHEMA, xx marker, {}];
@@ -330,6 +346,7 @@ reinitialise_windows_store :: (
 
 
 	defer free(fingerprint.data,, allocator);
+
 	if request.damage_fingerprint.count && !bytes_equal(fingerprint, request.damage_fingerprint) {
 		return rejected;
 	}

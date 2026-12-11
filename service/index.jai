@@ -7,12 +7,14 @@ AUTHORED_EDGES_SCHEMA		:: "jai-cache-authored-edges/1";
 SYNTAX_ADAPTER_SCHEMA		:: "jai-cache-syntax-adapter/1";
 SYNTAX_REGISTRY_BINDING		:: "jai-parser-syntax-registry/1";
 
+// Names syntax the adapter handles so index coverage can be described against its supported features.
 Adapter_Feature :: struct {
 	name:				string;
 	method:				string;
 	observation_schema:	string;
 }
 
+// Identifies the portion of the index to which a coverage qualification applies.
 Coverage_Subject :: struct {
 	kind: enum u8 {
 		DOCUMENT;
@@ -21,6 +23,7 @@ Coverage_Subject :: struct {
 	local_node_id: u64;
 }
 
+// Explains why an index observation is incomplete or cannot be treated as authoritative.
 Coverage_Reason :: struct {
 	code:			Coverage_Code;
 	subject:		Coverage_Subject;
@@ -33,6 +36,7 @@ Coverage_Reason :: struct {
 	detail_utf8:	string;
 }
 
+// Carries the spelling evidence used to name an index entry.
 Entry_Name :: struct {
 	using payload: union kind: enum u8 {
 		SPELLED;
@@ -60,6 +64,7 @@ Entry_Name :: struct {
 	};
 }
 
+// Identifies the enclosing syntax container without requiring a consumer to walk parser pointers.
 Container :: struct {
 	kind: enum u8 {
 		ROOT;
@@ -72,22 +77,26 @@ Container :: struct {
 }
 
 // Snapshot node IDs; -1 means not set:
+// Records the syntax that justifies an index entry's scope classification.
 Scope_Basis :: struct {
 	statement_list_node_id:			s64 = -1;
 	preceding_directive_node_id:	s64 = -1;
 }
 
+// Preserves the visibility directives observed in source without claiming resolved visibility.
 Visibility_Syntax :: struct {
 	scope_directive:	Scope_Directive_Tag;
 	scope_basis:		Scope_Basis;
 	observations:		[]Origin;
 }
 
+// Represents the name evidence for a program export separately from its declaration spelling.
 Program_Export_Name :: struct {
 	origin:			Origin;
 	value_bytes:	[]u8;
 }
 
+// Records a particular use of program export syntax and where it occurred.
 Program_Export_Occurrence :: struct {
 	marker_origin: Origin;
 
@@ -95,6 +104,7 @@ Program_Export_Occurrence :: struct {
 	name_argument: *Program_Export_Name;
 }
 
+// Qualifies index evidence originating in a parse that needed recovery.
 Recovery_Status :: struct {
 	using payload: union kind: enum u8 {
 		PARSED;
@@ -105,6 +115,7 @@ Recovery_Status :: struct {
 	};
 }
 
+// Publishes a declaration and its syntax evidence for callers that need to find names without semantic analysis.
 Index_Entry :: struct {
 	local_entry_id:			u64;
 	declaration_node_id:	u64;
@@ -124,6 +135,7 @@ Index_Entry :: struct {
 	recovery_status:		Recovery_Status;
 }
 
+// Identifies source coverage shared by entries so common syntax need not be attributed to just one declaration.
 Shared_Region :: struct {
 	local_region\_id:	u64;
 	compound_node_id:	u64;
@@ -131,6 +143,7 @@ Shared_Region :: struct {
 	binding_entries:	[]u64;
 }
 
+// Summarizes the limitations a consumer must consider before relying on index entries.
 Index_Coverage :: struct {
 	kind: enum u8 {
 		COMPLETE_SYNTAX_TRAVERSAL;
@@ -139,6 +152,7 @@ Index_Coverage :: struct {
 	reasons: []Coverage_Reason;
 }
 
+// Bundles declaration entries with shared regions and coverage evidence for one syntax result.
 Declaration_Index :: struct {
 	snapshot:		*Syntax_Snapshot;
 	coverage:		Index_Coverage;
@@ -149,25 +163,14 @@ Declaration_Index :: struct {
 
 // The five capability features in the registry's table order:
 SYNTAX_ADAPTER_FEATURES :: Adapter_Feature.[
-	{"authored_edges",				"CAPTURED",			AUTHORED_EDGES_SCHEMA},
+	{"authored_edges",			"CAPTURED",			AUTHORED_EDGES_SCHEMA},
 	{"builder_function_routes",	"RECONSTRUCTED",	"jai-parser-route-correlation/1"},
 	{"compound_routes",			"CAPTURED",			"jai-parser-compound-tokens/1"},
-	{"name_origins",				"RECONSTRUCTED",	"jai-parser-name-correlation/1"},
-	{"metadata_origins",			"RECONSTRUCTED",	"jai-parser-metadata-correlation/1"}
+	{"name_origins",			"RECONSTRUCTED",	"jai-parser-name-correlation/1"},
+	{"metadata_origins",		"RECONSTRUCTED",	"jai-parser-metadata-correlation/1"}
 ];
 
-// `K("syntax-adapter", [schema_id, registry_binding, K(feature_name, [method_tag, observation_schema])...])`:
-syntax_adapter_descriptor :: () -> []u8 {
-	fields: [SYNTAX_ADAPTER_FEATURES.count + 2][]u8;
-	fields[0] = xx SYNTAX_ADAPTER_SCHEMA;
-	fields[1] = xx SYNTAX_REGISTRY_BINDING;
-	for SYNTAX_ADAPTER_FEATURES {
-		fields[it_index + 2] = make_key(it.name, xx it.method, xx it.observation_schema);
-	}
-
-	return make_key("syntax-adapter", ..fields);
-}
-
+// Gives coverage limitations stable reason codes that do not depend on diagnostic wording.
 Coverage_Code :: enum u8 {
 	UNAVAILABLE_OBSERVATION;
 	UNMAPPED_NODE_KIND;
@@ -183,6 +186,7 @@ Coverage_Code :: enum u8 {
 }
 
 // A set whose bit order is the registry's impact order, so its members are nonduplicated and ordered by construction:
+// Marks which index guarantees a coverage limitation affects.
 Coverage_Impact :: enum_flags u8 {
 	DECLARATION_SET;
 	CONTAINMENT;
@@ -194,16 +198,29 @@ Coverage_Impact :: enum_flags u8 {
 	RECOVERY;
 }
 
-operator == :: (a: Container, b: Container) -> bool {
-	return a.kind == b.kind && a.local_id == b.local_id;
-}
-
+// Classifies source directives that change the scope or visibility basis of later entries.
 Scope_Directive_Tag :: enum u8 {
 	UNSPECIFIED;
 	SCOPE_EXPORT;
 	SCOPE_MODULE;
 	SCOPE_FILE;
 	RECOVERED_UNKNOWN;
+}
+
+// `K("syntax-adapter", [schema_id, registry_binding, K(feature_name, [method_tag, observation_schema])...])`:
+syntax_adapter_descriptor :: () -> []u8 {
+	fields: [SYNTAX_ADAPTER_FEATURES.count + 2][]u8;
+	fields[0] = xx SYNTAX_ADAPTER_SCHEMA;
+	fields[1] = xx SYNTAX_REGISTRY_BINDING;
+	for SYNTAX_ADAPTER_FEATURES {
+		fields[it_index + 2] = make_key(it.name, xx it.method, xx it.observation_schema);
+	}
+
+	return make_key("syntax-adapter", ..fields);
+}
+
+operator == :: (a: Container, b: Container) -> bool {
+	return a.kind == b.kind && a.local_id == b.local_id;
 }
 
 project_declaration_index :: (snapshot: *Syntax_Snapshot) -> Projection_Fault, *Declaration_Index {
@@ -227,48 +244,7 @@ release_declaration_index :: (index: *Declaration_Index) {
 
 #scope_file
 
-free_index_lists :: (entries: []Index_Entry, regions: []Shared_Region, reasons: []Coverage_Reason, allocator: Allocator) {
-	for regions {
-		if it.binding_entries.data {
-			free(it.binding_entries.data,, allocator);
-		}
-	}
-
-	for (*void).[entries.data, regions.data, reasons.data] {
-		if it {
-			free(it,, allocator);
-		}
-	}
-}
-
-project_declaration_index_impl :: (snapshot: *Syntax_Snapshot, $small_pool := false) -> Projection_Fault, *Declaration_Index {
-	ok, indices := try_output_array(context.allocator, 1, Declaration_Index);
-	if !ok {
-		return {failure = .RESOURCE_LIMIT, record = "declaration_index"}, null;
-	}
-
-
-	index := indices.data;
-	index.* = {};
-	index.snapshot = snapshot;
-	#if small_pool {
-		export_size := max(size_of(Program_Export_Occurrence), size_of(Program_Export_Name));
-		index.storage.memblock_size = HEADER_SIZE + export_size + 8;
-		index.storage.oversized_size = export_size + 1;
-	}
-
-	set_allocators(*index.storage, context.allocator);
-
-	fault := fill_declaration_index(index);
-	if fault.failure != .NONE {
-		release_declaration_index(index);
-		return fault, null;
-	}
-
-
-	return fault, index;
-}
-
+// Accumulates entries and coverage while walking the syntax used to build the declaration index.
 Index_Builder :: struct {
 	snapshot: *Syntax_Snapshot;
 	storage: *Pool;
@@ -299,11 +275,13 @@ Index_Builder :: struct {
 	fault:			Projection_Fault;
 }
 
+// Carries a shared path prefix while descending indexable syntax edges.
 Index_Edge_Prefix :: struct {
 	steps:	[2]Path_Step;
 	count:	s64;
 }
 
+// Pairs spellings encountered together while extracting declaration names.
 Name_Pair :: struct {
 	key:	string;
 	token:	string;
@@ -359,6 +337,48 @@ ASSIGNMENT_OPERATOR_TOKENS :: Name_Pair.[
 
 RECOVERY_ATTRIBUTION_DETAIL	:: "A recovery event's recorded owner is not part of the published syntax, so it cannot be attributed to declarations.";
 AMBIGUOUS_RECOVERY_DETAIL	:: "A recovery event at this declaration's first token may have been recorded before or after its builder began.";
+
+free_index_lists :: (entries: []Index_Entry, regions: []Shared_Region, reasons: []Coverage_Reason, allocator: Allocator) {
+	for regions {
+		if it.binding_entries.data {
+			free(it.binding_entries.data,, allocator);
+		}
+	}
+
+	for (*void).[entries.data, regions.data, reasons.data] {
+		if it {
+			free(it,, allocator);
+		}
+	}
+}
+
+project_declaration_index_impl :: (snapshot: *Syntax_Snapshot, $small_pool := false) -> Projection_Fault, *Declaration_Index {
+	ok, indices := try_output_array(context.allocator, 1, Declaration_Index);
+	if !ok {
+		return {failure = .RESOURCE_LIMIT, record = "declaration_index"}, null;
+	}
+
+
+	index := indices.data;
+	index.* = {};
+	index.snapshot = snapshot;
+	#if small_pool {
+		export_size := max(size_of(Program_Export_Occurrence), size_of(Program_Export_Name));
+		index.storage.memblock_size = HEADER_SIZE + export_size + 8;
+		index.storage.oversized_size = export_size + 1;
+	}
+
+	set_allocators(*index.storage, context.allocator);
+
+	fault := fill_declaration_index(index);
+	if fault.failure != .NONE {
+		release_declaration_index(index);
+		return fault, null;
+	}
+
+
+	return fault, index;
+}
 
 // Establish owning edges before emitting entries.  Containment, scope, and recovery attribution
 // all depend on the same owner chain; following aliases as owners could duplicate declarations.

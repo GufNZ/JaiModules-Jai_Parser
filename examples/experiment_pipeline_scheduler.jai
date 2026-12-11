@@ -9,6 +9,7 @@ COMPILER_VERSION :: #run compiler_get_version_info(null);
 TASK_LIMIT :: 16;
 REQUEST_LIMIT :: 16;
 
+// Names the processing stages whose ordering and reuse the scheduler experiment observes.
 Milestone :: enum {
 	SIGNATURE;
 	BODY;
@@ -16,6 +17,7 @@ Milestone :: enum {
 	EXTERNAL;
 }
 
+// Records how simulated work ended, including outcomes that should not be reused.
 Outcome :: enum {
 	PENDING;
 	AVAILABLE;
@@ -26,6 +28,7 @@ Outcome :: enum {
 	SHUTDOWN;
 }
 
+// Selects the scheduling rules being compared under the same simulated workload.
 Policy :: enum {
 	CORRECT;
 	STALL_IS_CYCLE;
@@ -38,41 +41,88 @@ Policy :: enum {
 	POINTER_NEEDS_LAYOUT;
 }
 
+// Represents a simulated work item with the dependencies and execution state needed by the scheduler.
 Task :: struct {
-	world: s64;
-	declaration: s64;
-	milestone: Milestone;
-	dependencies: [4]s64;
-	dependency_count: s64;
-	outcome: Outcome;
-	value: s64;
-	token: s64;
-	runs: s64;
-	published_at: s64;
-	cycle_group: s64;
-	blocked_by: s64 = -1;
+	world:				s64;
+	declaration:		s64;
+	milestone:			Milestone;
+	dependencies:		[4]s64;
+	dependency_count:	s64;
+	outcome:			Outcome;
+	value:				s64;
+	token:				s64;
+	runs:				s64;
+	published_at:		s64;
+	cycle_group:		s64;
+	blocked_by:			s64 = -1;
 }
 
+// Represents demand for a pipeline result independently of tasks shared with other requests.
 Request :: struct {
-	world: s64;
-	task: s64 = -1;
-	outcome: Outcome;
-	value: s64;
-	pending_on_return: bool;
-	notifications: s64;
+	world:				s64;
+	task:				s64 = -1;
+	outcome:			Outcome;
+	value:				s64;
+	pending_on_return:	bool;
+	notifications:		s64;
 }
 
+// Owns the experiment's simulated task, request, and dispatch state for one policy run.
 Scheduler :: struct {
-	policy: Policy;
-	tasks: [TASK_LIMIT]Task;
-	task_count: s64;
-	requests: [REQUEST_LIMIT]Request;
-	request_count: s64;
-	current_world: s64 = 1;
-	tick: s64;
-	reverse: bool;
-	closed: bool;
-	checks: s64;
+	policy:			Policy;
+	tasks:			[TASK_LIMIT]Task;
+	task_count:		s64;
+	requests:		[REQUEST_LIMIT]Request;
+	request_count:	s64;
+	current_world:	s64 = 1;
+	tick:			s64;
+	reverse:		bool;
+	closed:			bool;
+	checks:			s64;
+}
+
+// Provides a repeatable simulated workload so scheduling policies can be compared fairly.
+Fixture :: struct {
+	signature:			s64;
+	other_signature:	s64;
+	external:			s64;
+	body:				s64;
+	layout:				s64;
+	other_layout:		s64;
+	other_body:			s64;
+}
+
+// Selects the workload pattern used to expose scheduling and cancellation tradeoffs.
+Scenario :: enum {
+	MILESTONES;
+	POINTER_SELF;
+	POINTER_MUTUAL;
+	BY_VALUE_SELF;
+	BY_VALUE_MUTUAL;
+	MUTUAL_CALLS;
+	SLOW_EXTERNAL;
+	SHARED_CANCEL;
+	ALL_CANCEL;
+	EXTERNAL_FAILURE;
+	EXTERNAL_UNSUPPORTED;
+	WORLD_SELECTION;
+	SHUTDOWN;
+	IMMEDIATE;
+	UNKNOWN_MILESTONE;
+	REPLAY_EXTERNAL;
+	FAILURE_CHAIN;
+}
+
+// Records outcomes and rule violations for comparing scheduler runs with intended behavior.
+Audit :: struct {
+	scenarios:			s64;
+	order_runs:			s64;
+	expectation_checks:	s64;
+	order_checks:		s64;
+	task_records:		s64;
+	request_records:	s64;
+	dependency_records:	s64;
+	negative_controls:	s64;
 }
 
 add_task :: (
@@ -359,16 +409,6 @@ complete_external :: (
 	return true;
 }
 
-Fixture :: struct {
-	signature: s64;
-	other_signature: s64;
-	external: s64;
-	body: s64;
-	layout: s64;
-	other_layout: s64;
-	other_body: s64;
-}
-
 make_fixture :: (scheduler: *Scheduler) -> Fixture {
 	fixture := Fixture.{
 		signature		= add_task(scheduler, 1, 1, .SIGNATURE, 2),
@@ -444,26 +484,6 @@ check_invariants :: (scheduler: *Scheduler) {
 			}
 		}
 	}
-}
-
-Scenario :: enum {
-	MILESTONES;
-	POINTER_SELF;
-	POINTER_MUTUAL;
-	BY_VALUE_SELF;
-	BY_VALUE_MUTUAL;
-	MUTUAL_CALLS;
-	SLOW_EXTERNAL;
-	SHARED_CANCEL;
-	ALL_CANCEL;
-	EXTERNAL_FAILURE;
-	EXTERNAL_UNSUPPORTED;
-	WORLD_SELECTION;
-	SHUTDOWN;
-	IMMEDIATE;
-	UNKNOWN_MILESTONE;
-	REPLAY_EXTERNAL;
-	FAILURE_CHAIN;
 }
 
 run_scenario :: (scenario: Scenario, reverse: bool) -> Scheduler {
@@ -626,17 +646,6 @@ run_scenario :: (scenario: Scenario, reverse: bool) -> Scheduler {
 	drain(*scheduler);
 	check_invariants(*scheduler);
 	return scheduler;
-}
-
-Audit :: struct {
-	scenarios: s64;
-	order_runs: s64;
-	expectation_checks: s64;
-	order_checks: s64;
-	task_records: s64;
-	request_records: s64;
-	dependency_records: s64;
-	negative_controls: s64;
 }
 
 completion_snapshot :: (scheduler: *Scheduler) -> string {

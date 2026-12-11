@@ -8,6 +8,7 @@ RECOVERY_SCHEMA			:: "jai-cache-recovery/1";
 
 NAMED_TOKEN_TAG_BASE :: 256;
 
+// Maps parser token constants to stable names for observations that cannot depend on compiler enum values.
 Named_Token_Registry :: struct {
 	names:		[]string;
 	by_value:	[]s16;
@@ -51,6 +52,7 @@ TOKEN_TAG_NAMES :: #run NAMED_TOKEN_REGISTRY.names;
 
 KNOWN_VALUE_FLAGS :u32: 0x1070_001F;
 
+// Identifies an observed token without exposing the parser's internal token numbering.
 Token_Tag :: struct {
 	kind: enum u8 {
 		BYTE_CHAR;
@@ -62,16 +64,14 @@ Token_Tag :: struct {
 	name: string;
 }
 
-operator == :: (a: Token_Tag, b: Token_Tag) -> bool {
-	return a.kind == b.kind && a.byte == b.byte && a.name == b.name;
-}
-
 // Half-open byte range of the owner's exact source.
+// Locates a half-open range in source bytes for slicing and comparison.
 Byte_Span :: struct {
 	start:	s64;
 	end:	s64;
 }
 
+// Carries line and column information for consumers that display a source position.
 Coordinates :: struct {
 	l0: s32;
 	c0: s32;
@@ -80,11 +80,13 @@ Coordinates :: struct {
 }
 
 // Signed producer observation; not dereferenceable without a separate range check.
+// Exposes a parser token range in the stable coordinates used by service observations.
 Token_Span_Observation :: struct {
 	first:			s64;
 	one_past_last:	s64;
 }
 
+// Carries the decoded token payload separately from exact source spelling.
 Token_Value :: struct {
 	kind: enum u8 {
 		NAME;
@@ -97,6 +99,7 @@ Token_Value :: struct {
 	bits:	u64;
 }
 
+// Publishes one input token with the location and value data needed by clients of the projection.
 Token_Record :: struct {
 	tag:					Token_Tag;
 	origin:					Byte_Span;
@@ -108,6 +111,7 @@ Token_Record :: struct {
 	value:					Token_Value;
 }
 
+// Publishes a recovery insertion without presenting it as part of the original source.
 Synthetic_Token_Record :: struct {
 	insertion_index:		s64;
 	tag:					Token_Tag;
@@ -117,6 +121,7 @@ Synthetic_Token_Record :: struct {
 	value:					Token_Value;
 }
 
+// Connects a projected syntax repair to the affected source and related observations.
 Recovery_Observation :: struct {
 	kind: enum u8 {
 		MISSING_TOKEN;
@@ -139,6 +144,7 @@ Recovery_Observation :: struct {
 	owner_node_id: s64 = -1;
 }
 
+// Translates parser diagnostic conditions into stable service-level codes.
 Diagnostic_Code :: enum u8 {
 	EXPECTED_TOKEN;
 	EXPECTED_EXPRESSION;
@@ -147,22 +153,26 @@ Diagnostic_Code :: enum u8 {
 	LEXER_ERROR;
 }
 
+// Preserves the distinction between an error and an advisory diagnostic in projected output.
 Diagnostic_Severity :: enum u8 {
 	ERROR;
 	WARNING;
 }
 
+// Exposes the repair associated with a diagnostic without leaking parser enum values.
 Diagnostic_Recovery_Action :: enum u8 {
 	NONE;
 	INSERT_MISSING_TOKEN;
 	SKIP_TOKENS;
 }
 
+// Carries a related diagnostic slice before the service attaches broader source provenance.
 Raw_Related_Diagnostic :: struct {
 	token_span:		Token_Span_Observation;
 	message_bytes:	[]u8;
 }
 
+// Preserves projected parser diagnostic details for later attribution to a service origin.
 Raw_Diagnostic :: struct {
 	code:				Diagnostic_Code;
 	severity:			Diagnostic_Severity;
@@ -176,6 +186,7 @@ Raw_Diagnostic :: struct {
 	related:			[]Raw_Related_Diagnostic;
 }
 
+// Exposes how complete a parse is independently of the parser's internal status representation.
 Parse_Status_Observation :: enum u8 {
 	COMPLETE;
 	INCOMPLETE;
@@ -183,6 +194,7 @@ Parse_Status_Observation :: enum u8 {
 	FATAL;
 }
 
+// Classifies failures to publish a well-formed observation of parser state.
 Projection_Failure :: enum u8 {
 	NONE;
 	UNREGISTERED_TOKEN_TYPE;
@@ -201,12 +213,14 @@ Projection_Failure :: enum u8 {
 }
 
 // Which record failed conversion; `index` is its position in the producer array:
+// Adds fault context to a projection failure so the offending observation can be located.
 Projection_Fault :: struct {
 	failure:	Projection_Failure;
 	record:		string;
 	index:		s64;
 }
 
+// Groups the real token stream, insertions, and recovery data observed for one parse.
 Token_Projection :: struct {
 	allocator:			Allocator;
 	owner:				*Owned_Syntax;
@@ -215,6 +229,10 @@ Token_Projection :: struct {
 	recoveries:			[]Recovery_Observation;
 	diagnostics:		[]Raw_Diagnostic;
 	parse_status:		Parse_Status_Observation;
+}
+
+operator == :: (a: Token_Tag, b: Token_Tag) -> bool {
+	return a.kind == b.kind && a.byte == b.byte && a.name == b.name;
 }
 
 token_tag :: (type: Parser.Token_Type) -> bool, Token_Tag {

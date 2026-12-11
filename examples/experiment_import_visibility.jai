@@ -6,9 +6,11 @@
 #import "String";
 
 
+// Selects the scope in which the generated source declares an import.
 Scope :: enum {	FILE;	PROCEDURE;	BLOCK;	STRUCT; }
 SCOPES :: Scope.[.FILE,	.PROCEDURE,	.BLOCK,	.STRUCT];
 
+// Selects where generated source attempts to use the imported name.
 Site :: enum { INSIDE;	AFTER;	SIBLING;	OTHER_PROCEDURE;	GLOBAL;		LOADED_FILE;	LOADING_FILE; }
 SITES :: Site.[.INSIDE,	.AFTER,	.SIBLING,	.OTHER_PROCEDURE,	.GLOBAL,	.LOADED_FILE,	.LOADING_FILE];
 
@@ -18,7 +20,11 @@ SITE_NAMES :: string.["inside", "after", "sibling", "other_procedure", "global",
 OUTPUT_DIRECTORY :: ".build/import_visibility";
 TIMEOUT_MS :: 30_000;
 
-Marker :: struct { name: string; value: s64; }
+// Gives an imported declaration a recognizable value so the probe can detect accidental name matches.
+Marker :: struct {
+	name:	string;
+	value:	s64;
+}
 MARKERS :: Marker.[
 	{"e1_exported", 1101},
 	{"e1_module", 1102},

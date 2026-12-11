@@ -32,6 +32,7 @@ UNICODE_POP_DIRECTIONAL_FORMATTING	:: 0x202C;
 
 // @Cleanup: Add zero-termination as an option?
 
+// Shares one token vocabulary with the parser while leaving single-byte punctuation at its ASCII value.
 Token_Type :: enum s16 {
 	// Mentally insert ASCII types here:
 
@@ -151,13 +152,112 @@ Token_Type :: enum s16 {
 	ERROR;
 };
 
+// Preserves note modifiers so consumers can distinguish system-level notes from ordinary ones.
 Note_Flags :: enum_flags u8 {
 	IS_SYSTEM_LEVEL :: 0x1;
 }
 
 Table_String :: #type,isa string;
 
+// Carries spelling and range information that would be lost when a literal is converted to its value.
+Value_Flags :: enum_flags u32 {
+	HERE_STRING									:: 0x1;
+	NUMBER										:: 0x2;
+	HEX											:: 0x4;
+	BINARY										:: 0x8;
+	FLOAT										:: 0x10;
+
+	REQUIRES_FLOAT64							:: 0x10_0000;
+	DEFAULTS_TO_FLOAT64							:: 0x20_0000;
+	REQUIRES_FLOAT64_DUE_TO_SIGNIFICANT_DIGITS	:: 0x40_0000;
+
+	OVERFLOWED									:: 0x1000_0000;
+}
+
+// Carries the kind, location, and decoded payload that the parser needs without rescanning source bytes.
+Token :: struct {
+	type: Token_Type = .ERROR;		// Selects the active payload arm; uninitialized tokens are not valid input.
+
+	l0, c0: s32;					// Start line and column used for diagnostics.
+	l1, c1: s32 = -1;				// End line and column, or -1 before the end is recorded.
+
+	// Overlays mutually exclusive payloads to keep each lookahead slot small.
+	union {
+		// Keeps the interned spelling and its lookup hash together for identifier consumers.
+		ident_value: struct {
+			name: Table_String;			// Canonical spelling supplied by the identifier handler.
+			hash: u32;					// Precomputed spelling hash for identifier lookup.
+		};
+		integer_value: u64;			// Decoded integer magnitude.
+		float64_value: float64;		// Decoded floating-point value before parser-side narrowing.
+		string_value: string;		// Decoded string or note payload.
+	};
+
+	value_flags: Value_Flags;		// Literal spelling and range properties not represented in the payload.
+	ident_is_backticked := false;	// Distinguishes escaped identifiers from ordinary spellings.
+
+	#if ENABLE_TRIVIA {
+		original_text:		string;	// Exact lexeme, before decoding or interning.
+		preceding_trivia:	string;	// Source gap before the lexeme, retained for lossless consumers.
+	}
+}
+
+// Owns or borrows interned identifier spellings so repeated tokens can share stable strings.
+Identifier_Storage :: struct {
+	names: Table(string, Table_String);
+	pool: Pool;
+	materialised_names: bool;
+}
+
+// Holds one scan's input, lookahead, and callbacks so the parser can consume tokens incrementally.
+Lexer :: struct {
+	current_line_number: s32;								// Line used for the current token position.
+	current_external_file_error_report_line_number: s32;	// Line used when reporting against the external source file.
+	current_character_index: s32;							// Column tracked as the scanner advances.
+
+	atom_pool: Pool;							// Backing for decoded token data that cannot borrow input bytes.
+	identifier_storage: *Identifier_Storage;	// Intern table consulted by the default identifier handler.
+	// Lets callers choose whether and where identifier spellings are copied or interned.
+	identifier_handler: (lexer: *Lexer, name: string, source_name: string) -> Table_String = copy_identifier_name;
+
+	tokens: [MAX_CONCURRENT_TOKENS]Token;	// Ring that bounds the amount of buffered lookahead.
+	token_array_cursor: s32;				// Ring position used when consuming buffered tokens.
+	num_incoming_tokens: s32;				// Buffered token count available to satisfy lookahead.
+
+	input: string;		// Source bytes from which tokens and trivia are sliced.
+	input_cursor: s64;	// Offset of the next byte to scan.
+	#if SIMD_AVAILABLE {
+		simd_features: SIMD_Features;	// Selects the supported vectorized scanning path.
+	}
+
+	should_free_input := false;		// Distinguishes owned input from a caller-owned source view.
+	total_lines_processed: s64;		// Counts all lines traversed by the scanner.
+	nonblank_lines_processed: s64;	// Tracks lines with tokens separately from blank lines.
+
+	previous_token_line_number: s64;	// Retains the last token line for line-based accounting.
+
+	eof_token: Token;	// Stable end-of-input result independent of ring turnover.
+	eof_token.type = .END_OF_INPUT;
+
+	user_data: *void;															// Caller state passed through the lexer to its callbacks.
+	materialisation_backing: *Materialisation_Backing;							// Optional tracked allocator for token payload backing.
+	error_callback: (lexer: *Lexer, message: string, line: s32, column: s32);	// Delivers a diagnostic with a source position.
+	detail_callback: (lexer: *Lexer, message: string);							// Adds explanatory text to a diagnostic.
+
+	scratch_buffer: [MAX_IDENTIFIER_LENGTH]u8;	// Temporary bytes for scanning or normalizing an identifier.
+
+	reported_error := false;	// Records that scanning emitted a lexer error.
+}
+
+// Selects the width and interpretation of the digits in a hexadecimal string escape.
+Hex_Digit_Type :: enum u8 {
+	ASCII_8_BIT	:: 0;
+	UNICODE_16	:: 1;
+	UNICODE_32	:: 2;
+}
+
 #if ENABLE_TRIVIA {
+	// Distinguishes skipped source regions for consumers that need more than the token stream.
 	Trivia_Kind :: enum u8 {
 		WHITESPACE;
 		LINE_COMMENT;
@@ -166,12 +266,14 @@ Table_String :: #type,isa string;
 		IGNORED;
 	}
 
+	// Identifies one skipped source slice and its position for tools that preserve formatting or comments.
 	Trivia :: struct {
 		kind: Trivia_Kind;
 		text: string;
 		offset: s64;
 	}
 
+	// Walks trivia slices without allocating a separate list for every token.
 	Trivia_Iterator :: struct {
 		source: string;
 		cursor: s64;
@@ -309,86 +411,6 @@ Table_String :: #type,isa string;
 	}
 }
 
-Value_Flags :: enum_flags u32 {
-	HERE_STRING									:: 0x1;
-	NUMBER										:: 0x2;
-	HEX											:: 0x4;
-	BINARY										:: 0x8;
-	FLOAT										:: 0x10;
-
-	REQUIRES_FLOAT64							:: 0x10_0000;
-	DEFAULTS_TO_FLOAT64							:: 0x20_0000;
-	REQUIRES_FLOAT64_DUE_TO_SIGNIFICANT_DIGITS	:: 0x40_0000;
-
-	OVERFLOWED									:: 0x1000_0000;
-}
-
-Token :: struct {
-	type: Token_Type = .ERROR;
-
-	l0, c0: s32;
-	l1, c1: s32 = -1;
-
-	union {
-		ident_value: struct { name: Table_String; hash: u32; };
-		integer_value: u64;
-		float64_value: float64;
-		string_value: string;
-	};
-
-	value_flags: Value_Flags;	// If a number or a note.  Mostly the old numeric_flags, but also has HERESTRING now.
-	ident_is_backticked := false;
-
-	#if ENABLE_TRIVIA {
-		original_text:    string;
-		preceding_trivia: string;
-	}
-}
-
-Identifier_Storage :: struct {
-	names: Table(string, Table_String);
-	pool: Pool;
-	materialised_names: bool;
-}
-
-Lexer :: struct {
-	current_line_number: s32;
-	current_external_file_error_report_line_number: s32;
-	current_character_index: s32;
-
-	atom_pool:  Pool;
-	identifier_storage: *Identifier_Storage;
-	identifier_handler: (lexer: *Lexer, name: string, source_name: string) -> Table_String = copy_identifier_name;
-
-	tokens: [MAX_CONCURRENT_TOKENS]Token;
-	token_array_cursor:  s32;
-	num_incoming_tokens: s32;
-
-	input: string;
-	input_cursor: s64;
-	#if SIMD_AVAILABLE {
-		simd_features: SIMD_Features;
-	}
-
-	should_free_input := false;
-	total_lines_processed:    s64;
-	nonblank_lines_processed: s64;
-
-	previous_token_line_number: s64;
-
-	eof_token: Token;	// This is maybe not necessary; we could just allocate a new token from the ring buffer!
-	eof_token.type = .END_OF_INPUT;
-
-	user_data: *void;
-	materialisation_backing: *Materialisation_Backing;
-	error_callback: (lexer: *Lexer, message: string, line: s32, column: s32);
-	detail_callback: (lexer: *Lexer, message: string);
-
-	scratch_buffer: [MAX_IDENTIFIER_LENGTH]u8;
-
-	reported_error := false;
-}
-
 peek_next_token :: (using lexer: *Lexer) -> *Token {
 	if num_incoming_tokens {
 		assert(tokens[token_array_cursor].l1 != -1);
@@ -420,12 +442,6 @@ starts_identifier :: inline (c: u8) -> bool {
 	return is_alpha(c) || c == "_";
 }
 
-
-Hex_Digit_Type :: enum u8 {
-	ASCII_8_BIT	:: 0;
-	UNICODE_16	:: 1;
-	UNICODE_32	:: 2;
-}
 
 copy_identifier_name :: (lexer: *Lexer, name: string, source_name: string) -> Table_String {
 	ok, copied := try_copy_lexer_text(lexer.materialisation_backing, name);
@@ -724,11 +740,12 @@ get_unused_token :: (lexer: *Lexer) -> *Token {
 
 #if SIMD_AVAILABLE {
 	Machine_X64 :: #import "Machine_X64";
+	// Records available instruction sets so scanning can choose a supported vector path.
 	SIMD_Features :: enum_flags u32 {
-		NONE        :: 0;
-		INITIALISED :: 1;
-		AVX2        :: 2;
-		AVX512      :: 4;
+		NONE		:: 0;
+		INITIALISED	:: 1;
+		AVX2		:: 2;
+		AVX512		:: 4;
 	}
 	available_simd_features: SIMD_Features;
 
@@ -1108,6 +1125,7 @@ parse_here_string_body :: (lexer: *Lexer, terminator: string, want_cr := false, 
 	result.c0 = lexer.current_character_index;
 
 	contains_carriage_return := false;
+	missing_carriage_returns := 0;
 	while 1 {
 		// Keep reading lines:
 		// First we check to match the ident.
@@ -1164,6 +1182,12 @@ parse_here_string_body :: (lexer: *Lexer, terminator: string, want_cr := false, 
 			if c == #char "\r" {
 				contains_carriage_return = true;
 			} else if c == #char "\n" {
+				has_carriage_return := cursor > cursor_at_start_of_line && lexer.input.data[cursor - 1] == #char "\r";
+				contains_carriage_return ||= has_carriage_return;
+				if want_cr && !has_carriage_return {
+					missing_carriage_returns += 1;
+				}
+
 				cursor += 1;
 				string_end = cursor;
 
@@ -1185,7 +1209,7 @@ parse_here_string_body :: (lexer: *Lexer, terminator: string, want_cr := false, 
 		}
 	}
 
-	net_lines := count_herestring_lines(lexer, result);		//FIXME: @Speed: Why are we counting in a post-pass, when we already had to look at each character??
+	account_herestring_lines(lexer, result);
 
 	// The here-string body goes from string_start to string_end.
 	// The closing terminator is lexed next.
@@ -1193,10 +1217,7 @@ parse_here_string_body :: (lexer: *Lexer, terminator: string, want_cr := false, 
 	assert(cursor >= string_start);
 	len := string_end - string_start;
 
-	capacity := len + 1;
-	if want_cr {
-		capacity += net_lines;
-	}
+	capacity := len + 1 + missing_carriage_returns;
 
 	storage_ok, result_string := try_allocate_here_string(lexer.materialisation_backing, capacity);
 	if !storage_ok {
@@ -1220,8 +1241,7 @@ parse_here_string_body :: (lexer: *Lexer, terminator: string, want_cr := false, 
 				dest += chunk_size + 2;
 				(dest - 2).* = "\r";
 				(dest - 1).* = "\n";
-				chunk_cur += 1;
-				chunk_start = chunk_cur;
+				chunk_start = chunk_cur + 1;
 				len += 1;
 			}
 
@@ -1420,14 +1440,14 @@ make_ident_or_keyword :: (lexer: *Lexer) -> *Token {
 }
 
 make_hexfloat :: (lexer: *Lexer, result: *Token) -> *Token {
+	DIGITS_MAX :: 16;
+
 	result.value_flags |= .FLOAT;
 	result.value_flags |= .NUMBER;
 	result.value_flags |= .HEX;
 
 	digit_accumulator: u64;
 	num_digits: s32;
-
-	DIGITS_MAX :: 16;
 
 	while 1 {
 		c := peek_next_character(lexer);
@@ -1498,6 +1518,11 @@ make_hexfloat :: (lexer: *Lexer, result: *Token) -> *Token {
 }
 
 make_number :: (lexer: *Lexer) -> *Token {
+	ALL_FS: u64 : 0xFFFF_FFFF_FFFF_FFFF;
+	ALL_FS_DIV10 :: ALL_FS / 10;
+	ALL_FS_DIV16 :: ALL_FS / 16;
+	ALL_FS_DIV2	:: ALL_FS / 2;
+
 	result := get_unused_token(lexer);
 	result.type = .NUMBER;
 
@@ -1513,11 +1538,6 @@ make_number :: (lexer: *Lexer) -> *Token {
 
 	numeric_flags: Value_Flags;
 	digit_accumulator: u64;
-
-	ALL_FS: u64 : 0xFFFF_FFFF_FFFF_FFFF;
-	ALL_FS_DIV10 :: ALL_FS / 10;
-	ALL_FS_DIV16 :: ALL_FS / 16;
-	ALL_FS_DIV2  :: ALL_FS / 2;
 
 	overflow_check_lower_bound := ALL_FS_DIV10;		// We start in base 10, but may switch this if we change the base.
 
@@ -1906,6 +1926,8 @@ make_string_constant :: (lexer: *Lexer) -> *Token {
 
 					case #char "u"; #through;
 					case #char "U";
+						LEN_MAX :: 4;
+
 						eat_character(lexer);
 
 						num_digits: s32 = 4;
@@ -1926,7 +1948,6 @@ make_string_constant :: (lexer: *Lexer) -> *Token {
 							value += digit;
 						}
 
-						LEN_MAX :: 4;
 						buf: [LEN_MAX]u8;
 
 						s: string;
@@ -2031,19 +2052,16 @@ make_end_of_input_token :: (lexer: *Lexer) -> *Token {
 	return result;
 }
 
-count_herestring_lines :: (lexer: *Lexer, token: *Token) -> s64 {
+account_herestring_lines :: (lexer: *Lexer, token: *Token) {
 	line := token.l1;
 	assert(line != -1);
 	assert(line >= lexer.previous_token_line_number);
 
-	net_lines := 0;
 	if line > lexer.previous_token_line_number {
-		net_lines = (token.l1 - token.l0) + 1;
+		net_lines := (token.l1 - token.l0) + 1;
 		lexer.nonblank_lines_processed += net_lines + 1;	// Extra +1 for herestring terminator.
 		lexer.previous_token_line_number = line + 1;		// +1 for herestring terminator.
 	}
-
-	return net_lines;
 }
 
 eat_token :: (lexer: *Lexer) {
@@ -2051,7 +2069,7 @@ eat_token :: (lexer: *Lexer) {
 
 	assert(!(MAX_CONCURRENT_TOKENS & (MAX_CONCURRENT_TOKENS - 1)));	// Assert that it's a power of two.
 
-	{	// @Simplify: a herestring is the only thing that can be multiline right now (I think), and it is handled in count_herestring_lines!
+	{	// @Simplify: a herestring is the only thing that can be multiline right now (I think), and it is handled in account_herestring_lines!
 		token := *lexer.tokens[lexer.token_array_cursor];
 		line := token.l1;
 		assert(line != -1);

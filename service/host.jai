@@ -6,6 +6,7 @@
 HARNESS_AUTHORITY_PREFIX	:: "jai-parser-harness:";
 HARNESS_POLICY_VERSION		:: 1;
 
+// Holds the host-side state used to drive a service session through the harness interface.
 Harness_Host :: struct {
 	service:			*Service;
 	session:			Handle(.SESSION);
@@ -29,21 +30,25 @@ Harness_Host :: struct {
 	dispatch_failures:	s64;
 }
 
+// Collects host changes into one submission so the service sees a consistent batch.
 Host_Batch :: struct {
-	open_error:     Operation_Error;
-	open_failed:    bool;
+	open_error:		Operation_Error;
+	open_failed:	bool;
 	host:			*Harness_Host;
 	description:	Session_Description;
 	events:			[..]Document_Event;
 	contexts:		[..]Context_Registration;
 }
 
+// Classifies why a harness host operation could not be completed.
 Host_Failure :: enum u8 {
 	NONE;
 	INVALID_ROOT;
 	EPOCH_UNAVAILABLE;
 	SESSION_REJECTED;
 }
+
+Completion_Handler :: #type (host: *Harness_Host, record: Completion_Record) -> bool;
 
 open_harness_host :: (root: string, ceilings: Limits, minima: Limits, requested_limits := Limit_Request.{}) -> Host_Failure, *Harness_Host, Operation_Error {
 	allocator := context.allocator;
@@ -468,8 +473,6 @@ submit_batch :: (batch: *Host_Batch) -> bool, Accepted, Operation_Error {
 	return ok, accepted, error;
 }
 
-Completion_Handler :: #type (host: *Harness_Host, record: Completion_Record) -> bool;
-
 // Serial host dispatch: a nested call returns at once, and the outer loop keeps draining until nothing is ready.
 // A handler's failure is counted, not retried; the delivered record stays observable through its registration.
 dispatch_completions :: (host: *Harness_Host, handler: Completion_Handler, batch_size: u64 = 16) -> s64 {
@@ -540,6 +543,7 @@ try_host_join :: (allocator: Allocator, prefix: string, separator: string, suffi
 
 #scope_file
 
+// Describes the host's root observation separately from errors returned by the service itself.
 Host_Root_Status :: enum {
 	DIRECTORY;
 	INVALID;

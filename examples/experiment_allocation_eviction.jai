@@ -10,19 +10,110 @@
 OUTPUT_DIRECTORY :: ".build/allocation_eviction";
 COMPILER_VERSION :: #run compiler_get_version_info(null);
 
+// Tracks one allocation so the experiment can attribute live bytes to retained cache state.
 Allocation :: struct {
-	memory: *void;
-	bytes: s64;
+	memory:	*void;
+	bytes:	s64;
 }
 
+// Measures allocation and release activity across insertions, retention, and eviction.
 Ledger :: struct {
-	delegate: Allocator;
-	allocations: [256]Allocation;
-	live: s64;
-	peak: s64;
-	requests: s64;
-	requested_bytes: s64;
-	frees: s64;
+	delegate:			Allocator;
+	allocations:		[256]Allocation;
+	live:				s64;
+	peak:				s64;
+	requests:			s64;
+	requested_bytes:	s64;
+	frees:				s64;
+}
+
+// Represents a cached payload whose allocation lifetime the experiment can measure.
+Record :: struct {
+	identity:	s64;
+	generation:	s64;
+	payload:	string;
+}
+
+Record_Pool :: Bucket_Array(Record, 8);
+
+// Selects the storage strategy tested under the same eviction workload.
+Mode :: enum {//FIXME: rename to Storage_Mode or similar to clarify its purpose.
+	ARENA;
+	TYPED;
+	HYBRID;
+}
+
+RECORD_COUNT :: 32;
+EDIT_COUNT :: 6;
+CHANGE_COUNT :: 8;
+RETAIN_COUNT :: 2;
+SLOT_LIMIT :: 128;
+MODE_COUNT :: #run enum_names(Mode).count;
+WARMUP_COUNT :: 3;
+TRIAL_COUNT :: 21;
+BATCH_COUNT :: 64;
+CREATED_PER_WORKLOAD :: RECORD_COUNT + CHANGE_COUNT * (EDIT_COUNT + 1);
+
+// Identifies an entry without letting a recycled slot revive an older reference.
+Handle :: struct {
+	slot:		s64 = -1;
+	generation:	s64;
+}
+
+// Holds the state for a reusable entry, including what keeps it live or makes it evictable.
+Slot :: struct {
+	record:		*Record;
+	locator:	Bucket_Locator;
+	generation:	s64;
+	group:		s64;
+	leases:		s64;
+	active:		bool;
+	evicted:	bool;
+}
+
+// Groups storage that shares an eviction lifetime in the grouped allocation strategy.
+Group :: struct {
+	arena:				Pool;
+	initialized:		bool;
+	live_records:		s64;
+	requested_bytes:	s64;
+	live_bytes:			s64;
+}
+
+// Owns the experiment's live entries, allocation ledger, and eviction working state.
+Store :: struct {
+	mode:				Mode;
+	allocator:			Allocator;
+	ledger:				Ledger;
+	records:			Record_Pool;
+	groups:				[EDIT_COUNT + 2]Group;
+	slots:				[SLOT_LIMIT]Slot;
+	retired:			[SLOT_LIMIT]Handle;
+	freed_addresses:	[SLOT_LIMIT]*Record;
+	retired_count:		s64;
+	next_generation:	s64 = 1;
+	live_records:		s64;
+	live_payload_bytes: s64;
+	created:			s64;
+	cleaned:			s64;
+	deferred:			s64;
+	slot_reuses:		s64;
+	address_reuses:		s64;
+	checks:				s64;
+	negative_controls:	s64;
+}
+
+// Reports retention and allocation costs so eviction strategies can be compared.
+Measurement :: struct {
+	checks:				s64;
+	negative_controls:	s64;
+	created:			s64;
+	cleaned:			s64;
+	peak:				s64;
+	requests:			s64;
+	requested_bytes:	s64;
+	slot_reuses:		s64;
+	address_reuses:		s64;
 }
 
 tracking_allocator :: (
@@ -72,14 +163,6 @@ tracking_allocator :: (
 	return result;
 }
 
-Record :: struct {
-	identity: s64;
-	generation: s64;
-	payload: string;
-}
-
-Record_Pool :: Bucket_Array(Record, 8);
-
 probe_apis :: () {
 	ledger := Ledger.{delegate = context.allocator};
 	allocator := Allocator.{proc = tracking_allocator, data = *ledger};
@@ -109,68 +192,6 @@ probe_apis :: () {
 	bucket_array_reset(*records);
 	assert(!ledger.live);
 	print("E9 API probe passed: arena frees ignored; typed slots reused; final backing released.\n");
-}
-
-Mode :: enum {
-	ARENA;
-	TYPED;
-	HYBRID;
-}
-
-RECORD_COUNT :: 32;
-EDIT_COUNT :: 6;
-CHANGE_COUNT :: 8;
-RETAIN_COUNT :: 2;
-SLOT_LIMIT :: 128;
-MODE_COUNT :: #run enum_names(Mode).count;
-WARMUP_COUNT :: 3;
-TRIAL_COUNT :: 21;
-BATCH_COUNT :: 64;
-CREATED_PER_WORKLOAD :: RECORD_COUNT + CHANGE_COUNT * (EDIT_COUNT + 1);
-
-Handle :: struct {
-	slot: s64 = -1;
-	generation: s64;
-}
-
-Slot :: struct {
-	record: *Record;
-	locator: Bucket_Locator;
-	generation: s64;
-	group: s64;
-	leases: s64;
-	active: bool;
-	evicted: bool;
-}
-
-Group :: struct {
-	arena: Pool;
-	initialized: bool;
-	live_records: s64;
-	requested_bytes: s64;
-	live_bytes: s64;
-}
-
-Store :: struct {
-	mode: Mode;
-	allocator: Allocator;
-	ledger: Ledger;
-	records: Record_Pool;
-	groups: [EDIT_COUNT + 2]Group;
-	slots: [SLOT_LIMIT]Slot;
-	retired: [SLOT_LIMIT]Handle;
-	freed_addresses: [SLOT_LIMIT]*Record;
-	retired_count: s64;
-	next_generation: s64 = 1;
-	live_records: s64;
-	live_payload_bytes: s64;
-	created: s64;
-	cleaned: s64;
-	deferred: s64;
-	slot_reuses: s64;
-	address_reuses: s64;
-	checks: s64;
-	negative_controls: s64;
 }
 
 resolve :: (store: *Store, handle: Handle, ignore_generation: bool = false) -> *Record {
@@ -415,18 +436,6 @@ save_phase :: (store: *Store, phase: string, edit: s64, summary: *String_Builder
 		store.address_reuses,
 		store.created
 	);
-}
-
-Measurement :: struct {
-	checks: s64;
-	negative_controls: s64;
-	created: s64;
-	cleaned: s64;
-	peak: s64;
-	requests: s64;
-	requested_bytes: s64;
-	slot_reuses: s64;
-	address_reuses: s64;
 }
 
 run_workload :: (

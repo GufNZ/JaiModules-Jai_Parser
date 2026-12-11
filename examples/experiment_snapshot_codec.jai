@@ -18,32 +18,80 @@ MAX_ARTIFACT_BYTES :: 67108864;
 MAX_OBJECTS :: 262144;
 MAX_ELEMENTS :: 1048576;
 
+// Accumulates encoded snapshot bytes during a codec trial.
 Writer :: struct {
-	text: String_Builder;
-	objects: Table(*void, s64);
+	text:		String_Builder;
+	objects:	Table(*void, s64);
 }
 
+// Tracks decode progress and bounds while reading one encoded snapshot.
 Reader :: struct {
-	remaining: string;
-	objects: [..]Object;
+	remaining:	string;
+	objects:	[..]Object;
 }
 
+// Represents one value in the experimental snapshot encoding for comparing codec strategies.
 Object :: struct {
-	address: *void;
-	info: *Type_Info_Struct;
+	address:	*void;
+	info:		*Type_Info_Struct;
 }
 
+// Groups the encode and decode behavior used by one snapshot codec strategy.
 Codec :: struct {
-	reading: bool;
-	writer: Writer;
-	reader: Reader;
-	depth: s64;
-	allocated: s64;
+	reading:	bool;
+	writer:		Writer;
+	reader:		Reader;
+	depth:		s64;
+	allocated:	s64;
 }
 
+// Retains the decoded snapshot and its backing across measurement or comparison.
 Owned_Snapshot :: struct {
-	parsed: Parser.Parsed_Source;
-	storage: Pool;
+	parsed:		Parser.Parsed_Source;
+	storage:	Pool;
+}
+
+SCHEMA_DIGEST :: #run schema_digest();
+
+// Selects which snapshot codec or operation is exercised by a measurement.
+Mode :: enum {
+	FRESH;
+	RESIDENT;
+	AST_RELOAD;
+}
+
+// Identifies a corpus snapshot input and the evidence required to verify its round trip.
+Entry :: struct {
+	filename: string;
+	artifact: string;
+	current: *Owned_Snapshot;
+	digest: u64;
+}
+
+// Tracks codec allocation behavior separately from timing measurements.
+Ledger :: struct {
+	delegate: Allocator;
+	allocations: Table(*void, s64);
+	live: s64;
+	peak: s64;
+	requests: s64;
+}
+
+// Reports storage, timing, and allocation measurements for comparing snapshot codec runs.
+Measurement :: struct {
+	elapsed: s64;
+	read: s64;
+	hash: s64;
+	decode: s64;
+	parse: s64;
+	cleanup: s64;
+	source_bytes: s64;
+	artifact_bytes: s64;
+	parses: s64;
+	hits: s64;
+	loads: s64;
+	tokens: s64;
+	diagnostics: s64;
 }
 
 write_bytes :: (writer: *Writer, tag: string, bytes: []u8) {
@@ -487,8 +535,6 @@ schema_digest :: () -> u64 {
 	return fnv1a_hash(text.data, text.count);
 }
 
-SCHEMA_DIGEST :: #run schema_digest();
-
 decode_snapshot :: (text: string) -> *Owned_Snapshot {
 	endian: u64 = 1;
 	assert(size_of(*void) == 8 && (*endian).(*u8)[0] == 1 && text.count <= MAX_ARTIFACT_BYTES);
@@ -584,27 +630,6 @@ self_tests :: () {
 	}
 
 	print("E12 snapshot codec: exact primitives, % graph fixtures and % deep lifetime comparisons passed.\n", sources.count, sources.count * 3);
-}
-
-Mode :: enum {
-	FRESH;
-	RESIDENT;
-	AST_RELOAD;
-}
-
-Entry :: struct {
-	filename: string;
-	artifact: string;
-	current: *Owned_Snapshot;
-	digest: u64;
-}
-
-Ledger :: struct {
-	delegate: Allocator;
-	allocations: Table(*void, s64);
-	live: s64;
-	peak: s64;
-	requests: s64;
 }
 
 tracking_allocator :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {
@@ -708,22 +733,6 @@ profile_project :: (manifest: string, prefix: string) {
 	free(text);
 
 	print("E12 graph memory: fresh/decoded worlds and two extra snapshots released all tracked backing.\n");
-}
-
-Measurement :: struct {
-	elapsed: s64;
-	read: s64;
-	hash: s64;
-	decode: s64;
-	parse: s64;
-	cleanup: s64;
-	source_bytes: s64;
-	artifact_bytes: s64;
-	parses: s64;
-	hits: s64;
-	loads: s64;
-	tokens: s64;
-	diagnostics: s64;
 }
 
 elapsed_ns :: (start: Apollo_Time) -> s64 {

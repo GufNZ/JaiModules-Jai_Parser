@@ -7,80 +7,58 @@
 OUTPUT_DIRECTORY :: ".build/load_composition";
 TIMEOUT_MS :: 30_000;
 
-PREAMBLE :: #string JAI
-#import "Compiler";
-#import "Basic";
-#run set_build_options_dc(.{do_output=false, write_added_strings=false});
-JAI
-
-SHARED :: #string JAI
-#scope_export
-shared_value :: 41;
-Shared_Type :: struct {}
-#run print("E3_SHARED\n");
-JAI
-
-MARKER_ONLY :: #string JAI
-#run print("E3_SHARED\n");
-JAI
-
-PARAMETER_MODULE :: #string JAI
-#module_parameters(SETTING := 2);
-#scope_module
-#import "Basic";
-#scope_export
-#load "../shared.jai";
-JAI
-
-PARAMETER_SHARED :: #string JAI
-#scope_export
-loaded_value :: SETTING;
-Loaded_Type :: struct {}
-private_value :: () -> s64 { return hidden; }
-#scope_file
-hidden :: SETTING + 10;
-#run print("E3_SHARED\n");
-JAI
-
-Source_File :: struct { path: string; source: string; }
-
-Probe :: struct {
-	name: string;
-	entry: string;
-	files: []Source_File;
-	expected_accepted: s64 = -1;
-	expected_shared: s64 = -1;
+// Specifies one file in a synthetic load graph so the experiment controls both its name and contents.
+Source_File :: struct {
+	path:	string;
+	source:	string;
 }
 
-Expectation :: struct { name: string; accepted: bool; shared: s64; error: string; error_count: s64; }
+// Defines one synthetic source graph and entry point for checking how #load composes files.
+Probe :: struct {
+	name:				string;
+	entry:				string;
+	files:				[]Source_File;
+	expected_accepted:	s64 = -1;
+	expected_shared:	s64 = -1;
+}
+
+// Captures a load-composition case's expected acceptance, shared state, and diagnostics.
+Expectation :: struct {
+	name:			string;
+	accepted:		bool;
+	shared:			s64;
+	error:			string;
+	error_count:	s64;
+}
+
 EXPECTATIONS :: Expectation.[
-	{"single_load",					true,	1,	"",														0},
+	{"single_load",						true,	1,	"",														0},
 	{"repeated_load",					false,	-1,	"Redeclaration of",										4},
 	{"diamond_load",					false,	-1,	"Redeclaration of",										4},
-	{"traversal_alias",				false,	-1,	"Redeclaration of",										4},
-	{"relative_to_loaded_file",		true,	0,	"",														0},
+	{"traversal_alias",					false,	-1,	"Redeclaration of",										4},
+	{"relative_to_loaded_file",			true,	0,	"",														0},
 	{"forward_reference",				true,	1,	"",														0},
 	{"order_first_second",				true,	0,	"",														0},
 	{"order_second_first",				true,	0,	"",														0},
-	{"file_private_loader",			false,	-1,	"Undeclared identifier 'hidden'",						1},
+	{"file_private_loader",				false,	-1,	"Undeclared identifier 'hidden'",						1},
 	{"file_private_sibling",			false,	-1,	"Undeclared identifier 'hidden'",						1},
 	{"loader_private_loaded",			false,	-1,	"Undeclared identifier 'hidden'",						1},
 	{"file_private_independent",		true,	0,	"",														0},
-	{"scope_does_not_leak",			true,	0,	"",														0},
+	{"scope_does_not_leak",				true,	0,	"",														0},
 	{"self_load",						false,	-1,	"Too many nested loads. (The maximum number is 100.)",	1},
 	{"load_cycle",						false,	-1,	"Too many nested loads. (The maximum number is 100.)",	1},
-	{"missing_load",					false,	-1,	"Unable to open file", 1},
-	{"repeated_marker",				true,	2,	"",														0},
+	{"missing_load",					false,	-1,	"Unable to open file",									1},
+	{"repeated_marker",					true,	2,	"",														0},
 	{"diamond_marker",					true,	2,	"",														0},
 	{"alias_marker",					true,	2,	"",														0},
 	{"repeated_file_private",			true,	2,	"",														0},
 	{"same_module_instance",			true,	1,	"",														0},
-	{"different_module_parameters",	true,	2,	"",														0},
-	{"different_modules_same_load",	true,	2,	"",														0},
+	{"different_module_parameters",		true,	2,	"",														0},
+	{"different_modules_same_load",		true,	2,	"",														0},
 	{"loader_private_child_default",	true,	0,	"",														0},
 	{"file_scoped_named_import",		false,	-1,	"Undeclared identifier 'Bound'",						1},
 	{"module_scoped_named_import",		true,	1,	"",														0},
-	{"file_scoped_bare_import",		true,	1,	"",														0},
+	{"file_scoped_bare_import",			true,	1,	"",														0},
 	{"public_collision",				false,	-1,	"Redeclaration of 'colliding'",							2},
 ];
 
@@ -576,6 +554,41 @@ JAI
 JAI
 	},
 ];
+
+PREAMBLE :: #string JAI
+#import "Compiler";
+#import "Basic";
+#run set_build_options_dc(.{do_output=false, write_added_strings=false});
+JAI
+
+SHARED :: #string JAI
+#scope_export
+shared_value :: 41;
+Shared_Type :: struct {}
+#run print("E3_SHARED\n");
+JAI
+
+MARKER_ONLY :: #string JAI
+#run print("E3_SHARED\n");
+JAI
+
+PARAMETER_MODULE :: #string JAI
+#module_parameters(SETTING := 2);
+#scope_module
+#import "Basic";
+#scope_export
+#load "../shared.jai";
+JAI
+
+PARAMETER_SHARED :: #string JAI
+#scope_export
+loaded_value :: SETTING;
+Loaded_Type :: struct {}
+private_value :: () -> s64 { return hidden; }
+#scope_file
+hidden :: SETTING + 10;
+#run print("E3_SHARED\n");
+JAI
 
 run_probe :: (probe: Probe, summary: *string) {
 	expected: Expectation;

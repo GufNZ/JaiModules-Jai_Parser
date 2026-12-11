@@ -16,6 +16,7 @@ PRODUCER_NAMESPACE :: "jai-parser-service";
 
 SYNTAX_CONTEXT_DESCRIPTOR :: "syntax-context-descriptor";
 
+// Identifies how path bytes must be interpreted when validating and canonicalizing context.
 Path_Encoding :: enum u8 {
 	WINDOWS_UTF16LE;
 	POSIX_BYTES;
@@ -24,6 +25,7 @@ Path_Encoding :: enum u8 {
 WINDOWS_UTF16LE	:: #run enum_names(Path_Encoding)[Path_Encoding.WINDOWS_UTF16LE.(s64)];
 POSIX_BYTES		:: #run enum_names(Path_Encoding)[Path_Encoding.POSIX_BYTES.(s64)];
 
+// Groups the schema revisions that determine compatibility of a context and its observations.
 Schema_Tuple :: struct {
 	token_tags:			string;
 	source_tokens:		string;
@@ -38,35 +40,24 @@ Schema_Tuple :: struct {
 	diagnostic_profile:	string;
 }
 
+// Carries path bytes with the encoding needed to interpret them without guessing from the host.
 Path_Value :: struct {
 	encoding: Path_Encoding;
 	code_units: []u8;
 }
 
+// Groups the path settings admitted together as part of a syntax context.
 Context_Paths :: struct {
 	visible_filename: Path_Value;
 	visible_directory: Path_Value;
 	relative_base: Path_Value;
 }
 
+// Holds validated context settings and identity material used by subsequent service operations.
 Admitted_Context :: struct {
 	identity:	[]u8;
 	descriptor:	[]u8;
 	paths:		Context_Paths;
-}
-
-operator == :: (a: Schema_Tuple, b: Schema_Tuple) -> bool {
-	return a.token_tags			== b.token_tags
-		&& a.source_tokens		== b.source_tokens
-		&& a.nodes				== b.nodes
-		&& a.recovery			== b.recovery
-		&& a.declaration_index	== b.declaration_index
-		&& a.diagnostics		== b.diagnostics
-		&& a.snapshot			== b.snapshot
-		&& a.authored_edges		== b.authored_edges
-		&& a.syntax_adapter		== b.syntax_adapter
-		&& a.parse_profile		== b.parse_profile
-		&& a.diagnostic_profile	== b.diagnostic_profile;
 }
 
 IMPLEMENTED_SCHEMA_TUPLE :: Schema_Tuple.{
@@ -82,6 +73,54 @@ IMPLEMENTED_SCHEMA_TUPLE :: Schema_Tuple.{
 	parse_profile		= PARSE_PROFILE,
 	diagnostic_profile	= DIAGNOSTIC_PROFILE
 };
+
+// The ten descriptor fields in schema order:
+// Gives context settings stable field identifiers for validation and key construction.
+Syntax_Context_Field :: enum {
+	producer;
+	syntax_schemas;
+	parser_parameters;
+	parse_profile;
+	diagnostic_profile;
+	visible_filename;
+	visible_directory;
+	relative_base;
+	resolver_binding;
+	semantic_extension;
+}
+
+SYNTAX_CONTEXT_FIELDS :: #run enum_names(Syntax_Context_Field);
+
+// Identifies why a supplied context could not be admitted.
+Context_Failure :: enum u8 {
+	NONE;
+	MALFORMED;
+	FIELD_ORDER;
+	UNSUPPORTED_PRODUCER;
+	UNSUPPORTED_SCHEMAS;
+	INVALID_BOOLEAN;
+	UNSUPPORTED_PARAMETERS;
+	UNSUPPORTED_PROFILE;
+	INVALID_PATH;
+	UNSUPPORTED_RESOLVER;
+	UNSUPPORTED_SEMANTICS;
+	IDENTITY_MISMATCH;
+	RESOURCE_EXHAUSTED;
+}
+
+operator == :: (a: Schema_Tuple, b: Schema_Tuple) -> bool {
+	return a.token_tags			== b.token_tags
+		&& a.source_tokens		== b.source_tokens
+		&& a.nodes				== b.nodes
+		&& a.recovery			== b.recovery
+		&& a.declaration_index	== b.declaration_index
+		&& a.diagnostics		== b.diagnostics
+		&& a.snapshot			== b.snapshot
+		&& a.authored_edges		== b.authored_edges
+		&& a.syntax_adapter		== b.syntax_adapter
+		&& a.parse_profile		== b.parse_profile
+		&& a.diagnostic_profile	== b.diagnostic_profile;
+}
 
 // `V(SchemaTuple)`: a record of the eleven identifiers in field order:
 schema_tuple_value :: (tuple: Schema_Tuple) -> bool, []u8 {
@@ -138,11 +177,6 @@ tuple_schema :: () -> []u8 {
 
 // `K("syntax-configuration", [V(Sequence(SchemaTuple), set)])` over a duplicate-free set of implemented tuples, in canonical byte order:
 configuration_id :: (tuples: []Schema_Tuple) -> bool, []u8 {
-	if tuples.count != 1 || tuples[0] != IMPLEMENTED_SCHEMA_TUPLE {
-		return false, [];
-	}
-
-
 	CANONICAL :: #run -> []u8 {
 		tuple_ok, tuple := schema_tuple_value(IMPLEMENTED_SCHEMA_TUPLE);
 		assert(tuple_ok);
@@ -158,6 +192,12 @@ configuration_id :: (tuples: []Schema_Tuple) -> bool, []u8 {
 
 		return make_key("syntax-configuration", sequence);
 	};
+
+	if tuples.count != 1 || tuples[0] != IMPLEMENTED_SCHEMA_TUPLE {
+		return false, [];
+	}
+
+
 	ok, configuration := try_output_bytes(context.allocator, CANONICAL);
 	return ok, configuration;
 }
@@ -252,22 +292,6 @@ path_key :: (path: Path_Value) -> []u8 {
 	return ifx ok then key;
 }
 
-// The ten descriptor fields in schema order:
-Syntax_Context_Field :: enum {
-	producer;
-	syntax_schemas;
-	parser_parameters;
-	parse_profile;
-	diagnostic_profile;
-	visible_filename;
-	visible_directory;
-	relative_base;
-	resolver_binding;
-	semantic_extension;
-}
-
-SYNTAX_CONTEXT_FIELDS :: #run enum_names(Syntax_Context_Field);
-
 // `K("syntax-context-descriptor", [K(field_name, values)...])` for this build's producer and the occurrence's paths:
 syntax_context_descriptor :: (paths: Context_Paths) -> bool, []u8 {
 	if !valid_path(paths.visible_filename) || !valid_path(paths.visible_directory) || !valid_path(paths.relative_base) {
@@ -348,22 +372,6 @@ syntax_context_descriptor :: (paths: Context_Paths) -> bool, []u8 {
 // `ContextID = K("context", [context_schema_identifier, canonical_context_descriptor])`:
 context_id :: (descriptor: []u8) -> []u8 {
 	return make_key("context", xx SYNTAX_CONTEXT_SCHEMA, descriptor);
-}
-
-Context_Failure :: enum u8 {
-	NONE;
-	MALFORMED;
-	FIELD_ORDER;
-	UNSUPPORTED_PRODUCER;
-	UNSUPPORTED_SCHEMAS;
-	INVALID_BOOLEAN;
-	UNSUPPORTED_PARAMETERS;
-	UNSUPPORTED_PROFILE;
-	INVALID_PATH;
-	UNSUPPORTED_RESOLVER;
-	UNSUPPORTED_SEMANTICS;
-	IDENTITY_MISMATCH;
-	RESOURCE_EXHAUSTED;
 }
 
 // Parses and validates a `ContextRegistration` against this build, then recomputes its identity; the result owns copies of both byte strings:
@@ -559,6 +567,47 @@ try_path_spelling :: (path: Path_Value, allocator: Allocator = context.allocator
 
 #scope_file
 
+// Collects the supported values against which context admission validates inputs.
+Expected_Values :: struct {
+	producer:			[6][]u8;
+	syntax_schemas:		[4][]u8;
+	parser_parameters:	[5][]u8;
+	parse_profile:		[2][]u8;
+	diagnostic_profile:	[3][]u8;
+}
+
+EXPECTED_COMPILER_SDK			:: #run make_key("compiler-sdk", COMPILER_VERSION.([]u8), COMPILER_LAYOUT_DIGEST_BYTES);
+EXPECTED_SYNTAX_ADAPTER			:: #run syntax_adapter_descriptor();
+EXPECTED_NO_RESOLUTION			:: #run make_key("NO_RESOLUTION");
+EXPECTED_UNSUPPORTED_SEMANTICS	:: #run make_key("UNSUPPORTED");
+
+FALSE_BYTE :: u8.[0];
+TRUE_BYTE :: u8.[1];
+
+boolean_byte :: inline (value: bool) -> []u8 {
+	return ifx value
+		then TRUE_BYTE
+		else FALSE_BYTE;
+}
+
+#assert Parser.ENABLE_TRIVIA "The full-featured syntax profile requires a trivia-enabled parser.";
+
+// The compiler layouts the parser overlays, by name, size and member offsets:
+COMPILER_LAYOUT_DIGEST_BYTES :: #run -> [16]u8 {
+	builder: String_Builder;
+	for Parser.TYPES {
+		info := it.(*Type_Info_Struct);
+		print(*builder, "% %\n", info.name, info.runtime_size);
+		for member: info.members {
+			print(*builder, "  % % %\n", member.name, member.offset_in_bytes, member.type.runtime_size);
+		}
+	}
+
+	return digest_128(xx builder_to_string(*builder)).bytes;
+};
+
+COMPILER_VERSION :: #run compiler_get_version_info(null);
+
 measure_or_write_utf8 :: (units: []u8, count: *s64, bytes: *[..]u8) {
 	i := 0;
 	while i + 1 < units.count {
@@ -590,14 +639,6 @@ measure_or_write_utf8 :: (units: []u8, count: *s64, bytes: *[..]u8) {
 			array_add(bytes, (0xF0 | (code >> 18)).(u8), (0x80 | ((code >> 12) & 0x3F)).(u8), (0x80 | ((code >> 6) & 0x3F)).(u8), (0x80 | (code & 0x3F)).(u8));
 		}
 	}
-}
-
-Expected_Values :: struct {
-	producer:			[6][]u8;
-	syntax_schemas:		[4][]u8;
-	parser_parameters:	[5][]u8;
-	parse_profile:		[2][]u8;
-	diagnostic_profile:	[3][]u8;
 }
 
 append_utf16_unit :: (units: *[..]u8, unit: u32) {
@@ -681,11 +722,6 @@ values_equal :: (values: [][]u8, expected: [][]u8) -> bool {
 	return true;
 }
 
-EXPECTED_COMPILER_SDK			:: #run make_key("compiler-sdk", COMPILER_VERSION.([]u8), COMPILER_LAYOUT_DIGEST_BYTES);
-EXPECTED_SYNTAX_ADAPTER			:: #run syntax_adapter_descriptor();
-EXPECTED_NO_RESOLUTION			:: #run make_key("NO_RESOLUTION");
-EXPECTED_UNSUPPORTED_SEMANTICS	:: #run make_key("UNSUPPORTED");
-
 expected_field_values :: () -> Expected_Values {
 	result: Expected_Values;
 	result.producer = [
@@ -713,17 +749,6 @@ expected_field_values :: () -> Expected_Values {
 	result.diagnostic_profile = [xx SYNTAX_DIAGNOSTICS_SCHEMA, xx MESSAGE_POLICY, xx PRESENTATION_LANGUAGE];
 	return result;
 }
-
-FALSE_BYTE :: u8.[0];
-TRUE_BYTE :: u8.[1];
-
-boolean_byte :: inline (value: bool) -> []u8 {
-	return ifx value
-		then TRUE_BYTE
-		else FALSE_BYTE;
-}
-
-#assert Parser.ENABLE_TRIVIA "The full-featured syntax profile requires a trivia-enabled parser.";
 
 // Classify sources at their load declarations so a separate filename list cannot drift.
 // Sort independently of load order because digest input order is part of the build identity.
@@ -782,22 +807,6 @@ source_digest :: (files: []string) -> [16]u8 {
 } else {
 	PARSER_BUILD_DIGEST_BYTES, LEXER_BUILD_DIGEST_BYTES, ADAPTER_BUILD_DIGEST_BYTES :: #run build_source_digests();
 }
-
-// The compiler layouts the parser overlays, by name, size and member offsets:
-COMPILER_LAYOUT_DIGEST_BYTES :: #run -> [16]u8 {
-	builder: String_Builder;
-	for Parser.TYPES {
-		info := it.(*Type_Info_Struct);
-		print(*builder, "% %\n", info.name, info.runtime_size);
-		for member: info.members {
-			print(*builder, "  % % %\n", member.name, member.offset_in_bytes, member.type.runtime_size);
-		}
-	}
-
-	return digest_128(xx builder_to_string(*builder)).bytes;
-};
-
-COMPILER_VERSION :: #run compiler_get_version_info(null);
 
 // File-scope storage, so the views in `expected_field_values` stay valid;
 parser_build_digest		:= PARSER_BUILD_DIGEST_BYTES;

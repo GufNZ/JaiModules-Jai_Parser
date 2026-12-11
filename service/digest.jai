@@ -1,20 +1,22 @@
 // R14 content digest: Meow Hash 0.5 (128-bit, default seed).
 // It indexes and detects accidental corruption only; exact bytes and descriptors remain the equality authority.
 
-#assert CPU == .X64 "The meow_hash content digest uses x64 AES instructions; another platform needs a separately registered digest.";
-
 DIGEST_SCHEMA :: "jai-cache-digest-meow128/1";
 
+// Represents a fixed-width fingerprint used when comparing or framing canonical records.
 Digest_128 :: struct {
 	bytes: [16]u8;
 }
 
-operator == :: (a: Digest_128, b: Digest_128) -> bool {
-	return memcmp(a.bytes.data, b.bytes.data, a.bytes.count) == 0;
-}
-
+// Holds the incremental digest accumulator so callers can feed records in pieces.
 Digest_State :: struct {
 	meow: meow_state;
+}
+
+#assert CPU == .X64 "The meow_hash content digest uses x64 AES instructions; another platform needs a separately registered digest.";
+
+operator == :: (a: Digest_128, b: Digest_128) -> bool {
+	return memcmp(a.bytes.data, b.bytes.data, a.bytes.count) == 0;
 }
 
 #scope_file

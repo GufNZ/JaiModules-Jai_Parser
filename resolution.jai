@@ -1,6 +1,7 @@
 #import "File";
 #import "String";
 
+// Lets callers bound resolution to the kinds of source and module edges they want to follow.
 Parser_Follow_Flags :: enum_flags u8 {
 	LOAD		:: 0x1;
 	IMPORT		:: 0x2;
@@ -10,12 +11,14 @@ Parser_Follow_Flags :: enum_flags u8 {
 	ALL			:: LOAD | ALL_IMPORTS;
 }
 
+// Keeps a loaded file's source alive alongside the parse that borrows it.
 Parser_Imported_File :: struct {
 	filename:	string;
 	source:		string;
 	parsed:		Parsed_Source;
 }
 
+// Collects an imported entry file, its resolved loads, and the work left unresolved within that module.
 Parser_Imported_Module :: struct {
 	declaration:		*Parser_Declaration;
 	filename:			string;
@@ -26,11 +29,13 @@ Parser_Imported_Module :: struct {
 	load_limit_reached:	bool;
 }
 
+// Records which imported declaration satisfies a reference in the requesting file.
 Parser_Import_Binding :: struct {
 	reference:		*Parser_Ident;
 	declaration:	*Parser_Declaration;
 }
 
+// Preserves both spellings and the originating using node when a filter exposes a declaration under a mapped name.
 Parser_Mapped_Name :: struct {
 	using_node:		*Parser_Using;
 	source_name:	string;
@@ -38,6 +43,7 @@ Parser_Mapped_Name :: struct {
 	declaration:	*Parser_Declaration;
 }
 
+// Keeps both candidates for a mapped-name collision so the caller can explain the ambiguity.
 Parser_Map_Collision :: struct {
 	using_node:			*Parser_Using;
 	other_using_node:	*Parser_Using;
@@ -46,6 +52,7 @@ Parser_Map_Collision :: struct {
 	second:				*Parser_Declaration;
 }
 
+// Returns resolved dependencies and bindings together with the unresolved or ambiguous portions of the same walk.
 Parser_File_Imports :: struct {
 	modules:					[..]Parser_Imported_Module;
 	loaded_files:				[..]Parser_Imported_File;
@@ -56,6 +63,38 @@ Parser_File_Imports :: struct {
 	map_collisions:				[..]Parser_Map_Collision;
 	bindings:					[..]Parser_Import_Binding;
 	load_limit_reached:			bool;
+}
+
+// Encodes aggregate argument compatibility and conversion costs for comparing candidate calls.
+Aggregate_Call_Match :: enum {
+	UNKNOWN;
+	MATCH;
+	CONVERSION;
+	MISMATCH;
+
+	INTEGER_FLOAT32_CONVERSION;
+	INTEGER_FLOAT64_CONVERSION;
+	AGGREGATE_CONVERSION :: 8;
+	FLOAT_WIDTH_CONVERSION :: 9;
+
+	INTEGER_U8\_CONVERSION :: ( 8 << 8) | 6;
+	INTEGER_U16_CONVERSION :: (16 << 8) | 6;
+	INTEGER_U32_CONVERSION :: (32 << 8) | 6;
+	INTEGER_U64_CONVERSION :: (64 << 8) | 6;
+
+	INTEGER_S8\_CONVERSION :: ( 8 << 8) | 7;
+	INTEGER_S16_CONVERSION :: (16 << 8) | 7;
+	INTEGER_S32_CONVERSION :: (32 << 8) | 7;
+	INTEGER_S64_CONVERSION :: (64 << 8) | 7;
+}
+
+TYPED_INTEGER_CONVERSION_FLAG :: 128;
+
+// Carries the declaration and supplied type arguments needed to inspect fields of a resolved aggregate.
+Parsed_Aggregate_Type :: struct {
+	declaration: *Parser_Declaration;
+	type_arguments: []Parser_Argument;
+	polymorphic_call: *Parser_Procedure_Call;
 }
 
 resolve_file_imports :: (
@@ -664,36 +703,6 @@ resolve_called_procedure :: (declaration: *Parser_Declaration, root_scope: *Pars
 
 
 	return null;
-}
-
-Aggregate_Call_Match :: enum {
-	UNKNOWN;
-	MATCH;
-	CONVERSION;
-	MISMATCH;
-
-	INTEGER_FLOAT32_CONVERSION;
-	INTEGER_FLOAT64_CONVERSION;
-	AGGREGATE_CONVERSION :: 8;
-	FLOAT_WIDTH_CONVERSION :: 9;
-
-	INTEGER_U8\_CONVERSION :: ( 8 << 8) | 6;
-	INTEGER_U16_CONVERSION :: (16 << 8) | 6;
-	INTEGER_U32_CONVERSION :: (32 << 8) | 6;
-	INTEGER_U64_CONVERSION :: (64 << 8) | 6;
-
-	INTEGER_S8\_CONVERSION :: ( 8 << 8) | 7;
-	INTEGER_S16_CONVERSION :: (16 << 8) | 7;
-	INTEGER_S32_CONVERSION :: (32 << 8) | 7;
-	INTEGER_S64_CONVERSION :: (64 << 8) | 7;
-}
-
-TYPED_INTEGER_CONVERSION_FLAG :: 128;
-
-Parsed_Aggregate_Type :: struct {
-	declaration: *Parser_Declaration;
-	type_arguments: []Parser_Argument;
-	polymorphic_call: *Parser_Procedure_Call;
 }
 
 resolve_complete_aggregate_type :: (expression: *Parser_Node, root_scope: *Parser_Lexical_Scope, visited_types: *[..]*Parser_Node = null) -> Parsed_Aggregate_Type {

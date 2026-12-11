@@ -8,91 +8,43 @@
 OUTPUT_DIRECTORY :: ".build/module_identity";
 TIMEOUT_MS :: 30_000;
 
-PREAMBLE :: #string JAI
-#import "Compiler";
-#import "Basic";
-#run set_build_options_dc(.{do_output=false, write_added_strings=false});
-JAI
-
-MODULE_SOURCE :: #string JAI
-#module_parameters(VALUE := 3, LABEL := "same", FLAG := false)(MODE := 7, TRACE := false);
-#scope_module
-#import "Basic";
-#run print("E2_INSTANCE\n");
-#scope_export
-Nominal :: struct { value: s64; }
-value :: VALUE;
-label :: LABEL;
-flag :: FLAG;
-mode :: MODE;
-trace :: TRACE;
-JAI
-
-BRIDGE_SOURCE :: #string JAI
-#module_parameters()(MODE := 7, TRACE := false);
-#scope_export
-Child :: #import "Identity_Probe";
-mode :: MODE;
-trace :: TRACE;
-JAI
-
-GRAND_SOURCE :: #string JAI
-#module_parameters()(MODE := 7, TRACE := false);
-#scope_export
-Bridge :: #import "Identity_Bridge";
-mode :: MODE;
-trace :: TRACE;
-JAI
-
-OVERRIDE_SOURCE :: #string JAI
-#module_parameters()(MODE := 7, TRACE := false);
-#scope_export
-Child :: #import "Identity_Probe"()(MODE=17, TRACE=false);
-mode :: MODE;
-trace :: TRACE;
-JAI
-
-PAIR_REPORT :: #string JAI
-#run print("E2_SAME %\n", Left.Nominal == Right.Nominal);
-#run print("E2_PAIR_VALUES % % % % % %\n", Left.value, Right.value, Left.mode, Right.mode, Left.trace, Right.trace);
-JAI
-
-GRAPH_REPORT :: #string JAI
-#run print("E2_GRAPH % % % % % %\n", Grand.mode, Grand.Bridge.mode, Grand.Bridge.Child.mode, Direct.mode, Grand.Bridge.Child.Nominal == Direct.Nominal, Grand.Bridge.Child.trace);
-JAI
-
+// Defines a compiler module-identity observation to run under a controlled source setup.
 Probe :: struct {
-	name: string;
-	source: string;
-	accepted: bool = true;
-	observe: bool;
-	instances: s64 = 1;
-	error: string;
+	name:		string;
+	source:		string;
+	accepted:	bool = true;
+	observe:	bool;
+	instances:	s64 = 1;
+	error:		string;
 }
-
 
 SAME_INSTANCE_PAIRS :: string.["folded_integer", "same_partial_twice", "same_file_twice", "same_dir_twice", "program_defaults_explicit", "program_one_override"];
 DOUBLE_INSTANCE_PROBES :: string.["explicit_defaults", "one_explicit_default", "different_label", "different_flag"];
 
-Pair :: struct { name: string; left: string; right: string; }
+// Names two module variants whose observed identities should be compared.
+Pair :: struct {
+	name:	string;
+	left:	string;
+	right:	string;
+}
 
 PAIRS :: Pair.[
-	{"parameter_order",			"#import \"Identity_Probe\"(VALUE=4, LABEL=\"other\", FLAG=true)",	"#import \"Identity_Probe\"(FLAG=true, LABEL=\"other\", VALUE=4)"},
+	{"parameter_order",				"#import \"Identity_Probe\"(VALUE=4, LABEL=\"other\", FLAG=true)",	"#import \"Identity_Probe\"(FLAG=true, LABEL=\"other\", VALUE=4)"},
 	{"folded_integer",				"#import \"Identity_Probe\"(VALUE=3)",								"#import \"Identity_Probe\"(VALUE=1+2)"},
 	{"typed_integer",				"#import \"Identity_Probe\"(VALUE=3)",								"#import \"Identity_Probe\"(VALUE=(3).(s32))"},
 	{"partial_vs_full_defaults",	"#import \"Identity_Probe\"(VALUE=3)",								"#import \"Identity_Probe\"(VALUE=3, LABEL=\"same\", FLAG=false)"},
 	{"same_partial_twice",			"#import \"Identity_Probe\"(VALUE=3)",								"#import \"Identity_Probe\"(VALUE=3)"},
 	{"name_vs_file",				"#import \"Identity_Probe\"",										"#import,file \"../Identity_Probe/module.jai\""},
 	{"normalised_file_alias",		"#import,file \"../Identity_Probe/module.jai\"",					"#import,file \"../Identity_Probe/../Identity_Probe/module.jai\""},
-	{"name_vs_dir",				"#import \"Identity_Probe\"",										"#import,dir \"../Identity_Probe\""},
-	{"same_file_twice",			"#import,file \"../Identity_Probe/module.jai\"",					"#import,file \"../Identity_Probe/module.jai\""},
+	{"name_vs_dir",					"#import \"Identity_Probe\"",										"#import,dir \"../Identity_Probe\""},
+	{"same_file_twice",				"#import,file \"../Identity_Probe/module.jai\"",					"#import,file \"../Identity_Probe/module.jai\""},
 	{"same_dir_twice",				"#import,dir \"../Identity_Probe\"",								"#import,dir \"../Identity_Probe\""},
 	{"identical_source_copy",		"#import \"Identity_Probe\"",										"#import \"Identity_Copy\""},
 	{"program_defaults_explicit",	"#import \"Identity_Probe\"",										"#import \"Identity_Probe\"()(MODE=7, TRACE=false)"},
 	{"program_one_override",		"#import \"Identity_Probe\"",										"#import \"Identity_Probe\"()(MODE=11, TRACE=true)"},
 	{"program_across_instances",	"#import \"Identity_Probe\"(VALUE=4)(MODE=11, TRACE=true)",			"#import \"Identity_Probe\"(VALUE=5)"},
 	{"different_program_values",	"#import \"Identity_Probe\"()(MODE=7)",								"#import \"Identity_Probe\"()(MODE=11)"},
-	{"same_program_values",		"#import \"Identity_Probe\"()(MODE=11, TRACE=true)",				"#import \"Identity_Probe\"()(MODE=11, TRACE=true)"},
+	{"same_program_values",			"#import \"Identity_Probe\"()(MODE=11, TRACE=true)",				"#import \"Identity_Probe\"()(MODE=11, TRACE=true)"},
 ];
 
 PROBES :: Probe.[
@@ -227,6 +179,60 @@ Right :: #import "Identity_Probe"(VALUE=3);
 JAI
 	},
 ];
+
+PREAMBLE :: #string JAI
+#import "Compiler";
+#import "Basic";
+#run set_build_options_dc(.{do_output=false, write_added_strings=false});
+JAI
+
+MODULE_SOURCE :: #string JAI
+#module_parameters(VALUE := 3, LABEL := "same", FLAG := false)(MODE := 7, TRACE := false);
+#scope_module
+#import "Basic";
+#run print("E2_INSTANCE\n");
+#scope_export
+Nominal :: struct { value: s64; }
+value :: VALUE;
+label :: LABEL;
+flag :: FLAG;
+mode :: MODE;
+trace :: TRACE;
+JAI
+
+BRIDGE_SOURCE :: #string JAI
+#module_parameters()(MODE := 7, TRACE := false);
+#scope_export
+Child :: #import "Identity_Probe";
+mode :: MODE;
+trace :: TRACE;
+JAI
+
+GRAND_SOURCE :: #string JAI
+#module_parameters()(MODE := 7, TRACE := false);
+#scope_export
+Bridge :: #import "Identity_Bridge";
+mode :: MODE;
+trace :: TRACE;
+JAI
+
+OVERRIDE_SOURCE :: #string JAI
+#module_parameters()(MODE := 7, TRACE := false);
+#scope_export
+Child :: #import "Identity_Probe"()(MODE=17, TRACE=false);
+mode :: MODE;
+trace :: TRACE;
+JAI
+
+PAIR_REPORT :: #string JAI
+#run print("E2_SAME %\n", Left.Nominal == Right.Nominal);
+#run print("E2_PAIR_VALUES % % % % % %\n", Left.value, Right.value, Left.mode, Right.mode, Left.trace, Right.trace);
+JAI
+
+GRAPH_REPORT :: #string JAI
+#run print("E2_GRAPH % % % % % %\n", Grand.mode, Grand.Bridge.mode, Grand.Bridge.Child.mode, Direct.mode, Grand.Bridge.Child.Nominal == Direct.Nominal, Grand.Bridge.Child.trace);
+JAI
+
 
 run_probe :: (probe: Probe, summary: *string) {
 	directory := tprint("%/%", OUTPUT_DIRECTORY, probe.name);

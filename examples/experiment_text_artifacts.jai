@@ -18,6 +18,7 @@ MAX_LINE_BYTES :: 2048;
 MAX_LINES :: 80;
 HEX_DIGITS :: "0123456789ABCDEF";
 
+// Identifies where the experimental artifact decoder accepted or rejected an input.
 Decode_Status :: enum {
 	COMPLETE;
 	HEADER;
@@ -30,12 +31,14 @@ Decode_Status :: enum {
 	REVISION;
 }
 
+// Selects the illustrative syntax records stored by the text artifact experiment.
 Node_Kind :: enum {
 	DECLARATION;
 	LITERAL;
 	RECOVERY;
 }
 
+// Records whether an experimental query produced reusable payload or another outcome.
 Query_Status :: enum {
 	COMPLETE;
 	MISSING;
@@ -44,55 +47,119 @@ Query_Status :: enum {
 	FAILED;
 }
 
+// Carries portable node data to compare artifact reconstruction without storing parser pointers.
 Node_Record :: struct {
-	id: s64;
-	kind: Node_Kind;
-	parent: s64;
-	begin: s64;
-	end: s64;
-	text: string;
+	id:			s64;
+	kind:		Node_Kind;
+	parent:		s64;
+	begin:		s64;
+	end:		s64;
+	text:		string;
 }
 
+// Keeps query output and identity evidence together in the experimental artifact.
 Query_Record :: struct {
-	id: s64;
-	node: s64;
-	status: Query_Status;
-	revision: u64;
-	signed_value: s64;
-	unsigned_value: u64;
-	float_value: float64;
-	text: string;
+	id:				s64;
+	node:			s64;
+	status:			Query_Status;
+	revision:		u64;
+	signed_value:	s64;
+	unsigned_value:	u64;
+	float_value:	float64;
+	text:			string;
 }
 
+// Represents persisted diagnostics independently of live parser state.
 Diagnostic_Record :: struct {
-	id: s64;
-	node: s64;
-	severity: s64;
-	begin: s64;
-	end: s64;
-	message: string;
+	id:			s64;
+	node:		s64;
+	severity:	s64;
+	begin:		s64;
+	end:		s64;
+	message:	string;
 }
 
+// Records a dependency that must still match for the decoded artifact to be reusable.
 Dependency_Record :: struct {
-	parent: s64;
-	target: s64;
-	artifact: u64;
-	checked_parent_revision: u64;
-	observed_dependency_revision: u64;
+	parent:							s64;
+	target:							s64;
+	artifact:						u64;
+	checked_parent_revision:		u64;
+	observed_dependency_revision:	u64;
 }
 
+// Bundles the source-derived records used to compare alternative text artifact encodings.
 Artifact :: struct {
-	identity: u64;
-	world: u64;
-	source: string;
-	nodes: [MAX_RECORDS]Node_Record;
-	queries: [MAX_RECORDS]Query_Record;
-	diagnostics: [MAX_RECORDS]Diagnostic_Record;
-	dependencies: [MAX_RECORDS]Dependency_Record;
-	node_count: s64;
-	query_count: s64;
-	diagnostic_count: s64;
-	dependency_count: s64;
+	identity:			u64;
+	world:				u64;
+	source:				string;
+	nodes:				[MAX_RECORDS]Node_Record;
+	queries:			[MAX_RECORDS]Query_Record;
+	diagnostics:		[MAX_RECORDS]Diagnostic_Record;
+	dependencies:		[MAX_RECORDS]Dependency_Record;
+	node_count:			s64;
+	query_count:		s64;
+	diagnostic_count:	s64;
+	dependency_count:	s64;
+}
+
+// Selects the workload shape used to construct a representative text artifact.
+Fixture_Kind :: enum {
+	EMPTY;
+	STRINGS;
+	NUMBERS;
+	RECOVERY;
+	LIMITS;
+}
+
+FLOAT_PATTERNS :: u64.[
+	0x0000000000000000,
+	0x8000000000000000,
+	0x3FF0000000000000,
+	0x3FF199999999999A,
+	0x0000000000000001,
+	0x7FEFFFFFFFFFFFFF,
+	0x7FF0000000000000,
+	0xFFF0000000000000,
+	0x7FF8000000001234,
+	0x7FF0000000000001
+];
+
+// Selects a deliberate wire mutation that tests decoder or validation boundaries.
+Mutation :: enum {
+	NONE;
+	ZERO_IDENTITY;
+	ZERO_WORLD;
+	DUPLICATE_NODE;
+	PARENT_SELF;
+	NODE_SPAN;
+	QUERY_NODE;
+	QUERY_REVISION;
+	DIAGNOSTIC_NODE;
+	DIAGNOSTIC_SPAN;
+	DIAGNOSTIC_SEVERITY;
+	DEPENDENCY_PARENT;
+	DEPENDENCY_TARGET;
+	DEPENDENCY_ARTIFACT;
+	PARENT_REVISION;
+	TARGET_REVISION;
+	NODE_KIND;
+	QUERY_STATUS;
+}
+
+MINIMAL_PREFIX :: "[1]\nartifact 0000000000000001 0000000000000001\nsource 0 -\n";
+
+// Pairs a malformed artifact mutation with the rejection expected from the decoder.
+Invalid_Case :: struct {
+	name:		string;
+	data:		string;
+	expected:	Decode_Status;
+}
+
+// Separates the artifact operations timed by the experiment so their costs can be compared.
+Timing_Mode :: enum {
+	DECODE;
+	PARSE;
 }
 
 float_bits :: (value: float64) -> u64 {
@@ -580,27 +647,6 @@ probe_handler :: () {
 	print("E10 Text_File_Handler API probe passed.\n");
 }
 
-Fixture_Kind :: enum {
-	EMPTY;
-	STRINGS;
-	NUMBERS;
-	RECOVERY;
-	LIMITS;
-}
-
-FLOAT_PATTERNS :: u64.[
-	0x0000000000000000,
-	0x8000000000000000,
-	0x3FF0000000000000,
-	0x3FF199999999999A,
-	0x0000000000000001,
-	0x7FEFFFFFFFFFFFFF,
-	0x7FF0000000000000,
-	0xFFF0000000000000,
-	0x7FF8000000001234,
-	0x7FF0000000000001
-];
-
 fixture_text :: (index: s64, maximum: bool) -> string {
 	if maximum {
 		value := string.{count = MAX_STRING_BYTES, data = alloc(MAX_STRING_BYTES)};
@@ -771,27 +817,6 @@ compare_artifacts :: (actual: *Artifact, expected: *Artifact) -> s64 {
 	return checks;
 }
 
-Mutation :: enum {
-	NONE;
-	ZERO_IDENTITY;
-	ZERO_WORLD;
-	DUPLICATE_NODE;
-	PARENT_SELF;
-	NODE_SPAN;
-	QUERY_NODE;
-	QUERY_REVISION;
-	DIAGNOSTIC_NODE;
-	DIAGNOSTIC_SPAN;
-	DIAGNOSTIC_SEVERITY;
-	DEPENDENCY_PARENT;
-	DEPENDENCY_TARGET;
-	DEPENDENCY_ARTIFACT;
-	PARENT_REVISION;
-	TARGET_REVISION;
-	NODE_KIND;
-	QUERY_STATUS;
-}
-
 mutate :: (artifact: *Artifact, mutation: Mutation) -> Decode_Status {
 	if mutation == {
 		case .NONE;
@@ -917,14 +942,6 @@ run_roundtrip :: (kind: Fixture_Kind) -> s64 {
 
 	print("E10 %: % exact record comparisons after producer/input teardown.\n", kind, checks);
 	return checks;
-}
-
-MINIMAL_PREFIX :: "[1]\nartifact 0000000000000001 0000000000000001\nsource 0 -\n";
-
-Invalid_Case :: struct {
-	name: string;
-	data: string;
-	expected: Decode_Status;
 }
 
 check_rejected :: (data: string, expected: Decode_Status, storage: *Pool) -> Decode_Status {
@@ -1069,11 +1086,6 @@ write_output :: (name: string, builder: *String_Builder) {
 	defer free(text);
 
 	assert(write_entire_file(tprint("%/%", OUTPUT_DIRECTORY, name), text));
-}
-
-Timing_Mode :: enum {
-	DECODE;
-	PARSE;
 }
 
 time_batch :: (mode: Timing_Mode, encoded: string, source: string, iterations: s64) -> s64 {

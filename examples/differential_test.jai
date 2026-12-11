@@ -16,23 +16,164 @@ CHECK_DIFFERENTIAL_MEMORY :: true;
 // Beta 0.2.031 can split identifiers at a SIMD lane boundary during #run; native SIMD stays covered by layout_test.
 Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true, USE_SIMD = false);
 
+// Identifies which observation layer produced a parser/compiler mismatch.
 Comparison_Layer :: enum u8 {
 	SYNTAX;
 	SEMANTIC;
 }
 
+// Represents a comparable field after removing implementation-specific layout or spelling differences.
 Normalised_Field :: struct {
-	path: string;
-	value: string;
+	path:	string;
+	value:	string;
 }
 
+// Collects normalized syntax evidence so native parser and compiler trees can be compared structurally.
 Normalised_Tree :: struct {
 	fields: [..]Normalised_Field;
 }
 
+// Retains scratch allocations needed while comparing a fixture, then releases them as a unit.
 Fixture_Temporary_Storage :: struct {
-	storage: Temporary_Storage;
-	buffer: [4096]u8;
+	storage:	Temporary_Storage;
+	buffer:		[4096]u8;
+}
+
+// Identifies the mismatching structural evidence and where the comparison found it.
+Structural_Difference :: struct {
+	path:		string;
+	expected:	string;
+	actual:		string;
+}
+
+// Returns the comparison outcome independently of the parser and compiler trees used to obtain it.
+Differential_Result :: struct {
+	differences: [..]Structural_Difference;
+}
+
+// Returns observations for a fixture that spans a generated compiler workspace rather than one source string.
+Workspace_Fixture_Result :: struct {
+	completed:					bool;
+	compilation_succeeded:		bool;
+	typechecked_message_count:	s64;
+	declaration_count:			s64;
+	found_expected_declaration:	bool;
+}
+
+// Preserves the compiler's source location for diagnostic comparisons.
+Compiler_Source_Location :: struct {
+	file_path:	string;
+	l0:			s64;
+	c0:			s64;
+	l1:			s64;
+	c1:			s64;
+}
+
+// Captures an explanatory compiler location associated with a primary diagnostic.
+Compiler_Related_Info :: struct {
+	location:	Compiler_Source_Location;
+	message:	string;
+}
+
+// Holds compiler diagnostic evidence in a form the differential test can compare and retain.
+Compiler_Diagnostic :: struct {
+	location:				Compiler_Source_Location;
+	message:				string;
+	related_information:	[..]Compiler_Related_Info;
+}
+
+// Returns captured diagnostics with the status of the compiler invocation that produced them.
+Compiler_Diagnostic_Result :: struct {
+	storage:			*Pool;
+	temporary_storage:	*Fixture_Temporary_Storage;
+	process_result:		Process_Result;
+	standard_output:	string;
+	standard_error:		string;
+	diagnostics:		[..]Compiler_Diagnostic;
+}
+
+CLEAR_PROGRESS_LINE :: "\r\e[K";
+
+DIFFERENTIAL_SECTION_TOTAL	:: 24;
+CONTEXT_TEST_TOTAL			:: 1;
+TYPECHECKED_TEST_TOTAL		:: 1;
+FILE_SCOPE_TEST_TOTAL		:: 3;
+ASSEMBLY_CONTEXT_TEST_TOTAL	:: 8;
+MEMBER_QUERY_TEST_TOTAL		:: 3;
+DEFAULT_OVERLOAD_TEST_TOTAL	:: 10;
+INTEGER_ROUNDING_TEST_TOTAL	:: 1;
+AGGREGATE_TEST_TOTAL		:: 53 + AGGREGATE_CHAIN_CASES.count * 2;
+ASSIGNMENT_TEST_TOTAL		:: 2;
+RUNTIME_TEST_TOTAL			:: 8;
+
+// Names an independently selectable group of differential checks.
+Differential_Section :: struct {
+	name:		string;
+	total:		s64;
+	batchable:	bool;
+}
+
+COMPILED_RUN_DIRECTORY :: #run -> string {
+	arguments := get_build_options().compile_time_command_line;
+	if arguments.count && begins_with(arguments[arguments.count - 1], "runner-dir=") {
+		return advance(arguments[arguments.count - 1], "runner-dir=".count);
+	}
+
+
+	return "";
+};
+
+COMPILED_SECTION :: #run -> string {
+	arguments := get_differential_arguments();
+	assert(arguments.count <= 1 || arguments.count == 3, "\e[91mPass a section after '-', optionally followed by first and last fixture indices.\e[0m");
+	if arguments.count {
+		return arguments[0];
+	}
+
+
+	return "";
+};
+
+// Groups selected fixture work and results for a differential run.
+Differential_Batch :: struct {
+	first:	s64 = 1;
+	last:	s64;
+}
+
+COMPILED_BATCH :: #run -> Differential_Batch {
+	arguments := get_differential_arguments();
+	if arguments.count != 3 {
+		return {};
+	}
+
+
+	first, first_valid, first_remainder := string_to_int(arguments[1], T = s64);
+	last, last_valid, last_remainder := string_to_int(arguments[2], T = s64);
+	assert(first_valid && last_valid && !first_remainder && !last_remainder && first >= 1 && last >= first, "\e[91mInvalid fixture batch bounds.\e[0m");
+	return {first = first, last = last};
+};
+
+SYNTAX_TEST_TOTAL :: #run,stallable count_syntax_tests();
+DIFFERENTIAL_SECTIONS :: #run,stallable collect_differential_sections();
+
+// Tracks progress through differential checks separately from the comparison results.
+Differential_Progress :: struct {
+	section_index:				s64;
+	section_name:				string;
+	test_index:					s64;
+	test_total:					s64;
+	test_depth:					s64;
+	global_index:				s64;
+	global_total:				s64;
+	selection:					string;
+	section_enabled:			bool;
+	planning:					bool;
+	sections:					[DIFFERENTIAL_SECTION_TOTAL]Differential_Section;
+	fixture_source:				string;
+	fixture_path:				string;
+	failed:						bool;
+	counting:					bool;
+	runtime_temporary_storage:	*Temporary_Storage;
 }
 
 initialize_fixture_temporary_storage :: (temporary: *Fixture_Temporary_Storage) {
@@ -62,6 +203,8 @@ auto_release_fixture_temp :: (caller_scope := #scope_caller) #expand {
 }
 
 push_fixture_allocator :: (caller_scope := #scope_caller) -> Scope #expand {
+	bindings :: #scope_make(null);
+
 	previous_temporary_storage := context.temporary_storage;
 	fixture_temporaries: Fixture_Temporary_Storage;
 	initialize_fixture_temporary_storage(*fixture_temporaries);
@@ -76,7 +219,6 @@ push_fixture_allocator :: (caller_scope := #scope_caller) -> Scope #expand {
 	context.allocator = {proc = pool_allocator_proc, data = *fixture_storage};
 	defer,scope(caller_scope) context.allocator = original_allocator;
 
-	bindings :: #scope_make(null);
 	#scope_bind(bindings)(fixture_temporaries);
 	return,macro_constant bindings;
 }
@@ -92,82 +234,6 @@ procedure_syntax_flags :: (flags: type_of(Code_Procedure_Header.procedure_flags)
 	);
 }
 
-Structural_Difference :: struct {
-	path: string;
-	expected: string;
-	actual: string;
-}
-
-Differential_Result :: struct {
-	differences: [..]Structural_Difference;
-}
-
-Workspace_Fixture_Result :: struct {
-	completed: bool;
-	compilation_succeeded: bool;
-	typechecked_message_count: s64;
-	declaration_count: s64;
-	found_expected_declaration: bool;
-}
-
-Compiler_Source_Location :: struct {
-	file_path: string;
-	l0: s64;
-	c0: s64;
-	l1: s64;
-	c1: s64;
-}
-
-Compiler_Related_Info :: struct {
-	location: Compiler_Source_Location;
-	message: string;
-}
-
-Compiler_Diagnostic :: struct {
-	location: Compiler_Source_Location;
-	message: string;
-	related_information: [..]Compiler_Related_Info;
-}
-
-Compiler_Diagnostic_Result :: struct {
-	storage: *Pool;
-	temporary_storage: *Fixture_Temporary_Storage;
-	process_result: Process_Result;
-	standard_output: string;
-	standard_error: string;
-	diagnostics: [..]Compiler_Diagnostic;
-}
-
-CLEAR_PROGRESS_LINE :: "\r\e[K";
-
-DIFFERENTIAL_SECTION_TOTAL	:: 24;
-CONTEXT_TEST_TOTAL			:: 1;
-TYPECHECKED_TEST_TOTAL		:: 1;
-FILE_SCOPE_TEST_TOTAL		:: 3;
-ASSEMBLY_CONTEXT_TEST_TOTAL	:: 8;
-MEMBER_QUERY_TEST_TOTAL		:: 3;
-DEFAULT_OVERLOAD_TEST_TOTAL	:: 10;
-INTEGER_ROUNDING_TEST_TOTAL	:: 1;
-AGGREGATE_TEST_TOTAL		:: 53 + AGGREGATE_CHAIN_CASES.count * 2;
-ASSIGNMENT_TEST_TOTAL		:: 2;
-RUNTIME_TEST_TOTAL			:: 8;
-
-Differential_Section :: struct {
-	name: string;
-	total: s64;
-	batchable: bool;
-}
-
-COMPILED_RUN_DIRECTORY :: #run -> string {
-	arguments := get_build_options().compile_time_command_line;
-	if arguments.count && begins_with(arguments[arguments.count - 1], "runner-dir=") {
-		return advance(arguments[arguments.count - 1], "runner-dir=".count);
-	}
-
-
-	return "";
-};
-
 get_differential_arguments :: () -> []string {
 	arguments := get_build_options().compile_time_command_line;
 	if COMPILED_RUN_DIRECTORY {
@@ -175,57 +241,6 @@ get_differential_arguments :: () -> []string {
 	}
 
 	return arguments;
-}
-
-COMPILED_SECTION :: #run -> string {
-	arguments := get_differential_arguments();
-	assert(arguments.count <= 1 || arguments.count == 3, "\e[91mPass a section after '-', optionally followed by first and last fixture indices.\e[0m");
-	if arguments.count {
-		return arguments[0];
-	}
-
-
-	return "";
-};
-
-Differential_Batch :: struct {
-	first: s64 = 1;
-	last: s64;
-}
-
-COMPILED_BATCH :: #run -> Differential_Batch {
-	arguments := get_differential_arguments();
-	if arguments.count != 3 {
-		return {};
-	}
-
-
-	first, first_valid, first_remainder := string_to_int(arguments[1], T = s64);
-	last, last_valid, last_remainder := string_to_int(arguments[2], T = s64);
-	assert(first_valid && last_valid && !first_remainder && !last_remainder && first >= 1 && last >= first, "\e[91mInvalid fixture batch bounds.\e[0m");
-	return {first = first, last = last};
-};
-
-SYNTAX_TEST_TOTAL :: #run,stallable count_syntax_tests();
-DIFFERENTIAL_SECTIONS :: #run,stallable collect_differential_sections();
-
-Differential_Progress :: struct {
-	section_index: s64;
-	section_name: string;
-	test_index: s64;
-	test_total: s64;
-	test_depth: s64;
-	global_index: s64;
-	global_total: s64;
-	selection: string;
-	section_enabled: bool;
-	planning: bool;
-	sections: [DIFFERENTIAL_SECTION_TOTAL]Differential_Section;
-	fixture_source: string;
-	fixture_path: string;
-	failed: bool;
-	counting: bool;
-	runtime_temporary_storage: *Temporary_Storage;
 }
 
 differential_progress: Differential_Progress;
@@ -672,6 +687,9 @@ test_fixture_temporary_reset :: () {
 }
 
 test_differential_runner :: () {
+	invalid_source :: "value :: ;";
+	workspace_source :: "fixture_retention :: 1;";
+
 	previous_progress := differential_progress;
 	defer differential_progress = previous_progress;
 
@@ -683,7 +701,6 @@ test_differential_runner :: () {
 	assert(DIFFERENTIAL_SECTIONS[DIFFERENTIAL_SECTION_TOTAL - 1].total == RUNTIME_TEST_TOTAL);
 	test_fixture_temporary_reset();
 
-	invalid_source :: "value :: ;";
 	rejected := capture_compiler_error(invalid_source);
 	defer release_compiler_diagnostic_result(*rejected);
 
@@ -739,7 +756,6 @@ test_differential_runner :: () {
 	assert(file_exists(neighbor_path), "\e[91mCleanup removed neighboring artifact '%' while cleaning stem '%'.\e[0m", neighbor_path, stem);
 	assert(file_exists(unrelated_path), "\e[91mCleanup removed a file that was not a build artifact.\e[0m");
 
-	workspace_source :: "fixture_retention :: 1;";
 	differential_progress.fixture_source = workspace_source;
 	assert(retain_differential_fixture(), "\e[91mUnable to retain an in-memory workspace fixture.\e[0m");
 	workspace_path := differential_progress.fixture_path;
@@ -2270,13 +2286,6 @@ assert_overload_workspace_fixture :: (
 	setup: string = "",
 	globals: string = ""
 ) {
-	if skip_differential_batch_fixture() {
-		return;
-	}
-
-
-	auto_release_fixture_temp();
-
 	OVERLOAD_FIELD_SOURCE :: #string JAI
 Child :: struct {
 	Clear: s64;
@@ -2296,6 +2305,14 @@ make :: (%) -> % {
 	return %;
 }
 JAI;
+
+	if skip_differential_batch_fixture() {
+		return;
+	}
+
+
+	auto_release_fixture_temp();
+
 	assert(expected_index == 0 || expected_index == 1 || expected_index == 2 && third_parameters);
 	first_result := ifx expected_index == 0 then "Child" else "Other";
 	second_result := ifx expected_index == 1 then "Child" else "Other";
@@ -2537,13 +2554,14 @@ JAI,
 }
 
 test_member_access_fixtures :: () {
-	auto_release_fixture_temp();
-
+	// Supplies the declaration and expression needed to build one member-access comparison.
 	Member_Access_Case :: struct {
-		declaration_name: string;
-		setup: string = "";
-		expression: string;
+		declaration_name:			string;
+		setup:						string = "";//TODO: defaults like this mean we can drop the type and just use :=
+		expression:					string;
 	}
+
+	auto_release_fixture_temp();
 
 	member_access_cases := Member_Access_Case.[
 		{declaration_name = "fixture_member_type", expression = "Container.{Nested=Child.{Clear=1}}.Nested.Clear"},
@@ -2565,27 +2583,6 @@ test_member_access_fixtures :: () {
 }
 
 test_default_overload_fixtures :: () {
-	auto_release_fixture_temp();
-
-	if !begin_differential_section("Overloads and defaults", DEFAULT_OVERLOAD_TEST_TOTAL) {
-		return;
-	}
-
-
-	assert_file_workspace_fixture(tprint(CONTAINER_MEMBER_SOURCE, tprint(CONTAINER_MAKER_SOURCE, ""), "fixture_called_member :: () -> s64", "return make().Nested.Clear;"), "fixture_called_member");
-	assert_file_workspace_fixture(
-		#string JAI
-Fixture_Input :: struct { Value: s64; }
-Fixture_Alternate :: struct { Value: s64; }
-Fixture_Child :: struct { Clear: s64; }
-Fixture_Other :: struct { PushMatrix: s64; }
-fixture_make :: (input: Fixture_Input) -> Fixture_Child { return .{Clear=1}; }
-fixture_make :: (input: Fixture_Alternate) -> Fixture_Other { return .{PushMatrix=1}; }
-fixture_overloaded_member :: () -> s64 { return fixture_make(Fixture_Input.{Value=1}).Clear; }
-JAI,
-
-		"fixture_overloaded_member"
-	);
 	DEFAULTED_MEMBER_SOURCE :: #string JAI
 Fixture_Input :: struct {
 	Value: s64;
@@ -2607,6 +2604,27 @@ fixture_make :: (input: Fixture_Input, required: string) -> Fixture_Other {
 }
 JAI;
 
+	auto_release_fixture_temp();
+
+	if !begin_differential_section("Overloads and defaults", DEFAULT_OVERLOAD_TEST_TOTAL) {
+		return;
+	}
+
+
+	assert_file_workspace_fixture(tprint(CONTAINER_MEMBER_SOURCE, tprint(CONTAINER_MAKER_SOURCE, ""), "fixture_called_member :: () -> s64", "return make().Nested.Clear;"), "fixture_called_member");
+	assert_file_workspace_fixture(
+		#string JAI
+Fixture_Input :: struct { Value: s64; }
+Fixture_Alternate :: struct { Value: s64; }
+Fixture_Child :: struct { Clear: s64; }
+Fixture_Other :: struct { PushMatrix: s64; }
+fixture_make :: (input: Fixture_Input) -> Fixture_Child { return .{Clear=1}; }
+fixture_make :: (input: Fixture_Alternate) -> Fixture_Other { return .{PushMatrix=1}; }
+fixture_overloaded_member :: () -> s64 { return fixture_make(Fixture_Input.{Value=1}).Clear; }
+JAI,
+
+		"fixture_overloaded_member"
+	);
 	for argument, index: string.["input=Fixture_Input.{Value=1}", "Fixture_Input.{Value=1}"] {
 		declaration_name := string.["fixture_defaulted_overload", "fixture_positional_default"][index];
 		assert_file_workspace_fixture(tprint(DEFAULTED_MEMBER_SOURCE, declaration_name, argument), declaration_name);

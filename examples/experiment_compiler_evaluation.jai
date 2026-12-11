@@ -8,57 +8,24 @@
 OUTPUT_DIRECTORY :: ".build/compiler_evaluation";
 TIMEOUT_MS :: 30_000;
 
-PREAMBLE :: #string JAI
-#import "Basic";
-#import "Compiler";
-#run set_build_options_dc(.{do_output=false, write_added_strings=true});
-JAI
-
-main :: () {
-	assert(make_directory_if_it_does_not_exist(".build"));
-	assert(make_directory_if_it_does_not_exist(OUTPUT_DIRECTORY));
-	startup_summary := "case\twall_us\texit_code\n";
-	for 0..4 {
-		run_startup(tprint("startup_%", it), *startup_summary);
-	}
-
-	summary := "case\taccepted\texpected_accepted\texit_code\tartifact_files\texpected_artifact_files\tartifact_bytes\twall_us\tdirectory\n";
-	for 0..4 {
-		run_probe({name = tprint("baseline_%", it), directory = "baseline", source = ""}, *summary);
-	}
-
-	for probe: PROBES {
-		run_probe(probe, *summary);
-	}
-
-	parameter_artifacts := collect_artifacts(tprint("%/capture_parameter_context", OUTPUT_DIRECTORY));
-	defer release_artifacts(*parameter_artifacts);
-
-	assert(parameter_artifacts.count == 1);
-	run_probe({name = "flattened_parameter_dump", source = parameter_artifacts[0].data, accepted = false, log_required = "Redeclaration of 'e5_parameter'"}, *summary);
-	print("E5 complete: % compilations and 5 startup invocations. Results: %/summary.tsv\n", PROBES.count + 6, OUTPUT_DIRECTORY);
-}
-
-#run {
-	set_build_options_dc({do_output = false, write_added_strings = false});
-	main();
-}
-
+// Supplies one file for the generated compiler workspace.
 Source_File :: struct {
-	path: string;
-	source: string;
+	path:	string;
+	source:	string;
 }
 
+// Captures evidence produced by compiling a probe so results can be checked after the compiler exits.
 Artifact :: struct {
 	name: string;
 	data: string;
 }
 
+// Describes the expected compiler outcome and observations for a probe.
 Expectation :: struct {
-	name: string;
-	files: s64;
-	required: string;
-	forbidden: string;
+	name:		string;
+	files:		s64;
+	required:	string;
+	forbidden:	string;
 }
 
 EXPECTATIONS :: Expectation.[
@@ -76,18 +43,18 @@ EXPECTATIONS :: Expectation.[
 	{"identical_insert_occurrences",	1,	"",							""},
 	{"boundary_like_payload",			1,	"",							""},
 	{"loaded_insert",					1,	"",							""},
-	{"context_present",				1,	"",							""},
-	{"context_missing",				0,	"",							""},
+	{"context_present",					1,	"",							""},
+	{"context_missing",					0,	"",							""},
 	{"parameter_context",				1,	"e5_parameter :: 17;",		""},
 	{"using_map",						0,	"",							""},
 	{"generated_location",				1,	"",							""},
-	{"child_workspace",				2,	"e5_parent :: 9;",			""},
+	{"child_workspace",					2,	"e5_parent :: 9;",			""},
 	{"generated_parse_error",			1,	"e5_broken :: ;",			""},
 	{"generated_type_error",			1,	"e5_wrong: s64",			""},
 	{"authored_run_failure",			0,	"",							""},
 	{"fresh_seed",						1,	"",							""},
 	{"fresh_replace",					1,	"",							""},
-	{"fresh_empty",					1,	"e5_fresh_new :: 202;",		""},
+	{"fresh_empty",						1,	"e5_fresh_new :: 202;",		""},
 	{"fresh_reseed",					1,	"",							""},
 	{"fresh_disabled",					1,	"e5_fresh_seed :: 303;",	""},
 	{"fresh_early_error",				1,	"e5_fresh_seed :: 303;",	""},
@@ -96,26 +63,19 @@ EXPECTATIONS :: Expectation.[
 	{"flattened_parameter_dump",		0,	"",							""},
 ];
 
+// Defines an isolated generated-source experiment for one compiler evaluation behavior.
 Probe :: struct {
-	name: string;
-	source: string;
-	files: []Source_File;
-	directory: string;
-	preserve: bool;
-	emit: bool = true;
-	accepted: bool = true;
-	required: string;
-	forbidden: string;
-	log_required: string;
+	name:			string;
+	source:			string;
+	files:			[]Source_File;
+	directory:		string;
+	preserve:		bool;
+	emit:			bool = true;
+	accepted:		bool = true;//TODO: same for bools and strings - assign the default val without the type.
+	required:		string;
+	forbidden:		string;
+	log_required:	string;
 }
-
-CONTEXT_SOURCE :: #string JAI
-emit_context :: () -> string {
-	return tprint("e5_context :: %;", secret + 5);
-}
-#insert #run emit_context();
-#assert e5_context == 42;
-JAI
 
 PROBES :: Probe.[
 	{
@@ -358,6 +318,50 @@ JAI,
 		forbidden = "e5_fresh_seed"
 	},
 ];
+
+PREAMBLE :: #string JAI
+#import "Basic";
+#import "Compiler";
+#run set_build_options_dc(.{do_output=false, write_added_strings=true});
+JAI
+
+CONTEXT_SOURCE :: #string JAI
+emit_context :: () -> string {
+	return tprint("e5_context :: %;", secret + 5);
+}
+#insert #run emit_context();
+#assert e5_context == 42;
+JAI
+
+main :: () {
+	assert(make_directory_if_it_does_not_exist(".build"));
+	assert(make_directory_if_it_does_not_exist(OUTPUT_DIRECTORY));
+	startup_summary := "case\twall_us\texit_code\n";
+	for 0..4 {
+		run_startup(tprint("startup_%", it), *startup_summary);
+	}
+
+	summary := "case\taccepted\texpected_accepted\texit_code\tartifact_files\texpected_artifact_files\tartifact_bytes\twall_us\tdirectory\n";
+	for 0..4 {
+		run_probe({name = tprint("baseline_%", it), directory = "baseline", source = ""}, *summary);
+	}
+
+	for probe: PROBES {
+		run_probe(probe, *summary);
+	}
+
+	parameter_artifacts := collect_artifacts(tprint("%/capture_parameter_context", OUTPUT_DIRECTORY));
+	defer release_artifacts(*parameter_artifacts);
+
+	assert(parameter_artifacts.count == 1);
+	run_probe({name = "flattened_parameter_dump", source = parameter_artifacts[0].data, accepted = false, log_required = "Redeclaration of 'e5_parameter'"}, *summary);
+	print("E5 complete: % compilations and 5 startup invocations. Results: %/summary.tsv\n", PROBES.count + 6, OUTPUT_DIRECTORY);
+}
+
+#run {
+	set_build_options_dc({do_output = false, write_added_strings = false});
+	main();
+}
 
 collect_artifacts :: (directory: string) -> [..]Artifact {
 	artifacts: [..]Artifact;

@@ -8,6 +8,14 @@ NAMESPACE :: "test-provider";
 HOST :: "test-host";
 POLICY :: 1;
 
+// Injects failures during initial context admission to verify that a provider can retry cleanly.
+Initial_Context_Probe :: struct {
+	allocator:		Allocator;
+	reject:			s64;
+	allocations:	s64;
+	live:			s64;
+}
+
 main :: () {
 	test_descriptor();
 	test_selected_document_without_source();
@@ -432,13 +440,6 @@ test_reset_restore :: () {
 	text, selected = selected_text(model, main_doc);
 	assert(text == "unsaved" && selected.selection == .RESTORED_OVERLAY);
 	print("Reset and restore \e[92mPASS\e[0m\n");
-}
-
-Initial_Context_Probe :: struct {
-	allocator: Allocator;
-	reject: s64;
-	allocations: s64;
-	live: s64;
 }
 
 probe_initial_context :: (mode: Allocator_Mode, size: s64, old_size: s64, memory: *void, data: *void) -> *void {

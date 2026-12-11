@@ -8,21 +8,25 @@ Code_Directive_Import_Flags_SOURCE_PATH :: 0x4;
 Code_Directive_Run_Flags_HOST :: 0x10;
 
 Token_Index :: #type,distinct s64;
+// Saves the cursor and recovery boundary so speculative parses can be rolled back together.
 Parser_Checkpoint :: struct {
-	cursor: s64;
-	recovery_count: s64;
+	cursor:			s64;
+	recovery_count:	s64;
 }
 
+// Identifies a half-open range in the token stream without copying the corresponding source.
 Token_Span :: struct {
-	first: Token_Index;
-	one_past_last: Token_Index;
+	first:			Token_Index;
+	one_past_last:	Token_Index;
 }
 
+// Preserves a named #asm feature and its source range for tools that inspect the block header.
 Parser_Asm_Feature :: struct {
 	span: Token_Span;
 	name: *Parser_Ident;
 }
 
+// Selects the parsed assembly statement payload, with an unparsed case for recovery.
 Parser_Asm_Statement_Kind :: enum u8 {
 	UNPARSED;
 	INSTRUCTION;
@@ -30,6 +34,7 @@ Parser_Asm_Statement_Kind :: enum u8 {
 	REGISTER_PINNING;
 }
 
+// Selects how an assembly operand was written so consumers can interpret its payload.
 Parser_Asm_Operand_Kind :: enum u8 {
 	UNPARSED;
 	VALUE;
@@ -38,17 +43,20 @@ Parser_Asm_Operand_Kind :: enum u8 {
 	MEMORY;
 }
 
+// Distinguishes a literal mnemonic size from one supplied through a polymorphic name.
 Parser_Asm_Mnemonic_Size_Kind :: enum u8 {
 	FIXED;
 	POLYMORPHIC;
 }
 
+// Preserves the optional size suffix separately from the mnemonic and names its parameter when polymorphic.
 Parser_Asm_Mnemonic_Size :: struct {
-	kind: Parser_Asm_Mnemonic_Size_Kind;
-	span: Token_Span;
-	polymorphic_name: *Parser_Ident;
+	kind:				Parser_Asm_Mnemonic_Size_Kind;
+	span:				Token_Span;
+	polymorphic_name:	*Parser_Ident;
 }
 
+// Classifies textual operand modifiers without requiring the caller to reparse their spelling.
 Parser_Asm_Operand_Modifier_Kind :: enum u8 {
 	BANG;
 	BANG_N;
@@ -59,64 +67,73 @@ Parser_Asm_Operand_Modifier_Kind :: enum u8 {
 	AMPERSAND_STAR;
 }
 
+// Couples an assembly expression with its token provenance, including when recovery leaves no expression.
 Parser_Asm_Value :: struct {
-	span: Token_Span;
-	expression: *Parser_Node;
+	span:		Token_Span;
+	expression:	*Parser_Node;
 }
 
+// Keeps the source and target of a register pin separate from declaration and instruction syntax.
 Parser_Asm_Register_Pinning :: struct {
-	span: Token_Span;
-	source: Parser_Asm_Value;
-	target: Parser_Asm_Value;
+	span:	Token_Span;
+	source:	Parser_Asm_Value;
+	target:	Parser_Asm_Value;
 }
 
+// Describes a symbolic register, including whether its class was inferred and whether it is pinned.
 Parser_Asm_Register_Declaration :: struct {
-	span: Token_Span;
-	name: *Parser_Ident;
-	register_class: *Parser_Ident;
-	is_inferred: bool;
-	pinning: *Parser_Asm_Register_Pinning;
+	span:			Token_Span;
+	name:			*Parser_Ident;
+	register_class:	*Parser_Ident;
+	is_inferred:	bool;
+	pinning:		*Parser_Asm_Register_Pinning;
 }
 
+// Preserves the pieces of an assembly address independently so consumers can inspect each expression.
 Parser_Asm_Memory_Operand :: struct {
-	span: Token_Span;
-	base: Parser_Asm_Value;
-	index: Parser_Asm_Value;
-	scale: Parser_Asm_Value;
-	displacement: Parser_Asm_Value;
+	span:			Token_Span;
+	base:			Parser_Asm_Value;
+	index:			Parser_Asm_Value;
+	scale:			Parser_Asm_Value;
+	displacement:	Parser_Asm_Value;
 }
 
+// Associates an operand modifier's spelling and optional argument with the modifier kind.
 Parser_Asm_Operand_Modifier :: struct {
-	kind: Parser_Asm_Operand_Modifier_Kind;
-	span: Token_Span;
-	argument: Parser_Asm_Value;
+	kind:		Parser_Asm_Operand_Modifier_Kind;
+	span:		Token_Span;
+	argument:	Parser_Asm_Value;
 }
 
+// Represents any operand form while retaining modifiers that can decorate different forms.
 Parser_Asm_Operand :: struct {
-	kind: Parser_Asm_Operand_Kind;
-	span: Token_Span;
-	value: Parser_Asm_Value;
-	register_declaration: *Parser_Asm_Register_Declaration;
-	register_pinning: *Parser_Asm_Register_Pinning;
-	memory: *Parser_Asm_Memory_Operand;
-	modifiers: []*Parser_Asm_Operand_Modifier;
+	kind:					Parser_Asm_Operand_Kind;
+	span:					Token_Span;
+	value:					Parser_Asm_Value;
+	register_declaration:	*Parser_Asm_Register_Declaration;
+	register_pinning:		*Parser_Asm_Register_Pinning;
+	memory:					*Parser_Asm_Memory_Operand;
+	modifiers:				[]*Parser_Asm_Operand_Modifier;
 }
 
+// Bundles the mnemonic, optional size suffix, and ordered operands for one assembly instruction.
 Parser_Asm_Instruction :: struct {
-	span: Token_Span;
-	mnemonic: *Parser_Ident;
-	size: *Parser_Asm_Mnemonic_Size;
-	operands: []*Parser_Asm_Operand;
+	span:		Token_Span;
+	mnemonic:	*Parser_Ident;
+	size:		*Parser_Asm_Mnemonic_Size;
+	operands:	[]*Parser_Asm_Operand;
 }
 
+// Keeps assembly statements in source order without flattening their distinct payloads.
 Parser_Asm_Statement :: struct {
-	kind: Parser_Asm_Statement_Kind;
-	span: Token_Span;
-	instruction: *Parser_Asm_Instruction;
-	register_declaration: *Parser_Asm_Register_Declaration;
-	register_pinning: *Parser_Asm_Register_Pinning;
+	kind:					Parser_Asm_Statement_Kind;
+	span:					Token_Span;
+	instruction:			*Parser_Asm_Instruction;
+	register_declaration:	*Parser_Asm_Register_Declaration;
+	register_pinning:		*Parser_Asm_Register_Pinning;
 }
 
+// Tells a caller whether the tree is complete, partial, recovered, or unusable after a fatal failure.
 Parse_Status :: enum u8 {
 	COMPLETE;
 	INCOMPLETE;
@@ -124,12 +141,14 @@ Parse_Status :: enum u8 {
 	FATAL;
 }
 
+// Identifies the input repair associated with a diagnostic, if any.
 Recovery_Action :: enum u8 {
 	NONE;
 	INSERT_MISSING_TOKEN;
 	SKIP_TOKENS;
 }
 
+// Selects recovery boundaries appropriate to the grammar construct being abandoned.
 Synchronization_Context :: enum u8 {
 	EXPRESSION;
 	STATEMENT;
@@ -142,12 +161,15 @@ Parser_Progress_Guard :: struct {
 	cursor: s64;
 }
 
+// Records a parser-inserted token separately so recovery does not modify the source token stream.
 Synthetic_Token :: struct {
-	token: Token;
-	insertion_index: Token_Index;
+	token:				Token;
+	insertion_index:	Token_Index;
 }
 
+// Records a recovery event and its owning node for diagnostics, rollback, and partial-tree consumers.
 Recovery_Record :: struct {
+	// Distinguishes inserted, skipped, and otherwise erroneous syntax.
 	kind: enum u8 {
 		MISSING_TOKEN;
 		EXPECTED_EXPRESSION;
@@ -155,19 +177,23 @@ Recovery_Record :: struct {
 		ERROR_SPAN;
 	}
 
-	span: Token_Span;
-	diagnostic_index: s64;
-	synthetic_token_index: s64 = -1;
+	span:					Token_Span;	// Source token range affected by the event.
+	diagnostic_index:		s64;		// Index of the associated parse diagnostic.
+	synthetic_token_index:	s64 = -1;	// Index of the inserted token, or -1 when none was inserted.
 
 	// Parser cursor when the event was recorded.
 	cursor: s64;
+
 	// Smallest published node whose builder made this event; null when no published node encloses it.
 	owner: *Parser_Node;
+
 	// Recorded by an attempt that `parser_restore` abandoned.
 	discarded: bool;
 }
 
+// Marks a parsed region that can be used as a restart boundary rather than reparsing from the beginning.
 Restart_Point :: struct {
+	// Identifies which grammar production owns this restart boundary.
 	kind: enum u8 {
 		DECLARATION;
 		BLOCK;
@@ -176,28 +202,33 @@ Restart_Point :: struct {
 	span: Token_Span;
 }
 
+// Connects a spelling to its declaration for lexical lookup.
 Parser_Binding :: struct {
 	name: string;
 	declaration: *Parser_Declaration;
 }
 
+// Retains the lexical hierarchy and unresolved work needed to bind uses after syntax parsing.
 Parser_Lexical_Scope :: struct {
-	parent: *Parser_Lexical_Scope;
-	owner: *Parser_Node;
-	inference_pool: *Pool;
-	children: [..]*Parser_Lexical_Scope;
-	bindings: [..]Parser_Binding;
-	references: [..]*Parser_Ident;
-	member_accesses: [..]*Parser_Binary_Operator;
-	usings: [..]*Parser_Using;
+	parent:				*Parser_Lexical_Scope;
+	owner:				*Parser_Node;
+	inference_pool:		*Pool;
+	children:			[..]*Parser_Lexical_Scope;
+	bindings:			[..]Parser_Binding;
+	references:			[..]*Parser_Ident;
+	member_accesses:	[..]*Parser_Binary_Operator;
+	usings:				[..]*Parser_Using;
 }
 
+// Points to secondary source evidence for a diagnostic without creating a separate primary error.
 Parse_Diagnostic_Info :: struct {
-	span: Token_Span;
-	message: string;
+	span:		Token_Span;
+	message:	string;
 }
 
+// Exposes structured parser and lexer errors so callers can render or inspect them without parsing message text.
 Parse_Diagnostic :: struct {
+	// Identifies the specific condition that caused the diagnostic.
 	kind: enum u8 {
 		EXPECTED_TOKEN;
 		EXPECTED_EXPRESSION;
@@ -206,100 +237,47 @@ Parse_Diagnostic :: struct {
 		LEXER_ERROR;
 	}
 
-	severity: enum u8 { ERROR; WARNING; } = .ERROR;
-	span: Token_Span;
-	message: string;
-	lexer_line: s32;
-	lexer_column: s32;
-	related_information: []Parse_Diagnostic_Info;
-	expected_token: Token_Type;
-	actual_token: Token_Type;
-	recovery_action: Recovery_Action;
+	severity:				enum u8 { ERROR; WARNING; } = .ERROR;	// Distinguishes failures from advisory messages about otherwise usable syntax.
+	span:					Token_Span;								// Primary location in the real token stream.
+	message:				string;									// Human-readable description of the condition.
+	lexer_line:				s32;									// Direct lexer line for errors not anchored to a normal token.
+	lexer_column:			s32;									// Direct lexer column paired with the lexer line.
+	related_information:	[]Parse_Diagnostic_Info;				// Secondary locations that explain the primary message.
+	expected_token:			Token_Type;								// Token expected by the grammar when applicable.
+	actual_token:			Token_Type;								// Token encountered instead when applicable.
+	recovery_action:		Recovery_Action;						// Input repair associated with the diagnostic, if any.
 }
 
+// Returns source and caret rows together so renderers can print matching tab-expanded columns.
 Rendered_Diagnostic_Line :: struct {
 	source: string;
 	carets: string;
 }
 
-// Expand tabs in both the displayed source and caret positions so diagnostics point at the same visual columns.
-render_diagnostic_line :: (source_line: string, c0: s64, c1: s64, tab_size: s64 = 4) -> Rendered_Diagnostic_Line {
-	assert(tab_size > 0);
-	assert(c0 >= 1 && c1 >= c0);
-	assert(c1 <= source_line.count + 1);
-
-	result: Rendered_Diagnostic_Line;
-	source_builder: String_Builder;
-	visual_column: s64 = 1;
-	visual_c0: s64;
-	visual_c1: s64;
-
-	for source_line {
-		source_column := it_index + 1;
-		if source_column == c0	visual_c0 = visual_column;
-		if source_column == c1	visual_c1 = visual_column;
-
-
-		if it == "\t" {
-			spaces := tab_size - ((visual_column - 1) % tab_size);
-			for 0..spaces-1		append(*source_builder, " ");
-			visual_column += spaces;
-		} else {
-			append(*source_builder, to_string(*it, 1));
-			visual_column += 1;
-		}
-	}
-
-	if c0 == source_line.count + 1	visual_c0 = visual_column;
-	if c1 == source_line.count + 1	visual_c1 = visual_column;
-
-	caret_builder: String_Builder;
-	for 1..visual_c0-1	append(*caret_builder, " ");
-	caret_count := Max(1, visual_c1 - visual_c0);
-	for 1..caret_count	append(*caret_builder, "^");
-
-	result.source = builder_to_string(*source_builder);
-	result.carets = builder_to_string(*caret_builder);
-	return result;
-}
-
-#if ENABLE_TRIVIA {
-	Parser_Token :: struct {
-		using lexer_token: Token;
-
-		index: Token_Index;
-		preceding_trivia_byte_start: s64;
-		byte_start: s64;
-		byte_end: s64;
-	}
-} else {
-	Parser_Token :: Token;
-}
-
+// Owns one parse's published tree and side tables while borrowing the original source bytes.
 Parsed_Source :: struct {
-	// Source-backed token text is borrowed and must outlive this value.
-	source: string;
-	fully_pathed_filename: string;
-	tokens: [..]Parser_Token;
-	synthetic_tokens: [..]Synthetic_Token;
-	diagnostics: [..]Parse_Diagnostic;
-	recovery_records: [..]Recovery_Record;
-	restart_points: [..]Restart_Point;
-	status: Parse_Status;
-	root: *Parser_Node;
-	root_scope: *Parser_Lexical_Scope;
-	node_pool: Pool;
-	identifier_storage: Identifier_Storage;
+	source:					string;					// Source-backed token text is borrowed and must outlive this value.
+	fully_pathed_filename:	string;					// Source identity for diagnostics and source-relative resolution.
+	tokens:					[..]Parser_Token;		// Real input tokens backing tree spans.
+	synthetic_tokens:		[..]Synthetic_Token;	// Insertions kept outside the real token stream.
+	diagnostics:			[..]Parse_Diagnostic;	// Primary lexer and parser messages for this result.
+	recovery_records:		[..]Recovery_Record;	// Maps syntax repairs to diagnostics and published nodes.
+	restart_points:			[..]Restart_Point;		// Recorded declaration and block boundaries.
+	status:					Parse_Status;			// Indicates how much of the result can be used.
+	root:					*Parser_Node;			// Entry to the published tree, if one was produced.
+	root_scope:				*Parser_Lexical_Scope;	// Entry to the lexical scope hierarchy for resolution.
+	node_pool:				Pool;					// Owns allocations made while constructing the tree.
+	identifier_storage:		Identifier_Storage;		// Keeps interned names available for the lifetime of the tree.
 	#if TRACK_AST_REUSE {
-		reused_declarations: s64;
+		reused_declarations: s64;						// Counts declarations carried over from the previous parse.
 	}
 }
 
-
+// Provides a common node header compatible with compiler code nodes and adds parser token spans when enabled.
 Parser_Node :: struct {
 	#if ENABLE_TRIVIA {
-		first_token: Token_Index;
-		one_past_last_token: Token_Index;
+		first_token:			Token_Index;
+		one_past_last_token:	Token_Index;
 	}
 
 	#as using code_node: Code_Node;
@@ -360,6 +338,131 @@ TYPES :: Type.[
 	Code_Using,
 	Code_While,
 ];
+Parser_Directive_Scope :: Parser_Directive_Set_Scope;
+
+// Keeps a struct literal's explicit type and initializer arguments separate from its generic literal node.
+Parser_Struct_Literal_Info :: struct {
+	type_expression:	*Parser_Type_Instantiation;
+	arguments:			[]*Parser_Node;
+}
+
+// Preserves array-only literal syntax such as element type, alignment, and member expressions.
+Parser_Array_Literal_Info :: struct {
+	element_type:			*Parser_Type_Instantiation;
+	alignment:				*Parser_Node;
+	array_members:			[]*Parser_Node;
+	array_literal_flags:	type_of(Code_Array_Literal_Info.array_literal_flags);
+}
+
+// Keeps the optional argument name beside its expression for named and positional matching.
+Parser_Argument :: struct {
+	expression:	*Parser_Node;
+	name:		*Parser_Ident;
+}
+
+// Groups the expressions that modify context as part of a call or context operation.
+Parser_Context_Modification :: struct {
+	modification_expressions: []*Parser_Node;
+}
+
+// Preserves list modifiers and delimiter positions alongside the parsed argument expression.
+Parser_Comma_Separated_Argument :: struct {
+	node:				*Parser_Node;
+	modifier:			type_of(Code_Comma_Separated_Argument.modifier);
+	#if ENABLE_TRIVIA {
+		modifier_token:		Token_Index = xx -1;
+		separator_token:	Token_Index = xx -1;
+	}
+}
+
+// Holds transient grammar, recovery, and incremental-reuse state apart from the published parse result.
+Parser :: struct {
+	parsed:								*Parsed_Source;				// Result being built by this invocation.
+	checked_backing:					*Materialisation_Backing;	// Optional backing that tracks allocation failure.
+	edit_source:						*Parsed_Source;				// Previous result used to look for reusable declarations.
+	edit_start:							s64;						// Start of the changed source interval.
+	edit_end:							s64;						// End of the changed source interval.
+	reuse_block:						*Parser_Block;				// Prior block supplying candidate statements.
+	reuse_statement_index:				s64;						// Next candidate in the prior block.
+	cursor:								s64;						// Next real token to parse.
+	current_scope:						*Parser_Lexical_Scope;		// Target for new bindings and references.
+	parsing_condition:					bool;						// Enables grammar rules specific to conditions.
+	allow_unprefixed_struct_literal:	bool;						// Controls whether a brace can begin an unprefixed literal in this context.
+	warn_unnecessary_semicolons:		bool;						// Enables optional redundant-semicolon diagnostics.
+
+	unclaimed_recovery: s64;										// Recovery records before this index are owned or discarded.
+}
+
+// Holds a lexer message and its details until token positions can be mapped to a parser diagnostic.
+Lexer_Error :: struct {
+	message:	string;
+	line:		s32;
+	column:		s32;
+	details:	[..]string;
+}
+
+// Gives lexer callbacks a place to accumulate messages using the parse's allocation policy.
+Lexer_Diagnostic_Capture :: struct {
+	backing:	*Materialisation_Backing;
+	errors:		[..]Lexer_Error;
+}
+
+// Expand tabs in both the displayed source and caret positions so diagnostics point at the same visual columns.
+render_diagnostic_line :: (source_line: string, c0: s64, c1: s64, tab_size: s64 = 4) -> Rendered_Diagnostic_Line {
+	assert(tab_size > 0);
+	assert(c0 >= 1 && c1 >= c0);
+	assert(c1 <= source_line.count + 1);
+
+	result: Rendered_Diagnostic_Line;
+	source_builder: String_Builder;
+	visual_column: s64 = 1;
+	visual_c0: s64;
+	visual_c1: s64;
+
+	for source_line {
+		source_column := it_index + 1;
+		if source_column == c0	visual_c0 = visual_column;
+		if source_column == c1	visual_c1 = visual_column;
+
+
+		if it == "\t" {
+			spaces := tab_size - ((visual_column - 1) % tab_size);
+			for 0..spaces-1		append(*source_builder, " ");
+			visual_column += spaces;
+		} else {
+			append(*source_builder, to_string(*it, 1));
+			visual_column += 1;
+		}
+	}
+
+	if c0 == source_line.count + 1	visual_c0 = visual_column;
+	if c1 == source_line.count + 1	visual_c1 = visual_column;
+
+	caret_builder: String_Builder;
+	for 1..visual_c0-1	append(*caret_builder, " ");
+	caret_count := Max(1, visual_c1 - visual_c0);
+	for 1..caret_count	append(*caret_builder, "^");
+
+	result.source = builder_to_string(*source_builder);
+	result.carets = builder_to_string(*caret_builder);
+	return result;
+}
+
+#if ENABLE_TRIVIA {
+	// Extends a lexer token with stable token and byte offsets for lossless source consumers.
+	Parser_Token :: struct {
+		using lexer_token:				Token;
+
+		index:							Token_Index;
+		preceding_trivia_byte_start:	s64;
+		byte_start:						s64;
+		byte_end:						s64;
+	}
+} else {
+	Parser_Token :: Token;
+}
+
+
 #insert -> string {
 	is_parser_struct :: (name: string) -> bool {
 		for TYPES {
@@ -481,56 +584,6 @@ TYPES :: Type.[
 	}
 
 	return builder_to_string(*b);
-}
-
-Parser_Directive_Scope :: Parser_Directive_Set_Scope;
-
-Parser_Struct_Literal_Info :: struct {
-	type_expression: *Parser_Type_Instantiation;
-	arguments: []*Parser_Node;
-}
-
-Parser_Array_Literal_Info :: struct {
-	element_type: *Parser_Type_Instantiation;
-	alignment: *Parser_Node;
-	array_members: []*Parser_Node;
-	array_literal_flags: type_of(Code_Array_Literal_Info.array_literal_flags);
-}
-
-Parser_Argument :: struct {
-	expression: *Parser_Node;
-	name: *Parser_Ident;
-}
-
-Parser_Context_Modification :: struct {
-	modification_expressions: []*Parser_Node;
-}
-
-Parser_Comma_Separated_Argument :: struct {
-	node: *Parser_Node;
-	modifier: type_of(Code_Comma_Separated_Argument.modifier);
-	#if ENABLE_TRIVIA {
-		modifier_token: Token_Index = xx -1;
-		separator_token: Token_Index = xx -1;
-	}
-}
-
-Parser :: struct {
-	parsed: *Parsed_Source;
-	checked_backing: *Materialisation_Backing;
-	edit_source: *Parsed_Source;
-	edit_start: s64;
-	edit_end: s64;
-	reuse_block: *Parser_Block;
-	reuse_statement_index: s64;
-	cursor: s64;
-	current_scope: *Parser_Lexical_Scope;
-	parsing_condition: bool;
-	allow_unprefixed_struct_literal: bool;
-	warn_unnecessary_semicolons: bool;
-
-	// Recovery records before this index are owned or discarded.
-	unclaimed_recovery: s64;
 }
 
 parser_node_allocator :: inline (parsed: *Parsed_Source) -> Allocator {
@@ -690,13 +743,6 @@ make_token_span :: inline (first: s64, one_past_last: s64) -> Token_Span {
 	return { first = xx first, one_past_last = xx one_past_last };
 }
 
-Lexer_Error :: struct {
-	message: string;
-	line: s32;
-	column: s32;
-	details: [..]string;
-}
-
 collect_lexer_error :: (lexer: *Lexer, message: string, line: s32, column: s32) {
 	capture := lexer.user_data.(*Lexer_Diagnostic_Capture);
 	backing := capture.backing;
@@ -735,11 +781,6 @@ collect_lexer_detail :: (lexer: *Lexer, message: string) {
 
 
 	array_add(details, copied);
-}
-
-Lexer_Diagnostic_Capture :: struct {
-	backing: *Materialisation_Backing;
-	errors: [..]Lexer_Error;
 }
 
 release_lexer_scratch :: (backing: *Materialisation_Backing, items: [..]$Item) {
@@ -845,6 +886,12 @@ parseInit :: (
 }
 
 #scope_export
+
+// Carries allocation policy and failure state through construction of a materialized parse.
+Materialisation_Backing :: struct {
+	allocator:	Allocator;
+	failed:		bool;
+}
 
 // Parse one value expression, such as `call(x + 1)`, rather than a statement or file.
 // Empty input and trailing tokens are diagnosed.  The result retains tokens, diagnostics, a root expression, and lexical bindings; source and filename are borrowed until release.
@@ -8562,11 +8609,6 @@ copy_materialised_token :: (parsed: *Parsed_Source, lexer: *Lexer, old: Parser_T
 
 		array_add(*parsed.tokens, copy);
 	}
-}
-
-Materialisation_Backing :: struct {
-	allocator: Allocator;
-	failed: bool;
 }
 
 try_materialised_array :: (backing: *Materialisation_Backing, count: s64, $Item: Type) -> (ok: bool, items: []Item) {

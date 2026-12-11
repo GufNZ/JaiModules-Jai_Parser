@@ -4216,7 +4216,8 @@ Exit: user decision recorded.
 	Store policies, logical record schemas and reference validation, and bounding the actual opened file before reading belong to the subsequent steps.
 	Windows and Linux-local WSL 2 passed x64 and optimised LLVM [wire vectors](examples/service_store_wire_test.jai) (2026-12-10): exact independent framing, all grammar row types, rehashed malformed bodies, exact limits and allocation denial.
 	- [x] Records and policy ([record schemas and validation](service/store_records.jai), [policy resolution](service/store_policy.jai)).
-	All seven record kinds have typed schemas and logical validation.  References check the registered kind, schema, blob key and wire length; resolving referenced files belongs to the store read path.
+	All seven record kinds have typed schemas and logical validation.
+	References check the registered kind, schema, blob key and wire length; resolving referenced files belongs to the store read path.
 	`StorePolicy` resolves the default `.jaiParserCache` root or a validated explicit root, computes effective `StoreLimits`, and reports unsupported durability without claiming native admission.
 	Windows x64 and optimised LLVM [store vectors](examples/service_store_wire_test.jai) cover all seven kinds, rehashed logical failures, reference mismatches, root selection and effective limit boundaries.
 	- [x] Windows native binding.

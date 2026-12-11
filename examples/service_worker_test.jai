@@ -8,16 +8,6 @@
 #import "Pool";
 #import "Thread"(LOAD_THREAD_GROUP = false);
 
-#if OS == .WINDOWS {
-	Windows :: #import "Windows";
-	kernel32 :: #library,system "kernel32";
-	TryEnterCriticalSection :: (section: *Windows.CRITICAL_SECTION) -> Windows.BOOL #foreign kernel32;
-} else {
-	POSIX :: #import "POSIX";
-}
-
-Service :: #import "Jai_Parser/service"(TEST_HOOKS = true, REAL_WORKER = true);
-
 FOREVER :: 0xFFFF_FFFF_FFFF_FFFF;
 
 WORKER_TEST_MODE :: #run -> string {
@@ -30,6 +20,7 @@ BATCH_POOL_ONLY :: WORKER_TEST_MODE == "batch-pool";
 ANALYSIS_TICKET_ONLY :: WORKER_TEST_MODE == "analysis-ticket";
 QUERY_OPERATION_ONLY :: WORKER_TEST_MODE == "query-operation";
 
+// Wraps the test allocator to inject failures at specific requests and detect leaks or incorrect frees after rollback.
 Allocation_Ledger :: struct {
 	source_cleanup_order:			*Source_Cleanup_Order;
 	gate:							Mutex;
@@ -46,6 +37,7 @@ Allocation_Ledger :: struct {
 	node_block_probe:				*Node_Block_Probe;
 }
 
+// Checks what a delegate free can observe during source rollback, including when quota and frontier state become usable for a retry.
 Source_Cleanup_Order :: struct {
 	quota_job:				*Output_Interleaving;
 	quota_limit:			s64 = -1;
@@ -67,16 +59,634 @@ Source_Cleanup_Order :: struct {
 	retried:				bool;
 }
 
-#add_context source_cleanup_order: *Source_Cleanup_Order;
-
+// Records the parser's node-block allocations so a test can identify the exact block targeted by a failure or cleanup check.
 Node_Block_Probe :: struct {
+	// Links a backing address to its allocation ordinal, even when multiple blocks have the same size.
 	Entry :: struct {
-		memory: *void;
-		ordinal: s64;
+		memory:		*void;
+		ordinal:	s64;
 	}
-	entries: [64]Entry;
-	count: s64;
+	entries:	[64]Entry;
+	count:		s64;
 }
+
+// Pairs the harness host with its underlying session so tests can compare public behavior with internal state.
+Fixture :: struct {
+	host:		*Service.Harness_Host;
+	session:	*Service.Session;
+}
+
+// Carries a waiter call and its outcome across threads so the test can change session state while the call is blocked.
+Waiting :: struct {
+	service:	*Service.Service;
+	handle:		Service.Handle(.WAITER);
+	ok:			bool;
+	error:		Service.Operation_Error;
+	outcome:	Service.Wait_Observation;
+}
+
+// Carries a host batch and its receipt or error across threads for tests that race submission against other service work.
+Submitting :: struct {
+	batch:		Service.Host_Batch;
+	ok:			bool;
+	accepted:	Service.Accepted;
+	error:		Service.Operation_Error;
+}
+
+// Lets a test release a world on another thread and verify that cleanup finishes without blocking unrelated work.
+Releasing :: struct {
+	fixture:	Fixture;
+	handle:		Service.Handle(.WORLD);
+	ok:			bool;
+}
+
+// Carries ticket observation inputs and outputs across threads so attachment can overlap completion or retirement.
+Attaching_Ticket_Waiter :: struct {
+	fixture: 		Fixture;
+	ticket:			Service.Handle(.TICKET);
+	ok:				bool;
+	observation:	Service.Ticket_Observation;
+}
+
+// Keeps the ticket, world, and two waiter handles for drain tests that need to distinguish consumed completions from surviving handles.
+Drain_Fixture :: struct {
+	fixture:	Fixture;
+	ticket:		Service.Handle(.TICKET);
+	world:		Service.Handle(.WORLD);
+	first:		Service.Handle(.WAITER);
+	second:		Service.Handle(.WAITER);
+}
+
+// Selects the competing action a delegate runs while the outer call prepares output.
+Output_Action :: enum {
+	NONE;
+	RELEASE_WAITER;
+	POLL_WAITER;
+	RELEASE_TICKET;
+	OTHER_DRAIN;
+	RELEASE_SESSION;
+	COMPLETE_WORK;
+	CANCEL_WAITER;
+	REQUEST_SHUTDOWN;
+	REPLACE_SOURCE;
+	STOP_AND_RELEASE_SESSION;
+	RETIRE_AND_REUSE_SESSION;
+	RELEASE_QUERY_WORLD;
+	RETIRE_QUERY_OWNER;
+	RELEASE_ACCESS_RESULT;
+	RETIRE_ACCESS_OWNER;
+	RETIRE_COORDINATOR_HANDLE;
+	RETIRE_COORDINATOR_OWNER;
+	REPLACE_HELD_SOURCE;
+	CHECK_PRIVATE_OPEN;
+	REJECT_ACTIVE_RELEASE;
+	CHECK_STAGING_SHUTDOWN;
+	TAKE_ANALYSIS_CAPACITY;
+	FILL_REGISTRATION_CAPACITY;
+	FILL_OPERATION_CAPACITY;
+	GROW_PROVIDER_CLONE_COUNTS;
+	GROW_PROVIDER_REVISION_COUNTS;
+	FILL_SHUTDOWN_CAPACITY;
+	COMPLETE_SHUTDOWN;
+	TAKE_RETAIN_CAPACITY;
+	TAKE_OPERATION_CAPACITY;
+	RETIRE_RETAIN_OWNER;
+	COMPLETE_WAITER_TICKET;
+	REPLACE_WAITER_TICKET;
+	FILL_WAITER_CAPACITY;
+	START_QUERY_TASK;
+	FILL_QUERY_TASK_OPERATIONS;
+	JOIN_QUERY_PUBLICATION;
+	CANCEL_QUERY_PUBLICATION;
+	REPLACE_QUERY_PUBLICATION;
+	FILL_QUERY_OPERATION_CAPACITY;
+	SPARE_QUERY_OPERATION_CAPACITY;
+	TAKE_PENDING_CAPACITY;
+	TAKE_COMPLETION_CAPACITY;
+	RETIRE_SELECTED_WORLD;
+	RETIRE_SELECTED_RESULT;
+	ISSUE_COMPETING_RESULT;
+	EXHAUST_RESULT_COUNTER;
+	EXHAUST_OPERATION_COUNTER;
+	EXHAUST_WORLD_COUNTER;
+	RETIRE_IMMEDIATE_WORLD;
+	FILL_SOURCE_WORLD_CAPACITY;
+	FILL_SOURCE_TASK_CAPACITY;
+	FILL_SOURCE_READY_CAPACITY;
+	SPARE_SOURCE_WORLD_CAPACITY;
+	SPARE_SOURCE_TASK_CAPACITY;
+	SPARE_SOURCE_READY_CAPACITY;
+}
+
+// Describes the competing service action an allocation or free callback runs, and records the handles and outcomes it leaves behind.
+Output_Interleaving :: struct {
+	drain:						Drain_Fixture;
+	action:						Output_Action;
+	waiter_allocator:			Allocator;
+	waiter_backing_memory:		*void;
+	ok:							bool;
+	replacement:				Service.Handle(.RESULT);
+	replacement_world:			Service.Handle(.WORLD);
+	surviving_world:			Service.Handle(.WORLD);
+	access_result:				Service.Handle(.RESULT);
+	surviving_result:			Service.Handle(.RESULT);
+	coordinator_case:			Coordinator_Argument_Case;
+	coordinator_shutdown:		Service.Handle(.SHUTDOWN);
+	active_source_retirement:	bool;
+	await_shutdown:				bool;
+	retirement_ticket:			Service.Handle(.TICKET);
+	retirement_waiter:			Service.Handle(.WAITER);
+	retirement_world:			Service.Handle(.WORLD);
+	analysis_ticket:			Service.Handle(.TICKET);
+	records:					[]Service.Completion_Record;
+	retained_worlds:			[]Service.Handle(.WORLD);
+	retained_results:			[]Service.Handle(.RESULT);
+	competing_worlds:			[..]Service.Handle(.WORLD);
+	competing_shutdowns:		[..]Service.Handle(.SHUTDOWN);
+	competing_waiters:			[..]Service.Handle(.WAITER);
+	competing_tickets:			[..]Service.Handle(.TICKET);
+	replacement_ticket:			Service.Handle(.TICKET);
+	source_capacity:			s64;
+}
+
+// Captures source admission state before a competing action so tests can verify that stale preparation is retried or discarded cleanly.
+Source_Revalidation_Snapshot :: struct {
+	identities:					Service.Session_Identities;
+	ledger:						Service.Resource_Ledger;
+	frontier_next:				u64;
+	documents:					s64;
+	contexts:					s64;
+	next_allocations:			s64;
+	preparation_allocations:	[2]s64;
+	protected_source:			*Service.Source_Backing;
+	protected_references:		s64;
+}
+
+// Injects denial or competing work during output allocation to test gate progress and revalidation before returning a result.
+Output_Probe :: struct {
+	backing:					Allocation_Ledger;
+	allocations:				s64;
+	fail_at:					s64;
+	direct:						bool;
+	job:						Output_Interleaving;
+	gate_progress:				bool;
+	registration_probe:			*Registration_Probe;
+	source_document:			[]u8;
+	source_references:			[2]s64;
+	source_active_admissions:	[2]s64;
+	source_revalidation:		*Source_Revalidation_Snapshot;
+}
+
+// Selects the output inspection exercised by allocation and revalidation tests.
+Output_Read :: enum {
+	PENDING_RESULT;
+	CANCELLED_RESULT;
+	TERMINAL_CANCELLATION;
+	TERMINAL_TICKET;
+	QUERY_CANCELLATION;
+	UPDATE_CANCELLATION;
+}
+
+// Runs a competing action from the description allocator, testing owner-export reentry and rejection on allocation or free.
+Description_Delegate_Probe :: struct {
+	delegate:		Allocator;
+	caller:			Allocator;
+	job:			Output_Interleaving;
+	direct:			bool;
+	on_free:		bool;
+	reject_owner:	bool;
+	armed:			bool;
+	exporting:		bool;
+	fired:			bool;
+}
+
+// Targets a specific retirement free so a callback can reopen a session and check that the old handle is stale before slot reuse.
+Directory_Retirement :: struct {
+	service:			*Service.Service;
+	memory:				*void;
+	retired:			Service.Handle(.SESSION);
+	direct:				bool;
+	suppress_callback:	bool;
+	gate_progress:		bool;
+	reopened:			Service.Handle(.SESSION);
+}
+
+// Identifies the retirement allocation that should trigger reentry in directory tests.
+Retirement_Target :: enum {
+	DIRECTORY;
+	SESSION;
+	HEAP_SWEEP;
+}
+
+// Wraps directory and session backing allocations to inject denial or competing opens and retirements while capacity is being prepared.
+Directory_Allocation :: struct {
+	delegate:				Allocator;
+	fail_next:				bool;
+	attempts:				s64;
+	failures:				s64;
+	service:				*Service.Service;
+	armed:					bool;
+	direct:					bool;
+	gate_progress:			bool;
+	expected_count:			s64;
+	retire:					[]Service.Handle(.SESSION);
+	open_count:				s64;
+	opened:					[..]Service.Handle(.SESSION);
+	deny_after_callback:	bool;
+	allocation_size:		s64;
+	allocation_ordinal:		s64;
+}
+
+// Selects the existing candidate state that an incoming source submission tries to join.
+Source_Candidate_Join_Case :: enum {
+	REQUIRED;
+	OPTIONAL;
+	RUNNING;
+	PUBLISHED;
+}
+
+// Chooses the state change injected between join preparation and revalidation.
+Source_Candidate_Join_Race :: enum {
+	NONE;
+	OPERATIONS_CAPACITY;
+	READY_CAPACITY;
+	PUBLISHED;
+}
+
+// Targets a particular candidate-join allocation to stage capacity or publication races and track which prepared backing is discarded.
+Source_Candidate_Join_Probe :: struct {
+	probe:							*Registration_Probe;		// Supplies shared injection state and allocation counts.
+	join_at:						s64 = 1;					// Shared allocation ordinal of the first join backing allocation; earlier combined stages may precede it.
+	cleanup:						*Pool_Cleanup_Probe;		// Watches the exact backing discarded by the selected case.
+	task:							*Service.Task;				// Candidate task whose state the injected action may change.
+	target:							Service.Handle(.TICKET);	// Identifies the existing candidate through the public API.
+	race:							Source_Candidate_Join_Race;	// Chooses which revalidation assumption to invalidate.
+	restore_operations_capacity:	s64;						// Original operation-list capacity restored after the probe.
+	restore_ready_capacity:			s64;						// Original ready-list capacity restored after the probe.
+}
+
+// Selects the prepared or replaced join allocation expected to be freed.
+Source_Candidate_Join_Cleanup :: enum {
+	NONE;
+	REPLACED_OPERATIONS;
+	REPLACED_READY;
+	UNUSED_OPERATIONS;
+	UNUSED_READY;
+	PARTIAL_OPERATIONS;
+	RETRY_OPERATIONS;
+	RETRY_READY;
+	PUBLISHED_OPERATIONS;
+	PUBLISHED_READY;
+}
+
+// Identifies the capacity changed by the competing thread during source preparation.
+Source_Candidate_Capacity_Race :: enum {
+	NONE;
+	WORLD_LIST;
+	TASK_LIST;
+	READY_QUEUE;
+}
+
+// Has another thread try the session gate during join preparation, proving the allocator callback can make progress while the call stays pinned.
+Source_Join_Gate_Probe :: struct {
+	session:		*Service.Session;
+	thread:			Thread;
+	completed:		Semaphore;
+	callbacks:		s64;
+	reject_at:		s64 = 1;
+	capacity_race:	Source_Candidate_Capacity_Race;
+	progress:		bool;
+	check_call_pin:	bool;
+	call_pins:		s64;
+}
+
+// Selects the candidate backing class whose exact free a cleanup test tracks.
+Source_Candidate_Cleanup_Kind :: enum {
+	CAPTURE;
+	WORLD;
+	TASK;
+}
+
+// Selects the rejection, retry, or publication path that leaves candidate backing to clean up.
+Source_Candidate_Cleanup_Case :: enum {
+	RECEIPT_REJECT;
+	PARTIAL_REJECT;
+	RETRY_DISCARD;
+	REPLACED_LIST;
+	UNUSED_LIST;
+}
+
+// Watches one exact backing free and can reenter the service from its callback to verify invalidation order, surviving data, and gate progress.
+Pool_Cleanup_Probe :: struct {
+	released_world:					Service.Handle(.WORLD);		// Retired handle checked from the delegate, separate from the retained world.
+	retained_source_bytes_at_free:	s64;						// Source charge observed when the delegate free runs.
+	fixture:						Fixture;					// Borrowed service/session fixture whose owner allocation is being freed.
+	world:							Service.Handle(.WORLD);		// Fixture-retained world used to verify reentrant reads and handle mutations.
+	released_waiter:				Service.Handle(.WAITER);	// Optional released waiter whose stale handle must be observable before its backing delegate free.
+	released_ticket:				Service.Handle(.TICKET);	// Ticket whose invalidation can be checked during cleanup.
+	released_result:				Service.Handle(.RESULT);	// Result whose invalidation can be checked during cleanup.
+	terminal_retirement:			*Drain_Fixture;				// Supplies the terminal handles used by retirement checks.
+	historical_world_retirement:	bool;						// Enables checks specific to retiring a superseded world.
+	reuse_retired_session_slot:		bool;						// Reopens a session to check that slot reuse cannot revive stale handles.
+	shutdown_during_free:			bool;						// Requests shutdown from inside the delegate free.
+	shutdown_before_free:			bool;						// Selects the case where shutdown was initiated before the free callback.
+	shutdown:						Service.Handle(.SHUTDOWN);	// Retains the shutdown handle for lifecycle checks.
+	waiter_invalidated:				bool;						// Whether the cleanup callback confirmed `released_waiter` was already invalidated.
+	source:							*Service.Source_Backing;	// Optional protected source whose bytes and reference count are inspected by the callback.
+	source_references:				s64;						// Observed `source.references` before the callback's allocation and mutation steps.
+	source_bytes:					[]u8;						// Expected bytes for the optional `source` readability check; borrowed from the fixture.
+	source_readable:				bool;						// Whether the callback found `source.bytes` equal to `source_bytes`.
+
+	memory:				*void;					// Exact delegate allocation address, including its `Owned_Allocation` header, targeted by the free spy.
+	allocation_pending:	bool;					// Arm the delegate spy to capture the next owner allocation into `memory`.
+	allocation_size:	s64 = size_of(Pool);	// Expected owner payload size, excluding the `Owned_Allocation` header.
+	capture_at:			s64;					// One-based hook allocation ordinal to capture; zero leaves targeting to fixture setup.
+	reject_at:			s64;					// One-based hook allocation ordinal to reject; zero disables injected rejection.
+	allocations:		s64;					// Allocation-hook invocations observed for the selected backing stage.
+	callbacks:			s64;					// Cleanup callbacks that completed all enabled observations and actions.
+	frees:				s64;					// Frees of the exact `memory` allocation, counted only after the delegate returns.
+
+	direct:				bool;	// Run the cleanup callback inline instead of on a separate progress-checking thread.
+	suppress_callback:	bool;	// Negative control that skips callback execution while retaining exact-free accounting.
+	gate_progress:		bool;	// Whether the callback completed inline or its thread finished within the progress deadline.
+	readable:			bool;	// Whether the callback could read the retained `world` through the public service API.
+	allocate:			bool;	// Exercise owner allocation/free reentry from the cleanup callback.
+	allocated:			bool;	// Whether the requested owner allocation/free step completed.
+	mutate:				bool;	// Exercise public world-handle retain/release reentry after the allocation step.
+	mutated:			bool;	// Whether the requested handle retain/release step completed successfully.
+
+	hold_heap_gate:	bool;		// Blocking-thread control that intentionally holds the heap only after callback observations finish.
+	heap_blocked:	bool;		// Whether the callback remained unfinished while its explicit allocation faced the held heap gate.
+	heap_entered:	Semaphore;	// Fixture-owned readiness semaphore: session/source/world observations have finished before the heap hold.
+	heap_continue:	Semaphore;	// Spy-owned semaphore releasing the callback after the probe acquires the heap gate.
+	heap_attempted:	Semaphore;	// Spy-owned semaphore signaled immediately before the callback's explicit owner allocation.
+
+	active_admissions:	s64;						// Session admission pins observed under the session gate before callback allocation/mutation.
+	ledger:				Service.Resource_Ledger;	// Resource charges observed alongside `active_admissions`, before any callback actions change them.
+	job:				Output_Interleaving;		// Optional additional lifecycle/frontier/retirement action, run after allocation and handle mutation.
+}
+
+// Selects whether cleanup is for private, discarded, or replaced storage.
+Storage_Cleanup_Case :: enum {
+	PRIVATE_LIST;
+	DISCARDED_TRANSFER;
+	REPLACED_LIST;
+}
+
+// Identifies the terminal operation or result backing watched by the free spy.
+Terminal_Free_Target :: enum {
+	UPDATE_OPERATION;
+	QUERY_OPERATION;
+	QUERY_WAITERS;
+	RESULT;
+}
+
+// Identifies the exact allocation family watched when a superseded world is reclaimed.
+Historical_World_Free_Target :: enum {
+	WORLD;
+	MEMBERS;
+	SYNTAX;
+	FILENAME;
+	SOURCE_BYTES;
+	SOURCE_RECORD;
+	SOURCE_REVISION;
+	PARSED_SOURCE;
+	PARSED_FILENAME;
+	PARSED_OWNER;
+	PARSED_SNAPSHOT;
+	NODE_PROJECTION;
+	TOKEN_PROJECTION;
+	TOKEN_RECORDS;
+	NODE_PROJECTION_BLOCK;
+	INDEX_RECORD;
+	INDEX_ENTRIES;
+	DIAGNOSTICS_PROJECTION;
+	DIAGNOSTIC_RECORDS;
+	DIAGNOSTIC_TOKEN_PROJECTION;
+	RAW_DIAGNOSTIC_RECORDS;
+	DIAGNOSTIC_TOKEN_RECORDS;
+	DIAGNOSTIC_INSERTED_TOKENS;
+	DIAGNOSTIC_RECOVERIES;
+	SNAPSHOT_INSERTED_TOKENS;
+	SNAPSHOT_RECOVERIES;
+	PARSER_STORAGE_BLOCK;
+}
+
+// Chooses the allocation expected to be freed by an analysis-world rollback or retry.
+Analysis_World_Cleanup :: enum {
+	UNUSED;
+	PARTIAL;
+	COUNTER;
+	REPLACED_LIST;
+	REPLACED_READY;
+	RETRY_WORLD;
+	RETRY_TASK;
+	RETRY_READY;
+}
+
+// Couples registration allocation injection with exact-free tracking for analysis worlds that fail preparation, lose a race, or need a retry.
+Analysis_World_Cleanup_Probe :: struct {
+	registration:	Registration_Probe;
+	cleanup:		*Pool_Cleanup_Probe;
+}
+
+// Selects the reason a query goes straight to a terminal observation rather than scheduling payload work.
+Terminal_Query_Case :: enum {
+	NOT_CAPTURED;
+	SEMANTIC;
+	EVALUATION;
+	SOURCE_ABSENT;
+	OBSOLETE;
+}
+
+// Pairs a terminal query request with its expected observation and tickets so races can be checked against the selected terminal case.
+Terminal_Query_Fixture :: struct {
+	scenario:		Terminal_Query_Case;
+	fixture:		Fixture;
+	ticket:			Service.Handle(.TICKET);
+	newer_ticket:	Service.Handle(.TICKET);
+	request:		Service.Query_Request;
+	expected:		Service.Observation;
+}
+
+// Selects the malformed range or observation reference used to test result access validation.
+Result_Access_Case :: enum {
+	SOURCE_REVERSED;
+	SOURCE_PAST_END;
+	NODE;
+	TOKEN;
+	RECOVERY;
+}
+
+// Identifies the invalid coordinator argument being tested during a competing transition.
+Coordinator_Argument_Case :: enum {
+	WORKSPACE;
+	WAIT_TICKET;
+	WAIT_WAITER;
+	WAIT_SHUTDOWN;
+	DRAIN_MAXIMUM;
+}
+
+// Supplies the drain and shutdown handles for invalid coordinator-argument tests that overlap the call with a lifecycle change.
+Coordinator_Argument_Fixture :: struct {
+	scenario:	Coordinator_Argument_Case;
+	drain:		Drain_Fixture;
+	shutdown:	Service.Handle(.SHUTDOWN);
+}
+
+// Selects the allocation or reuse path exercised when registering a retained handle.
+Retain_Backing_Case :: enum {
+	ARRAYS;
+	OBJECT;
+	REUSE;
+}
+
+// Holds a source handle and its retained copies so tests can pressure or reuse retain backing without mixing handle kinds.
+Retain_Fixture :: struct (K: Service.Handle_Kind) {
+	drain:	Drain_Fixture;
+	source:	Service.Handle(K);
+	held:	[..]Service.Handle(K);
+}
+
+// Injects failure or competing work at a chosen registration allocation and samples service state before the outer call resumes.
+Registration_Probe :: struct {
+	allocations:				s64;						// Counted allocations and the one-based ordinals for failure and callback injection (zero disables either).
+	fail_at:					s64;						// Reject this allocation ordinal; zero disables denial.
+	denial_gate:				*Source_Join_Gate_Probe;	// Optional gate progress probe to run at denial.
+	hold_denial_gate:			bool;						// Enables the held-gate variant of the denial check.
+	job_at:						s64 = 1;					// Allocation ordinal that runs the competing action; zero disables it.
+	direct:						bool;						// Run the injected job on the allocating thread rather than a separate worker.
+	running:					bool;						// Exclude allocations made inside this callback or a guarded probe's callback.
+	guard:						*Registration_Probe;		// Excludes allocations from a second probe's active callback.
+	cleanup:					*Pool_Cleanup_Probe;		// Optional exact-free probe whose callback allocations are excluded from preparation ordinals.
+	gate_progress:				bool;						// Whether the injected job completed before the allocation callback returned, and the job to run.
+	job:						Output_Interleaving;		// Competing action run at the selected allocation.
+	track_shutdown:				bool;						// Capture shutdown registration references and the live-handle count after the job.
+	shutdown_references:		s64;						// Shutdown operation references after the action.
+	shutdown_live:				s64;						// Live shutdown registrations after the action.
+	track_waiter:				bool;						// Capture waiter ledger state, optionally while holding the waiter selection.
+	hold_waiter_selection:		bool;						// Holds waiter selection while recording charges to make the sample deterministic.
+	waiter_ledger:				Service.Resource_Ledger;	// Charges observed before the outer waiter admission resumes.
+	track_source:				bool;						// Capture admissions and source references after the job; select a backing directly or by document.
+	track_source_backing:		*Service.Source_Backing;	// Backing to inspect directly, when the test supplies it.
+	source_active_admissions:	s64;						// Admission pins outstanding at the observation point.
+	source_document:			[]u8;						// Document used to find backing when no direct pointer is supplied.
+	source_references:			s64;						// References to the selected backing after the competing action.
+	track_world:				*Service.World;				// Optional world whose references are sampled after the job.
+	world_references:			s64;						// Retained references counted after the action.
+	callback_identities:		Service.Session_Identities;	// Identity counters after the injected source or world callback.
+	callback_operations:		s64;						// Published operation count after the injected callback, excluding any later outer admission.
+	callback_worlds:			s64;						// Live world count after the callback's own lifecycle/frontier or competing admission actions.
+	callback_tasks:				s64;						// Session task count after the injected callback has completed.
+	callback_ready:				s64;						// Required-ready queue count after the injected callback has completed.
+	callback_optional_ready:	s64;						// Optional-ready queue count after the injected callback has completed.
+	ready_capacity_control:		bool;						// Enable the ready-queue capacity test control.
+	track_result:				*Service.Query_Result;		// Optional query result whose references are sampled after the job.
+	result_references:			s64;						// Query result references counted after the action.
+}
+
+// Combines a typed waiter source with retained worlds used to create resource pressure during waiter admission.
+Waiter_Admission_Fixture :: struct ($K: Service.Handle_Kind) {
+	retained:	Retain_Fixture(.WORLD);
+	source:		Service.Handle(K);
+}
+
+// Selects which prepared query-operation allocation should be freed on rollback or retry.
+Query_Operation_Cleanup :: enum {
+	NONE;
+	PARTIAL;
+	PRIVATE;
+	REPLACED;
+	UNUSED;
+	RETRY;
+}
+
+// Selects the waiter state used to check when admission and delivery charges become visible.
+Waiter_Charge_Order :: enum {
+	UNCONTROLLED;
+	PENDING;
+	TERMINAL;
+}
+
+// Selects the public observation used to acquire and register a world.
+World_Registration_Case :: enum {
+	HEAD;
+	TICKET;
+	WAITER;
+}
+
+// Records how the expected world was selected so registration races can check that head, ticket, and waiter paths preserve identity.
+World_Registration_Fixture :: struct {
+	retained:	Retain_Fixture(.WORLD);
+	scenario:	World_Registration_Case;
+	selector:	Service.World_Selector;
+	ticket:		Service.Handle(.TICKET);
+	waiter:		Service.Handle(.WAITER);
+	world:		Service.Handle(.WORLD);
+	identity:	[]u8;
+}
+
+// Tracks the first shutdown handle and whether the fixture still holds it, for tests of repeated shutdown registration and backing reuse.
+Shutdown_Registration_Fixture :: struct {
+	retained:	Retain_Fixture(.WORLD);
+	first:		Service.Handle(.SHUTDOWN);
+	held:		bool;
+}
+
+// Identifies a malformed submission input for provider error and recovery tests.
+Provider_Error_Case :: enum {
+	SESSION;
+	MISSING_EVENTS;
+	CONTEXT_ENCODING;
+	CONTEXT_DUPLICATE;
+	DUPLICATE_EVENT;
+	SOURCE_CONTEXT;
+	DOCUMENT_MISMATCH;
+	UNSUPPORTED;
+	CAPABILITY;
+	SOURCE_LIMIT;
+	VERSION;
+}
+
+// Selects the output route through which a world or its terminal observation is obtained.
+World_Output :: enum {
+	PENDING_TICKET;
+	PENDING_WAITER;
+	PENDING_HEAD;
+	TERMINAL_TICKET;
+	TERMINAL_WAITER;
+	MISMATCH_HEAD;
+}
+
+// Reenters the owner allocator from its delegate to check that the heap gate is released while pending charges still enforce quota.
+Owner_Delegate_Probe :: struct {
+	delegate:	Allocator;
+	owner:		Allocator;
+	direct:		bool;
+	entered:	s64;
+}
+
+// Rejects a selected pool request by size and occurrence so parser tests can isolate failures in individual backing stores.
+Materialisation_Probe :: struct {
+	pool:				*Pool;
+	attempts:			s64;
+	reject_size:		s64;
+	reject_old_size:	s64 = -1;
+	skip_matches:		s64;
+	rejected:			bool;
+}
+
+#if OS == .WINDOWS {
+	Windows :: #import "Windows";
+	kernel32 :: #library,system "kernel32";
+	TryEnterCriticalSection :: (section: *Windows.CRITICAL_SECTION) -> Windows.BOOL #foreign kernel32;
+} else {
+	POSIX :: #import "POSIX";
+}
+
+Service :: #import "Jai_Parser/service"(TEST_HOOKS = true, REAL_WORKER = true);
+
+#add_context source_cleanup_order: *Source_Cleanup_Order;
 
 allocation_ledger: Allocation_Ledger;
 
@@ -270,32 +880,6 @@ assert_no_owned_allocations :: () {
 			assert(!allocation_ledger.live_bytes && !allocation_ledger.sizes.count, "\e[91mIndependent allocation ledger retained % bytes.\e[0m", allocation_ledger.live_bytes);
 		}
 	);
-}
-
-Fixture :: struct {
-	host: *Service.Harness_Host;
-	session: *Service.Session;
-}
-
-Waiting :: struct {
-	service: *Service.Service;
-	handle: Service.Handle(.WAITER);
-	ok: bool;
-	error: Service.Operation_Error;
-	outcome: Service.Wait_Observation;
-}
-
-Submitting :: struct {
-	batch: Service.Host_Batch;
-	ok: bool;
-	accepted: Service.Accepted;
-	error: Service.Operation_Error;
-}
-
-Releasing :: struct {
-	fixture: Fixture;
-	handle: Service.Handle(.WORLD);
-	ok: bool;
 }
 
 release_job :: (thread: *Thread) -> s64 {
@@ -995,13 +1579,6 @@ test_combined_retirement_at_capacity :: () {
 	print("X5/X8 combined world/output/source retirement at full handle capacity \e[92mPASS\e[0m\n");
 }
 
-Attaching_Ticket_Waiter :: struct {
-	fixture: Fixture;
-	ticket: Service.Handle(.TICKET);
-	ok: bool;
-	observation: Service.Ticket_Observation;
-}
-
 attach_ticket_waiter_job :: (thread: *Thread) -> s64 {
 	attaching := thread.data.(*Attaching_Ticket_Waiter);
 	attaching.ok, attaching.observation = Service.observe_ticket(attaching.fixture.host.service, attaching.ticket);
@@ -1313,14 +1890,6 @@ test_shutdown_deadline_and_owners :: () {
 	print("X7/X8 shutdown/deadline/surviving owner \e[92mPASS\e[0m\n");
 }
 
-Drain_Fixture :: struct {
-	fixture: Fixture;
-	ticket: Service.Handle(.TICKET);
-	world: Service.Handle(.WORLD);
-	first: Service.Handle(.WAITER);
-	second: Service.Handle(.WAITER);
-}
-
 prepared_drain :: (name: string, held := false) -> Drain_Fixture {
 	fixture := open(name);
 	ticket := submit(fixture, "answer :: 42;");
@@ -1381,96 +1950,6 @@ free_records :: (records: []Service.Completion_Record, allocator: Allocator = co
 	}
 
 	free(records.data,, allocator);
-}
-
-Output_Action :: enum {
-	NONE;
-	RELEASE_WAITER;
-	POLL_WAITER;
-	RELEASE_TICKET;
-	OTHER_DRAIN;
-	RELEASE_SESSION;
-	COMPLETE_WORK;
-	CANCEL_WAITER;
-	REQUEST_SHUTDOWN;
-	REPLACE_SOURCE;
-	STOP_AND_RELEASE_SESSION;
-	RETIRE_AND_REUSE_SESSION;
-	RELEASE_QUERY_WORLD;
-	RETIRE_QUERY_OWNER;
-	RELEASE_ACCESS_RESULT;
-	RETIRE_ACCESS_OWNER;
-	RETIRE_COORDINATOR_HANDLE;
-	RETIRE_COORDINATOR_OWNER;
-	REPLACE_HELD_SOURCE;
-	CHECK_PRIVATE_OPEN;
-	REJECT_ACTIVE_RELEASE;
-	CHECK_STAGING_SHUTDOWN;
-	TAKE_ANALYSIS_CAPACITY;
-	FILL_REGISTRATION_CAPACITY;
-	FILL_OPERATION_CAPACITY;
-	GROW_PROVIDER_CLONE_COUNTS;
-	GROW_PROVIDER_REVISION_COUNTS;
-	FILL_SHUTDOWN_CAPACITY;
-	COMPLETE_SHUTDOWN;
-	TAKE_RETAIN_CAPACITY;
-	TAKE_OPERATION_CAPACITY;
-	RETIRE_RETAIN_OWNER;
-	COMPLETE_WAITER_TICKET;
-	REPLACE_WAITER_TICKET;
-	FILL_WAITER_CAPACITY;
-	START_QUERY_TASK;
-	FILL_QUERY_TASK_OPERATIONS;
-	JOIN_QUERY_PUBLICATION;
-	CANCEL_QUERY_PUBLICATION;
-	REPLACE_QUERY_PUBLICATION;
-	FILL_QUERY_OPERATION_CAPACITY;
-	SPARE_QUERY_OPERATION_CAPACITY;
-	TAKE_PENDING_CAPACITY;
-	TAKE_COMPLETION_CAPACITY;
-	RETIRE_SELECTED_WORLD;
-	RETIRE_SELECTED_RESULT;
-	ISSUE_COMPETING_RESULT;
-	EXHAUST_RESULT_COUNTER;
-	EXHAUST_OPERATION_COUNTER;
-	EXHAUST_WORLD_COUNTER;
-	RETIRE_IMMEDIATE_WORLD;
-	FILL_SOURCE_WORLD_CAPACITY;
-	FILL_SOURCE_TASK_CAPACITY;
-	FILL_SOURCE_READY_CAPACITY;
-	SPARE_SOURCE_WORLD_CAPACITY;
-	SPARE_SOURCE_TASK_CAPACITY;
-	SPARE_SOURCE_READY_CAPACITY;
-}
-
-Output_Interleaving :: struct {
-	drain: Drain_Fixture;
-	action: Output_Action;
-	waiter_allocator: Allocator;
-	waiter_backing_memory: *void;
-	ok: bool;
-	replacement: Service.Handle(.RESULT);
-	replacement_world: Service.Handle(.WORLD);
-	surviving_world: Service.Handle(.WORLD);
-	access_result: Service.Handle(.RESULT);
-	surviving_result: Service.Handle(.RESULT);
-	coordinator_case: Coordinator_Argument_Case;
-	coordinator_shutdown: Service.Handle(.SHUTDOWN);
-	active_source_retirement: bool;
-	await_shutdown: bool;
-	retirement_ticket: Service.Handle(.TICKET);
-	retirement_waiter: Service.Handle(.WAITER);
-	retirement_world: Service.Handle(.WORLD);
-	analysis_ticket: Service.Handle(.TICKET);
-	records: []Service.Completion_Record;
-	retained_worlds: []Service.Handle(.WORLD);
-	retained_results: []Service.Handle(.RESULT);
-	competing_worlds: [..]Service.Handle(.WORLD);
-	competing_shutdowns: [..]Service.Handle(.SHUTDOWN);
-	competing_waiters: [..]Service.Handle(.WAITER);
-	competing_tickets: [..]Service.Handle(.TICKET);
-	replacement_ticket: Service.Handle(.TICKET);
-	source_capacity: s64;
 }
 
 output_interleaving_job :: (thread: *Thread) -> s64 {
@@ -2071,32 +2550,6 @@ output_interleaving_job :: (thread: *Thread) -> s64 {
 	return 0;
 }
 
-Source_Revalidation_Snapshot :: struct {
-	identities: Service.Session_Identities;
-	ledger: Service.Resource_Ledger;
-	frontier_next: u64;
-	documents: s64;
-	contexts: s64;
-	next_allocations: s64;
-	preparation_allocations: [2]s64;
-	protected_source: *Service.Source_Backing;
-	protected_references: s64;
-}
-
-Output_Probe :: struct {
-	backing: Allocation_Ledger;
-	allocations: s64;
-	fail_at: s64;
-	direct: bool;
-	job: Output_Interleaving;
-	gate_progress: bool;
-	registration_probe: *Registration_Probe;
-	source_document: []u8;
-	source_references: [2]s64;
-	source_active_admissions: [2]s64;
-	source_revalidation: *Source_Revalidation_Snapshot;
-}
-
 output_probe_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {
 	probe := data.(*Output_Probe);
 	if mode == .ALLOCATE || mode == .RESIZE {
@@ -2518,15 +2971,6 @@ test_drain_output_negative_controls :: () {
 	close_output_probe(*probe);
 	finish_drain(drain, first_released = true);
 	print("X3/X5 premature consumption and stale-output negative controls \e[92mPASS\e[0m\n");
-}
-
-Output_Read :: enum {
-	PENDING_RESULT;
-	CANCELLED_RESULT;
-	TERMINAL_CANCELLATION;
-	TERMINAL_TICKET;
-	QUERY_CANCELLATION;
-	UPDATE_CANCELLATION;
 }
 
 prepared_output_read :: (kind: Output_Read) -> Drain_Fixture {
@@ -3013,18 +3457,6 @@ test_description_output_interleavings :: (direct := false) {
 	print("X3/X5 description snapshot/frontier/shutdown/retirement (direct = %) \e[92mPASS\e[0m\n", direct);
 }
 
-Description_Delegate_Probe :: struct {
-	delegate: Allocator;
-	caller: Allocator;
-	job: Output_Interleaving;
-	direct: bool;
-	on_free: bool;
-	reject_owner: bool;
-	armed: bool;
-	exporting: bool;
-	fired: bool;
-}
-
 description_delegate_probe :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {
 	probe := data.(*Description_Delegate_Probe);
 	if compare_and_swap(*probe.armed, true, true) {
@@ -3327,16 +3759,6 @@ directory_service_owned :: (service: *Service.Service) -> bool {
 	return service_owned;
 }
 
-Directory_Retirement :: struct {
-	service: *Service.Service;
-	memory: *void;
-	retired: Service.Handle(.SESSION);
-	direct: bool;
-	suppress_callback: bool;
-	gate_progress: bool;
-	reopened: Service.Handle(.SESSION);
-}
-
 directory_retirement_job :: (thread: *Thread) -> s64 {
 	retirement := thread.data.(*Directory_Retirement);
 	assert(!retirement.service.sessions.count && !retirement.service.sessions.data);
@@ -3417,12 +3839,6 @@ test_directory_backing :: () {
 	print("X3 shared directory growth/retirement/reopen and owner negative control \e[92mPASS\e[0m\n");
 }
 
-Retirement_Target :: enum {
-	DIRECTORY;
-	SESSION;
-	HEAP_SWEEP;
-}
-
 test_directory_retirement_reentry :: (direct := false, negative_control := false, target := Retirement_Target.DIRECTORY) {
 	fixture := open("X3-directory-retirement-reentry");
 	service := fixture.host.service;
@@ -3490,24 +3906,6 @@ test_directory_retirement_reentry :: (direct := false, negative_control := false
 	assert(!service.sessions.data && !service.owned_allocations && !service.owned_bytes);
 	assert_no_owned_allocations();
 	print("X3 retirement permits reopen before free (direct = %, target = %) \e[92mPASS\e[0m\n", direct, target);
-}
-
-Directory_Allocation :: struct {
-	delegate: Allocator;
-	fail_next: bool;
-	attempts: s64;
-	failures: s64;
-	service: *Service.Service;
-	armed: bool;
-	direct: bool;
-	gate_progress: bool;
-	expected_count: s64;
-	retire: []Service.Handle(.SESSION);
-	open_count: s64;
-	opened: [..]Service.Handle(.SESSION);
-	deny_after_callback: bool;
-	allocation_size: s64;
-	allocation_ordinal: s64;
 }
 
 directory_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {
@@ -4600,32 +4998,6 @@ test_source_batch_frontier_storage :: () {
 	print("X5 checked final provider frontier/canonical identity/token rollback/exhaustion \e[92mPASS\e[0m\n");
 }
 
-Source_Candidate_Join_Case :: enum {
-	REQUIRED;
-	OPTIONAL;
-	RUNNING;
-	PUBLISHED;
-}
-
-Source_Candidate_Join_Race :: enum {
-	NONE;
-	OPERATIONS_CAPACITY;
-	READY_CAPACITY;
-	PUBLISHED;
-}
-
-Source_Candidate_Join_Probe :: struct {
-	probe: *Registration_Probe;
-	// Shared allocation ordinal of the first join backing allocation; earlier combined stages may precede it.
-	join_at: s64 = 1;
-	cleanup: *Pool_Cleanup_Probe;
-	task: *Service.Task;
-	target: Service.Handle(.TICKET);
-	race: Source_Candidate_Join_Race;
-	restore_operations_capacity: s64;
-	restore_ready_capacity: s64;
-}
-
 source_candidate_join_race_probe :: (size: s64, data: *void) -> bool {
 	probe := data.(*Source_Candidate_Join_Probe);
 	if probe.probe.running || (probe.cleanup && cleanup_callback_running(probe.cleanup)) {
@@ -4677,38 +5049,6 @@ source_candidate_join_race_probe :: (size: s64, data: *void) -> bool {
 	}
 
 	return allowed;
-}
-
-Source_Candidate_Join_Cleanup :: enum {
-	NONE;
-	REPLACED_OPERATIONS;
-	REPLACED_READY;
-	UNUSED_OPERATIONS;
-	UNUSED_READY;
-	PARTIAL_OPERATIONS;
-	RETRY_OPERATIONS;
-	RETRY_READY;
-	PUBLISHED_OPERATIONS;
-	PUBLISHED_READY;
-}
-
-Source_Candidate_Capacity_Race :: enum {
-	NONE;
-	WORLD_LIST;
-	TASK_LIST;
-	READY_QUEUE;
-}
-
-Source_Join_Gate_Probe :: struct {
-	session: *Service.Session;
-	thread: Thread;
-	completed: Semaphore;
-	callbacks: s64;
-	reject_at: s64 = 1;
-	capacity_race: Source_Candidate_Capacity_Race;
-	progress: bool;
-	check_call_pin: bool;
-	call_pins: s64;
 }
 
 source_join_gate_waiter :: (thread: *Thread) -> s64 {
@@ -5939,20 +6279,6 @@ source_candidate_task_capacity_probe :: (size: s64, data: *void) -> bool {
 	return allowed;
 }
 
-Source_Candidate_Cleanup_Kind :: enum {
-	CAPTURE;
-	WORLD;
-	TASK;
-}
-
-Source_Candidate_Cleanup_Case :: enum {
-	RECEIPT_REJECT;
-	PARTIAL_REJECT;
-	RETRY_DISCARD;
-	REPLACED_LIST;
-	UNUSED_LIST;
-}
-
 test_source_candidate_discard_cleanup :: (scenario: Source_Candidate_Cleanup_Case = .RECEIPT_REJECT, control: s64 = 0) {
 	assert(control >= 0 && control <= 2);
 	retry := scenario == .RETRY_DISCARD;
@@ -6828,6 +7154,8 @@ test_source_candidate_capture_admission :: (
 }
 
 test_source_batch_commit_storage :: () {
+	maximum :: 0x7FFFFFFFFFFFFFFF;
+
 	state: Service.Document_State;
 	documents: [1]*Service.Document_State = [*state];
 	contexts: [1]Service.Admitted_Context;
@@ -6863,7 +7191,6 @@ test_source_batch_commit_storage :: () {
 	probe.allocations = 0;
 	ok, unused := Service.try_source_batch_commit(*model, 0, 0, allocator);
 	assert(ok && !unused.documents.count && !unused.contexts.count && !probe.allocations);
-	maximum :: 0x7FFFFFFFFFFFFFFF;
 	for s64.[-1, maximum, maximum - 1] {
 		ok, unused = Service.try_source_batch_commit(*model, it, 0, allocator);
 		assert(!ok && !unused.documents.count && !unused.contexts.count && !probe.allocations);
@@ -6888,9 +7215,10 @@ test_source_batch_commit_storage :: () {
 }
 
 test_source_batch_reference_storage :: () {
+	maximum :: 0x7FFFFFFFFFFFFFFF;
+
 	probe := Output_Probe.{fail_at = 1};
 	allocator := open_output_probe(*probe);
-	maximum :: 0x7FFFFFFFFFFFFFFF;
 	for s64.[-1, maximum, maximum / 2 + 1, maximum / 2] {
 		ok, storage := Service.try_source_batch_references(it, allocator);
 		assert(!ok && !storage.count && !storage.allocated && !probe.allocations);
@@ -6943,6 +7271,8 @@ test_source_batch_pool_defaults :: () {
 }
 
 test_source_batch_revision_storage :: () {
+	MAX_COUNT :: 0x7FFFFFFFFFFFFFFF;
+
 	probe := Output_Probe.{fail_at = 1};
 	allocator := open_output_probe(*probe);
 	ok, revisions := Service.try_source_batch_revisions(null, allocator);
@@ -6971,7 +7301,6 @@ test_source_batch_revision_storage :: () {
 	assert(probe.allocations == 4 && state.used_revisions.count == previous.count);
 	array_free(revisions);
 	array_free(state.used_revisions);
-	MAX_COUNT :: 0x7FFFFFFFFFFFFFFF;
 	overflow: Service.Document_State;
 	overflow.used_revisions.count = MAX_COUNT;
 	ok, revisions = Service.try_source_batch_revisions(*overflow, allocator);
@@ -8147,93 +8476,6 @@ test_source_batch_construction_callbacks :: (
 	}
 }
 
-Pool_Cleanup_Probe :: struct {
-	released_world: Service.Handle(.WORLD);
-	retained_source_bytes_at_free: s64;
-	// Borrowed service/session fixture whose owner allocation is being freed.
-	fixture: Fixture;
-	// Fixture-retained world used to verify reentrant reads and handle mutations.
-	world: Service.Handle(.WORLD);
-	// Optional released waiter whose stale handle must be observable before its backing delegate free.
-	released_waiter: Service.Handle(.WAITER);
-	released_ticket: Service.Handle(.TICKET);
-	released_result: Service.Handle(.RESULT);
-	terminal_retirement: *Drain_Fixture;
-	historical_world_retirement: bool;
-	reuse_retired_session_slot: bool;
-	shutdown_during_free: bool;
-	shutdown_before_free: bool;
-	shutdown: Service.Handle(.SHUTDOWN);
-	// Whether the cleanup callback confirmed `released_waiter` was already invalidated.
-	waiter_invalidated: bool;
-	// Optional protected source whose bytes and reference count are inspected by the callback.
-	source: *Service.Source_Backing;
-	// Observed `source.references` before the callback's allocation and mutation steps.
-	source_references: s64;
-	// Expected bytes for the optional `source` readability check; borrowed from the fixture.
-	source_bytes: []u8;
-	// Whether the callback found `source.bytes` equal to `source_bytes`.
-	source_readable: bool;
-
-	// Exact delegate allocation address, including its `Owned_Allocation` header, targeted by the free spy.
-	memory: *void;
-	// Arm the delegate spy to capture the next owner allocation into `memory`.
-	allocation_pending: bool;
-	// Expected owner payload size, excluding the `Owned_Allocation` header.
-	allocation_size: s64 = size_of(Pool);
-	// One-based hook allocation ordinal to capture; zero leaves targeting to fixture setup.
-	capture_at: s64;
-	// One-based hook allocation ordinal to reject; zero disables injected rejection.
-	reject_at: s64;
-	// Allocation-hook invocations observed for the selected backing stage.
-	allocations: s64;
-	// Cleanup callbacks that completed all enabled observations and actions.
-	callbacks: s64;
-	// Frees of the exact `memory` allocation, counted only after the delegate returns.
-	frees: s64;
-
-	// Run the cleanup callback inline instead of on a separate progress-checking thread.
-	direct: bool;
-	// Negative control that skips callback execution while retaining exact-free accounting.
-	suppress_callback: bool;
-	// Whether the callback completed inline or its thread finished within the progress deadline.
-	gate_progress: bool;
-	// Whether the callback could read the retained `world` through the public service API.
-	readable: bool;
-	// Exercise owner allocation/free reentry from the cleanup callback.
-	allocate: bool;
-	// Whether the requested owner allocation/free step completed.
-	allocated: bool;
-	// Exercise public world-handle retain/release reentry after the allocation step.
-	mutate: bool;
-	// Whether the requested handle retain/release step completed successfully.
-	mutated: bool;
-
-	// Blocking-thread control that intentionally holds the heap only after callback observations finish.
-	hold_heap_gate: bool;
-	// Whether the callback remained unfinished while its explicit allocation faced the held heap gate.
-	heap_blocked: bool;
-	// Fixture-owned readiness semaphore: session/source/world observations have finished before the heap hold.
-	heap_entered: Semaphore;
-	// Spy-owned semaphore releasing the callback after the probe acquires the heap gate.
-	heap_continue: Semaphore;
-	// Spy-owned semaphore signaled immediately before the callback's explicit owner allocation.
-	heap_attempted: Semaphore;
-
-	// Session admission pins observed under the session gate before callback allocation/mutation.
-	active_admissions: s64;
-	// Resource charges observed alongside `active_admissions`, before any callback actions change them.
-	ledger: Service.Resource_Ledger;
-	// Optional additional lifecycle/frontier/retirement action, run after allocation and handle mutation.
-	job: Output_Interleaving;
-}
-
-Storage_Cleanup_Case :: enum {
-	PRIVATE_LIST;
-	DISCARDED_TRANSFER;
-	REPLACED_LIST;
-}
-
 cleanup_callback_running :: (probe: *Pool_Cleanup_Probe) -> bool {
 	running: bool;
 	Service.with_lock(
@@ -8559,43 +8801,6 @@ pool_cleanup_job :: (thread: *Thread) -> s64 {
 	return 0;
 }
 
-Terminal_Free_Target :: enum {
-	UPDATE_OPERATION;
-	QUERY_OPERATION;
-	QUERY_WAITERS;
-	RESULT;
-}
-
-Historical_World_Free_Target :: enum {
-	WORLD;
-	MEMBERS;
-	SYNTAX;
-	FILENAME;
-	SOURCE_BYTES;
-	SOURCE_RECORD;
-	SOURCE_REVISION;
-	PARSED_SOURCE;
-	PARSED_FILENAME;
-	PARSED_OWNER;
-	PARSED_SNAPSHOT;
-	NODE_PROJECTION;
-	TOKEN_PROJECTION;
-	TOKEN_RECORDS;
-	NODE_PROJECTION_BLOCK;
-	INDEX_RECORD;
-	INDEX_ENTRIES;
-	DIAGNOSTICS_PROJECTION;
-	DIAGNOSTIC_RECORDS;
-	DIAGNOSTIC_TOKEN_PROJECTION;
-	RAW_DIAGNOSTIC_RECORDS;
-	DIAGNOSTIC_TOKEN_RECORDS;
-	DIAGNOSTIC_INSERTED_TOKENS;
-	DIAGNOSTIC_RECOVERIES;
-	SNAPSHOT_INSERTED_TOKENS;
-	SNAPSHOT_RECOVERIES;
-	PARSER_STORAGE_BLOCK;
-}
-
 read_source_quota :: (fixture: Fixture) -> s64 {
 	quota := *fixture.session.source_quota;
 	bytes: s64;
@@ -8679,10 +8884,11 @@ test_historical_world_owner_frees :: (
 		for bool.[false, true] {
 			direct := it;
 			for bool.[false, true] {
+				OLD_SOURCE :: "answer :: 42;";
+
 				suppressed := !shutdown_overlap && !retirement_overlap && it;
 				shutdown_first := shutdown_overlap && it;
 				fixture := open("historical-world-owner-free");
-				OLD_SOURCE :: "answer :: 42;";
 				old_source := ifx diagnostic_recovery || snapshot_recovery
 					then "value :: ("
 					else ifx diagnostic_backing
@@ -12420,22 +12626,6 @@ test_analysis_candidate_snapshot :: () {
 	print("X5 analysis candidate snapshot rollback/metadata isolation/selection/encoding \e[92mPASS\e[0m\n");
 }
 
-Analysis_World_Cleanup :: enum {
-	UNUSED;
-	PARTIAL;
-	COUNTER;
-	REPLACED_LIST;
-	REPLACED_READY;
-	RETRY_WORLD;
-	RETRY_TASK;
-	RETRY_READY;
-}
-
-Analysis_World_Cleanup_Probe :: struct {
-	registration: Registration_Probe;
-	cleanup: *Pool_Cleanup_Probe;
-}
-
 analysis_world_cleanup_allocate :: (size: s64, data: *void) -> bool {
 	probe := data.(*Analysis_World_Cleanup_Probe);
 	if probe.registration.running || cleanup_callback_running(probe.cleanup) {
@@ -14221,23 +14411,6 @@ test_analysis_argument_interleavings :: (direct := false, negative_control := fa
 	print("X3/X5 analysis argument-path allocation/frontier/shutdown/retirement/reuse (direct = %, negative control = %) \e[92mPASS\e[0m\n", direct, negative_control);
 }
 
-Terminal_Query_Case :: enum {
-	NOT_CAPTURED;
-	SEMANTIC;
-	EVALUATION;
-	SOURCE_ABSENT;
-	OBSOLETE;
-}
-
-Terminal_Query_Fixture :: struct {
-	scenario: Terminal_Query_Case;
-	fixture: Fixture;
-	ticket: Service.Handle(.TICKET);
-	newer_ticket: Service.Handle(.TICKET);
-	request: Service.Query_Request;
-	expected: Service.Observation;
-}
-
 prepared_terminal_query :: (scenario: Terminal_Query_Case) -> Terminal_Query_Fixture {
 	fixture := open("X5-terminal-query");
 	ticket: Service.Handle(.TICKET);
@@ -14744,14 +14917,6 @@ test_terminal_query_interleavings :: (direct := false, negative_control := false
 	print("X3/X5 terminal query allocation/frontier/shutdown/world reuse/owner retirement (direct = %, negative control = %) \e[92mPASS\e[0m\n", direct, negative_control);
 }
 
-Result_Access_Case :: enum {
-	SOURCE_REVERSED;
-	SOURCE_PAST_END;
-	NODE;
-	TOKEN;
-	RECOVERY;
-}
-
 result_access_field :: (scenario: Result_Access_Case) -> string {
 	if scenario == {
 		case .SOURCE_REVERSED;	#through;
@@ -14979,20 +15144,6 @@ test_result_argument_interleavings :: (direct := false, negative_control := fals
 	}
 
 	print("X3/X5 result argument-path allocation/source/shutdown/result reuse/owner retirement (direct = %, negative control = %) \e[92mPASS\e[0m\n", direct, negative_control);
-}
-
-Coordinator_Argument_Case :: enum {
-	WORKSPACE;
-	WAIT_TICKET;
-	WAIT_WAITER;
-	WAIT_SHUTDOWN;
-	DRAIN_MAXIMUM;
-}
-
-Coordinator_Argument_Fixture :: struct {
-	scenario: Coordinator_Argument_Case;
-	drain: Drain_Fixture;
-	shutdown: Service.Handle(.SHUTDOWN);
 }
 
 prepared_coordinator_argument :: (scenario: Coordinator_Argument_Case) -> Coordinator_Argument_Fixture {
@@ -15319,18 +15470,6 @@ test_coordinator_argument_interleavings :: (direct := false, negative_control :=
 	print("X3/X5 coordinator diagnostic allocation/source/shutdown/handle reuse/owner retirement (direct = %, negative control = %) \e[92mPASS\e[0m\n", direct, negative_control);
 }
 
-Retain_Backing_Case :: enum {
-	ARRAYS;
-	OBJECT;
-	REUSE;
-}
-
-Retain_Fixture :: struct (K: Service.Handle_Kind) {
-	drain: Drain_Fixture;
-	source: Service.Handle(K);
-	held: [..]Service.Handle(K);
-}
-
 prepared_retain :: ($K: Service.Handle_Kind, scenario: Retain_Backing_Case, held := false, acquisition := false) -> Retain_Fixture(K) {
 	test := Retain_Fixture(K).{drain = prepared_drain("X3-X5-retain-backing", held = held)};
 	fixture := test.drain.fixture;
@@ -15403,59 +15542,6 @@ finish_retain :: (test: Retain_Fixture($K), source_released := false, owner_rele
 	}
 
 	finish_drain(test.drain, held = held);
-}
-
-Registration_Probe :: struct {
-	// Counted allocations and the one-based ordinals for failure and callback injection (zero disables either):
-	allocations: s64;
-	fail_at: s64;
-	denial_gate: *Source_Join_Gate_Probe;
-	hold_denial_gate: bool;
-	job_at: s64 = 1;
-	// Run the injected job on the allocating thread rather than a separate worker:
-	direct: bool;
-	// Exclude allocations made inside this callback or a guarded probe's callback:
-	running: bool;
-	guard: *Registration_Probe;
-	// Optional exact-free probe whose callback allocations are excluded from preparation ordinals:
-	cleanup: *Pool_Cleanup_Probe;
-	// Whether the injected job completed before the allocation callback returned, and the job to run:
-	gate_progress: bool;
-	job: Output_Interleaving;
-	// Capture shutdown registration references and the live-handle count after the job:
-	track_shutdown: bool;
-	shutdown_references: s64;
-	shutdown_live: s64;
-	// Capture waiter ledger state, optionally while holding the waiter selection:
-	track_waiter: bool;
-	hold_waiter_selection: bool;
-	waiter_ledger: Service.Resource_Ledger;
-	// Capture admissions and source references after the job; select a backing directly or by document:
-	track_source: bool;
-	track_source_backing: *Service.Source_Backing;
-	source_active_admissions: s64;
-	source_document: []u8;
-	source_references: s64;
-	// Optional world whose references are sampled after the job:
-	track_world: *Service.World;
-	world_references: s64;
-	// Identity counters after the injected source or world callback:
-	callback_identities: Service.Session_Identities;
-	// Published operation count after the injected callback, excluding any later outer admission:
-	callback_operations: s64;
-	// Live world count after the callback's own lifecycle/frontier or competing admission actions:
-	callback_worlds: s64;
-	// Session task count after the injected callback has completed:
-	callback_tasks: s64;
-	// Required-ready queue count after the injected callback has completed:
-	callback_ready: s64;
-	// Optional-ready queue count after the injected callback has completed:
-	callback_optional_ready: s64;
-	// Enable the ready-queue capacity test control:
-	ready_capacity_control: bool;
-	// Optional query result whose references are sampled after the job:
-	track_result: *Service.Query_Result;
-	result_references: s64;
 }
 
 registration_allocation_probe :: (size: s64, data: *void) -> bool {
@@ -16489,11 +16575,6 @@ test_retain_backing_interleavings :: ($K: Service.Handle_Kind, direct := false, 
 	);
 }
 
-Waiter_Admission_Fixture :: struct ($K: Service.Handle_Kind) {
-	retained: Retain_Fixture(.WORLD);
-	source: Service.Handle(K);
-}
-
 prepared_waiter_admission :: ($K: Service.Handle_Kind, scenario: Retain_Backing_Case) -> Waiter_Admission_Fixture(K) {
 	#assert K == .TICKET || K == .WORLD;
 	test := Waiter_Admission_Fixture(K).{retained = prepared_retain(.WORLD, .ARRAYS, held = true)};
@@ -16646,15 +16727,6 @@ assert_query_backing_cleanup :: (
 	if probe.hold_heap_gate {
 		destroy(*probe.heap_entered);
 	}
-}
-
-Query_Operation_Cleanup :: enum {
-	NONE;
-	PARTIAL;
-	PRIVATE;
-	REPLACED;
-	UNUSED;
-	RETRY;
 }
 
 test_query_operation_backing :: (
@@ -18066,6 +18138,7 @@ test_waiter_completion_interleavings :: (
 }
 
 test_waiter_completion_backing :: ($K: Service.Handle_Kind) {
+	// Names which competing transition should win the controlled race.
 	Winner :: enum {
 		PUBLICATION;
 		CANCELLATION;
@@ -18073,6 +18146,7 @@ test_waiter_completion_backing :: ($K: Service.Handle_Kind) {
 		RELEASE;
 		REJECTION;
 	}
+
 	for winner: Winner.[.PUBLICATION, .CANCELLATION, .SHUTDOWN, .RELEASE, .REJECTION] {
 		fail := winner == .REJECTION;
 		test := prepared_waiter_admission(K, .REUSE);
@@ -19230,12 +19304,6 @@ test_waiter_backing_quota :: ($K: Service.Handle_Kind) {
 	print("X5 waiter full operation/handle/pending/completion quota/no allocation (kind = %) \e[92mPASS\e[0m\n", K);
 }
 
-Waiter_Charge_Order :: enum {
-	UNCONTROLLED;
-	PENDING;
-	TERMINAL;
-}
-
 test_waiter_backing_interleavings :: (
 	$K: Service.Handle_Kind,
 	direct := false,
@@ -19608,22 +19676,6 @@ test_waiter_failed_backing_control :: ($K: Service.Handle_Kind) {
 	release(fixture, waiter);
 	finish_waiter_admission(test);
 	print("X5 failed waiter backing admission negative control (kind = %) \e[92mPASS\e[0m\n", K);
-}
-
-World_Registration_Case :: enum {
-	HEAD;
-	TICKET;
-	WAITER;
-}
-
-World_Registration_Fixture :: struct {
-	retained: Retain_Fixture(.WORLD);
-	scenario: World_Registration_Case;
-	selector: Service.World_Selector;
-	ticket: Service.Handle(.TICKET);
-	waiter: Service.Handle(.WAITER);
-	world: Service.Handle(.WORLD);
-	identity: []u8;
 }
 
 prepared_world_registration :: (scenario: World_Registration_Case, backing_case: Retain_Backing_Case) -> World_Registration_Fixture {
@@ -20096,12 +20148,6 @@ test_world_registration_failure_control :: () {
 	}
 
 	print("X5 successful world registration failed-admission negative controls \e[92mPASS\e[0m\n");
-}
-
-Shutdown_Registration_Fixture :: struct {
-	retained: Retain_Fixture(.WORLD);
-	first: Service.Handle(.SHUTDOWN);
-	held: bool;
 }
 
 prepared_shutdown_registration :: (scenario: Retain_Backing_Case, held: bool) -> Shutdown_Registration_Fixture {
@@ -20619,20 +20665,6 @@ test_shutdown_identity_exhaustion :: () {
 	release(fixture, last);
 	close(fixture);
 	print("X5 first-shutdown identity rejection/exhaustion/no admission mutation/final token canonical encoding \e[92mPASS\e[0m\n");
-}
-
-Provider_Error_Case :: enum {
-	SESSION;
-	MISSING_EVENTS;
-	CONTEXT_ENCODING;
-	CONTEXT_DUPLICATE;
-	DUPLICATE_EVENT;
-	SOURCE_CONTEXT;
-	DOCUMENT_MISMATCH;
-	UNSUPPORTED;
-	CAPABILITY;
-	SOURCE_LIMIT;
-	VERSION;
 }
 
 prepare_provider_error :: (
@@ -21365,15 +21397,6 @@ test_open_output_interleavings :: (direct := false) {
 	print("X4/X5 private open-session output allocation permits reentry (direct = %) \e[92mPASS\e[0m\n", direct);
 }
 
-World_Output :: enum {
-	PENDING_TICKET;
-	PENDING_WAITER;
-	PENDING_HEAD;
-	TERMINAL_TICKET;
-	TERMINAL_WAITER;
-	MISMATCH_HEAD;
-}
-
 prepared_world_output :: (kind: World_Output) -> Drain_Fixture {
 	drain := prepared_output_read(.UPDATE_CANCELLATION);
 	if kind == .TERMINAL_TICKET {
@@ -21667,12 +21690,13 @@ test_retained_source_byte_limit :: () {
 }
 
 test_owned_byte_limit :: () {
+	EXTRA :: 64;
+
 	fixture := open("owned-byte-limit");
 	heap := *fixture.session.heap;
 	allocator := Service.owner_allocator(fixture.session);
 	baseline := heap.charged_bytes;
 	limit := heap.byte_limit;
-	EXTRA :: 64;
 	heap.byte_limit = baseline + EXTRA + size_of(Service.Owned_Allocation);
 	before := allocation_ledger.allocation_attempts;
 	assert(!allocator.proc(.ALLOCATE, EXTRA + 1, 0, null, allocator.data));
@@ -21708,13 +21732,6 @@ test_owned_byte_limit :: () {
 	print("X5 aggregate owned byte limit exact/one-over/resize rollback \e[92mPASS\e[0m\n");
 }
 
-Owner_Delegate_Probe :: struct {
-	delegate: Allocator;
-	owner: Allocator;
-	direct: bool;
-	entered: s64;
-}
-
 owner_delegate_probe_job :: (thread: *Thread) -> s64 {
 	probe := thread.data.(*Owner_Delegate_Probe);
 	assert(!probe.owner.proc(.ALLOCATE, 1, 0, null, probe.owner.data));
@@ -21738,13 +21755,14 @@ owner_delegate_probe :: (mode: Allocator_Mode, size: s64, old_size: s64, old_mem
 }
 
 test_owner_delegate_gate :: () {
+	SMALL :: 8;
+
 	service: Service.Service;
 	heap := Service.Owned_Heap.{service = *service};
 	init(*heap.gate);
 	defer Service.release_owner_heap(*heap);
 
 	owner := Allocator.{proc = Service.owned_allocate, data = *heap};
-	SMALL :: 8;
 	for bool.[true, false] {
 		probe := Owner_Delegate_Probe.{delegate = context.default_allocator, owner = owner, direct = it};
 		heap.byte_limit = SMALL + size_of(Service.Owned_Allocation);
@@ -22904,6 +22922,9 @@ test_source_batch_pool_checks :: () {
 }
 
 test_token_buffer_backing_failures :: () {
+	Diagnostic :: Service.Parser.Parse_Diagnostic;
+	Related_Info :: Service.Parser.Parse_Diagnostic_Info;
+
 	push_allocator(spy_allocate, *allocation_ledger);
 	owner := Service.own_parse("value :: (", "missing.jai");
 	baseline_bytes := allocation_ledger.live_bytes;
@@ -22911,8 +22932,6 @@ test_token_buffer_backing_failures :: () {
 	assert(owner.parsed.tokens.count && owner.parsed.synthetic_tokens.count && owner.parsed.recovery_records.count && owner.parsed.diagnostics.count);
 
 	producer_diagnostics := owner.parsed.diagnostics;
-	Diagnostic :: type_of(producer_diagnostics[0]);
-	Related_Info :: type_of(producer_diagnostics[0].related_information[0]);
 	related := Related_Info.[{message = "related evidence"}];
 	diagnostics := Diagnostic.[producer_diagnostics[0], producer_diagnostics[0]];
 	for * diagnostics {
@@ -22975,9 +22994,10 @@ test_token_buffer_backing_failures :: () {
 }
 
 test_node_projection_growth_failures :: () {
-	push_allocator(spy_allocate, *allocation_ledger);
 	COMPOUND :: "a, b: int;\n";
 	COMPOUND_COUNT :: 512;
+
+	push_allocator(spy_allocate, *allocation_ledger);
 	source: [COMPOUND.count * COMPOUND_COUNT]u8;
 	for 0..COMPOUND_COUNT - 1 {
 		memcpy(source.data + it * COMPOUND.count, COMPOUND.data, COMPOUND.count);
@@ -23112,8 +23132,9 @@ verify_node_projection_size_fault :: (owner: *Service.Owned_Syntax, request_size
 }
 
 test_node_projection_alias_growth_failures :: () {
-	push_allocator(spy_allocate, *allocation_ledger);
 	DECLARATION_COUNT :: 200;
+
+	push_allocator(spy_allocate, *allocation_ledger);
 	declarations := string.["f :: (using a: A) {}\n", "M :: #import \"Module\"(ENABLED = true);\n"];
 	fault_records := string.["node_projection_parameter_using_targets", "node_projection_import_calls"];
 	alias_fields := string.["expression", "procedure_expression"];
@@ -23158,6 +23179,14 @@ test_node_projection_alias_growth_failures :: () {
 
 test_snapshot_backing_failures :: () {
 	INDEX_SETUP_ALLOCATIONS :: 2;
+	DECLARATION :: "entry :: 1;\n";
+	ENTRY_COUNT :: 256;
+	COMPOUND :: "a, b: int;\n";
+	REGION_COUNT :: 256;
+	BINDING_COUNT :: 1024;
+	BINDING_PREFIX :: "a, ";
+	BINDING_END :: "b: int;";
+
 	push_allocator(spy_allocate, *allocation_ledger);
 	owner := Service.own_parse("answer :: 42;", "snapshot.jai");
 	baseline_bytes := allocation_ledger.live_bytes;
@@ -23337,8 +23366,6 @@ test_snapshot_backing_failures :: () {
 	assert_no_owned_allocations();
 	print("X5 declaration index program export name failure/cleanup/retry \e[92mPASS\e[0m\n");
 
-	DECLARATION :: "entry :: 1;\n";
-	ENTRY_COUNT :: 256;
 	entry_source: [DECLARATION.count * ENTRY_COUNT]u8;
 	for 0..ENTRY_COUNT - 1 {
 		memcpy(entry_source.data + it * DECLARATION.count, DECLARATION.data, DECLARATION.count);
@@ -23406,8 +23433,6 @@ test_snapshot_backing_failures :: () {
 	assert_no_owned_allocations();
 	print("X5 declaration index reason growth failure/cleanup/retry \e[92mPASS\e[0m\n");
 
-	COMPOUND :: "a, b: int;\n";
-	REGION_COUNT :: 256;
 	region_source: [COMPOUND.count * REGION_COUNT]u8;
 	for 0..REGION_COUNT - 1 {
 		memcpy(region_source.data + it * COMPOUND.count, COMPOUND.data, COMPOUND.count);
@@ -23451,9 +23476,6 @@ test_snapshot_backing_failures :: () {
 	assert_no_owned_allocations();
 	print("X5 declaration index region growth failure/cleanup/retry \e[92mPASS\e[0m\n");
 
-	BINDING_COUNT :: 1024;
-	BINDING_PREFIX :: "a, ";
-	BINDING_END :: "b: int;";
 	binding_source: [BINDING_PREFIX.count * (BINDING_COUNT - 1) + BINDING_END.count]u8;
 	for 0..BINDING_COUNT - 2 {
 		memcpy(binding_source.data + it * BINDING_PREFIX.count, BINDING_PREFIX.data, BINDING_PREFIX.count);
@@ -23498,15 +23520,6 @@ test_snapshot_backing_failures :: () {
 	print("X5 snapshot backing failures/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
-Materialisation_Probe :: struct {
-	pool: *Pool;
-	attempts: s64;
-	reject_size: s64;
-	reject_old_size: s64 = -1;
-	skip_matches: s64;
-	rejected: bool;
-}
-
 probe_materialisation_storage :: (mode: Allocator_Mode, size: s64, old_size: s64, memory: *void, data: *void) -> *void {
 	probe := data.(*Materialisation_Probe);
 	if mode == .ALLOCATE || mode == .RESIZE {
@@ -23528,17 +23541,19 @@ probe_materialisation_storage :: (mode: Allocator_Mode, size: s64, old_size: s64
 
 test_parser_interned_identifier_backing_failures :: () {
 	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true, INTERN_IDENTIFIERS = true);
-	push_allocator(spy_allocate, *allocation_ledger);
+	Names :: type_of(Parser.Identifier_Storage.{}.names);
+	TABLE_SIZE :: Names.SIZE_MIN * size_of(Names.Entry);
+	COPY_SIZE :: "canon_name".count;
+
 	SOURCE :: #string END
 aa :: canon\_name; ab :: canon_name; ac :: 0; ad :: 0; ae :: 0; af :: 0;
 ag :: 0; ah :: 0; ai :: 0; aj :: 0; ak :: 0; al :: 0; am :: 0; an :: 0;
 ao :: 0; ap :: 0; aq :: 0; ar :: 0; as :: 0; at :: 0; au :: 0; av :: 0;
 aw :: 0; ax :: 0;
 END
+
+	push_allocator(spy_allocate, *allocation_ledger);
 	identifier_storage: Parser.Identifier_Storage;
-	Names :: type_of(identifier_storage.names);
-	TABLE_SIZE :: Names.SIZE_MIN * size_of(Names.Entry);
-	COPY_SIZE :: "canon_name".count;
 	for reject_size: s64.[TABLE_SIZE, COPY_SIZE, TABLE_SIZE * 2, 0] {
 		{
 			pool: Pool;
@@ -23599,9 +23614,11 @@ END
 
 test_parser_materialisation_failures :: () {
 	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
-	push_allocator(spy_allocate, *allocation_ledger);
 	DECLARATION :: "answer :: 42;\n";
 	DECLARATION_COUNT :: 128;
+	BAD_SOURCE :: "value :: \"\\d?\";";
+
+	push_allocator(spy_allocate, *allocation_ledger);
 	storage: [DECLARATION.count * DECLARATION_COUNT]u8;
 	for 0..DECLARATION_COUNT - 1 {
 		memcpy(storage.data + it * DECLARATION.count, DECLARATION.data, DECLARATION.count);
@@ -23620,7 +23637,6 @@ test_parser_materialisation_failures :: () {
 	assert_no_owned_allocations();
 	print("X5 parser retained-token growth failure/cleanup/retry \e[92mPASS\e[0m\n");
 
-	BAD_SOURCE :: "value :: \"\\d?\";";
 	scratch_requests := s64.[
 		4 * size_of(Parser.Lexer_Error),
 		"A decimal digit is required here.\n".count,
@@ -23681,9 +23697,10 @@ test_parser_materialisation_failures :: () {
 
 test_parser_formatted_lexer_diagnostic_failure :: () {
 	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
-	push_allocator(spy_allocate, *allocation_ledger);
 	SOURCE :: "value :: 0h1;";
 	MESSAGE :: "Numbers designated by 0h must be 4, 8 or 16 digits; this one is 1d digits.\n";
+
+	push_allocator(spy_allocate, *allocation_ledger);
 	for reject: bool.[true, false] {
 		{
 			storage: Pool;
@@ -23728,17 +23745,20 @@ test_parser_formatted_lexer_diagnostic_failure :: () {
 
 test_parser_lexer_payload_failures :: () {
 	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
-	push_allocator(spy_allocate, *allocation_ledger);
 	QUOTED :: "value :: \"abc\\u00E9xyz\";";
 	DECODED :: "abc\xC3\xA9xyz";
 	HERE :: "value :: #string END\nbody\r\nEND;";
 	HERE_CR :: "value :: #string,cr END\nbody\nEND;";
+
+	// Chooses a string or heredoc buffer allocation to reject and specifies the token bytes expected on a successful retry.
 	Fixture :: struct {
 		source: string;
 		expected: string;
 		request: s64;
 		token_type: Parser.Token_Type;
 	}
+
+	push_allocator(spy_allocate, *allocation_ledger);
 	fixtures: [12]Fixture = [
 		{QUOTED, DECODED, 4, .STRING},
 		{QUOTED, DECODED, 8, .STRING},
@@ -23810,8 +23830,9 @@ test_parser_lexer_payload_failures :: () {
 
 test_parser_recovery_backing_failures :: () {
 	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
-	push_allocator(spy_allocate, *allocation_ledger);
 	SOURCE :: "before :: 1; main :: () { a := 1 b := 2 c := 3 d := 4 e := 5 f := 6; } after :: 2;";
+
+	push_allocator(spy_allocate, *allocation_ledger);
 	item_sizes := s64.[size_of(Parser.Parse_Diagnostic), size_of(Parser.Recovery_Record), size_of(Parser.Synthetic_Token)];
 	for capacity: s64.[4, 8, 0] {
 		for item_size: item_sizes {
@@ -23867,10 +23888,11 @@ test_parser_recovery_backing_failures :: () {
 
 test_parser_file_metadata_backing_failures :: () {
 	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
-	push_allocator(spy_allocate, *allocation_ledger);
 	SOURCE :: "a :: 1; b :: 2; c :: 3; d :: 4; e :: 5; f :: 6;";
 	STATEMENT_SIZE :: size_of(*Parser.Parser_Node);
 	RESTART_SIZE :: size_of(Parser.Restart_Point);
+
+	// Targets statement or restart-array growth and specifies how much of the parsed prefix must survive allocation denial.
 	Fixture :: struct {
 		source: string;
 		item_size: s64;
@@ -23878,6 +23900,8 @@ test_parser_file_metadata_backing_failures :: () {
 		statements: s64;
 		restarts: s64;
 	}
+
+	push_allocator(spy_allocate, *allocation_ledger);
 	fixtures: [7]Fixture = [
 		{SOURCE, STATEMENT_SIZE, 4, 0, 1},
 		{SOURCE, STATEMENT_SIZE, 8, 4, 5},
@@ -23938,9 +23962,10 @@ test_parser_file_metadata_backing_failures :: () {
 
 test_parser_lexical_backing_failures :: () {
 	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
-	push_allocator(spy_allocate, *allocation_ledger);
 	BINDINGS :: "a :: 1; b :: 2; c :: 3; d :: 4; e :: 5; f :: a;";
 	CHILDREN :: "a :: () {} b :: () {} c :: () {} d :: () {} e :: () {} f :: () {}";
+
+	push_allocator(spy_allocate, *allocation_ledger);
 	for test_children: bool.[false, true] {
 		source := ifx test_children
 			then CHILDREN
@@ -24011,10 +24036,11 @@ test_parser_lexical_backing_failures :: () {
 
 test_parser_lexical_expression_backing_failures :: () {
 	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
-	push_allocator(spy_allocate, *allocation_ledger);
 	REFERENCES :: "value :: value + value + value + value + value + value;";
 	ACCESSES :: "value :: value.aa.bb.cc.dd.ee.ff;";
 	ITEM_SIZE :: size_of(*Parser.Parser_Ident);
+
+	push_allocator(spy_allocate, *allocation_ledger);
 	for test_accesses: bool.[false, true] {
 		source := ifx test_accesses
 			then ACCESSES
@@ -24090,15 +24116,18 @@ test_parser_lexical_expression_backing_failures :: () {
 
 test_parser_nested_statement_backing_failures :: () {
 	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
-	push_allocator(spy_allocate, *allocation_ledger);
 	SOURCE :: "main :: () { using 1; using 2; using 3; using 4; using 5; using 6; } after :: 7;";
 	ITEM_SIZE :: size_of(*Parser.Parser_Node);
+
+	// Selects a nested statement-list allocation and records the statement and using counts expected after a partial parse.
 	Fixture :: struct {
 		capacity: s64;
 		skip_matches: s64;
 		statements: s64;
 		usings: s64;
 	}
+
+	push_allocator(spy_allocate, *allocation_ledger);
 	fixtures: [5]Fixture = [
 		{4, 2, 0, 0},
 		{4, 3, 0, 1},
@@ -24160,9 +24189,10 @@ test_parser_nested_statement_backing_failures :: () {
 
 test_parser_singleton_block_backing_failures :: () {
 	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
-	push_allocator(spy_allocate, *allocation_ledger);
 	STATEMENT_SOURCE :: "main :: () { before := 0; if true then return; after := 2; }";
 	EXPRESSION_SOURCE :: "main :: () { before := 0; value := ifx true then 1; after := 2; }";
+
+	push_allocator(spy_allocate, *allocation_ledger);
 	for expression_branch: bool.[false, true] {
 		source := ifx expression_branch
 			then EXPRESSION_SOURCE
@@ -24229,10 +24259,11 @@ test_parser_singleton_block_backing_failures :: () {
 
 test_parser_switch_backing_failures :: () {
 	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
-	push_allocator(spy_allocate, *allocation_ledger);
 	CASES :: "main :: () { if 1 == { case 1; case 2; case 3; case 4; case 5; case 6; } }";
 	BODY :: "main :: () { if 1 == { case 1; return; return; return; return; return; return; } }";
 	ITEM_SIZE :: size_of(*Parser.Parser_Node);
+
+	push_allocator(spy_allocate, *allocation_ledger);
 	for test_body: bool.[false, true] {
 		source := ifx test_body
 			then BODY
@@ -24316,10 +24347,11 @@ test_parser_switch_backing_failures :: () {
 
 test_parser_aggregate_backing_failures :: () {
 	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
-	push_allocator(spy_allocate, *allocation_ledger);
 	PARAMETERS :: "Example :: struct (a := 1, b := 2, c := 3, d := 4, e := 5, f := 6) {}";
 	MEMBERS :: "Example :: struct { a :: 1; b :: 2; c :: 3; d :: 4; e :: 5; f :: 6; }";
 	ITEM_SIZE :: size_of(*Parser.Parser_Node);
+
+	push_allocator(spy_allocate, *allocation_ledger);
 	for test_members: bool.[false, true] {
 		source := ifx test_members
 			then MEMBERS
@@ -24392,17 +24424,20 @@ test_parser_aggregate_backing_failures :: () {
 
 test_parser_asm_and_quick_lambda_backing_failures :: () {
 	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
-	push_allocator(spy_allocate, *allocation_ledger);
 	ASM_SOURCE :: "main :: () { before := 0; #asm { mov dst, 1; mov dst, 2; mov dst, 3; mov dst, 4; mov dst, 5; mov dst, 6; } after := 7; }";
 	ASM_CLOSING :: "main :: () { before := 0; #asm { mov dst, 1 } }";
 	ASM_EOF :: "main :: () { before := 0; #asm { mov dst, 1";
 	QUICK_SOURCE :: "before :: 0; main :: () => 1; after :: 2;";
 	ITEM_SIZE :: size_of(*Parser.Parser_Node);
+
+	// Targets statement backing shared by assembly blocks and quick procedures, including closed and truncated source cases.
 	Fixture :: struct {
 		source: string;
 		capacity: s64;
 		skip_matches: s64;
 	}
+
+	push_allocator(spy_allocate, *allocation_ledger);
 	fixtures: [7]Fixture = [
 		{ASM_SOURCE, 4, 3},
 		{ASM_SOURCE, 8, 0},
@@ -24482,10 +24517,11 @@ test_parser_asm_and_quick_lambda_backing_failures :: () {
 
 test_parser_asm_operand_and_modifier_backing_failures :: () {
 	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
-	push_allocator(spy_allocate, *allocation_ledger);
 	OPERANDS :: "main :: () { before := 0; #asm { mov aa, bb, cc, dd, ee, ff; } }";
 	MODIFIERS :: "main :: () { before := 0; #asm { mov dst !n !d !u !z & mask &* bits; } }";
 	ITEM_SIZE :: size_of(*Parser.Parser_Asm_Operand);
+
+	push_allocator(spy_allocate, *allocation_ledger);
 	for source: string.[OPERANDS, MODIFIERS] {
 		for capacity: s64.[4, 8, 0] {
 			{
@@ -24555,11 +24591,12 @@ test_parser_asm_operand_and_modifier_backing_failures :: () {
 
 test_parser_argument_and_asm_feature_backing_failures :: () {
 	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
-	push_allocator(spy_allocate, *allocation_ledger);
 	CALL :: "main :: () { before := 0; target(1, 2, 3, 4, 5, 6); after := 7; }";
 	RETURN :: "main :: () { before := 0; return 1, 2, 3, 4, 5, 6; after := 7; }";
 	QUICK :: "before :: 0; main :: () => 1; after :: 7;";
 	ASM :: "main :: () { before := 0; #asm aa, bb, cc, dd, ee, ff {} after := 7; }";
+
+	push_allocator(spy_allocate, *allocation_ledger);
 	for source: string.[CALL, RETURN, QUICK, ASM] {
 		item_size := ifx source == ASM
 			then size_of(*Parser.Parser_Asm_Feature)
@@ -24652,16 +24689,21 @@ test_parser_argument_and_asm_feature_backing_failures :: () {
 
 test_parser_signature_and_call_context_backing_failures :: () {
 	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
-	push_allocator(spy_allocate, *allocation_ledger);
 	PARAMETERS :: "value :: (using a := 1, using b := 2, using c := 3, using d := 4, using e := 5, using f := 6) {}";
 	RETURNS :: "value :: () -> (a: $A, b: $B, c: $C, d: $D, e: $E, f: $F) {}";
 	ARROW :: "value :: #run -> (a: $A, b: $B, c: $C, d: $D, e: $E, f: $F) {};";
 	CALL :: "value :: target(,, 1, 2, 3, 4, 5, 6);";
+
+	// Distinguishes initial backing from later growth in parameter, return, and call argument lists that share an allocation size.
 	Fixture :: struct {
 		source: string;
 		initial_skip: s64;
 		growth_skip: s64;
 	}
+
+	ITEM_SIZE :: size_of(*Parser.Parser_Node);
+
+	push_allocator(spy_allocate, *allocation_ledger);
 	fixtures: [5]Fixture = [
 		{PARAMETERS, 1, 0},
 		{PARAMETERS, 2, 1},
@@ -24669,7 +24711,6 @@ test_parser_signature_and_call_context_backing_failures :: () {
 		{ARROW, 1, 0},
 		{CALL, 1, 0},
 	];
-	ITEM_SIZE :: size_of(*Parser.Parser_Node);
 	for fixture: fixtures {
 		for capacity: s64.[4, 8, 0] {
 			{
@@ -24757,12 +24798,13 @@ test_parser_signature_and_call_context_backing_failures :: () {
 
 test_parser_directive_note_and_literal_backing_failures :: () {
 	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
-	push_allocator(spy_allocate, *allocation_ledger);
 	PROCEDURE :: "before :: 0; value :: () #modify {} #modify {} #modify {} #modify {} #modify {} #modify {} {}";
 	AGGREGATE :: "before :: 0; value :: struct #modify {} #modify {} #modify {} #modify {} #modify {} #modify {} {}";
 	NOTES :: "before :: 0; value :: 1; @aa @bb @cc @dd @ee @ff";
 	LITERAL :: "before :: 0; value :: .[1, 2, 3, 4, 5, 6];";
 	ITEM_SIZE :: size_of(*Parser.Parser_Node);
+
+	push_allocator(spy_allocate, *allocation_ledger);
 	for source: string.[PROCEDURE, AGGREGATE, NOTES, LITERAL] {
 		directives := source == PROCEDURE || source == AGGREGATE;
 		for capacity: s64.[4, 8, 0] {
@@ -24848,11 +24890,12 @@ test_parser_directive_note_and_literal_backing_failures :: () {
 
 test_parser_filter_comma_and_shorthand_backing_failures :: () {
 	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
-	push_allocator(spy_allocate, *allocation_ledger);
 	FILTER :: "before :: 0; value :: (using,except(aa, bb, cc, dd, ee, ff) item := 1) {}";
 	TARGETS :: "before :: 0; aa, bb, cc, dd, ee, ff := 1;";
 	VALUES :: "before :: 0; value := 1, 2, 3, 4, 5, 6;";
 	SHORTHAND :: "before :: 0; value :: item => 1;";
+
+	push_allocator(spy_allocate, *allocation_ledger);
 	for source: string.[FILTER, TARGETS, VALUES, SHORTHAND] {
 		scope_list := source == FILTER || source == SHORTHAND;
 		item_size := ifx scope_list
@@ -25082,6 +25125,8 @@ test_parser_directive_child_node_block_failures :: () {
 
 test_parser_directive_block_entry_failures :: () {
 	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+
+	// Names a directive and its preceding node allocations so denial lands at block entry, not on setup for that directive.
 	Case :: struct {
 		source: string;
 		kind: type_of(Code_Node.kind);
@@ -25239,11 +25284,12 @@ test_parser_procedure_header_node_block_failures :: () {
 	SCOPE :: size_of(Parser.Parser_Lexical_Scope);
 	HEADER :: size_of(Parser.Parser_Procedure_Header);
 	SOURCE :: "first :: 42;\nsecond :: (value: s64) -> s64;\n";
+	BODY :: size_of(Parser.Parser_Procedure_Body);
+	BODY_SOURCE :: "first :: 42;\nsecond :: () {}\n";
+
 	test_parser_later_declaration_node_block_failure(SOURCE, .DECLARATION, "procedure scope", [DECL]);
 	test_parser_later_declaration_node_block_failure(SOURCE, .DECLARATION, "procedure header", [DECL, SCOPE]);
 	test_parser_later_declaration_node_block_failure(SOURCE, .DECLARATION, "procedure parameter", [DECL, SCOPE, HEADER]);
-	BODY :: size_of(Parser.Parser_Procedure_Body);
-	BODY_SOURCE :: "first :: 42;\nsecond :: () {}\n";
 	test_parser_later_declaration_node_block_failure(BODY_SOURCE, .DECLARATION, "procedure body", [DECL, SCOPE, HEADER]);
 	test_parser_later_declaration_node_block_failure(BODY_SOURCE, .DECLARATION, "procedure body scope", [DECL, SCOPE, HEADER, BODY]);
 	test_parser_later_declaration_node_block_failure(BODY_SOURCE, .DECLARATION, "procedure body block", [DECL, SCOPE, HEADER, BODY, SCOPE]);
@@ -25342,10 +25388,11 @@ test_parser_assembly_and_expression_node_block_failures :: () {
 
 test_parser_owner_allocation_sweep :: () {
 	Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
-	push_allocator(spy_allocate, *allocation_ledger);
 	DECLARATION :: "main :: () { if 1 == { case 1; return; } #asm { mov dst, 1; } }\n";
 	DECLARATION_COUNT :: 8;
 	FILENAME :: "parser_allocation_sweep.jai";
+
+	push_allocator(spy_allocate, *allocation_ledger);
 	source_bytes: [DECLARATION.count * DECLARATION_COUNT]u8;
 	for 0..DECLARATION_COUNT - 1 {
 		memcpy(source_bytes.data + it * DECLARATION.count, DECLARATION.data, DECLARATION.count);

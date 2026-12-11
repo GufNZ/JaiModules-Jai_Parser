@@ -1,6 +1,7 @@
 // Milestone-6 acceptance ledger: lists every acceptance case, records its verdict and tallies the results.
 #import "Basic";
 
+// Reports whether an acceptance requirement is met or still needs evidence.
 Verdict :: enum u8 {
 	NOT_RUN;
 	BLOCKED;
@@ -12,6 +13,7 @@ Verdict :: enum u8 {
 
 VERDICT_COUNT :: #run enum_names(Verdict).count;
 
+// Classifies acceptance cases by the part of the cache contract they exercise.
 Case_Scope :: enum u8 {
 	INITIAL_FEATURE;
 	INITIAL_REJECTION;
@@ -19,17 +21,19 @@ Case_Scope :: enum u8 {
 	EXCLUDED_CLAIM;
 }
 
+// Associates a cache requirement with the evidence used to judge its acceptance.
 Acceptance_Case :: struct {
-	id: string;
-	scope: Case_Scope;
-	verdict: Verdict;
-	note: string;
+	id:			string;
+	scope:		Case_Scope;
+	verdict:	Verdict;
+	note:		string;
 }
 
+// Groups related acceptance cases so their coverage can be reported together.
 Case_Family :: struct {
-	prefix: string;
-	count: s64;
-	scope: Case_Scope;
+	prefix:	string;
+	count:	s64;
+	scope:	Case_Scope;
 }
 
 FAMILIES :: Case_Family.[

@@ -20,6 +20,12 @@ Machine_X64 :: #import "Machine_X64";
 SOURCE :: "Fixture_Using_Member :: struct { using member: Fixture_Constraint; }";
 IDENTIFIER :: "Fixture_Using_Member";
 
+// Returns scan observations so compile-time and runtime results can be checked together.
+Scan_Result :: struct {
+	mask:	u32;
+	length:	s64;
+}
+
 has_avx2 :: () -> bool {
 	cpu := Machine_X64.get_cpu_info();
 	for Machine_X64.x86_Feature_Flag.[.XSAVE, .OSXSAVE, .AVX, .AVX2] {
@@ -94,11 +100,6 @@ scalar_stop_mask :: () -> u32 {
 	}
 
 	return expected_mask;
-}
-
-Scan_Result :: struct {
-	mask: u32;
-	length: s64;
 }
 
 scan_identifier :: () -> Scan_Result {

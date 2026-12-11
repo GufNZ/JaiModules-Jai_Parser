@@ -12,20 +12,85 @@
 
 #scope_module
 
+// Captures source identity and bytes needed to persist a source slot from a publication intent.
 Store_Intent_Source :: struct {
 	revision:	[]u8;
 	bytes:		[]u8;
 }
 
+// Captures the context identity that must accompany artifacts produced under that context.
 Store_Intent_Context :: struct {
 	identity:	[]u8;
 	descriptor:	[]u8;
 }
 
+// Describes one artifact to persist without coupling the write to a live analysis result.
 Store_Intent_Artifact :: struct {
 	kind:	Store_Wire_Kind;
 	text:	string;
 	key:	Digest_128;
+}
+
+// Groups the slot changes for one document so they can be applied together.
+Store_Intent_Document :: struct {
+	identity:			[]u8;
+	changes:			Store_Slot_Changes;
+	path:				Path_Value;
+	policy_version:		u32;
+	disk_kind:			type_of(Disk_State.kind);
+	disk_source:		Store_Intent_Source;
+	disk_context:		Store_Intent_Context;
+	disk_provenance:	Observation_Provenance;
+	has_recovery:		bool;
+	recovery_source:	Store_Intent_Source;
+	recovery_context:	Store_Intent_Context;
+	installation:		[]u8;
+}
+
+// Separates slots changed by an intent from slots inherited from the current store state.
+Store_Slot_Changes :: enum_flags u8 {
+	DISK;
+	RECOVERY;
+}
+
+// Describes planned store updates separately from the I/O that commits them.
+Store_Intent :: struct {
+	writer_epoch:	u64;
+	sequence:		u64;
+	session:		Session_ID;
+	operation:		Operation_ID;
+	frontier:		[]u8;
+	documents:		[]Store_Intent_Document;
+	backing:		[]u8;
+	allocator:		Allocator;
+}
+
+// Groups artifact changes associated with an intent for publication or coalescing.
+Store_Intent_Artifacts :: struct {
+	items:		[6]Store_Intent_Artifact;
+	count:		s64;
+	allocator:	Allocator;
+}
+
+// Identifies a document within an intent without duplicating its publication payload.
+Store_Intent_Document_Ref :: struct {
+	key:	Digest_128;
+	length:	u64;
+}
+
+// Carries successor state used to decide what an intent preserves or supersedes.
+Store_Intent_Successor :: struct {
+	head:		string;
+	manifest:	string;
+	allocator:	Allocator;
+}
+
+// Keeps copied intent data alive when the store lane outlives the submitting operation.
+Store_Intent_Copy :: struct {
+	bytes:	[]u8;
+	used:	u64;
+	limit:	u64;
+	failed:	bool;
 }
 
 encode_store_intent_source :: (
@@ -39,7 +104,9 @@ encode_store_intent_source :: (
 		{type = .BYTES, bytes = source.bytes},
 	];
 	ok, text, key := encode_store_record(.SOURCE, values, limits, allocator);
-	return ok, (ifx ok then Store_Intent_Artifact.{.SOURCE, text, key} else .{});
+	return ok, ifx ok
+		then Store_Intent_Artifact.{.SOURCE, text, key}
+		else .{};
 }
 
 encode_store_intent_context :: (
@@ -53,33 +120,15 @@ encode_store_intent_context :: (
 		{type = .KEY, bytes = admitted.descriptor},
 	];
 	ok, text, key := encode_store_record(.CONTEXT, values, limits, allocator);
-	return ok, (ifx ok then Store_Intent_Artifact.{.CONTEXT, text, key} else .{});
-}
-
-Store_Intent_Document :: struct {
-	identity:			[]u8;
-	changes:			Store_Slot_Changes;
-	path:				Path_Value;
-	policy_version:		u32;
-	disk_kind:			type_of(Disk_State.kind);
-	disk_source:		Store_Intent_Source;
-	disk_context:		Store_Intent_Context;
-	disk_provenance:		Observation_Provenance;
-	has_recovery:		bool;
-	recovery_source:		Store_Intent_Source;
-	recovery_context:	Store_Intent_Context;
-	installation:		[]u8;
-}
-
-Store_Slot_Changes :: enum_flags u8 {
-	DISK;
-	RECOVERY;
+	return ok, ifx ok
+		then Store_Intent_Artifact.{.CONTEXT, text, key}
+		else .{};
 }
 
 store_intent_event_slots :: (before: *Document_State, event: *Document_Event) -> Store_Slot_Changes {
 	if event.kind == {
-		case .SET_OVERLAY; #through;
-		case .EDIT_OVERLAY; #through;
+		case .SET_OVERLAY;	#through;
+		case .EDIT_OVERLAY;	#through;
 		case .RESTORE_OVERLAY;
 			return .RECOVERY;
 
@@ -103,35 +152,8 @@ store_intent_event_slots :: (before: *Document_State, event: *Document_Event) ->
 			return .DISK | .RECOVERY;
 	}
 
+
 	return 0;
-}
-
-Store_Intent :: struct {
-	writer_epoch:	u64;
-	sequence:		u64;
-	session:		Session_ID;
-	operation:		Operation_ID;
-	frontier:		[]u8;
-	documents:		[]Store_Intent_Document;
-	backing:		[]u8;
-	allocator:		Allocator;
-}
-
-Store_Intent_Artifacts :: struct {
-	items:		[6]Store_Intent_Artifact;
-	count:		s64;
-	allocator:	Allocator;
-}
-
-Store_Intent_Document_Ref :: struct {
-	key:	Digest_128;
-	length:	u64;
-}
-
-Store_Intent_Successor :: struct {
-	head:		string;
-	manifest:	string;
-	allocator:	Allocator;
 }
 
 free_store_intent_successor :: (proposal: *Store_Intent_Successor) {
@@ -156,9 +178,22 @@ encode_store_intent_successor :: (
 
 
 	ok, proposal := encode_store_successor(
-		intent.writer_epoch, intent.sequence, .{type = .KEY, bytes = intent.frontier}, previous,
-		generation, commit_nonce, documents, false, binding, limits, allocator
+		intent.writer_epoch,
+		intent.sequence,
+		{
+			type = .KEY,
+			bytes = intent.frontier
+		},
+		previous,
+		generation,
+		commit_nonce,
+		documents,
+		false,
+		binding,
+		limits,
+		allocator
 	);
+
 	return ok, proposal;
 }
 
@@ -208,6 +243,7 @@ encode_store_successor :: (
 
 
 	defer free(commit.data,, allocator);
+
 	if commit.count.(u64) > available.transaction_bytes {
 		return false, {};
 	}
@@ -221,6 +257,7 @@ encode_store_successor :: (
 
 
 	defer free(storage.data,, allocator);
+
 	values: []Store_Wire_Value = {0, storage.data};
 	append_store_intent_values(*values, .{type = .RECORD});
 	append_store_intent_values(*values, .{type = .BYTES, bytes = binding.store_namespace});
@@ -296,6 +333,7 @@ encode_store_intent_document :: (
 
 
 	defer free(path.data,, allocator);
+
 	if path.count.(u64) > available.transaction_bytes {
 		return false, {};
 	}
@@ -343,6 +381,7 @@ encode_store_intent_document :: (
 		}
 	}
 
+
 	if preserved_recovery.count {
 		if preserved_recovery.count > 12 {
 			return false, {};
@@ -357,6 +396,7 @@ encode_store_intent_document :: (
 			return false, {};
 		}
 	}
+
 
 	encoded, text, key := encode_store_record(.DOCUMENT, fields, available, allocator, binding);
 	if !keep_store_intent_artifact(*artifacts, *available, encoded, {.DOCUMENT, text, key}) {
@@ -498,13 +538,6 @@ keep_store_intent_artifact :: (
 	return true;
 }
 
-Store_Intent_Copy :: struct {
-	bytes:	[]u8;
-	used:	u64;
-	limit:	u64;
-	failed:	bool;
-}
-
 capture_store_intent :: (
 	model: *Provider_Model,
 	operation: Operation_ID,
@@ -587,6 +620,7 @@ copy_store_intent :: (
 			break;
 		}
 	}
+
 
 	return intent;
 }

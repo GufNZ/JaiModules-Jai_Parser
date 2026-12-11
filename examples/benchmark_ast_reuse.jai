@@ -27,6 +27,88 @@ VERIFY_ONLY :: #run -> bool {
 Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true, TRACK_AST_REUSE = VERIFY_ONLY);
 #load "snapshot_oracle.jai";
 
+// Selects incremental reuse or a comparison path for applying the same source edits.
+Update_Mode :: enum {
+	FULL;
+	TOKENS;
+	AST;
+}
+
+UPDATE_MODES :: Update_Mode.[.FULL, .TOKENS, .AST];
+MODE_COUNT :: UPDATE_MODES.count;
+
+// Describes one reproducible source change in the update workload.
+Update_Edit :: struct {
+	source:					string;
+	start:					s64;
+	end:					s64;
+	expect_added_errors:	bool;
+	restores_baseline:		bool;
+}
+
+// Keeps one revision's parse and source together while measuring the next update.
+Update_Snapshot :: struct {
+	storage:		Pool;
+	parsed:			Parser.Parsed_Source;
+	owned_source:	string;
+}
+
+// Captures cost and reuse observations for one edit, before aggregation across a sequence.
+Edit_Measurements :: struct {
+	acquire:		float64;
+	lex:			float64;
+	ast:			float64;
+	construction:	float64;
+	release_old:	float64;
+	lifecycle:		float64;
+}
+
+// Aggregates the costs of comparable edit sequences for each update mode.
+Sequence_Measurements :: struct {
+	edits:			[SEQUENCE_EDIT_COUNT]Edit_Measurements;
+	initial:		float64;
+	release_final:	float64;
+}
+
+// Retains individual timings so the benchmark can report latency distribution rather than only an average.
+Latency_Samples :: struct {
+	acquire:		[UPDATE_SAMPLE_COUNT]float64;
+	lex:			[UPDATE_SAMPLE_COUNT]float64;
+	ast:			[UPDATE_SAMPLE_COUNT]float64;
+	construction:	[UPDATE_SAMPLE_COUNT]float64;
+	release_old:	[UPDATE_SAMPLE_COUNT]float64;
+	lifecycle:		[UPDATE_SAMPLE_COUNT]float64;
+	by_edit:		[SEQUENCE_EDIT_COUNT][TRIAL_COUNT]float64;
+	initial:		[TRIAL_COUNT]float64;
+	release_final:	[TRIAL_COUNT]float64;
+}
+
+// Attributes allocation activity to benchmark phases so reuse costs can be compared.
+Allocation_Profile :: struct {
+	delegate:				Allocator;
+	accounting_allocator:	Allocator;
+	track_live:				bool;
+	sizes:					Table(*void, s64);
+	requests:				s64;
+	bytes:					s64;
+	live:					s64;
+	peak:					s64;
+}
+
+// Records allocations associated with a snapshot so their retention can be measured separately.
+Snapshot_Allocations :: struct {
+	backing:	Allocation_Profile;
+	caller:		Allocation_Profile;
+}
+
+// Summarizes the memory retained by a snapshot, apart from transient update allocations.
+Snapshot_Memory :: struct {
+	requests:			s64;
+	requested_bytes:	s64;
+	retained:			s64;
+	overlap_peak:		s64;
+}
+
 ticks :: () -> Apollo_Time {
 	return current_time_monotonic();
 }
@@ -93,23 +175,6 @@ measure_baseline :: (source: string, filename: string, frequency: s64) {
 	);
 }
 
-Update_Mode :: enum {
-	FULL;
-	TOKENS;
-	AST;
-}
-
-UPDATE_MODES :: Update_Mode.[.FULL, .TOKENS, .AST];
-MODE_COUNT :: UPDATE_MODES.count;
-
-Update_Edit :: struct {
-	source: string;
-	start: s64;
-	end: s64;
-	expect_added_errors: bool;
-	restores_baseline: bool;
-}
-
 valid_edit :: (old: *Parser.Parsed_Source, edit: Update_Edit) -> bool {
 	if edit.start < 0 || edit.end < edit.start || edit.end > old.source.count {
 		return false;
@@ -142,27 +207,6 @@ check_update :: (actual: *Parser.Parsed_Source, expected: *Parser.Parsed_Source)
 	#if VERIFY_ONLY {
 		check_snapshot(actual, expected);
 	}
-}
-
-Update_Snapshot :: struct {
-	storage: Pool;
-	parsed: Parser.Parsed_Source;
-	owned_source: string;
-}
-
-Edit_Measurements :: struct {
-	acquire: float64;
-	lex: float64;
-	ast: float64;
-	construction: float64;
-	release_old: float64;
-	lifecycle: float64;
-}
-
-Sequence_Measurements :: struct {
-	edits: [SEQUENCE_EDIT_COUNT]Edit_Measurements;
-	initial: float64;
-	release_final: float64;
 }
 
 run_sequence :: (source: string, filename: string, edits: []Update_Edit, mode: Update_Mode, frequency: s64, $verify: bool) -> Sequence_Measurements {
@@ -265,41 +309,6 @@ measure_updates :: (source: string, filename: string, frequency: s64) {
 	];
 
 	measure_sequence(source, filename, frequency, edits, "prefix-comment", "trivia-control");
-}
-
-Latency_Samples :: struct {
-	acquire: [UPDATE_SAMPLE_COUNT]float64;
-	lex: [UPDATE_SAMPLE_COUNT]float64;
-	ast: [UPDATE_SAMPLE_COUNT]float64;
-	construction: [UPDATE_SAMPLE_COUNT]float64;
-	release_old: [UPDATE_SAMPLE_COUNT]float64;
-	lifecycle: [UPDATE_SAMPLE_COUNT]float64;
-	by_edit: [SEQUENCE_EDIT_COUNT][TRIAL_COUNT]float64;
-	initial: [TRIAL_COUNT]float64;
-	release_final: [TRIAL_COUNT]float64;
-}
-
-Allocation_Profile :: struct {
-	delegate: Allocator;
-	accounting_allocator: Allocator;
-	track_live: bool;
-	sizes: Table(*void, s64);
-	requests: s64;
-	bytes: s64;
-	live: s64;
-	peak: s64;
-}
-
-Snapshot_Allocations :: struct {
-	backing: Allocation_Profile;
-	caller: Allocation_Profile;
-}
-
-Snapshot_Memory :: struct {
-	requests: s64;
-	requested_bytes: s64;
-	retained: s64;
-	overlap_peak: s64;
 }
 
 profile_allocator :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {
@@ -455,6 +464,10 @@ report_savings :: (label: string, baseline: float64, updated: float64) {
 }
 
 measure_sequence :: (source: string, filename: string, frequency: s64, edits: []Update_Edit, name: string, category: string) {
+	FULL_INDEX :: Update_Mode.FULL.(s64);
+	TOKENS_INDEX :: Update_Mode.TOKENS.(s64);
+	AST_INDEX :: Update_Mode.AST.(s64);
+
 	#if VERIFY_ONLY {
 		print("  Verifying workload: % [%]\n", name, category);
 	}
@@ -517,9 +530,6 @@ measure_sequence :: (source: string, filename: string, frequency: s64, edits: []
 		report_latency("final snapshot release (outside update)", mode_samples.release_final);
 	}
 
-	FULL_INDEX :: Update_Mode.FULL.(s64);
-	TOKENS_INDEX :: Update_Mode.TOKENS.(s64);
-	AST_INDEX :: Update_Mode.AST.(s64);
 	report_savings("AST versus TOKENS lifecycle median", lifecycle_medians[TOKENS_INDEX], lifecycle_medians[AST_INDEX]);
 	report_savings("AST versus TOKENS lifecycle p95", lifecycle_tails[TOKENS_INDEX], lifecycle_tails[AST_INDEX]);
 	report_savings("AST versus FULL lifecycle median", lifecycle_medians[FULL_INDEX], lifecycle_medians[AST_INDEX]);
@@ -771,6 +781,8 @@ visit :: (info: *File_Visit_Info, filenames: *[..]string) {
 }
 
 main :: () {
+	frequency :: 1000000000;
+
 	test_allocation_profile();
 	#if VERIFY_ONLY {
 		test_snapshot_oracle();
@@ -794,7 +806,6 @@ main :: () {
 
 	assert(!!filenames.count);
 	print("File order: filesystem visitation order.\n");
-	frequency :: 1000000000;
 	bytes: s64;
 	lines: s64;
 	tokens: s64;

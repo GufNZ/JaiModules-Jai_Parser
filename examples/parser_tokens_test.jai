@@ -14,10 +14,33 @@
 Default  :: #import "Jai_Parser";
 Extended :: #import "Jai_Parser"(ENABLE_TRIVIA = true, INTERN_IDENTIFIERS = true);
 
+SCOPED_INSERT_SOURCE :: #string JAI
+{
+	target :: #scope_make(#scope_parent());
+	body :: #code { work(); };
+	#insert,scope(#scope_parent(target)) (remove={ removed(); }) body;
+	#insert,scope(#scope_parent(target)) body;
+	#insert body;
+}
+JAI
+
+SCOPED_DEFER_SOURCE :: "{ defer,scope(#scope_ident(value)) work(); defer,scope(target) { work(); } defer work(); `defer work(); }";
+
+SCOPED_PUSH_SOURCE :: "{ push_context,defer_pop(#scope_current) context; push_context,defer_pop(#scope_parent()); push_context,defer_pop context; `push_context,defer_pop context; push_context context {} }";
+
+INVOKER_RETURN_SOURCE :: "{ return,invoker; return,invoker 1; return,invoker 1, 2; return 3; `return 4; }";
+
+// Pairs operator declaration syntax with the AST evidence the tests expect it to preserve.
+Operator_Declaration_Fixture :: struct {
+	source:	string;
+	name:	string;
+}
+
 COMPILER_PERCENT_HERE_STRING :: #string,\% END
 %\%
 END
 
+#run test_scoped_insert_compiler_ast();
 compiler_node_for_source :: ($source: string) -> *Code_Node #expand {
 	#insert -> string {
 		return tprint("return compiler_get_nodes(#code %);", source);
@@ -384,17 +407,6 @@ test_asm_tutorial_forms :: () {
 	}
 }
 JAI;
-	basics := Extended.parse_block(BASICS_SOURCE);
-	assert(basics.status == .COMPLETE);
-	basics_statements := basics.root.(*Extended.Parser_Block).statements;
-	assert(basics_statements.count == 2);
-	basics_asm := basics_statements[0].(*Extended.Parser_Asm);
-	assert(basics_asm.statements[0].instruction.operands[0].register_declaration.name.name == "apple");
-	assert(basics_asm.statements[1].register_declaration.register_class.name == "gpr");
-	assert(basics_asm.statements[2].instruction.size.kind == .FIXED);
-	assert(basics_statements[0].(*Extended.Parser_Asm).enclosing_scope == basics_statements[1].(*Extended.Parser_Asm).enclosing_scope);
-	assert(Extended.reconstruct_source(*basics) == BASICS_SOURCE);
-
 	IMMEDIATE_SOURCE :: #string JAI
 {
 	#asm {
@@ -409,17 +421,6 @@ JAI;
 	}
 }
 JAI;
-	immediates := Extended.parse_block(IMMEDIATE_SOURCE);
-	assert(immediates.status == .COMPLETE);
-	immediate_statements := immediates.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_Asm).statements;
-	assert(immediate_statements.count == 8);
-	assert(immediate_statements[0].instruction.size.kind == .FIXED);
-	assert(immediate_statements[4].instruction.operands[1].value.expression.(*Extended.Parser_Literal)._u64 == 18446744073709551615);
-	assert((immediate_statements[5].instruction.operands[1].value.expression.(*Extended.Parser_Literal).value_flags & .MINUS_SIGN) != 0);
-	assert(immediate_statements[6].instruction.operands[1].value.expression.kind == .LITERAL);
-	assert(immediate_statements[7].instruction.operands[1].value.expression.kind == .LITERAL);
-	assert(Extended.reconstruct_source(*immediates) == IMMEDIATE_SOURCE);
-
 	FEATURE_SOURCE :: #string JAI
 {
 	#asm AVX, AVX2 {}
@@ -428,16 +429,6 @@ JAI;
 	}
 }
 JAI;
-	features := Extended.parse_block(FEATURE_SOURCE);
-	assert(features.status == .COMPLETE);
-	feature_blocks := features.root.(*Extended.Parser_Block).statements;
-	assert(feature_blocks.count == 2);
-	assert(feature_blocks[0].(*Extended.Parser_Asm).features.count == 2);
-	assert(feature_blocks[0].(*Extended.Parser_Asm).statements.count == 0);
-	assert(feature_blocks[1].(*Extended.Parser_Asm).features[0].name.name == "AVX2");
-	assert(feature_blocks[1].(*Extended.Parser_Asm).statements[0].instruction.mnemonic.name == "pxor");
-	assert(Extended.reconstruct_source(*features) == FEATURE_SOURCE);
-
 	MACRO_SOURCE :: #string JAI
 {
 	reg :: __reg;
@@ -453,6 +444,76 @@ JAI;
 	add_the_two_regs(b, a);
 }
 JAI;
+	RUN_SOURCE :: #string JAI
+{
+	do_some_work :: (a: int, b: int) -> int {
+		#asm {
+			add a, b;
+		}
+		return a;
+	}
+	A :: #run do_some_work(10, 13);
+}
+JAI;
+	VSIB_SOURCE :: #string JAI
+{
+	#asm AVX, AVX2 {
+		gatherdps gather_dest:, [original_float_array_pointer + vindex*4], gather_mask;
+	}
+}
+JAI;
+	EVEX_SOURCE :: #string JAI
+{
+	#asm AVX512F {
+		cvtps2dq v1:, [value_pointer]!;
+		cvtps2dq v3:, v2 !z;
+		cvtps2dq v5: &* mask, v4 !z;
+	}
+}
+JAI;
+	SIZE_SOURCE :: #string JAI
+{
+	#if BITS == 8 #asm {
+		popcnt.16 result, two_bytes;
+	} else #asm {
+		popcnt?BITS result, value;
+		popcnt?T result, value;
+	}
+}
+JAI;
+
+	basics := Extended.parse_block(BASICS_SOURCE);
+	assert(basics.status == .COMPLETE);
+	basics_statements := basics.root.(*Extended.Parser_Block).statements;
+	assert(basics_statements.count == 2);
+	basics_asm := basics_statements[0].(*Extended.Parser_Asm);
+	assert(basics_asm.statements[0].instruction.operands[0].register_declaration.name.name == "apple");
+	assert(basics_asm.statements[1].register_declaration.register_class.name == "gpr");
+	assert(basics_asm.statements[2].instruction.size.kind == .FIXED);
+	assert(basics_statements[0].(*Extended.Parser_Asm).enclosing_scope == basics_statements[1].(*Extended.Parser_Asm).enclosing_scope);
+	assert(Extended.reconstruct_source(*basics) == BASICS_SOURCE);
+
+	immediates := Extended.parse_block(IMMEDIATE_SOURCE);
+	assert(immediates.status == .COMPLETE);
+	immediate_statements := immediates.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_Asm).statements;
+	assert(immediate_statements.count == 8);
+	assert(immediate_statements[0].instruction.size.kind == .FIXED);
+	assert(immediate_statements[4].instruction.operands[1].value.expression.(*Extended.Parser_Literal)._u64 == 18446744073709551615);
+	assert((immediate_statements[5].instruction.operands[1].value.expression.(*Extended.Parser_Literal).value_flags & .MINUS_SIGN) != 0);
+	assert(immediate_statements[6].instruction.operands[1].value.expression.kind == .LITERAL);
+	assert(immediate_statements[7].instruction.operands[1].value.expression.kind == .LITERAL);
+	assert(Extended.reconstruct_source(*immediates) == IMMEDIATE_SOURCE);
+
+	features := Extended.parse_block(FEATURE_SOURCE);
+	assert(features.status == .COMPLETE);
+	feature_blocks := features.root.(*Extended.Parser_Block).statements;
+	assert(feature_blocks.count == 2);
+	assert(feature_blocks[0].(*Extended.Parser_Asm).features.count == 2);
+	assert(feature_blocks[0].(*Extended.Parser_Asm).statements.count == 0);
+	assert(feature_blocks[1].(*Extended.Parser_Asm).features[0].name.name == "AVX2");
+	assert(feature_blocks[1].(*Extended.Parser_Asm).statements[0].instruction.mnemonic.name == "pxor");
+	assert(Extended.reconstruct_source(*features) == FEATURE_SOURCE);
+
 	macro := Extended.parse_block(MACRO_SOURCE);
 	assert(macro.status == .COMPLETE);
 	macro_statements := macro.root.(*Extended.Parser_Block).statements;
@@ -466,17 +527,6 @@ JAI;
 	assert(macro_statements[3].kind == .PROCEDURE_CALL);
 	assert(Extended.reconstruct_source(*macro) == MACRO_SOURCE);
 
-	RUN_SOURCE :: #string JAI
-{
-	do_some_work :: (a: int, b: int) -> int {
-		#asm {
-			add a, b;
-		}
-		return a;
-	}
-	A :: #run do_some_work(10, 13);
-}
-JAI;
 	run_file := Extended.parse_block(RUN_SOURCE);
 	assert(run_file.status == .COMPLETE);
 	run_statements := run_file.root.(*Extended.Parser_Block).statements;
@@ -485,13 +535,6 @@ JAI;
 	assert(run_statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Directive_Run).expression.kind == .PROCEDURE_CALL);
 	assert(Extended.reconstruct_source(*run_file) == RUN_SOURCE);
 
-	VSIB_SOURCE :: #string JAI
-{
-	#asm AVX, AVX2 {
-		gatherdps gather_dest:, [original_float_array_pointer + vindex*4], gather_mask;
-	}
-}
-JAI;
 	vsib := Extended.parse_block(VSIB_SOURCE);
 	assert(vsib.status == .COMPLETE);
 	vsib_asm := vsib.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_Asm);
@@ -506,15 +549,6 @@ JAI;
 	assert(gather.operands[2].value.expression.(*Extended.Parser_Ident).name == "gather_mask");
 	assert(Extended.reconstruct_source(*vsib) == VSIB_SOURCE);
 
-	EVEX_SOURCE :: #string JAI
-{
-	#asm AVX512F {
-		cvtps2dq v1:, [value_pointer]!;
-		cvtps2dq v3:, v2 !z;
-		cvtps2dq v5: &* mask, v4 !z;
-	}
-}
-JAI;
 	evex := Extended.parse_block(EVEX_SOURCE);
 	assert(evex.status == .COMPLETE);
 	evex_asm := evex.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_Asm);
@@ -531,16 +565,6 @@ JAI;
 	assert(evex_asm.statements[2].instruction.operands[1].modifiers[0].kind == .BANG_Z);
 	assert(Extended.reconstruct_source(*evex) == EVEX_SOURCE);
 
-	SIZE_SOURCE :: #string JAI
-{
-	#if BITS == 8 #asm {
-		popcnt.16 result, two_bytes;
-	} else #asm {
-		popcnt?BITS result, value;
-		popcnt?T result, value;
-	}
-}
-JAI;
 	sizes := Extended.parse_block(SIZE_SOURCE);
 	assert(sizes.status == .COMPLETE);
 	size_branch := sizes.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_If);
@@ -673,6 +697,10 @@ test_asm_token_contract :: () {
 	cvtps2dq destination:, [base + index*8 - (-10.5)]!z &* mask; /* tail */
 }
 JAI;
+	MODIFIER_SOURCE :: "value! value!n value!d value!u value!z value & mask value &* mask -10 +20 -10.5 +20.5";
+	SUFFIX_SOURCE :: "mov.8 mov.64 popcnt?BITS popcnt?T";
+	ORDINARY_SOURCE :: "object.member value?T";
+
 	parsed := Extended.materialise_tokens(SOURCE);
 	assert(parsed.status == .COMPLETE);
 	assert(Extended.reconstruct_source(*parsed) == SOURCE);
@@ -710,7 +738,6 @@ JAI;
 	assert(parsed.tokens[6].preceding_trivia == "\n\t// declaration and pinning\n\t");
 	assert(parsed.tokens[parsed.tokens.count - 2].preceding_trivia == " /* tail */\n");
 
-	MODIFIER_SOURCE :: "value! value!n value!d value!u value!z value & mask value &* mask -10 +20 -10.5 +20.5";
 	modifiers := Extended.materialise_tokens(MODIFIER_SOURCE);
 	expected_modifier_spellings := string.[
 		"value", "!", "value", "!", "n", "value", "!", "d", "value", "!", "u", "value", "!", "z",
@@ -734,7 +761,6 @@ JAI;
 	assert(modifiers.tokens[24].type == .NUMBER);
 	assert(Extended.reconstruct_source(*modifiers) == MODIFIER_SOURCE);
 
-	SUFFIX_SOURCE :: "mov.8 mov.64 popcnt?BITS popcnt?T";
 	suffixes := Extended.materialise_tokens(SUFFIX_SOURCE);
 	expected_suffix_types := Extended.Token_Type.[
 		.IDENT, .NUMBER,
@@ -760,7 +786,6 @@ JAI;
 
 	assert(Extended.reconstruct_source(*suffixes) == SUFFIX_SOURCE);
 
-	ORDINARY_SOURCE :: "object.member value?T";
 	ordinary := Extended.materialise_tokens(ORDINARY_SOURCE);
 	expected_ordinary_types := Extended.Token_Type.[
 		.IDENT, #char ".", .IDENT,
@@ -780,6 +805,8 @@ JAI;
 
 test_utf8_bom :: () {
 	SOURCE :: "\xEF\xBB\xBFvalue :: 1;";
+	EDITED_SOURCE :: "\xEF\xBB\xBFvalue :: 2;";
+
 	parsed := Extended.parse_file(SOURCE);
 	assert(parsed.status == .COMPLETE);
 	assert(parsed.tokens[0].type == .IDENT);
@@ -787,7 +814,6 @@ test_utf8_bom :: () {
 	assert(parsed.tokens[0].preceding_trivia == slice(SOURCE, 0, 3));
 	assert(Extended.reconstruct_source(*parsed) == SOURCE);
 
-	EDITED_SOURCE :: "\xEF\xBB\xBFvalue :: 2;";
 	ok, edited := Extended.parse_file_edit(*parsed, SOURCE.count - 2, SOURCE.count - 1, EDITED_SOURCE);
 	assert(ok && edited.status == .COMPLETE);
 	assert(edited.tokens[0].byte_start == 3 && edited.tokens[0].preceding_trivia == slice(EDITED_SOURCE, 0, 3));
@@ -4358,6 +4384,8 @@ check_source_position_edit :: (before: string, after: string, edit_start: s64, e
 }
 
 test_source_backed_ast_reuse :: () {
+	FILEPATH_FILENAME :: "C:/fixtures/source.jai";
+
 	old_source := copy_string(			   "label :: \"one\\ntwo\"; enabled :: true;");
 	new_source := copy_string("prefix :: 0; label :: \"one\\ntwo\"; enabled :: true;");
 	old := Extended.parse_file(old_source);
@@ -4409,7 +4437,6 @@ test_source_backed_ast_reuse :: () {
 
 	filepath_old_source := copy_string(				 "path :: #filepath; use := path;");
 	filepath_new_source := copy_string("prefix :: 0;\npath :: #filepath; use := path;");
-	FILEPATH_FILENAME :: "C:/fixtures/source.jai";
 	filepath_old := Extended.parse_file(filepath_old_source, FILEPATH_FILENAME);
 	filepath_ok, filepath_updated := Extended.parse_file_edit(*filepath_old, 0, 0, filepath_new_source);
 	filepath_fresh := Extended.parse_file(filepath_new_source, FILEPATH_FILENAME);
@@ -8181,6 +8208,33 @@ main :: () {
 }
 third := 3;
 JAI;
+	NO_RESET_SOURCE :: #string JAI
+#no_reset x1: int;
+#no_reset x2: int;
+after :: 1;
+JAI;
+	TERMINATORS_SOURCE :: #string JAI
+normal :: () { }
+after_normal :: 1;
+quick_block :: () => { }
+#scope_file
+quick_expression :: value => value + 1;
+Record :: struct { }
+after_struct :: 2;
+Choice :: enum {
+	ONLY;
+}
+outer :: () {
+	nested :: () { }
+	next := 3;
+	Nested_Record :: struct { }
+	Nested_Choice :: enum {
+		ONLY;
+	}
+}
+final :: () { }
+JAI;
+
 	parsed := Extended.parse_file(SOURCE, "fixture.jai");
 	root := parsed.root.(*Extended.Parser_Block);
 	if parsed.status != .COMPLETE {
@@ -8205,11 +8259,6 @@ JAI;
 	assert((root.statements[2].(*Extended.Parser_Declaration).flags & .IS_CONSTANT) != 0);
 	assert(Extended.reconstruct_source(*parsed) == SOURCE);
 
-	NO_RESET_SOURCE :: #string JAI
-#no_reset x1: int;
-#no_reset x2: int;
-after :: 1;
-JAI;
 	no_reset := Extended.parse_file(NO_RESET_SOURCE);
 	assert(no_reset.status == .COMPLETE);
 	no_reset_statements := no_reset.root.(*Extended.Parser_Block).statements;
@@ -8242,27 +8291,6 @@ JAI;
 	assert(empty_root.statements.count == 0);
 	assert(empty_root.first_token == empty_root.one_past_last_token);
 
-	TERMINATORS_SOURCE :: #string JAI
-normal :: () { }
-after_normal :: 1;
-quick_block :: () => { }
-#scope_file
-quick_expression :: value => value + 1;
-Record :: struct { }
-after_struct :: 2;
-Choice :: enum {
-	ONLY;
-}
-outer :: () {
-	nested :: () { }
-	next := 3;
-	Nested_Record :: struct { }
-	Nested_Choice :: enum {
-		ONLY;
-	}
-}
-final :: () { }
-JAI;
 	terminators := Extended.parse_file(TERMINATORS_SOURCE);
 	terminators_root := terminators.root.(*Extended.Parser_Block);
 	assert(terminators.status == .COMPLETE);
@@ -8394,6 +8422,16 @@ test_literal_expressions :: () {
 }
 
 test_aggregate_literals :: () {
+	SPREAD_ARRAY_SOURCE :: "join(.. [\"one\", \"two\"], \", \" )";
+	EXPRESSION_CONTEXTS_SOURCE :: "{ value := {}; items := .[{1, 2}, {3, 4}]; if value == {} { return {}; } }";
+	NESTED_CONDITION_SOURCE :: "{ if values[{1, 2}] { return {}; } }";
+	EMPTY_SWITCH_SOURCE :: "{ if fruit == {\n    // all cases commented out\n} }";
+	INLINE_LITERAL_SOURCE :: "{ if fruit == { /* no cases */ } { return; } }";
+	LEADING_LITERAL_CONDITION_SOURCE :: "{ if {1} == .{1} { return; } }";
+	DIRECT_LITERAL_SOURCE :: "{ if value == {1, 2} after := 3; }";
+	LITERAL_SUBJECTS_SOURCE :: "{ if {{1}} == { case item; } if Thing.{1} == { case item; } }";
+	PARENTHESISED_EQUALITY_SOURCE :: "{ if (value == {1, 2}) { return; } }";
+
 	untyped_array := Extended.parse_expression(".[1, 2, 3]");
 	assert(untyped_array.status == .COMPLETE);
 	array_literal := untyped_array.root.(*Extended.Parser_Literal);
@@ -8430,7 +8468,6 @@ test_aggregate_literals :: () {
 	assert(values.expression.kind == .LITERAL);
 	assert(values.expression.(*Extended.Parser_Literal).array_literal_info.array_members[2].(*Extended.Parser_Literal)._u64 == 9);
 
-	SPREAD_ARRAY_SOURCE :: "join(.. [\"one\", \"two\"], \", \" )";
 	spread_array := Extended.parse_expression(SPREAD_ARRAY_SOURCE);
 	assert(spread_array.status == .COMPLETE && spread_array.diagnostics.count == 0);
 	spread_call := spread_array.root.(*Extended.Parser_Procedure_Call);
@@ -8467,19 +8504,16 @@ test_aggregate_literals :: () {
 	assert(bare_struct.status == .COMPLETE);
 	assert(bare_struct.root.(*Extended.Parser_Literal).value_type == .STRUCT);
 
-	EXPRESSION_CONTEXTS_SOURCE :: "{ value := {}; items := .[{1, 2}, {3, 4}]; if value == {} { return {}; } }";
 	expression_contexts := Extended.parse_block(EXPRESSION_CONTEXTS_SOURCE);
 	assert(expression_contexts.status == .COMPLETE);
 	assert(expression_contexts.diagnostics.count == 0);
 	assert(Extended.reconstruct_source(*expression_contexts) == EXPRESSION_CONTEXTS_SOURCE);
 
-	NESTED_CONDITION_SOURCE :: "{ if values[{1, 2}] { return {}; } }";
 	nested_condition := Extended.parse_block(NESTED_CONDITION_SOURCE);
 	assert(nested_condition.status == .COMPLETE);
 	assert(nested_condition.diagnostics.count == 0);
 	assert(Extended.reconstruct_source(*nested_condition) == NESTED_CONDITION_SOURCE);
 
-	EMPTY_SWITCH_SOURCE :: "{ if fruit == {\n    // all cases commented out\n} }";
 	empty_switch := Extended.parse_block(EMPTY_SWITCH_SOURCE);
 	assert(empty_switch.status == .COMPLETE);
 	empty_switch_if := empty_switch.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_If);
@@ -8487,13 +8521,11 @@ test_aggregate_literals :: () {
 	assert(empty_switch_if.then_block.statements.count == 0);
 	assert(Extended.reconstruct_source(*empty_switch) == EMPTY_SWITCH_SOURCE);
 
-	INLINE_LITERAL_SOURCE :: "{ if fruit == { /* no cases */ } { return; } }";
 	inline_literal := Extended.parse_block(INLINE_LITERAL_SOURCE);
 	assert(inline_literal.status == .COMPLETE);
 	assert((inline_literal.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_If).if_flags & .IS_SWITCH_STATEMENT) == 0);
 	assert(Extended.reconstruct_source(*inline_literal) == INLINE_LITERAL_SOURCE);
 
-	LEADING_LITERAL_CONDITION_SOURCE :: "{ if {1} == .{1} { return; } }";
 	leading_literal_condition := Extended.parse_block(LEADING_LITERAL_CONDITION_SOURCE);
 	assert(leading_literal_condition.status == .COMPLETE);
 	assert(leading_literal_condition.diagnostics.count == 0);
@@ -8504,7 +8536,6 @@ test_aggregate_literals :: () {
 	assert(!(missing_condition_body.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_If).if_flags & .IS_SWITCH_STATEMENT));
 	assert(Extended.reconstruct_source(*missing_condition_body) == "{ if value == {} }");
 
-	DIRECT_LITERAL_SOURCE :: "{ if value == {1, 2} after := 3; }";
 	direct_literal := Extended.parse_block(DIRECT_LITERAL_SOURCE);
 	assert(direct_literal.status == .RECOVERED);
 	direct_statements := direct_literal.root.(*Extended.Parser_Block).statements;
@@ -8513,7 +8544,6 @@ test_aggregate_literals :: () {
 	assert(direct_statements[1].kind == .DECLARATION);
 	assert(Extended.reconstruct_source(*direct_literal) == DIRECT_LITERAL_SOURCE);
 
-	LITERAL_SUBJECTS_SOURCE :: "{ if {{1}} == { case item; } if Thing.{1} == { case item; } }";
 	literal_subjects := Extended.parse_block(LITERAL_SUBJECTS_SOURCE);
 	assert(literal_subjects.status == .COMPLETE);
 	for literal_subjects.root.(*Extended.Parser_Block).statements {
@@ -8535,7 +8565,6 @@ test_aggregate_literals :: () {
 	assert(first_comparison.left.(*Extended.Parser_Binary_Operator).operator_type == #char "+");
 	assert(first_comparison.right.(*Extended.Parser_Literal).value_type == .STRUCT);
 
-	PARENTHESISED_EQUALITY_SOURCE :: "{ if (value == {1, 2}) { return; } }";
 	parenthesised_equality := Extended.parse_block(PARENTHESISED_EQUALITY_SOURCE);
 	assert(parenthesised_equality.status == .COMPLETE);
 	condition := parenthesised_equality.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_If);
@@ -8559,13 +8588,18 @@ test_aggregate_literals :: () {
 }
 
 test_uninitialized_indicator_and_here_string :: () {
+	SOURCE :: "#string END\nbody\nEND";
+	CR_SOURCE :: "#string,cr END\nbody\n\n\r\nEND";
+	BLANK_CRLF_SOURCE :: "#string END\n\r\nEND";
+	PERCENT_SOURCE :: "#string,\\% END\n%\\%\nEND";
+	FILE_SOURCE :: "FIRST :: #string END\nfirst line\nEND\nSECOND :: #string,\\% DONE\n%\\%\nDONE\nafter :: 1;";
+
 	uninitialized_value := Extended.parse_expression("---");
 	assert(uninitialized_value.status == .COMPLETE);
 	assert(uninitialized_value.root.kind == .LITERAL);
 	assert(uninitialized_value.root.(*Extended.Parser_Literal).value_type == .UNINITIALIZED);
 	assert(Extended.reconstruct_source(*uninitialized_value) == "---");
 
-	SOURCE :: "#string END\nbody\nEND";
 	here_string := Extended.parse_expression(SOURCE);
 	assert(here_string.status == .COMPLETE, "\e[91mHere-string status %, token count %, diagnostics %.\e[0m", here_string.status, here_string.tokens.count, here_string.diagnostics.count);
 	literal := here_string.root.(*Extended.Parser_Literal);
@@ -8574,13 +8608,16 @@ test_uninitialized_indicator_and_here_string :: () {
 	assert(literal._string == "body\n");
 	assert(Extended.reconstruct_source(*here_string) == SOURCE);
 
-	CR_SOURCE :: "#string,cr END\nbody\nEND";
 	cr_here_string := Extended.parse_expression(CR_SOURCE);
 	assert(cr_here_string.status == .COMPLETE);
-	assert(cr_here_string.root.(*Extended.Parser_Literal)._string == "body\r\n");
+	assert(cr_here_string.root.(*Extended.Parser_Literal)._string == "body\r\n\r\n\r\n");
 	assert(Extended.reconstruct_source(*cr_here_string) == CR_SOURCE);
 
-	PERCENT_SOURCE :: "#string,\\% END\n%\\%\nEND";
+	blank_here_string := Extended.parse_expression(BLANK_CRLF_SOURCE);
+	assert(blank_here_string.status == .COMPLETE);
+	assert(blank_here_string.root.(*Extended.Parser_Literal)._string == "\n");
+	assert(Extended.reconstruct_source(*blank_here_string) == BLANK_CRLF_SOURCE);
+
 	percent_here_string := Extended.parse_expression(PERCENT_SOURCE);
 	assert(percent_here_string.status == .COMPLETE);
 	percent_value := percent_here_string.root.(*Extended.Parser_Literal)._string;
@@ -8591,7 +8628,6 @@ test_uninitialized_indicator_and_here_string :: () {
 	assert(percent_value == COMPILER_PERCENT_HERE_STRING);
 	assert(Extended.reconstruct_source(*percent_here_string) == PERCENT_SOURCE);
 
-	FILE_SOURCE :: "FIRST :: #string END\nfirst line\nEND\nSECOND :: #string,\\% DONE\n%\\%\nDONE\nafter :: 1;";
 	file := Extended.parse_file(FILE_SOURCE);
 	assert(file.status == .COMPLETE);
 	assert(file.root.(*Extended.Parser_Block).statements.count == 3);
@@ -8682,6 +8718,8 @@ test_unexpected_token_diagnostic :: () {
 }
 
 test_recovery_records :: () {
+	CONTINUED_SOURCE :: "{ first := 1 second := 2; }";
+
 	complete := Extended.parse_expression("value");
 	assert(complete.recovery_records.count == 0);
 
@@ -8711,7 +8749,6 @@ test_recovery_records :: () {
 	assert(skipped.diagnostics[skipped_record.diagnostic_index].recovery_action == .SKIP_TOKENS);
 	assert(Extended.reconstruct_source(*skipped) == "first second third");
 
-	CONTINUED_SOURCE :: "{ first := 1 second := 2; }";
 	continued := Extended.parse_block(CONTINUED_SOURCE);
 	assert(continued.root.(*Extended.Parser_Block).statements.count == 2);
 	assert(continued.recovery_records.count == 1);
@@ -8754,6 +8791,8 @@ test_recovery_records :: () {
 }
 
 test_restart_points :: () {
+	SOURCE :: "main :: () { bad: ; next := 2; }\nafter :: 3;";
+
 	empty := Extended.parse_file("");
 	assert(empty.restart_points.count == 1);
 	assert(empty.restart_points[0].kind == .BLOCK);
@@ -8762,7 +8801,6 @@ test_restart_points :: () {
 	assert(complete.status == .COMPLETE && complete.restart_points.count == 2);
 	assert(Extended.parse_expression("value").restart_points.count == 0);
 
-	SOURCE :: "main :: () { bad: ; next := 2; }\nafter :: 3;";
 	parsed := Extended.parse_file(SOURCE);
 	assert(parsed.status == .RECOVERED);
 	assert(parsed.root.(*Extended.Parser_Block).statements.count == 2);
@@ -8799,6 +8837,8 @@ test_restart_points :: () {
 }
 
 test_incomplete_diagnostics :: () {
+	SOURCE :: "broken :: () { bad: ; next := ";
+
 	truncated := Extended.parse_file("broken :: () { next :=");
 	assert(truncated.status == .INCOMPLETE);
 	assert(!!truncated.diagnostics.count);
@@ -8830,7 +8870,6 @@ test_incomplete_diagnostics :: () {
 		assert(Extended.reconstruct_source(*parsed) == source);
 	}
 
-	SOURCE :: "broken :: () { bad: ; next := ";
 	first := Extended.parse_file(SOURCE);
 	assert(first.status == .RECOVERED && first.diagnostics.count);
 	assert(Extended.reconstruct_source(*first) == SOURCE);
@@ -9019,172 +9058,42 @@ assert_mapped_field_fixture :: (source: string, filename: string, mapped_count: 
 
 // Using-map fixtures exercise this parser's field-import filtering; overload-only fixtures assert the chosen header directly.
 test_file_import_resolution :: () {
-	filename := join(#filepath, "../../../how_to/040_import_and_load/main.jai");
-	syntax := Extended.parse_file("item :: 1; value := item;", resolve_identifiers = false);
-	syntax_statements := syntax.root.(*Extended.Parser_Block).statements;
-	assert(syntax_statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
-	Extended.release_parser_tree(*syntax);
-	Extended.release_parser_names(*syntax);
-
 	EDIT_OLD_SOURCE :: "item :: 1; value := item;";
 	EDIT_NEW_SOURCE :: "item :: 2; value := item;";
-	edit_old := Extended.parse_file(EDIT_OLD_SOURCE);
-	edit_start := "item :: ".count;
-	edit_success, edit_syntax := Extended.parse_file_edit(*edit_old, edit_start, edit_start + 1, EDIT_NEW_SOURCE, resolve_identifiers = false);
-	assert(edit_success);
-	assert(edit_syntax.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
-	Extended.release_parser_tree(*edit_syntax);
-	Extended.release_parser_names(*edit_syntax);
-	Extended.release_parser_tree(*edit_old);
-	Extended.release_parser_names(*edit_old);
-
 	LOAD_SOURCE :: "#load \"files/From_Subdirectory/another_file.jai\"; call := pete;";
-	load_parsed := Extended.parse_file(LOAD_SOURCE, filename);
-	load_use := load_parsed.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident);
-	assert(load_use.resolved_declaration == null);
-	no_follow := Extended.resolve_file_imports(*load_parsed, follow = xx 0);
-	assert(no_follow.loaded_files.count == 0 && load_use.resolved_declaration == null);
-	Extended.release_file_imports(*no_follow);
-	no_loads := Extended.resolve_file_imports(*load_parsed, follow = .ALL_IMPORTS);
-	assert(no_loads.loaded_files.count == 0 && load_use.resolved_declaration == null);
-	Extended.release_file_imports(*no_loads);
-	loads := Extended.resolve_file_imports(*load_parsed, follow = .LOAD);
-	assert(loads.loaded_files.count == 1);
-	assert(load_use.resolved_declaration && load_use.resolved_declaration.name == "pete");
-	Extended.release_file_imports(*loads);
-	Extended.release_parser_tree(*load_parsed);
-	Extended.release_parser_names(*load_parsed);
-
 	SOURCE :: #string JAI
 Specific :: #import,file "files/specific.jai";
 value := Specific.mess_up_this_string;
 nested := Specific.mess_up_this_string("text");
 JAI;
-	parsed := Extended.parse_file(SOURCE, filename);
-	assert(parsed.status == .COMPLETE);
-	root := parsed.root.(*Extended.Parser_Block);
-	import_declaration := root.statements[0].(*Extended.Parser_Declaration);
-	member := root.statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Binary_Operator);
-	assert(member.left.(*Extended.Parser_Ident).resolved_declaration == import_declaration);
-	assert(member.right.(*Extended.Parser_Ident).resolved_declaration == null);
-	file_only := Extended.resolve_file_imports(*parsed, follow = .IMPORT_FILE);
-	assert(file_only.modules.count == 1 && file_only.modules[0].loaded_files.count == 0);
-	Extended.release_file_imports(*file_only);
-	skipped := Extended.resolve_file_imports(*parsed, follow = .LOAD);
-	assert(skipped.modules.count == 0 && skipped.unresolved_imports.count == 0);
-	assert(member.right.(*Extended.Parser_Ident).resolved_declaration == null);
-	Extended.release_file_imports(*skipped);
-	imports := Extended.resolve_file_imports(*parsed);
-	assert(imports.modules.count == 1);
-	assert(member.right.(*Extended.Parser_Ident).resolved_declaration != null);
-	assert(member.right.(*Extended.Parser_Ident).resolved_declaration.name == "mess_up_this_string");
-	nested_call := root.statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Call);
-	nested_member := nested_call.procedure_expression.(*Extended.Parser_Binary_Operator).right.(*Extended.Parser_Ident);
-	assert(nested_member.resolved_declaration && nested_member.resolved_declaration.name == "mess_up_this_string");
-	assert(Extended.reconstruct_source(*parsed) == SOURCE);
-	Extended.release_file_imports(*imports);
-	Extended.release_parser_tree(*parsed);
-	Extended.release_parser_names(*parsed);
-
 	DIRECTORY_SOURCE :: #string JAI
 Subdir :: #import,dir "files/From_Subdirectory";
 call := Subdir.repeat;
 other := Subdir.pete;
 JAI;
-	directory := Extended.parse_file(DIRECTORY_SOURCE, filename);
-	directory_only := Extended.resolve_file_imports(*directory, follow = .IMPORT_DIR);
-	assert(directory_only.modules.count == 1 && directory_only.modules[0].loaded_files.count == 0);
-	Extended.release_file_imports(*directory_only);
-	directory_without_loads := Extended.resolve_file_imports(*directory, follow = .ALL_IMPORTS);
-	assert(directory_without_loads.modules.count == 1);
-	assert(directory_without_loads.modules[0].loaded_files.count == 0);
-	Extended.release_file_imports(*directory_without_loads);
-	directory_imports := Extended.resolve_file_imports(*directory);
-	assert(directory_imports.modules.count == 1);
-	directory_member := directory.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Binary_Operator).right.(*Extended.Parser_Ident);
-	assert(directory_member.resolved_declaration && directory_member.resolved_declaration.name == "repeat");
-	loaded_member := directory.root.(*Extended.Parser_Block).statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Binary_Operator).right.(*Extended.Parser_Ident);
-	assert(loaded_member.resolved_declaration && loaded_member.resolved_declaration.name == "pete");
-	Extended.release_file_imports(*directory_imports);
-	Extended.release_parser_tree(*directory);
-	Extended.release_parser_names(*directory);
-
 	EXCEPT_SOURCE :: #string JAI
 Subdir :: #import,dir "files/From_Subdirectory";
 using,except(repeat) Subdir;
 yes := pete;
 no := repeat;
 JAI;
-	except_parsed := Extended.parse_file(EXCEPT_SOURCE, filename);
-	except_imports := Extended.resolve_file_imports(*except_parsed);
-	except_statements := except_parsed.root.(*Extended.Parser_Block).statements;
-	assert(except_statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration != null);
-	assert(except_statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
-	Extended.release_file_imports(*except_imports);
-	Extended.release_parser_tree(*except_parsed);
-	Extended.release_parser_names(*except_parsed);
-
 	MISSING_SOURCE :: #string JAI
 Missing :: #import,file "files/does_not_exist.jai";
 JAI;
-	missing := Extended.parse_file(MISSING_SOURCE, filename);
-	missing_imports := Extended.resolve_file_imports(*missing);
-	assert(missing_imports.modules.count == 0);
-	assert(missing_imports.unresolved_imports.count == 1);
-	Extended.release_file_imports(*missing_imports);
-	Extended.release_parser_tree(*missing);
-	Extended.release_parser_names(*missing);
-
-	search_path := join(#filepath, "../../../how_to/040_import_and_load/files");
 	BARE_SOURCE :: #string JAI
 #import "specific";
 call := mess_up_this_string;
 JAI;
-	bare := Extended.parse_file(BARE_SOURCE, filename);
-	bare_skipped := Extended.resolve_file_imports(*bare, [search_path], follow = .IMPORT_FILE | .IMPORT_DIR);
-	assert(bare_skipped.modules.count == 0 && bare_skipped.unresolved_imports.count == 0);
-	Extended.release_file_imports(*bare_skipped);
-	bare_only := Extended.resolve_file_imports(*bare, [search_path], follow = .IMPORT);
-	assert(bare_only.modules.count == 1 && bare_only.modules[0].loaded_files.count == 0);
-	Extended.release_file_imports(*bare_only);
-	bare_imports := Extended.resolve_file_imports(*bare, [search_path]);
-	assert(bare_imports.modules.count == 1);
-	bare_use := bare.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident);
-	assert(bare_use.resolved_declaration && bare_use.resolved_declaration.name == "mess_up_this_string");
-	Extended.release_file_imports(*bare_imports);
-	Extended.release_parser_tree(*bare);
-	Extended.release_parser_names(*bare);
-	free(search_path);
-
 	USING_SOURCE :: #string JAI
 using Specific :: #import,file "files/specific.jai";
 call := mess_up_this_string;
 JAI;
-	using_parsed := Extended.parse_file(USING_SOURCE, filename);
-	using_imports := Extended.resolve_file_imports(*using_parsed);
-	assert(using_imports.modules.count == 1);
-	using_use := using_parsed.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident);
-	assert(using_use.resolved_declaration && using_use.resolved_declaration.name == "mess_up_this_string");
-	Extended.release_file_imports(*using_imports);
-	Extended.release_parser_tree(*using_parsed);
-	Extended.release_parser_names(*using_parsed);
-
 	FILTERED_SOURCE :: #string JAI
 Subdir :: #import,dir "files/From_Subdirectory";
 using,only(repeat) Subdir;
 call := repeat;
 hidden := pete;
 JAI;
-	filtered := Extended.parse_file(FILTERED_SOURCE, filename);
-	filtered_imports := Extended.resolve_file_imports(*filtered);
-	filtered_use := filtered.root.(*Extended.Parser_Block).statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident);
-	assert(filtered_use.resolved_declaration && filtered_use.resolved_declaration.name == "repeat");
-	filtered_hidden := filtered.root.(*Extended.Parser_Block).statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident);
-	assert(filtered_hidden.resolved_declaration == null);
-	Extended.release_file_imports(*filtered_imports);
-	Extended.release_parser_tree(*filtered);
-	Extended.release_parser_names(*filtered);
-
 	MULTIPLE_SOURCE :: #string JAI
 Subdir :: #import,dir "files/From_Subdirectory";
 using,only(repeat) Subdir;
@@ -9192,31 +9101,11 @@ using,only(pete) Subdir;
 first := repeat;
 second := pete;
 JAI;
-	multiple := Extended.parse_file(MULTIPLE_SOURCE, filename);
-	multiple_imports := Extended.resolve_file_imports(*multiple);
-	multiple_statements := multiple.root.(*Extended.Parser_Block).statements;
-	assert(multiple_statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration != null);
-	assert(multiple_statements[4].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration != null);
-	Extended.release_file_imports(*multiple_imports);
-	assert(multiple_statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
-	assert(multiple_statements[4].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
-	Extended.release_parser_tree(*multiple);
-	Extended.release_parser_names(*multiple);
-
 	PLAIN_USING_SOURCE :: #string JAI
 Specific :: #import,file "files/specific.jai";
 using Specific;
 call := mess_up_this_string;
 JAI;
-	plain_using := Extended.parse_file(PLAIN_USING_SOURCE, filename, resolve_identifiers = false);
-	assert(plain_using.root.(*Extended.Parser_Block).statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
-	plain_imports := Extended.resolve_file_imports(*plain_using);
-	plain_use := plain_using.root.(*Extended.Parser_Block).statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident);
-	assert(plain_use.resolved_declaration && plain_use.resolved_declaration.name == "mess_up_this_string");
-	Extended.release_file_imports(*plain_imports);
-	Extended.release_parser_tree(*plain_using);
-	Extended.release_parser_names(*plain_using);
-
 	NESTED_USING_SOURCE :: #string JAI
 Specific :: #import,file "files/specific.jai";
 first :: () {
@@ -9227,40 +9116,11 @@ second :: () {
 	call := mess_up_this_string;
 }
 JAI;
-	nested_using := Extended.parse_file(NESTED_USING_SOURCE, filename);
-	nested_imports := Extended.resolve_file_imports(*nested_using);
-	nested_uses: [..]*Extended.Parser_Ident;
-	for procedure_scope: nested_using.root_scope.children {
-		for scope: procedure_scope.children {
-			for reference: scope.references {
-				if reference.name == "mess_up_this_string" {
-					array_add(*nested_uses, reference);
-				}
-			}
-		}
-	}
-
-	assert(nested_uses.count == 2);
-	assert(nested_uses[0].resolved_declaration && nested_uses[0].resolved_declaration.name == "mess_up_this_string");
-	assert(nested_uses[1].resolved_declaration == null);
-	array_free(nested_uses);
-	Extended.release_file_imports(*nested_imports);
-	Extended.release_parser_tree(*nested_using);
-	Extended.release_parser_names(*nested_using);
-
 	MAP_SOURCE :: #string JAI
 Specific :: #import,file "files/specific.jai";
 using,map(rename) Specific;
 call := mess_up_this_string;
 JAI;
-	map_parsed := Extended.parse_file(MAP_SOURCE, filename);
-	map_imports := Extended.resolve_file_imports(*map_parsed);
-	assert(map_imports.unsupported_using_filters.count == 1);
-	assert(map_parsed.root.(*Extended.Parser_Block).statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
-	Extended.release_file_imports(*map_imports);
-	Extended.release_parser_tree(*map_parsed);
-	Extended.release_parser_names(*map_parsed);
-
 	MAPPED_SOURCE :: #string JAI
 Subdir :: #import,dir "files/From_Subdirectory";
 using,map(rename) Subdir;
@@ -9268,43 +9128,11 @@ call := renamed_pete;
 hidden := pete;
 skipped := repeat;
 JAI;
-	mapped := Extended.parse_file(MAPPED_SOURCE, filename);
-	mapped_imports := Extended.resolve_file_imports(*mapped, map_names = test_using_map_names);
-	mapped_statements := mapped.root.(*Extended.Parser_Block).statements;
-	assert(mapped_imports.unsupported_using_filters.count == 0);
-	assert(mapped_imports.mapped_names.count == 2);
-	found_pete_mapping := false;
-	for mapped_imports.mapped_names {
-		if it.source_name == "pete" {
-			assert(it.exported_name == "renamed_pete" && it.declaration.name == "pete");
-			found_pete_mapping = true;
-		}
-	}
-
-	assert(found_pete_mapping);
-	assert(mapped_statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration.name == "pete");
-	assert(mapped_statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
-	assert(mapped_statements[4].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
-	Extended.release_file_imports(*mapped_imports);
-	assert(mapped_statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
-	Extended.release_parser_tree(*mapped);
-	Extended.release_parser_names(*mapped);
-
 	COLLISION_SOURCE :: #string JAI
 Subdir :: #import,dir "files/From_Subdirectory";
 using,map(rename) Subdir;
 call := same_name;
 JAI;
-	collision := Extended.parse_file(COLLISION_SOURCE, filename);
-	collision_imports := Extended.resolve_file_imports(*collision, map_names = test_using_map_collision);
-	assert(collision_imports.map_collisions.count == 1);
-	assert(collision_imports.map_collisions[0].exported_name == "same_name");
-	assert(collision_imports.map_collisions[0].first != collision_imports.map_collisions[0].second);
-	assert(collision.root.(*Extended.Parser_Block).statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
-	Extended.release_file_imports(*collision_imports);
-	Extended.release_parser_tree(*collision);
-	Extended.release_parser_names(*collision);
-
 	AGGREGATE_SOURCE :: #string JAI
 Procs :: struct {
 	Clear: int;
@@ -9316,30 +9144,6 @@ main :: () {
 	hidden := PushMatrix;
 }
 JAI;
-	aggregate := Extended.parse_file(AGGREGATE_SOURCE, filename);
-	aggregate_imports := Extended.resolve_file_imports(*aggregate, map_names = test_using_map_fields);
-	assert(aggregate_imports.mapped_names.count == 2);
-	aggregate_scope := aggregate.root_scope.children[1].children[0];
-	for reference: aggregate_scope.references {
-		if reference.name == "glClear" {
-			assert(reference.resolved_declaration && reference.resolved_declaration.name == "Clear");
-		}
-
-		if reference.name == "PushMatrix" {
-			assert(reference.resolved_declaration == null);
-		}
-	}
-
-	Extended.release_file_imports(*aggregate_imports);
-	for reference: aggregate_scope.references {
-		if reference.name == "glClear" {
-			assert(reference.resolved_declaration == null);
-		}
-	}
-
-	Extended.release_parser_tree(*aggregate);
-	Extended.release_parser_names(*aggregate);
-
 	CONDITIONAL_FIELDS_SOURCE :: #string JAI
 %
 Procs :: struct {
@@ -9360,32 +9164,13 @@ JAI;
 	Clear: int;
 }
 JAI;
+
+	// Selects a conditional field scenario for checking which aggregate members are visible to resolution.
 	Conditional_Fields_Case :: struct {
-		prefix: string = "";
-		condition: string;
-		then_fields: string;
-		else_fields: string;
-	}
-	for fixture: Conditional_Fields_Case.[
-		{								condition = "true",		then_fields = "Clear: int;",		else_fields = "PushMatrix: int;"},
-		{								condition = "false",	then_fields = "PushMatrix: int;",	else_fields = NESTED_CLEAR_FIELDS},
-		{								condition = "!false",	then_fields = "Clear: int;",		else_fields = "PushMatrix: int;"},
-		{								condition = "!true",	then_fields = "PushMatrix: int;",	else_fields = "Clear: int;"},
-		{prefix = "Enabled :: true;",	condition = "Enabled",	then_fields = "Clear: int;",		else_fields = "PushMatrix: int;"},
-	] {
-		source := tprint(CONDITIONAL_FIELDS_SOURCE, fixture.prefix, fixture.condition, fixture.then_fields, fixture.else_fields);
-		conditional := Extended.parse_file(source, filename);
-		conditional_imports := Extended.resolve_file_imports(*conditional, map_names = test_using_map_fields);
-		assert(conditional.status == .COMPLETE && conditional_imports.mapped_names.count == 1);
-		assert(conditional_imports.mapped_names[0].declaration.name == "Clear");
-		root_statements := conditional.root.(*Extended.Parser_Block).statements;
-		procedure := root_statements[root_statements.count - 1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header);
-		statements := procedure.body_or_null.block.statements;
-		assert(statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == conditional_imports.mapped_names[0].declaration);
-		assert(statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
-		Extended.release_file_imports(*conditional_imports);
-		Extended.release_parser_tree(*conditional);
-		Extended.release_parser_names(*conditional);
+		prefix:			string = "";
+		condition:		string;
+		then_fields:	string;
+		else_fields:	string;
 	}
 
 	AMBIGUOUS_CONSTANT_SOURCE :: #string JAI
@@ -9403,18 +9188,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	ambiguous_constant := Extended.parse_file(AMBIGUOUS_CONSTANT_SOURCE, filename);
-	ambiguous_constant_imports := Extended.resolve_file_imports(*ambiguous_constant, map_names = test_using_map_fields);
-	assert(ambiguous_constant.status == .COMPLETE && ambiguous_constant_imports.mapped_names.count == 0 && ambiguous_constant_imports.unsupported_using_filters.count == 1);
-	ambiguous_constant_call := (
-		ambiguous_constant.root.(*Extended.Parser_Block).statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header)
-			.body_or_null.block.statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident)
-	);
-	assert(ambiguous_constant_call.resolved_declaration == null);
-	Extended.release_file_imports(*ambiguous_constant_imports);
-	Extended.release_parser_tree(*ambiguous_constant);
-	Extended.release_parser_names(*ambiguous_constant);
-
 	AMBIGUOUS_CONDITION_ALIAS_SOURCE :: #string JAI
 Enabled :: true;
 Enabled :: false;
@@ -9431,8 +9204,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	assert_mapped_field_fixture(AMBIGUOUS_CONDITION_ALIAS_SOURCE, filename, 0, 1);
-
 	COMBINED_SOURCE :: #string JAI
 Left :: false;
 Right :: true;
@@ -9449,14 +9220,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	combined := Extended.parse_file(COMBINED_SOURCE, filename);
-	combined_imports := Extended.resolve_file_imports(*combined, map_names = test_using_map_fields);
-	assert(combined.status == .COMPLETE && combined_imports.mapped_names.count == 1);
-	assert(combined_imports.mapped_names[0].declaration.name == "Clear");
-	Extended.release_file_imports(*combined_imports);
-	Extended.release_parser_tree(*combined);
-	Extended.release_parser_names(*combined);
-
 	MUTABLE_SOURCE :: #string JAI
 Enabled := true;
 Procs :: struct {
@@ -9470,8 +9233,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	assert_mapped_field_fixture(MUTABLE_SOURCE, filename, 0, 1);
-
 	CONSTANT_CYCLE_SOURCE :: #string JAI
 First :: Second;
 Second :: First;
@@ -9486,8 +9247,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	assert_mapped_field_fixture(CONSTANT_CYCLE_SOURCE, filename, 0, 1);
-
 	UNKNOWN_SOURCE :: #string JAI
 Procs :: struct {
 	Clear: int;
@@ -9500,18 +9259,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	unknown_value := Extended.parse_file(UNKNOWN_SOURCE, filename);
-	unknown_imports := Extended.resolve_file_imports(*unknown_value, map_names = test_using_map_fields);
-	assert(unknown_value.status == .COMPLETE && unknown_imports.mapped_names.count == 0 && unknown_imports.unsupported_using_filters.count == 1);
-	unknown_call := (
-		unknown_value.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header)
-			.body_or_null.block.statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident)
-	);
-	assert(unknown_call.resolved_declaration == null);
-	Extended.release_file_imports(*unknown_imports);
-	Extended.release_parser_tree(*unknown_value);
-	Extended.release_parser_names(*unknown_value);
-
 	NEGATED_UNKNOWN_SOURCE :: #string JAI
 Procs :: struct {
 	Clear: int;
@@ -9524,8 +9271,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	assert_mapped_field_fixture(NEGATED_UNKNOWN_SOURCE, filename, 0, 1);
-
 	ALIAS_SOURCE :: #string JAI
 Procs :: struct {
 	Clear: int;
@@ -9536,18 +9281,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	alias := Extended.parse_file(ALIAS_SOURCE, filename);
-	alias_imports := Extended.resolve_file_imports(*alias, map_names = test_using_map_fields);
-	assert(alias_imports.mapped_names.count == 1);
-	alias_call := (
-		alias.root.(*Extended.Parser_Block).statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header)
-			.body_or_null.block.statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident)
-	);
-	assert(alias_call.resolved_declaration && alias_call.resolved_declaration.name == "Clear");
-	Extended.release_file_imports(*alias_imports);
-	Extended.release_parser_tree(*alias);
-	Extended.release_parser_names(*alias);
-
 	QUERY_TYPE_SOURCE :: #string JAI
 Procs :: struct {
 	Clear: int;
@@ -9560,40 +9293,18 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	query_type := Extended.parse_file(QUERY_TYPE_SOURCE, filename);
-	query_type_imports := Extended.resolve_file_imports(*query_type, map_names = test_using_map_fields);
-	assert(query_type.status == .COMPLETE && query_type_imports.mapped_names.count == 1 && query_type_imports.unsupported_using_filters.count == 0);
-	query_type_statements := query_type.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header).body_or_null.block.statements;
-	assert(query_type_statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == query_type_imports.mapped_names[0].declaration);
-	Extended.release_file_imports(*query_type_imports);
-	Extended.release_parser_tree(*query_type);
-	Extended.release_parser_names(*query_type);
-
 	MAPPED_MEMBER_BODY :: #string JAI
 %
 	using,map(rename) procs := %;
 	call := glClear;
 JAI;
+
+	// Supplies a mapped member case and its expected binding for using-filter resolution tests.
 	Mapped_Member_Case :: struct {
-		extra_declarations: string = "";
-		parameters: string = "";
-		setup: string = "";
-		receiver: string;
-	}
-	for fixture: Mapped_Member_Case.[
-		{																						receiver = "Container.{Nested=Child.{Clear=1}}.Nested"},
-		{setup = "container: Container = .{Nested=Child.{Clear=1}};",							receiver = "container.Nested"},
-		{setup = "container := Container.{Nested=Child.{Clear=1}};",							receiver = "container.Nested"},
-		{extra_declarations = tprint(CONTAINER_MAKER_SOURCE, ""),								receiver = "make().Nested"},
-		{setup = "original := Container.{Nested=Child.{Clear=1}};",							receiver = "(cast(Container) original).Nested"},
-		{																						receiver = "(#run Container.{Nested=Child.{Clear=1}}).Nested"},
-		{parameters = "ready: bool",															receiver = "(ifx ready then Container.{Nested=Child.{Clear=1}} else Container.{Nested=Child.{Clear=2}}).Nested"},
-		{setup = "original := Container.{Nested=Child.{Clear=1}};\n\tcontainer := original;",	receiver = "container.Nested"},
-		{extra_declarations = tprint(CONTAINER_MAKER_SOURCE, "value: $T"),						receiver = "make(1).Nested"},
-	] {
-		body := tprint(MAPPED_MEMBER_BODY, fixture.setup, fixture.receiver);
-		source := tprint(CONTAINER_MEMBER_SOURCE, fixture.extra_declarations, tprint("main :: (%)", fixture.parameters), body);
-		assert_mapped_field_fixture(source, filename);
+		extra_declarations:	string = "";
+		parameters:			string = "";
+		setup:				string = "";
+		receiver:			string;
 	}
 
 	MISMATCHED_MEMBER_SOURCE :: #string JAI
@@ -9622,8 +9333,6 @@ main :: (ready: bool) {
 	call := glClear;
 }
 JAI;
-	assert_mapped_field_fixture(MISMATCHED_MEMBER_SOURCE, filename, 0, 1);
-
 	STATIC_MEMBER_SOURCE :: #string JAI
 Child :: struct {
 	Clear: int;
@@ -9648,15 +9357,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	static_member := Extended.parse_file(STATIC_MEMBER_SOURCE, filename);
-	static_member_imports := Extended.resolve_file_imports(*static_member, map_names = test_using_map_fields);
-	assert(static_member.status == .COMPLETE && static_member_imports.mapped_names.count == 1 && static_member_imports.unsupported_using_filters.count == 0);
-	static_member_statements := static_member.root.(*Extended.Parser_Block).statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header).body_or_null.block.statements;
-	assert(static_member_statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == static_member_imports.mapped_names[0].declaration);
-	Extended.release_file_imports(*static_member_imports);
-	Extended.release_parser_tree(*static_member);
-	Extended.release_parser_names(*static_member);
-
 	OVERLOADED_RUN_MEMBER_SOURCE :: #string JAI
 Child :: struct {
 	Clear: int;
@@ -9684,8 +9384,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	assert_mapped_field_fixture(OVERLOADED_RUN_MEMBER_SOURCE, filename);
-
 	AMBIGUOUS_CAST_MEMBER_SOURCE :: #string JAI
 Child :: struct {
 	Clear: int;
@@ -9704,8 +9402,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	assert_mapped_field_fixture(AMBIGUOUS_CAST_MEMBER_SOURCE, filename, 0, 1);
-
 	CALLED_OVERLOAD_MEMBER_SOURCE :: #string JAI
 Child :: struct {
 	Clear: int;
@@ -9733,8 +9429,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	assert_mapped_field_fixture(CALLED_OVERLOAD_MEMBER_SOURCE, filename);
-
 	CYCLIC_MEMBER_SOURCE :: #string JAI
 Child :: struct {
 	Clear: int;
@@ -9749,8 +9443,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	assert_mapped_field_fixture(CYCLIC_MEMBER_SOURCE, filename, 0, 1);
-
 	OVERLOADED_MEMBER_SOURCE :: #string JAI
 Child :: struct {
 	Clear: int;
@@ -9780,8 +9472,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	assert_mapped_field_fixture(OVERLOADED_MEMBER_SOURCE, filename);
-
 	AMBIGUOUS_ALIAS_MEMBER_SOURCE :: #string JAI
 Child :: struct {
 	Clear: int;
@@ -9805,8 +9495,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	assert_mapped_field_fixture(AMBIGUOUS_ALIAS_MEMBER_SOURCE, filename, 0, 1);
-
 	AMBIGUOUS_VALUE_MEMBER_SOURCE :: #string JAI
 Child :: struct {
 	Clear: int;
@@ -9821,8 +9509,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	assert_mapped_field_fixture(AMBIGUOUS_VALUE_MEMBER_SOURCE, filename, 0, 1);
-
 	MISSING_MEMBER_SOURCE :: #string JAI
 Child :: struct {
 	Clear: int;
@@ -9839,8 +9525,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	assert_mapped_field_fixture(MISSING_MEMBER_SOURCE, filename, 0, 1);
-
 	AMBIGUOUS_MEMBER_SOURCE :: #string JAI
 Child :: struct {
 	Clear: int;
@@ -9860,8 +9544,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	assert_mapped_field_fixture(AMBIGUOUS_MEMBER_SOURCE, filename, 0, 1);
-
 	UNKNOWN_QUERY_SOURCE :: #string JAI
 Procs :: struct {
 	Clear: int;
@@ -9871,8 +9553,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	assert_mapped_field_fixture(UNKNOWN_QUERY_SOURCE, filename, 0, 1);
-
 	CYCLIC_QUERY_SOURCE :: #string JAI
 main :: () {
 	value: type_of(value);
@@ -9880,8 +9560,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	assert_mapped_field_fixture(CYCLIC_QUERY_SOURCE, filename, 0, 1);
-
 	OVERLOADED_QUERY_SOURCE :: #string JAI
 Procs :: struct {
 	Clear: int;
@@ -9904,8 +9582,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	assert_mapped_field_fixture(OVERLOADED_QUERY_SOURCE, filename);
-
 	AMBIGUOUS_TYPE_SOURCE :: #string JAI
 Procs :: struct {
 	Clear: int;
@@ -9919,19 +9595,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	ambiguous_type := Extended.parse_file(AMBIGUOUS_TYPE_SOURCE, filename);
-	ambiguous_type_imports := Extended.resolve_file_imports(*ambiguous_type, map_names = test_using_map_fields);
-	assert(ambiguous_type.status == .COMPLETE && ambiguous_type_imports.mapped_names.count == 0 && ambiguous_type_imports.unsupported_using_filters.count == 1);
-	ambiguous_type_call := ambiguous_type.root.(*Extended.Parser_Block)
-		.statements[3].(*Extended.Parser_Declaration)
-		.expression.(*Extended.Parser_Procedure_Header)
-		.body_or_null.block.statements[1].(*Extended.Parser_Declaration)
-		.expression.(*Extended.Parser_Ident);
-	assert(ambiguous_type_call.resolved_declaration == null);
-	Extended.release_file_imports(*ambiguous_type_imports);
-	Extended.release_parser_tree(*ambiguous_type);
-	Extended.release_parser_names(*ambiguous_type);
-
 	SHADOWED_TYPE_SOURCE :: #string JAI
 Procs :: struct {
 	PushMatrix: int;
@@ -9945,16 +9608,6 @@ main :: () {
 	hidden := PushMatrix;
 }
 JAI;
-	shadowed_type := Extended.parse_file(SHADOWED_TYPE_SOURCE, filename);
-	shadowed_type_imports := Extended.resolve_file_imports(*shadowed_type, map_names = test_using_map_fields);
-	assert(shadowed_type.status == .COMPLETE && shadowed_type_imports.mapped_names.count == 1 && shadowed_type_imports.mapped_names[0].declaration.name == "Clear");
-	shadowed_type_statements := shadowed_type.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header).body_or_null.block.statements;
-	assert(shadowed_type_statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == shadowed_type_imports.mapped_names[0].declaration);
-	assert(shadowed_type_statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
-	Extended.release_file_imports(*shadowed_type_imports);
-	Extended.release_parser_tree(*shadowed_type);
-	Extended.release_parser_names(*shadowed_type);
-
 	LITERAL_SOURCE :: #string JAI
 Procs :: struct {
 	Clear: int;
@@ -9966,18 +9619,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	literal := Extended.parse_file(LITERAL_SOURCE, filename);
-	literal_imports := Extended.resolve_file_imports(*literal, map_names = test_using_map_fields, aggregate_fields = test_using_map_decline_fields);
-	assert(literal_imports.mapped_names.count == 1);
-	literal_call := (
-		literal.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header)
-			.body_or_null.block.statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident)
-	);
-	assert(literal_call.resolved_declaration && literal_call.resolved_declaration.name == "Clear");
-	Extended.release_file_imports(*literal_imports);
-	Extended.release_parser_tree(*literal);
-	Extended.release_parser_names(*literal);
-
 	INFERRED_SOURCE :: #string JAI
 Procs :: struct {
 	Clear: int;
@@ -9990,15 +9631,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	inferred := Extended.parse_file(INFERRED_SOURCE, filename);
-	inferred_imports := Extended.resolve_file_imports(*inferred, map_names = test_using_map_fields);
-	assert(inferred_imports.mapped_names.count == 1 && inferred_imports.unsupported_using_filters.count == 0);
-	inferred_statements := inferred.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header).body_or_null.block.statements;
-	assert(inferred_statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == inferred_imports.mapped_names[0].declaration);
-	Extended.release_file_imports(*inferred_imports);
-	Extended.release_parser_tree(*inferred);
-	Extended.release_parser_names(*inferred);
-
 	CONDITIONAL_SOURCE :: #string JAI
 Procs :: struct {
 	Clear: int;
@@ -10013,15 +9645,6 @@ main :: (ready: bool) {
 	call := glClear;
 }
 JAI;
-	conditional := Extended.parse_file(CONDITIONAL_SOURCE, filename);
-	conditional_imports := Extended.resolve_file_imports(*conditional, map_names = test_using_map_fields);
-	assert(conditional.status == .COMPLETE && conditional_imports.mapped_names.count == 1 && conditional_imports.unsupported_using_filters.count == 0);
-	conditional_statements := conditional.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header).body_or_null.block.statements;
-	assert(conditional_statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == conditional_imports.mapped_names[0].declaration);
-	Extended.release_file_imports(*conditional_imports);
-	Extended.release_parser_tree(*conditional);
-	Extended.release_parser_names(*conditional);
-
 	CONDITIONAL_ALIAS_SOURCE :: #string JAI
 Procs :: struct {
 	Clear: int;
@@ -10038,15 +9661,6 @@ main :: (ready: bool) {
 	call := glClear;
 }
 JAI;
-	conditional_alias := Extended.parse_file(CONDITIONAL_ALIAS_SOURCE, filename);
-	conditional_alias_imports := Extended.resolve_file_imports(*conditional_alias, map_names = test_using_map_fields);
-	assert(conditional_alias.status == .COMPLETE && conditional_alias_imports.mapped_names.count == 1 && conditional_alias_imports.unsupported_using_filters.count == 0);
-	conditional_alias_statements := conditional_alias.root.(*Extended.Parser_Block).statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header).body_or_null.block.statements;
-	assert(conditional_alias_statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == conditional_alias_imports.mapped_names[0].declaration);
-	Extended.release_file_imports(*conditional_alias_imports);
-	Extended.release_parser_tree(*conditional_alias);
-	Extended.release_parser_names(*conditional_alias);
-
 	MISMATCHED_SOURCE :: #string JAI
 Procs :: struct {
 	Clear: int;
@@ -10064,8 +9678,6 @@ main :: (ready: bool) {
 	call := glClear;
 }
 JAI;
-	assert_mapped_field_fixture(MISMATCHED_SOURCE, filename, 0, 1);
-
 	STATIC_VALUE_SOURCE :: #string JAI
 Enabled :: false;
 Procs :: struct {
@@ -10085,16 +9697,6 @@ main :: () {
 	hidden := PushMatrix;
 }
 JAI;
-	static_ifx_value := Extended.parse_file(STATIC_VALUE_SOURCE, filename);
-	static_value_imports := Extended.resolve_file_imports(*static_ifx_value, map_names = test_using_map_fields);
-	assert(static_ifx_value.status == .COMPLETE && static_value_imports.mapped_names.count == 1);
-	static_value_statements := static_ifx_value.root.(*Extended.Parser_Block).statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header).body_or_null.block.statements;
-	assert(static_value_statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == static_value_imports.mapped_names[0].declaration);
-	assert(static_value_statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
-	Extended.release_file_imports(*static_value_imports);
-	Extended.release_parser_tree(*static_ifx_value);
-	Extended.release_parser_names(*static_ifx_value);
-
 	AMBIGUOUS_STATIC_IFX_SOURCE :: #string JAI
 Enabled :: true;
 Enabled :: false;
@@ -10115,8 +9717,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	assert_mapped_field_fixture(AMBIGUOUS_STATIC_IFX_SOURCE, filename, 0, 1);
-
 	STATIC_THEN_SOURCE :: #string JAI
 Procs :: struct {
 	Clear: int;
@@ -10135,16 +9735,6 @@ main :: () {
 	hidden := PushMatrix;
 }
 JAI;
-	static_then := Extended.parse_file(STATIC_THEN_SOURCE, filename);
-	static_then_imports := Extended.resolve_file_imports(*static_then, map_names = test_using_map_fields);
-	assert(static_then.status == .COMPLETE && static_then_imports.mapped_names.count == 1 && static_then_imports.mapped_names[0].declaration.name == "Clear");
-	static_then_statements := static_then.root.(*Extended.Parser_Block).statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header).body_or_null.block.statements;
-	assert(static_then_statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == static_then_imports.mapped_names[0].declaration);
-	assert(static_then_statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
-	Extended.release_file_imports(*static_then_imports);
-	Extended.release_parser_tree(*static_then);
-	Extended.release_parser_names(*static_then);
-
 	STATIC_UNKNOWN_SOURCE :: #string JAI
 Procs :: struct {
 	Clear: int;
@@ -10159,8 +9749,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	assert_mapped_field_fixture(STATIC_UNKNOWN_SOURCE, filename, 0, 1);
-
 	CYCLE_SOURCE :: #string JAI
 main :: () {
 	first := second;
@@ -10169,18 +9757,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	cycle := Extended.parse_file(CYCLE_SOURCE, filename);
-	cycle_imports := Extended.resolve_file_imports(*cycle, map_names = test_using_map_fields);
-	assert(cycle_imports.mapped_names.count == 0 && cycle_imports.unsupported_using_filters.count == 1);
-	cycle_call := (
-		cycle.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header)
-			.body_or_null.block.statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident)
-	);
-	assert(cycle_call.resolved_declaration == null);
-	Extended.release_file_imports(*cycle_imports);
-	Extended.release_parser_tree(*cycle);
-	Extended.release_parser_names(*cycle);
-
 	AMBIGUOUS_VALUE_SOURCE :: #string JAI
 Procs :: struct {
 	Clear: int;
@@ -10199,18 +9775,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	ambiguous_value := Extended.parse_file(AMBIGUOUS_VALUE_SOURCE, filename);
-	ambiguous_value_imports := Extended.resolve_file_imports(*ambiguous_value, map_names = test_using_map_fields);
-	assert(ambiguous_value.status == .COMPLETE && ambiguous_value_imports.mapped_names.count == 0 && ambiguous_value_imports.unsupported_using_filters.count == 1);
-	ambiguous_value_call := (
-		ambiguous_value.root.(*Extended.Parser_Block).statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header)
-			.body_or_null.block.statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident)
-	);
-	assert(ambiguous_value_call.resolved_declaration == null);
-	Extended.release_file_imports(*ambiguous_value_imports);
-	Extended.release_parser_tree(*ambiguous_value);
-	Extended.release_parser_names(*ambiguous_value);
-
 	SHADOWED_VALUE_SOURCE :: #string JAI
 Procs :: struct {
 	Clear: int;
@@ -10229,18 +9793,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	shadowed_value := Extended.parse_file(SHADOWED_VALUE_SOURCE, filename);
-	shadowed_value_imports := Extended.resolve_file_imports(*shadowed_value, map_names = test_using_map_fields);
-	assert(shadowed_value.status == .COMPLETE && shadowed_value_imports.mapped_names.count == 1 && shadowed_value_imports.unsupported_using_filters.count == 0);
-	shadowed_value_call := (
-		shadowed_value.root.(*Extended.Parser_Block).statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header)
-			.body_or_null.block.statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident)
-	);
-	assert(shadowed_value_call.resolved_declaration == shadowed_value_imports.mapped_names[0].declaration);
-	Extended.release_file_imports(*shadowed_value_imports);
-	Extended.release_parser_tree(*shadowed_value);
-	Extended.release_parser_names(*shadowed_value);
-
 	CAST_SOURCE :: #string JAI
 Procs :: struct {
 	Clear: int;
@@ -10251,15 +9803,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	cast_value := Extended.parse_file(CAST_SOURCE, filename);
-	cast_imports := Extended.resolve_file_imports(*cast_value, map_names = test_using_map_fields);
-	assert(cast_value.status == .COMPLETE && cast_imports.mapped_names.count == 1);
-	cast_statements := cast_value.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header).body_or_null.block.statements;
-	assert(cast_statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == cast_imports.mapped_names[0].declaration);
-	Extended.release_file_imports(*cast_imports);
-	Extended.release_parser_tree(*cast_value);
-	Extended.release_parser_names(*cast_value);
-
 	CALL_SOURCE :: #string JAI
 Procs :: struct {
 	Clear: int;
@@ -10274,18 +9817,6 @@ main :: () {
 	call := glClear;
 }
 JAI;
-	call := Extended.parse_file(CALL_SOURCE, filename);
-	call_imports := Extended.resolve_file_imports(*call, map_names = test_using_map_fields);
-	assert(call.status == .COMPLETE && call_imports.mapped_names.count == 1);
-	call_reference := (
-		call.root.(*Extended.Parser_Block).statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header)
-			.body_or_null.block.statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident)
-	);
-	assert(call_reference.resolved_declaration && call_reference.resolved_declaration.name == "Clear");
-	Extended.release_file_imports(*call_imports);
-	Extended.release_parser_tree(*call);
-	Extended.release_parser_names(*call);
-
 	ALIASED_CALL_SOURCE :: #string JAI
 Procs :: struct {
 	Clear: int;
@@ -10301,6 +9832,1211 @@ main :: () {
 	call := glClear;
 }
 JAI;
+	OVERLOADED_ALIAS_SOURCE :: #string JAI
+Procs :: struct {
+	Clear: int;
+}
+Other :: struct {
+	PushMatrix: int;
+}
+make :: (number: int) -> Procs {
+	return .{
+		Clear=1
+	};
+}
+make :: (text: string) -> Other {
+	return .{
+		PushMatrix=1
+	};
+}
+main :: () {
+	make_alias :: make;
+	using,map(rename) procs := make_alias(1);
+	call := glClear;
+}
+JAI;
+	POLYMORPHIC_ALIAS_SOURCE :: #string JAI
+Procs :: struct {
+	Clear: int;
+}
+make :: (value: $T) -> Procs {
+	return .{
+		Clear=1
+	};
+}
+main :: () {
+	make_alias :: make;
+	using,map(rename) procs := make_alias(1);
+	call := glClear;
+}
+JAI;
+	MUTABLE_PROCEDURE_SOURCE :: #string JAI
+Procs :: struct {
+	Clear: int;
+}
+make :: () -> Procs {
+	return .{
+		Clear=1
+	};
+}
+main :: () {
+	make_alias := make;
+	using,map(rename) procs := make_alias();
+	call := glClear;
+}
+JAI;
+	OVERLOADED_SOURCE :: #string JAI
+Procs :: struct {
+	Clear: int;
+}
+Other :: struct {
+	PushMatrix: int;
+}
+make :: (number: int) -> Procs {
+	return .{
+		Clear=1
+	};
+}
+make :: (text: string) -> Other {
+	return .{
+		PushMatrix=1
+	};
+}
+main :: () {
+	using,map(rename) procs := make("text");
+	call := glClear;
+}
+JAI;
+	CONCRETE_OVERLOAD_SOURCE :: #string JAI
+Input :: struct {
+	Value: int;
+}
+Alternate :: struct {
+	Value: int;
+}
+Procs :: struct {
+	Clear: int;
+}
+Other :: struct {
+	PushMatrix: int;
+}
+make :: (input: Input) -> Procs {
+	return .{
+		Clear=1
+	};
+}
+make :: (input: Alternate) -> Other {
+	return .{
+		PushMatrix=1
+	};
+}
+main :: () {
+	using,map(rename) procs := make(Input.{
+		Value=1
+	});
+	call := glClear;
+}
+JAI;
+	INSTANCIATED_OVERLOAD_SOURCE :: #string JAI
+Input :: struct {
+	Value: int;
+}
+Alternate :: struct {
+	Value: int;
+}
+Box :: struct (T: Type) {
+	Value: T;
+}
+Procs :: struct {
+	Clear: int;
+}
+Other :: struct {
+	PushMatrix: int;
+}
+make :: (input: Box(Input)) -> Procs {
+	return .{
+		Clear=1
+	};
+}
+make :: (input: Box(Alternate)) -> Other {
+	return .{
+		PushMatrix=1
+	};
+}
+main :: () {
+	using,map(rename) procs := make(
+		Box(Input).{
+			Value=Input.{
+				Value=1
+			}
+		}
+	);
+	call := glClear;
+}
+JAI;
+	ARY_OVERLOAD_SOURCE :: #string JAI
+Input :: struct {
+	Value: int;
+}
+make :: () {
+}
+make :: (input: Input) {
+}
+main :: () {
+	make(Input.{Value=1});
+}
+JAI;
+	NAMED_OVERLOAD_SOURCE :: #string JAI
+Input :: struct {
+	Value: int;
+}
+Alternate :: struct {
+	Value: int;
+}
+make :: (input: Input) {
+}
+make :: (input: Alternate) {
+}
+main :: () {
+	make(input=Input.{Value=1});
+}
+JAI;
+	DEFAULTED_OVERLOAD_SOURCE :: #string JAI
+Input :: struct {
+	Value: int;
+}
+make :: (input: Input, enabled: bool = true) {
+}
+make :: (input: Input, required: string) {
+}
+main :: () {
+	make(%);
+}
+JAI;
+	TYPED_PRIMITIVE_SOURCE :: #string JAI
+make :: (number: s64) {
+}
+make :: (text: string) {
+}
+main :: () {
+	original: string = "text";
+	text := original;
+	make(text);
+}
+JAI;
+	LATER_MISMATCH_SOURCE :: #string JAI
+Input :: struct {
+	Value: int;
+}
+Alternate :: struct {
+	Value: int;
+}
+make :: (number: float64, input: Input) {
+}
+make :: (number: s64, input: Alternate) {
+}
+main :: () {
+	make(1, Alternate.{Value=1});
+}
+JAI;
+	CALLED_ALIAS_SOURCE :: #string JAI
+Child :: struct {
+	Clear: int;
+}
+Container :: struct {
+	Nested: Child;
+}
+Alternate :: struct {
+	PushMatrix: int;
+}
+make :: (ready: bool) -> Container {
+	return .{
+		Nested=Child.{
+			Clear=1
+		}
+	};
+}
+make :: (ready: string) -> Alternate {
+	return .{
+		PushMatrix=1
+	};
+}
+main :: () {
+	original := make(true);
+	value := original;
+	using,map(rename) procs := value.Nested;
+	call := glClear;
+}
+JAI;
+	SHADOWED_OVERLOADS_SOURCE :: #string JAI
+Procs :: struct {
+	Clear: int;
+}
+Other :: struct {
+	PushMatrix: int;
+}
+make :: (ready: bool) -> Other {
+	return .{
+		PushMatrix=1
+	};
+}
+main :: () {
+	make :: (ready: bool) -> Procs {
+		return .{
+			Clear=1
+		};
+	}
+	make :: (ready: string) -> Other {
+		return .{
+			PushMatrix=2
+		};
+	}
+	using,map(rename) procs := make(true);
+	call := glClear;
+}
+JAI;
+	POLYMORPHIC_SOURCE :: #string JAI
+Procs :: struct {
+	Clear: int;
+}
+make :: (value: $T) -> Procs {
+	return .{
+		Clear=1
+	};
+}
+main :: () {
+	using,map(rename) procs := make(1);
+	call := glClear;
+}
+JAI;
+	IDENTITY_SOURCE :: #string JAI
+Procs :: struct {
+	Clear: int;
+}
+identity :: (value: $T) -> T {
+	return value;
+}
+main :: () {
+	using,map(rename) procs := identity(
+		Procs.{
+			Clear=1
+		}
+	);
+	call := glClear;
+}
+JAI;
+	MULTIPLE_POLYMORPHIC_SOURCE :: #string JAI
+Child :: struct {
+	Clear: int;
+}
+Other :: struct {
+	PushMatrix: int;
+}
+choose :: (left: $T, right: $U) -> T {
+	return left;
+}
+main :: () {
+	using,map(rename) procs := choose(
+		Child.{
+			Clear=1
+		}, Other.{
+			PushMatrix=2
+		}
+	);
+	call := glClear;
+}
+JAI;
+	NAMED_POLYMORPHIC_SOURCE :: #string JAI
+Child :: struct {
+	Clear: int;
+}
+Other :: struct {
+	PushMatrix: int;
+}
+choose :: (left: $T, right: $U) -> T {
+	return left;
+}
+main :: () {
+	using,map(rename) procs := choose(
+		right=Other.{
+			PushMatrix=2
+		}, left=Child.{
+			Clear=1
+		}
+	);
+	call := glClear;
+}
+JAI;
+	POLYMORPHIC_BOX_SOURCE :: #string JAI
+Child :: struct {
+	Clear: int;
+}
+Box :: struct (T: Type) {
+	Nested: T;
+}
+wrap :: (value: $T) -> Box(T) {
+	return .{
+		Nested=value
+	};
+}
+main :: () {
+	original := wrap(
+		Child.{
+			Clear=1
+		}
+	);
+	using,map(rename) procs := original.Nested;
+	call := glClear;
+}
+JAI;
+	MATCHING_POLYMORPHIC_BOX_SOURCE :: #string JAI
+Child :: struct {
+	Clear: int;
+}
+Box :: struct (T: Type) {
+	Nested: T;
+}
+wrap :: (value: $T) -> Box(T) {
+	return .{
+		Nested=value
+	};
+}
+main :: (choose: bool) {
+	using,map(rename) procs := (
+		ifx choose
+			then wrap(Child.{
+				Clear=1
+			}) else Box(Child).{
+				Nested=Child.{
+					Clear=2
+				}
+			}
+	).Nested;
+	call := glClear;
+}
+JAI;
+	POLYMORPHIC_PAIR_SOURCE :: #string JAI
+Child :: struct {
+	Clear: int;
+}
+Other :: struct {
+	PushMatrix: int;
+}
+Pair :: struct (First: Type, Second: Type) {
+	Left: First;
+	Right: Second;
+}
+wrap :: (left: $T, right: $U) -> Pair(T, U) {
+	return .{
+		Left=left, Right=right
+	};
+}
+main :: () {
+	using,map(rename) procs := wrap(
+		Other.{
+			PushMatrix=1
+		},
+		Child.{
+			Clear=2
+		}
+	).Right;
+	call := glClear;
+}
+JAI;
+	REORDERED_POLYMORPHIC_PAIR_SOURCE :: #string JAI
+Child :: struct {
+	Clear: int;
+}
+Other :: struct {
+	PushMatrix: int;
+}
+Pair :: struct (First: Type, Second: Type) {
+	Left: First;
+	Right: Second;
+}
+wrap :: (left: $T, right: $U) -> Pair(U, T) {
+	return .{
+		Left=right, Right=left
+	};
+}
+main :: () {
+	using,map(rename) procs := wrap(
+		right=Other.{
+			PushMatrix=1
+		},
+		left=Child.{
+			Clear=2
+		}
+	).Right;
+	call := glClear;
+}
+JAI;
+	NAMED_RETURN_PAIR_SOURCE :: #string JAI
+Child :: struct {
+	Clear: int;
+}
+Other :: struct {
+	PushMatrix: int;
+}
+Pair :: struct (First: Type, Second: Type) {
+	Left: First;
+	Right: Second;
+}
+wrap :: (left: $T, right: $U) -> Pair(Second=T, First=U) {
+	return .{
+		Left=right, Right=left
+	};
+}
+main :: () {
+	using,map(rename) procs := wrap(
+		right=Other.{
+			PushMatrix=1
+		},
+		left=Child.{
+			Clear=2
+		}
+	).Right;
+	call := glClear;
+}
+JAI;
+	ALIASED_RETURN_PAIR_SOURCE :: #string JAI
+Child :: struct {
+	Clear: int;
+}
+Other :: struct {
+	PushMatrix: int;
+}
+Pair :: struct (First: Type, Second: Type) {
+	Left: First;
+	Right: Second;
+}
+Alias :: Pair;
+wrap :: (left: $T, right: $U) -> Alias(Second=T, First=U) {
+	return .{
+		Left=right, Right=left
+	};
+}
+main :: () {
+	using,map(rename) procs := wrap(
+		right=Other.{
+			PushMatrix=1
+		},
+		left=Child.{
+			Clear=2
+		}
+	).Right;
+	call := glClear;
+}
+JAI;
+	INSTANTIATED_FIELD_SOURCE :: #string JAI
+Child :: struct {
+	Clear: int;
+}
+Box :: struct (T: Type) {
+	Nested: T;
+}
+Container :: struct {
+	Item: Box(Child);
+}
+main :: () {
+	container: Container;
+	using,map(rename) procs := container.Item.Nested;
+	call := glClear;
+}
+JAI;
+	PARAMETERIZED_FIELD_SOURCE :: #string JAI
+Child :: struct {
+	Clear: int;
+}
+Box :: struct (T: Type) {
+	Nested: T;
+}
+Container :: struct (T: Type) {
+	Item: Box(T);
+}
+main :: () {
+	container: Container(Child);
+	using,map(rename) procs := container.Item.Nested;
+	call := glClear;
+}
+JAI;
+	PRIMITIVE_GENERIC_SOURCE :: #string JAI
+Box :: struct (T: Type) {
+	Clear: int;
+	Nested: T;
+}
+main :: () {
+	using,map(rename) box: Box(s64);
+	call := glClear;
+}
+JAI;
+	TYPED_RUN_SOURCE :: #string JAI
+Procs :: struct {
+	Clear: int;
+}
+main :: () {
+	using,map(rename) procs := #run -> Procs {
+		return .{
+			Clear=1
+		};
+	};
+	call := glClear;
+}
+JAI;
+	EXPRESSION_RUN_SOURCE :: #string JAI
+Procs :: struct {
+	Clear: int;
+}
+main :: () {
+	using,map(rename) procs := #run Procs.{
+		Clear=1
+	};
+	call := glClear;
+}
+JAI;
+	OVERLOADED_RUN_SOURCE :: #string JAI
+Procs :: struct {
+	Clear: int;
+}
+Other :: struct {
+	PushMatrix: int;
+}
+make :: (number: int) -> Procs {
+	return .{
+		Clear=1
+	};
+}
+make :: (text: string) -> Other {
+	return .{
+		PushMatrix=1
+	};
+}
+main :: () {
+	using,map(rename) procs := #run make("text");
+	call := glClear;
+}
+JAI;
+	UNTYPED_RUN_SOURCE :: #string JAI
+Procs :: struct {
+	Clear: int;
+}
+main :: () {
+	using,map(rename) procs := #run {
+		return Procs.{
+			Clear=1
+		};
+	};
+	call := glClear;
+}
+JAI;
+	UNRESOLVED_CALL_SOURCE :: #string JAI
+main :: () {
+	using,map(rename) procs := missing();
+	call := glClear;
+}
+JAI;
+	AGGREGATE_COLLISION_SOURCE :: #string JAI
+Procs :: struct {
+	Clear: int;
+	PushMatrix: int;
+}
+main :: () {
+	using,map(rename) procs: Procs;
+	call := same_name;
+}
+JAI;
+	SEPARATE_SOURCE :: #string JAI
+First :: struct {
+	alpha: int;
+}
+Second :: struct {
+	beta: int;
+}
+main :: () {
+	using,map(rename) a: First;
+	using,map(rename) b: Second;
+	call := same_name;
+}
+JAI;
+	LEXICAL_SOURCE :: #string JAI
+Procs :: struct {
+	Clear: int;
+}
+main :: () {
+	glClear :: 5;
+	using,map(rename) procs: Procs;
+	call := glClear;
+}
+JAI;
+	LOCAL_SOURCE :: #string JAI
+#import,file "files/specific.jai";
+mess_up_this_string :: 4;
+call := mess_up_this_string;
+JAI;
+
+	AGGREGATE_CONVERSION_SOURCE :: #string JAI
+Base :: struct {
+	Value: int;
+}
+Wrapper :: struct {
+	#as using base: Base;
+}
+Procs :: struct {
+	Clear: int;
+}
+Other :: struct {
+	PushMatrix: int;
+}
+make :: (value: Base) -> Procs {
+	return .{Clear=1};
+}
+make :: (value: string) -> Other {
+	return .{PushMatrix=1};
+}
+main :: () {
+	using,map(rename) procs := make(Wrapper.{base=Base.{Value=1}});
+	call := glClear;
+}
+JAI
+	AGGREGATE_EXACT_RANK_SOURCE :: #string JAI
+Base :: struct {
+	Value: int;
+}
+Wrapper :: struct {
+	#as using base: Base;
+}
+Procs :: struct {
+	Clear: int;
+}
+Other :: struct {
+	PushMatrix: int;
+}
+make :: (value: Base) -> Other {
+	return .{PushMatrix=1};
+}
+make :: (value: Wrapper) -> Procs {
+	return .{Clear=1};
+}
+main :: () {
+	using,map(rename) procs := make(Wrapper.{base=Base.{Value=1}});
+	call := glClear;
+}
+JAI
+
+	filename := join(#filepath, "../../../how_to/040_import_and_load/main.jai");
+	syntax := Extended.parse_file("item :: 1; value := item;", resolve_identifiers = false);
+	syntax_statements := syntax.root.(*Extended.Parser_Block).statements;
+	assert(syntax_statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
+	Extended.release_parser_tree(*syntax);
+	Extended.release_parser_names(*syntax);
+
+	edit_old := Extended.parse_file(EDIT_OLD_SOURCE);
+	edit_start := "item :: ".count;
+	edit_success, edit_syntax := Extended.parse_file_edit(*edit_old, edit_start, edit_start + 1, EDIT_NEW_SOURCE, resolve_identifiers = false);
+	assert(edit_success);
+	assert(edit_syntax.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
+	Extended.release_parser_tree(*edit_syntax);
+	Extended.release_parser_names(*edit_syntax);
+	Extended.release_parser_tree(*edit_old);
+	Extended.release_parser_names(*edit_old);
+
+	load_parsed := Extended.parse_file(LOAD_SOURCE, filename);
+	load_use := load_parsed.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident);
+	assert(load_use.resolved_declaration == null);
+	no_follow := Extended.resolve_file_imports(*load_parsed, follow = xx 0);
+	assert(no_follow.loaded_files.count == 0 && load_use.resolved_declaration == null);
+	Extended.release_file_imports(*no_follow);
+	no_loads := Extended.resolve_file_imports(*load_parsed, follow = .ALL_IMPORTS);
+	assert(no_loads.loaded_files.count == 0 && load_use.resolved_declaration == null);
+	Extended.release_file_imports(*no_loads);
+	loads := Extended.resolve_file_imports(*load_parsed, follow = .LOAD);
+	assert(loads.loaded_files.count == 1);
+	assert(load_use.resolved_declaration && load_use.resolved_declaration.name == "pete");
+	Extended.release_file_imports(*loads);
+	Extended.release_parser_tree(*load_parsed);
+	Extended.release_parser_names(*load_parsed);
+
+	parsed := Extended.parse_file(SOURCE, filename);
+	assert(parsed.status == .COMPLETE);
+	root := parsed.root.(*Extended.Parser_Block);
+	import_declaration := root.statements[0].(*Extended.Parser_Declaration);
+	member := root.statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Binary_Operator);
+	assert(member.left.(*Extended.Parser_Ident).resolved_declaration == import_declaration);
+	assert(member.right.(*Extended.Parser_Ident).resolved_declaration == null);
+	file_only := Extended.resolve_file_imports(*parsed, follow = .IMPORT_FILE);
+	assert(file_only.modules.count == 1 && file_only.modules[0].loaded_files.count == 0);
+	Extended.release_file_imports(*file_only);
+	skipped := Extended.resolve_file_imports(*parsed, follow = .LOAD);
+	assert(skipped.modules.count == 0 && skipped.unresolved_imports.count == 0);
+	assert(member.right.(*Extended.Parser_Ident).resolved_declaration == null);
+	Extended.release_file_imports(*skipped);
+	imports := Extended.resolve_file_imports(*parsed);
+	assert(imports.modules.count == 1);
+	assert(member.right.(*Extended.Parser_Ident).resolved_declaration != null);
+	assert(member.right.(*Extended.Parser_Ident).resolved_declaration.name == "mess_up_this_string");
+	nested_call := root.statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Call);
+	nested_member := nested_call.procedure_expression.(*Extended.Parser_Binary_Operator).right.(*Extended.Parser_Ident);
+	assert(nested_member.resolved_declaration && nested_member.resolved_declaration.name == "mess_up_this_string");
+	assert(Extended.reconstruct_source(*parsed) == SOURCE);
+	Extended.release_file_imports(*imports);
+	Extended.release_parser_tree(*parsed);
+	Extended.release_parser_names(*parsed);
+
+	directory := Extended.parse_file(DIRECTORY_SOURCE, filename);
+	directory_only := Extended.resolve_file_imports(*directory, follow = .IMPORT_DIR);
+	assert(directory_only.modules.count == 1 && directory_only.modules[0].loaded_files.count == 0);
+	Extended.release_file_imports(*directory_only);
+	directory_without_loads := Extended.resolve_file_imports(*directory, follow = .ALL_IMPORTS);
+	assert(directory_without_loads.modules.count == 1);
+	assert(directory_without_loads.modules[0].loaded_files.count == 0);
+	Extended.release_file_imports(*directory_without_loads);
+	directory_imports := Extended.resolve_file_imports(*directory);
+	assert(directory_imports.modules.count == 1);
+	directory_member := directory.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Binary_Operator).right.(*Extended.Parser_Ident);
+	assert(directory_member.resolved_declaration && directory_member.resolved_declaration.name == "repeat");
+	loaded_member := directory.root.(*Extended.Parser_Block).statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Binary_Operator).right.(*Extended.Parser_Ident);
+	assert(loaded_member.resolved_declaration && loaded_member.resolved_declaration.name == "pete");
+	Extended.release_file_imports(*directory_imports);
+	Extended.release_parser_tree(*directory);
+	Extended.release_parser_names(*directory);
+
+	except_parsed := Extended.parse_file(EXCEPT_SOURCE, filename);
+	except_imports := Extended.resolve_file_imports(*except_parsed);
+	except_statements := except_parsed.root.(*Extended.Parser_Block).statements;
+	assert(except_statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration != null);
+	assert(except_statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
+	Extended.release_file_imports(*except_imports);
+	Extended.release_parser_tree(*except_parsed);
+	Extended.release_parser_names(*except_parsed);
+
+	missing := Extended.parse_file(MISSING_SOURCE, filename);
+	missing_imports := Extended.resolve_file_imports(*missing);
+	assert(missing_imports.modules.count == 0);
+	assert(missing_imports.unresolved_imports.count == 1);
+	Extended.release_file_imports(*missing_imports);
+	Extended.release_parser_tree(*missing);
+	Extended.release_parser_names(*missing);
+
+	search_path := join(#filepath, "../../../how_to/040_import_and_load/files");
+	bare := Extended.parse_file(BARE_SOURCE, filename);
+	bare_skipped := Extended.resolve_file_imports(*bare, [search_path], follow = .IMPORT_FILE | .IMPORT_DIR);
+	assert(bare_skipped.modules.count == 0 && bare_skipped.unresolved_imports.count == 0);
+	Extended.release_file_imports(*bare_skipped);
+	bare_only := Extended.resolve_file_imports(*bare, [search_path], follow = .IMPORT);
+	assert(bare_only.modules.count == 1 && bare_only.modules[0].loaded_files.count == 0);
+	Extended.release_file_imports(*bare_only);
+	bare_imports := Extended.resolve_file_imports(*bare, [search_path]);
+	assert(bare_imports.modules.count == 1);
+	bare_use := bare.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident);
+	assert(bare_use.resolved_declaration && bare_use.resolved_declaration.name == "mess_up_this_string");
+	Extended.release_file_imports(*bare_imports);
+	Extended.release_parser_tree(*bare);
+	Extended.release_parser_names(*bare);
+	free(search_path);
+
+	using_parsed := Extended.parse_file(USING_SOURCE, filename);
+	using_imports := Extended.resolve_file_imports(*using_parsed);
+	assert(using_imports.modules.count == 1);
+	using_use := using_parsed.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident);
+	assert(using_use.resolved_declaration && using_use.resolved_declaration.name == "mess_up_this_string");
+	Extended.release_file_imports(*using_imports);
+	Extended.release_parser_tree(*using_parsed);
+	Extended.release_parser_names(*using_parsed);
+
+	filtered := Extended.parse_file(FILTERED_SOURCE, filename);
+	filtered_imports := Extended.resolve_file_imports(*filtered);
+	filtered_use := filtered.root.(*Extended.Parser_Block).statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident);
+	assert(filtered_use.resolved_declaration && filtered_use.resolved_declaration.name == "repeat");
+	filtered_hidden := filtered.root.(*Extended.Parser_Block).statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident);
+	assert(filtered_hidden.resolved_declaration == null);
+	Extended.release_file_imports(*filtered_imports);
+	Extended.release_parser_tree(*filtered);
+	Extended.release_parser_names(*filtered);
+
+	multiple := Extended.parse_file(MULTIPLE_SOURCE, filename);
+	multiple_imports := Extended.resolve_file_imports(*multiple);
+	multiple_statements := multiple.root.(*Extended.Parser_Block).statements;
+	assert(multiple_statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration != null);
+	assert(multiple_statements[4].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration != null);
+	Extended.release_file_imports(*multiple_imports);
+	assert(multiple_statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
+	assert(multiple_statements[4].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
+	Extended.release_parser_tree(*multiple);
+	Extended.release_parser_names(*multiple);
+
+	plain_using := Extended.parse_file(PLAIN_USING_SOURCE, filename, resolve_identifiers = false);
+	assert(plain_using.root.(*Extended.Parser_Block).statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
+	plain_imports := Extended.resolve_file_imports(*plain_using);
+	plain_use := plain_using.root.(*Extended.Parser_Block).statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident);
+	assert(plain_use.resolved_declaration && plain_use.resolved_declaration.name == "mess_up_this_string");
+	Extended.release_file_imports(*plain_imports);
+	Extended.release_parser_tree(*plain_using);
+	Extended.release_parser_names(*plain_using);
+
+	nested_using := Extended.parse_file(NESTED_USING_SOURCE, filename);
+	nested_imports := Extended.resolve_file_imports(*nested_using);
+	nested_uses: [..]*Extended.Parser_Ident;
+	for procedure_scope: nested_using.root_scope.children {
+		for scope: procedure_scope.children {
+			for reference: scope.references {
+				if reference.name == "mess_up_this_string" {
+					array_add(*nested_uses, reference);
+				}
+			}
+		}
+	}
+
+	assert(nested_uses.count == 2);
+	assert(nested_uses[0].resolved_declaration && nested_uses[0].resolved_declaration.name == "mess_up_this_string");
+	assert(nested_uses[1].resolved_declaration == null);
+	array_free(nested_uses);
+	Extended.release_file_imports(*nested_imports);
+	Extended.release_parser_tree(*nested_using);
+	Extended.release_parser_names(*nested_using);
+
+	map_parsed := Extended.parse_file(MAP_SOURCE, filename);
+	map_imports := Extended.resolve_file_imports(*map_parsed);
+	assert(map_imports.unsupported_using_filters.count == 1);
+	assert(map_parsed.root.(*Extended.Parser_Block).statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
+	Extended.release_file_imports(*map_imports);
+	Extended.release_parser_tree(*map_parsed);
+	Extended.release_parser_names(*map_parsed);
+
+	mapped := Extended.parse_file(MAPPED_SOURCE, filename);
+	mapped_imports := Extended.resolve_file_imports(*mapped, map_names = test_using_map_names);
+	mapped_statements := mapped.root.(*Extended.Parser_Block).statements;
+	assert(mapped_imports.unsupported_using_filters.count == 0);
+	assert(mapped_imports.mapped_names.count == 2);
+	found_pete_mapping := false;
+	for mapped_imports.mapped_names {
+		if it.source_name == "pete" {
+			assert(it.exported_name == "renamed_pete" && it.declaration.name == "pete");
+			found_pete_mapping = true;
+		}
+	}
+
+	assert(found_pete_mapping);
+	assert(mapped_statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration.name == "pete");
+	assert(mapped_statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
+	assert(mapped_statements[4].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
+	Extended.release_file_imports(*mapped_imports);
+	assert(mapped_statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
+	Extended.release_parser_tree(*mapped);
+	Extended.release_parser_names(*mapped);
+
+	collision := Extended.parse_file(COLLISION_SOURCE, filename);
+	collision_imports := Extended.resolve_file_imports(*collision, map_names = test_using_map_collision);
+	assert(collision_imports.map_collisions.count == 1);
+	assert(collision_imports.map_collisions[0].exported_name == "same_name");
+	assert(collision_imports.map_collisions[0].first != collision_imports.map_collisions[0].second);
+	assert(collision.root.(*Extended.Parser_Block).statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
+	Extended.release_file_imports(*collision_imports);
+	Extended.release_parser_tree(*collision);
+	Extended.release_parser_names(*collision);
+
+	aggregate := Extended.parse_file(AGGREGATE_SOURCE, filename);
+	aggregate_imports := Extended.resolve_file_imports(*aggregate, map_names = test_using_map_fields);
+	assert(aggregate_imports.mapped_names.count == 2);
+	aggregate_scope := aggregate.root_scope.children[1].children[0];
+	for reference: aggregate_scope.references {
+		if reference.name == "glClear" {
+			assert(reference.resolved_declaration && reference.resolved_declaration.name == "Clear");
+		}
+
+		if reference.name == "PushMatrix" {
+			assert(reference.resolved_declaration == null);
+		}
+	}
+
+	Extended.release_file_imports(*aggregate_imports);
+	for reference: aggregate_scope.references {
+		if reference.name == "glClear" {
+			assert(reference.resolved_declaration == null);
+		}
+	}
+
+	Extended.release_parser_tree(*aggregate);
+	Extended.release_parser_names(*aggregate);
+
+	for fixture: Conditional_Fields_Case.[
+		{								condition = "true",		then_fields = "Clear: int;",		else_fields = "PushMatrix: int;"},
+		{								condition = "false",	then_fields = "PushMatrix: int;",	else_fields = NESTED_CLEAR_FIELDS},
+		{								condition = "!false",	then_fields = "Clear: int;",		else_fields = "PushMatrix: int;"},
+		{								condition = "!true",	then_fields = "PushMatrix: int;",	else_fields = "Clear: int;"},
+		{prefix = "Enabled :: true;",	condition = "Enabled",	then_fields = "Clear: int;",		else_fields = "PushMatrix: int;"},
+	] {
+		source := tprint(CONDITIONAL_FIELDS_SOURCE, fixture.prefix, fixture.condition, fixture.then_fields, fixture.else_fields);
+		conditional := Extended.parse_file(source, filename);
+		conditional_imports := Extended.resolve_file_imports(*conditional, map_names = test_using_map_fields);
+		assert(conditional.status == .COMPLETE && conditional_imports.mapped_names.count == 1);
+		assert(conditional_imports.mapped_names[0].declaration.name == "Clear");
+		root_statements := conditional.root.(*Extended.Parser_Block).statements;
+		procedure := root_statements[root_statements.count - 1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header);
+		statements := procedure.body_or_null.block.statements;
+		assert(statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == conditional_imports.mapped_names[0].declaration);
+		assert(statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
+		Extended.release_file_imports(*conditional_imports);
+		Extended.release_parser_tree(*conditional);
+		Extended.release_parser_names(*conditional);
+	}
+
+	ambiguous_constant := Extended.parse_file(AMBIGUOUS_CONSTANT_SOURCE, filename);
+	ambiguous_constant_imports := Extended.resolve_file_imports(*ambiguous_constant, map_names = test_using_map_fields);
+	assert(ambiguous_constant.status == .COMPLETE && ambiguous_constant_imports.mapped_names.count == 0 && ambiguous_constant_imports.unsupported_using_filters.count == 1);
+	ambiguous_constant_call := (
+		ambiguous_constant.root.(*Extended.Parser_Block).statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header)
+			.body_or_null.block.statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident)
+	);
+	assert(ambiguous_constant_call.resolved_declaration == null);
+	Extended.release_file_imports(*ambiguous_constant_imports);
+	Extended.release_parser_tree(*ambiguous_constant);
+	Extended.release_parser_names(*ambiguous_constant);
+
+	assert_mapped_field_fixture(AMBIGUOUS_CONDITION_ALIAS_SOURCE, filename, 0, 1);
+
+	combined := Extended.parse_file(COMBINED_SOURCE, filename);
+	combined_imports := Extended.resolve_file_imports(*combined, map_names = test_using_map_fields);
+	assert(combined.status == .COMPLETE && combined_imports.mapped_names.count == 1);
+	assert(combined_imports.mapped_names[0].declaration.name == "Clear");
+	Extended.release_file_imports(*combined_imports);
+	Extended.release_parser_tree(*combined);
+	Extended.release_parser_names(*combined);
+
+	assert_mapped_field_fixture(MUTABLE_SOURCE, filename, 0, 1);
+
+	assert_mapped_field_fixture(CONSTANT_CYCLE_SOURCE, filename, 0, 1);
+
+	unknown_value := Extended.parse_file(UNKNOWN_SOURCE, filename);
+	unknown_imports := Extended.resolve_file_imports(*unknown_value, map_names = test_using_map_fields);
+	assert(unknown_value.status == .COMPLETE && unknown_imports.mapped_names.count == 0 && unknown_imports.unsupported_using_filters.count == 1);
+	unknown_call := (
+		unknown_value.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header)
+			.body_or_null.block.statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident)
+	);
+	assert(unknown_call.resolved_declaration == null);
+	Extended.release_file_imports(*unknown_imports);
+	Extended.release_parser_tree(*unknown_value);
+	Extended.release_parser_names(*unknown_value);
+
+	assert_mapped_field_fixture(NEGATED_UNKNOWN_SOURCE, filename, 0, 1);
+
+	alias := Extended.parse_file(ALIAS_SOURCE, filename);
+	alias_imports := Extended.resolve_file_imports(*alias, map_names = test_using_map_fields);
+	assert(alias_imports.mapped_names.count == 1);
+	alias_call := (
+		alias.root.(*Extended.Parser_Block).statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header)
+			.body_or_null.block.statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident)
+	);
+	assert(alias_call.resolved_declaration && alias_call.resolved_declaration.name == "Clear");
+	Extended.release_file_imports(*alias_imports);
+	Extended.release_parser_tree(*alias);
+	Extended.release_parser_names(*alias);
+
+	query_type := Extended.parse_file(QUERY_TYPE_SOURCE, filename);
+	query_type_imports := Extended.resolve_file_imports(*query_type, map_names = test_using_map_fields);
+	assert(query_type.status == .COMPLETE && query_type_imports.mapped_names.count == 1 && query_type_imports.unsupported_using_filters.count == 0);
+	query_type_statements := query_type.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header).body_or_null.block.statements;
+	assert(query_type_statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == query_type_imports.mapped_names[0].declaration);
+	Extended.release_file_imports(*query_type_imports);
+	Extended.release_parser_tree(*query_type);
+	Extended.release_parser_names(*query_type);
+
+	for fixture: Mapped_Member_Case.[
+		{																						receiver = "Container.{Nested=Child.{Clear=1}}.Nested"},
+		{setup = "container: Container = .{Nested=Child.{Clear=1}};",							receiver = "container.Nested"},
+		{setup = "container := Container.{Nested=Child.{Clear=1}};",							receiver = "container.Nested"},
+		{extra_declarations = tprint(CONTAINER_MAKER_SOURCE, ""),								receiver = "make().Nested"},
+		{setup = "original := Container.{Nested=Child.{Clear=1}};",							receiver = "(cast(Container) original).Nested"},
+		{																						receiver = "(#run Container.{Nested=Child.{Clear=1}}).Nested"},
+		{parameters = "ready: bool",															receiver = "(ifx ready then Container.{Nested=Child.{Clear=1}} else Container.{Nested=Child.{Clear=2}}).Nested"},
+		{setup = "original := Container.{Nested=Child.{Clear=1}};\n\tcontainer := original;",	receiver = "container.Nested"},
+		{extra_declarations = tprint(CONTAINER_MAKER_SOURCE, "value: $T"),						receiver = "make(1).Nested"},
+	] {
+		body := tprint(MAPPED_MEMBER_BODY, fixture.setup, fixture.receiver);
+		source := tprint(CONTAINER_MEMBER_SOURCE, fixture.extra_declarations, tprint("main :: (%)", fixture.parameters), body);
+		assert_mapped_field_fixture(source, filename);
+	}
+
+	assert_mapped_field_fixture(MISMATCHED_MEMBER_SOURCE, filename, 0, 1);
+
+	static_member := Extended.parse_file(STATIC_MEMBER_SOURCE, filename);
+	static_member_imports := Extended.resolve_file_imports(*static_member, map_names = test_using_map_fields);
+	assert(static_member.status == .COMPLETE && static_member_imports.mapped_names.count == 1 && static_member_imports.unsupported_using_filters.count == 0);
+	static_member_statements := static_member.root.(*Extended.Parser_Block).statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header).body_or_null.block.statements;
+	assert(static_member_statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == static_member_imports.mapped_names[0].declaration);
+	Extended.release_file_imports(*static_member_imports);
+	Extended.release_parser_tree(*static_member);
+	Extended.release_parser_names(*static_member);
+
+	assert_mapped_field_fixture(OVERLOADED_RUN_MEMBER_SOURCE, filename);
+
+	assert_mapped_field_fixture(AMBIGUOUS_CAST_MEMBER_SOURCE, filename, 0, 1);
+
+	assert_mapped_field_fixture(CALLED_OVERLOAD_MEMBER_SOURCE, filename);
+
+	assert_mapped_field_fixture(CYCLIC_MEMBER_SOURCE, filename, 0, 1);
+
+	assert_mapped_field_fixture(OVERLOADED_MEMBER_SOURCE, filename);
+
+	assert_mapped_field_fixture(AMBIGUOUS_ALIAS_MEMBER_SOURCE, filename, 0, 1);
+
+	assert_mapped_field_fixture(AMBIGUOUS_VALUE_MEMBER_SOURCE, filename, 0, 1);
+
+	assert_mapped_field_fixture(MISSING_MEMBER_SOURCE, filename, 0, 1);
+
+	assert_mapped_field_fixture(AMBIGUOUS_MEMBER_SOURCE, filename, 0, 1);
+
+	assert_mapped_field_fixture(UNKNOWN_QUERY_SOURCE, filename, 0, 1);
+
+	assert_mapped_field_fixture(CYCLIC_QUERY_SOURCE, filename, 0, 1);
+
+	assert_mapped_field_fixture(OVERLOADED_QUERY_SOURCE, filename);
+
+	ambiguous_type := Extended.parse_file(AMBIGUOUS_TYPE_SOURCE, filename);
+	ambiguous_type_imports := Extended.resolve_file_imports(*ambiguous_type, map_names = test_using_map_fields);
+	assert(ambiguous_type.status == .COMPLETE && ambiguous_type_imports.mapped_names.count == 0 && ambiguous_type_imports.unsupported_using_filters.count == 1);
+	ambiguous_type_call := ambiguous_type.root.(*Extended.Parser_Block)
+		.statements[3].(*Extended.Parser_Declaration)
+		.expression.(*Extended.Parser_Procedure_Header)
+		.body_or_null.block.statements[1].(*Extended.Parser_Declaration)
+		.expression.(*Extended.Parser_Ident);
+	assert(ambiguous_type_call.resolved_declaration == null);
+	Extended.release_file_imports(*ambiguous_type_imports);
+	Extended.release_parser_tree(*ambiguous_type);
+	Extended.release_parser_names(*ambiguous_type);
+
+	shadowed_type := Extended.parse_file(SHADOWED_TYPE_SOURCE, filename);
+	shadowed_type_imports := Extended.resolve_file_imports(*shadowed_type, map_names = test_using_map_fields);
+	assert(shadowed_type.status == .COMPLETE && shadowed_type_imports.mapped_names.count == 1 && shadowed_type_imports.mapped_names[0].declaration.name == "Clear");
+	shadowed_type_statements := shadowed_type.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header).body_or_null.block.statements;
+	assert(shadowed_type_statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == shadowed_type_imports.mapped_names[0].declaration);
+	assert(shadowed_type_statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
+	Extended.release_file_imports(*shadowed_type_imports);
+	Extended.release_parser_tree(*shadowed_type);
+	Extended.release_parser_names(*shadowed_type);
+
+	literal := Extended.parse_file(LITERAL_SOURCE, filename);
+	literal_imports := Extended.resolve_file_imports(*literal, map_names = test_using_map_fields, aggregate_fields = test_using_map_decline_fields);
+	assert(literal_imports.mapped_names.count == 1);
+	literal_call := (
+		literal.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header)
+			.body_or_null.block.statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident)
+	);
+	assert(literal_call.resolved_declaration && literal_call.resolved_declaration.name == "Clear");
+	Extended.release_file_imports(*literal_imports);
+	Extended.release_parser_tree(*literal);
+	Extended.release_parser_names(*literal);
+
+	inferred := Extended.parse_file(INFERRED_SOURCE, filename);
+	inferred_imports := Extended.resolve_file_imports(*inferred, map_names = test_using_map_fields);
+	assert(inferred_imports.mapped_names.count == 1 && inferred_imports.unsupported_using_filters.count == 0);
+	inferred_statements := inferred.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header).body_or_null.block.statements;
+	assert(inferred_statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == inferred_imports.mapped_names[0].declaration);
+	Extended.release_file_imports(*inferred_imports);
+	Extended.release_parser_tree(*inferred);
+	Extended.release_parser_names(*inferred);
+
+	conditional := Extended.parse_file(CONDITIONAL_SOURCE, filename);
+	conditional_imports := Extended.resolve_file_imports(*conditional, map_names = test_using_map_fields);
+	assert(conditional.status == .COMPLETE && conditional_imports.mapped_names.count == 1 && conditional_imports.unsupported_using_filters.count == 0);
+	conditional_statements := conditional.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header).body_or_null.block.statements;
+	assert(conditional_statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == conditional_imports.mapped_names[0].declaration);
+	Extended.release_file_imports(*conditional_imports);
+	Extended.release_parser_tree(*conditional);
+	Extended.release_parser_names(*conditional);
+
+	conditional_alias := Extended.parse_file(CONDITIONAL_ALIAS_SOURCE, filename);
+	conditional_alias_imports := Extended.resolve_file_imports(*conditional_alias, map_names = test_using_map_fields);
+	assert(conditional_alias.status == .COMPLETE && conditional_alias_imports.mapped_names.count == 1 && conditional_alias_imports.unsupported_using_filters.count == 0);
+	conditional_alias_statements := conditional_alias.root.(*Extended.Parser_Block).statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header).body_or_null.block.statements;
+	assert(conditional_alias_statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == conditional_alias_imports.mapped_names[0].declaration);
+	Extended.release_file_imports(*conditional_alias_imports);
+	Extended.release_parser_tree(*conditional_alias);
+	Extended.release_parser_names(*conditional_alias);
+
+	assert_mapped_field_fixture(MISMATCHED_SOURCE, filename, 0, 1);
+
+	static_ifx_value := Extended.parse_file(STATIC_VALUE_SOURCE, filename);
+	static_value_imports := Extended.resolve_file_imports(*static_ifx_value, map_names = test_using_map_fields);
+	assert(static_ifx_value.status == .COMPLETE && static_value_imports.mapped_names.count == 1);
+	static_value_statements := static_ifx_value.root.(*Extended.Parser_Block).statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header).body_or_null.block.statements;
+	assert(static_value_statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == static_value_imports.mapped_names[0].declaration);
+	assert(static_value_statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
+	Extended.release_file_imports(*static_value_imports);
+	Extended.release_parser_tree(*static_ifx_value);
+	Extended.release_parser_names(*static_ifx_value);
+
+	assert_mapped_field_fixture(AMBIGUOUS_STATIC_IFX_SOURCE, filename, 0, 1);
+
+	static_then := Extended.parse_file(STATIC_THEN_SOURCE, filename);
+	static_then_imports := Extended.resolve_file_imports(*static_then, map_names = test_using_map_fields);
+	assert(static_then.status == .COMPLETE && static_then_imports.mapped_names.count == 1 && static_then_imports.mapped_names[0].declaration.name == "Clear");
+	static_then_statements := static_then.root.(*Extended.Parser_Block).statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header).body_or_null.block.statements;
+	assert(static_then_statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == static_then_imports.mapped_names[0].declaration);
+	assert(static_then_statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == null);
+	Extended.release_file_imports(*static_then_imports);
+	Extended.release_parser_tree(*static_then);
+	Extended.release_parser_names(*static_then);
+
+	assert_mapped_field_fixture(STATIC_UNKNOWN_SOURCE, filename, 0, 1);
+
+	cycle := Extended.parse_file(CYCLE_SOURCE, filename);
+	cycle_imports := Extended.resolve_file_imports(*cycle, map_names = test_using_map_fields);
+	assert(cycle_imports.mapped_names.count == 0 && cycle_imports.unsupported_using_filters.count == 1);
+	cycle_call := (
+		cycle.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header)
+			.body_or_null.block.statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident)
+	);
+	assert(cycle_call.resolved_declaration == null);
+	Extended.release_file_imports(*cycle_imports);
+	Extended.release_parser_tree(*cycle);
+	Extended.release_parser_names(*cycle);
+
+	ambiguous_value := Extended.parse_file(AMBIGUOUS_VALUE_SOURCE, filename);
+	ambiguous_value_imports := Extended.resolve_file_imports(*ambiguous_value, map_names = test_using_map_fields);
+	assert(ambiguous_value.status == .COMPLETE && ambiguous_value_imports.mapped_names.count == 0 && ambiguous_value_imports.unsupported_using_filters.count == 1);
+	ambiguous_value_call := (
+		ambiguous_value.root.(*Extended.Parser_Block).statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header)
+			.body_or_null.block.statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident)
+	);
+	assert(ambiguous_value_call.resolved_declaration == null);
+	Extended.release_file_imports(*ambiguous_value_imports);
+	Extended.release_parser_tree(*ambiguous_value);
+	Extended.release_parser_names(*ambiguous_value);
+
+	shadowed_value := Extended.parse_file(SHADOWED_VALUE_SOURCE, filename);
+	shadowed_value_imports := Extended.resolve_file_imports(*shadowed_value, map_names = test_using_map_fields);
+	assert(shadowed_value.status == .COMPLETE && shadowed_value_imports.mapped_names.count == 1 && shadowed_value_imports.unsupported_using_filters.count == 0);
+	shadowed_value_call := (
+		shadowed_value.root.(*Extended.Parser_Block).statements[3].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header)
+			.body_or_null.block.statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident)
+	);
+	assert(shadowed_value_call.resolved_declaration == shadowed_value_imports.mapped_names[0].declaration);
+	Extended.release_file_imports(*shadowed_value_imports);
+	Extended.release_parser_tree(*shadowed_value);
+	Extended.release_parser_names(*shadowed_value);
+
+	cast_value := Extended.parse_file(CAST_SOURCE, filename);
+	cast_imports := Extended.resolve_file_imports(*cast_value, map_names = test_using_map_fields);
+	assert(cast_value.status == .COMPLETE && cast_imports.mapped_names.count == 1);
+	cast_statements := cast_value.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header).body_or_null.block.statements;
+	assert(cast_statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident).resolved_declaration == cast_imports.mapped_names[0].declaration);
+	Extended.release_file_imports(*cast_imports);
+	Extended.release_parser_tree(*cast_value);
+	Extended.release_parser_names(*cast_value);
+
+	call := Extended.parse_file(CALL_SOURCE, filename);
+	call_imports := Extended.resolve_file_imports(*call, map_names = test_using_map_fields);
+	assert(call.status == .COMPLETE && call_imports.mapped_names.count == 1);
+	call_reference := (
+		call.root.(*Extended.Parser_Block).statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header)
+			.body_or_null.block.statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Ident)
+	);
+	assert(call_reference.resolved_declaration && call_reference.resolved_declaration.name == "Clear");
+	Extended.release_file_imports(*call_imports);
+	Extended.release_parser_tree(*call);
+	Extended.release_parser_names(*call);
+
 	aliased_call := Extended.parse_file(ALIASED_CALL_SOURCE, filename);
 	aliased_call_imports := Extended.resolve_file_imports(*aliased_call, map_names = test_using_map_fields);
 	assert(aliased_call.status == .COMPLETE && aliased_call_imports.mapped_names.count == 1 && aliased_call_imports.unsupported_using_filters.count == 0);
@@ -10582,87 +11318,12 @@ JAI
 		Extended.release_parser_names(*parsed);
 	}
 
-	OVERLOADED_ALIAS_SOURCE :: #string JAI
-Procs :: struct {
-	Clear: int;
-}
-Other :: struct {
-	PushMatrix: int;
-}
-make :: (number: int) -> Procs {
-	return .{
-		Clear=1
-	};
-}
-make :: (text: string) -> Other {
-	return .{
-		PushMatrix=1
-	};
-}
-main :: () {
-	make_alias :: make;
-	using,map(rename) procs := make_alias(1);
-	call := glClear;
-}
-JAI;
 	assert_mapped_field_fixture(OVERLOADED_ALIAS_SOURCE, filename, 0, 1);
 
-	POLYMORPHIC_ALIAS_SOURCE :: #string JAI
-Procs :: struct {
-	Clear: int;
-}
-make :: (value: $T) -> Procs {
-	return .{
-		Clear=1
-	};
-}
-main :: () {
-	make_alias :: make;
-	using,map(rename) procs := make_alias(1);
-	call := glClear;
-}
-JAI;
 	assert_mapped_field_fixture(POLYMORPHIC_ALIAS_SOURCE, filename);
 
-	MUTABLE_PROCEDURE_SOURCE :: #string JAI
-Procs :: struct {
-	Clear: int;
-}
-make :: () -> Procs {
-	return .{
-		Clear=1
-	};
-}
-main :: () {
-	make_alias := make;
-	using,map(rename) procs := make_alias();
-	call := glClear;
-}
-JAI;
 	assert_mapped_field_fixture(MUTABLE_PROCEDURE_SOURCE, filename, 0, 1);
 
-	OVERLOADED_SOURCE :: #string JAI
-Procs :: struct {
-	Clear: int;
-}
-Other :: struct {
-	PushMatrix: int;
-}
-make :: (number: int) -> Procs {
-	return .{
-		Clear=1
-	};
-}
-make :: (text: string) -> Other {
-	return .{
-		PushMatrix=1
-	};
-}
-main :: () {
-	using,map(rename) procs := make("text");
-	call := glClear;
-}
-JAI;
 	overloaded := Extended.parse_file(OVERLOADED_SOURCE, filename);
 	overloaded_imports := Extended.resolve_file_imports(*overloaded, map_names = test_using_map_fields);
 	assert(
@@ -10681,36 +11342,6 @@ JAI;
 	Extended.release_parser_tree(*overloaded);
 	Extended.release_parser_names(*overloaded);
 
-	CONCRETE_OVERLOAD_SOURCE :: #string JAI
-Input :: struct {
-	Value: int;
-}
-Alternate :: struct {
-	Value: int;
-}
-Procs :: struct {
-	Clear: int;
-}
-Other :: struct {
-	PushMatrix: int;
-}
-make :: (input: Input) -> Procs {
-	return .{
-		Clear=1
-	};
-}
-make :: (input: Alternate) -> Other {
-	return .{
-		PushMatrix=1
-	};
-}
-main :: () {
-	using,map(rename) procs := make(Input.{
-		Value=1
-	});
-	call := glClear;
-}
-JAI;
 	concrete_overload := Extended.parse_file(CONCRETE_OVERLOAD_SOURCE, filename);
 	concrete_overload_imports := Extended.resolve_file_imports(*concrete_overload, map_names = test_using_map_fields);
 	assert(concrete_overload.status == .COMPLETE && concrete_overload_imports.mapped_names.count == 1 && concrete_overload_imports.unsupported_using_filters.count == 0);
@@ -10720,69 +11351,8 @@ JAI;
 	Extended.release_parser_tree(*concrete_overload);
 	Extended.release_parser_names(*concrete_overload);
 
-	INSTANCIATED_OVERLOAD_SOURCE :: #string JAI
-Input :: struct {
-	Value: int;
-}
-Alternate :: struct {
-	Value: int;
-}
-Box :: struct (T: Type) {
-	Value: T;
-}
-Procs :: struct {
-	Clear: int;
-}
-Other :: struct {
-	PushMatrix: int;
-}
-make :: (input: Box(Input)) -> Procs {
-	return .{
-		Clear=1
-	};
-}
-make :: (input: Box(Alternate)) -> Other {
-	return .{
-		PushMatrix=1
-	};
-}
-main :: () {
-	using,map(rename) procs := make(
-		Box(Input).{
-			Value=Input.{
-				Value=1
-			}
-		}
-	);
-	call := glClear;
-}
-JAI;
 	assert_mapped_field_fixture(INSTANCIATED_OVERLOAD_SOURCE, filename);
 
-	AGGREGATE_CONVERSION_SOURCE :: #string JAI
-Base :: struct {
-	Value: int;
-}
-Wrapper :: struct {
-	#as using base: Base;
-}
-Procs :: struct {
-	Clear: int;
-}
-Other :: struct {
-	PushMatrix: int;
-}
-make :: (value: Base) -> Procs {
-	return .{Clear=1};
-}
-make :: (value: string) -> Other {
-	return .{PushMatrix=1};
-}
-main :: () {
-	using,map(rename) procs := make(Wrapper.{base=Base.{Value=1}});
-	call := glClear;
-}
-JAI
 	aggregate_conversion := Extended.parse_file(AGGREGATE_CONVERSION_SOURCE, filename);
 	aggregate_conversion_imports := Extended.resolve_file_imports(*aggregate_conversion, map_names = test_using_map_fields);
 	assert(
@@ -10795,30 +11365,6 @@ JAI
 	Extended.release_parser_tree(*aggregate_conversion);
 	Extended.release_parser_names(*aggregate_conversion);
 
-	AGGREGATE_EXACT_RANK_SOURCE :: #string JAI
-Base :: struct {
-	Value: int;
-}
-Wrapper :: struct {
-	#as using base: Base;
-}
-Procs :: struct {
-	Clear: int;
-}
-Other :: struct {
-	PushMatrix: int;
-}
-make :: (value: Base) -> Other {
-	return .{PushMatrix=1};
-}
-make :: (value: Wrapper) -> Procs {
-	return .{Clear=1};
-}
-main :: () {
-	using,map(rename) procs := make(Wrapper.{base=Base.{Value=1}});
-	call := glClear;
-}
-JAI
 	aggregate_exact_rank := Extended.parse_file(AGGREGATE_EXACT_RANK_SOURCE, filename);
 	aggregate_exact_rank_imports := Extended.resolve_file_imports(*aggregate_exact_rank, map_names = test_using_map_fields);
 	assert(
@@ -10831,18 +11377,6 @@ JAI
 	Extended.release_parser_tree(*aggregate_exact_rank);
 	Extended.release_parser_names(*aggregate_exact_rank);
 
-	ARY_OVERLOAD_SOURCE :: #string JAI
-Input :: struct {
-	Value: int;
-}
-make :: () {
-}
-make :: (input: Input) {
-}
-main :: () {
-	make(Input.{Value=1});
-}
-JAI;
 	assert_overload_selection(ARY_OVERLOAD_SOURCE, 2);
 
 	assert_overload_selection(tprint(UNARY_OVERLOAD_SOURCE, "s64", "string", "\"text\""), 1);
@@ -10939,67 +11473,14 @@ JAI;
 
 	check_multi_candidate_rank_cases(assert_multi_candidate_selection);
 
-	NAMED_OVERLOAD_SOURCE :: #string JAI
-Input :: struct {
-	Value: int;
-}
-Alternate :: struct {
-	Value: int;
-}
-make :: (input: Input) {
-}
-make :: (input: Alternate) {
-}
-main :: () {
-	make(input=Input.{Value=1});
-}
-JAI;
 	assert_overload_selection(NAMED_OVERLOAD_SOURCE, 2);
 
-	DEFAULTED_OVERLOAD_SOURCE :: #string JAI
-Input :: struct {
-	Value: int;
-}
-make :: (input: Input, enabled: bool = true) {
-}
-make :: (input: Input, required: string) {
-}
-main :: () {
-	make(%);
-}
-JAI;
 	for argument: string.["input=Input.{Value=1}", "Input.{Value=1}"] {
 		assert_overload_selection(tprint(DEFAULTED_OVERLOAD_SOURCE, argument), 1);
 	}
 
-	TYPED_PRIMITIVE_SOURCE :: #string JAI
-make :: (number: s64) {
-}
-make :: (text: string) {
-}
-main :: () {
-	original: string = "text";
-	text := original;
-	make(text);
-}
-JAI;
 	assert_overload_selection(TYPED_PRIMITIVE_SOURCE, 1);
 
-	LATER_MISMATCH_SOURCE :: #string JAI
-Input :: struct {
-	Value: int;
-}
-Alternate :: struct {
-	Value: int;
-}
-make :: (number: float64, input: Input) {
-}
-make :: (number: s64, input: Alternate) {
-}
-main :: () {
-	make(1, Alternate.{Value=1});
-}
-JAI;
 	assert_overload_selection(LATER_MISMATCH_SOURCE, 3);
 
 	assert_overload_selection(tprint(MULTI_ARGUMENT_RANK_SOURCE, "first: float64, second: float64", "first: s64, second: float64", "1, 1"), 1);
@@ -11052,64 +11533,8 @@ JAI;
 		}
 	}
 
-	CALLED_ALIAS_SOURCE :: #string JAI
-Child :: struct {
-	Clear: int;
-}
-Container :: struct {
-	Nested: Child;
-}
-Alternate :: struct {
-	PushMatrix: int;
-}
-make :: (ready: bool) -> Container {
-	return .{
-		Nested=Child.{
-			Clear=1
-		}
-	};
-}
-make :: (ready: string) -> Alternate {
-	return .{
-		PushMatrix=1
-	};
-}
-main :: () {
-	original := make(true);
-	value := original;
-	using,map(rename) procs := value.Nested;
-	call := glClear;
-}
-JAI;
 	assert_mapped_field_fixture(CALLED_ALIAS_SOURCE, filename);
 
-	SHADOWED_OVERLOADS_SOURCE :: #string JAI
-Procs :: struct {
-	Clear: int;
-}
-Other :: struct {
-	PushMatrix: int;
-}
-make :: (ready: bool) -> Other {
-	return .{
-		PushMatrix=1
-	};
-}
-main :: () {
-	make :: (ready: bool) -> Procs {
-		return .{
-			Clear=1
-		};
-	}
-	make :: (ready: string) -> Other {
-		return .{
-			PushMatrix=2
-		};
-	}
-	using,map(rename) procs := make(true);
-	call := glClear;
-}
-JAI;
 	shadowed_overloads := Extended.parse_file(SHADOWED_OVERLOADS_SOURCE, filename);
 	shadowed_overloads_imports := Extended.resolve_file_imports(*shadowed_overloads, map_names = test_using_map_fields);
 	assert(
@@ -11512,20 +11937,6 @@ JAI,
 		Extended.release_parser_names(*parsed_call);
 	}
 
-	POLYMORPHIC_SOURCE :: #string JAI
-Procs :: struct {
-	Clear: int;
-}
-make :: (value: $T) -> Procs {
-	return .{
-		Clear=1
-	};
-}
-main :: () {
-	using,map(rename) procs := make(1);
-	call := glClear;
-}
-JAI;
 	polymorphic := Extended.parse_file(POLYMORPHIC_SOURCE, filename);
 	polymorphic_header := polymorphic.root.(*Extended.Parser_Block).statements[1].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header);
 	assert(polymorphic_header.procedure_flags & .POLYMORPHIC != 0);
@@ -11540,22 +11951,6 @@ JAI;
 	Extended.release_parser_tree(*polymorphic);
 	Extended.release_parser_names(*polymorphic);
 
-	IDENTITY_SOURCE :: #string JAI
-Procs :: struct {
-	Clear: int;
-}
-identity :: (value: $T) -> T {
-	return value;
-}
-main :: () {
-	using,map(rename) procs := identity(
-		Procs.{
-			Clear=1
-		}
-	);
-	call := glClear;
-}
-JAI;
 	identity := Extended.parse_file(IDENTITY_SOURCE, filename);
 	identity_imports := Extended.resolve_file_imports(*identity, map_names = test_using_map_fields);
 	assert(identity.status == .COMPLETE && identity_imports.mapped_names.count == 1 && identity_imports.unsupported_using_filters.count == 0);
@@ -11565,74 +11960,10 @@ JAI;
 	Extended.release_parser_tree(*identity);
 	Extended.release_parser_names(*identity);
 
-	MULTIPLE_POLYMORPHIC_SOURCE :: #string JAI
-Child :: struct {
-	Clear: int;
-}
-Other :: struct {
-	PushMatrix: int;
-}
-choose :: (left: $T, right: $U) -> T {
-	return left;
-}
-main :: () {
-	using,map(rename) procs := choose(
-		Child.{
-			Clear=1
-		}, Other.{
-			PushMatrix=2
-		}
-	);
-	call := glClear;
-}
-JAI;
 	assert_mapped_field_fixture(MULTIPLE_POLYMORPHIC_SOURCE, filename);
 
-	NAMED_POLYMORPHIC_SOURCE :: #string JAI
-Child :: struct {
-	Clear: int;
-}
-Other :: struct {
-	PushMatrix: int;
-}
-choose :: (left: $T, right: $U) -> T {
-	return left;
-}
-main :: () {
-	using,map(rename) procs := choose(
-		right=Other.{
-			PushMatrix=2
-		}, left=Child.{
-			Clear=1
-		}
-	);
-	call := glClear;
-}
-JAI;
 	assert_mapped_field_fixture(NAMED_POLYMORPHIC_SOURCE, filename);
 
-	POLYMORPHIC_BOX_SOURCE :: #string JAI
-Child :: struct {
-	Clear: int;
-}
-Box :: struct (T: Type) {
-	Nested: T;
-}
-wrap :: (value: $T) -> Box(T) {
-	return .{
-		Nested=value
-	};
-}
-main :: () {
-	original := wrap(
-		Child.{
-			Clear=1
-		}
-	);
-	using,map(rename) procs := original.Nested;
-	call := glClear;
-}
-JAI;
 	polymorphic_box := Extended.parse_file(POLYMORPHIC_BOX_SOURCE, filename);
 	box_header := polymorphic_box.root.(*Extended.Parser_Block).statements[2].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header);
 	assert(box_header.returns.count == 1 && box_header.returns[0].type_inst && box_header.returns[0].type_inst.type_valued_expression && box_header.returns[0].type_inst.type_valued_expression.kind == .PROCEDURE_CALL);
@@ -11642,153 +11973,14 @@ JAI;
 	Extended.release_parser_tree(*polymorphic_box);
 	Extended.release_parser_names(*polymorphic_box);
 
-	MATCHING_POLYMORPHIC_BOX_SOURCE :: #string JAI
-Child :: struct {
-	Clear: int;
-}
-Box :: struct (T: Type) {
-	Nested: T;
-}
-wrap :: (value: $T) -> Box(T) {
-	return .{
-		Nested=value
-	};
-}
-main :: (choose: bool) {
-	using,map(rename) procs := (
-		ifx choose
-			then wrap(Child.{
-				Clear=1
-			}) else Box(Child).{
-				Nested=Child.{
-					Clear=2
-				}
-			}
-	).Nested;
-	call := glClear;
-}
-JAI;
 	assert_mapped_field_fixture(MATCHING_POLYMORPHIC_BOX_SOURCE, filename);
 
-	POLYMORPHIC_PAIR_SOURCE :: #string JAI
-Child :: struct {
-	Clear: int;
-}
-Other :: struct {
-	PushMatrix: int;
-}
-Pair :: struct (First: Type, Second: Type) {
-	Left: First;
-	Right: Second;
-}
-wrap :: (left: $T, right: $U) -> Pair(T, U) {
-	return .{
-		Left=left, Right=right
-	};
-}
-main :: () {
-	using,map(rename) procs := wrap(
-		Other.{
-			PushMatrix=1
-		},
-		Child.{
-			Clear=2
-		}
-	).Right;
-	call := glClear;
-}
-JAI;
 	assert_mapped_field_fixture(POLYMORPHIC_PAIR_SOURCE, filename);
 
-	REORDERED_POLYMORPHIC_PAIR_SOURCE :: #string JAI
-Child :: struct {
-	Clear: int;
-}
-Other :: struct {
-	PushMatrix: int;
-}
-Pair :: struct (First: Type, Second: Type) {
-	Left: First;
-	Right: Second;
-}
-wrap :: (left: $T, right: $U) -> Pair(U, T) {
-	return .{
-		Left=right, Right=left
-	};
-}
-main :: () {
-	using,map(rename) procs := wrap(
-		right=Other.{
-			PushMatrix=1
-		},
-		left=Child.{
-			Clear=2
-		}
-	).Right;
-	call := glClear;
-}
-JAI;
 	assert_mapped_field_fixture(REORDERED_POLYMORPHIC_PAIR_SOURCE, filename);
 
-	NAMED_RETURN_PAIR_SOURCE :: #string JAI
-Child :: struct {
-	Clear: int;
-}
-Other :: struct {
-	PushMatrix: int;
-}
-Pair :: struct (First: Type, Second: Type) {
-	Left: First;
-	Right: Second;
-}
-wrap :: (left: $T, right: $U) -> Pair(Second=T, First=U) {
-	return .{
-		Left=right, Right=left
-	};
-}
-main :: () {
-	using,map(rename) procs := wrap(
-		right=Other.{
-			PushMatrix=1
-		},
-		left=Child.{
-			Clear=2
-		}
-	).Right;
-	call := glClear;
-}
-JAI;
 	assert_mapped_field_fixture(NAMED_RETURN_PAIR_SOURCE, filename);
 
-	ALIASED_RETURN_PAIR_SOURCE :: #string JAI
-Child :: struct {
-	Clear: int;
-}
-Other :: struct {
-	PushMatrix: int;
-}
-Pair :: struct (First: Type, Second: Type) {
-	Left: First;
-	Right: Second;
-}
-Alias :: Pair;
-wrap :: (left: $T, right: $U) -> Alias(Second=T, First=U) {
-	return .{
-		Left=right, Right=left
-	};
-}
-main :: () {
-	using,map(rename) procs := wrap(
-		right=Other.{
-			PushMatrix=1
-		},
-		left=Child.{
-			Clear=2
-		}
-	).Right;
-	call := glClear;
-}
-JAI;
 	assert_mapped_field_fixture(ALIASED_RETURN_PAIR_SOURCE, filename);
 
 	generic_sources: []string = [
@@ -11864,40 +12056,8 @@ JAI,
 		assert_mapped_field_fixture(source, filename);
 	}
 
-	INSTANTIATED_FIELD_SOURCE :: #string JAI
-Child :: struct {
-	Clear: int;
-}
-Box :: struct (T: Type) {
-	Nested: T;
-}
-Container :: struct {
-	Item: Box(Child);
-}
-main :: () {
-	container: Container;
-	using,map(rename) procs := container.Item.Nested;
-	call := glClear;
-}
-JAI;
 	assert_mapped_field_fixture(INSTANTIATED_FIELD_SOURCE, filename);
 
-	PARAMETERIZED_FIELD_SOURCE :: #string JAI
-Child :: struct {
-	Clear: int;
-}
-Box :: struct (T: Type) {
-	Nested: T;
-}
-Container :: struct (T: Type) {
-	Item: Box(T);
-}
-main :: () {
-	container: Container(Child);
-	using,map(rename) procs := container.Item.Nested;
-	call := glClear;
-}
-JAI;
 	parameterized_field := Extended.parse_file(PARAMETERIZED_FIELD_SOURCE, filename);
 	parameterized_field_imports := Extended.resolve_file_imports(*parameterized_field, map_names = test_using_map_fields);
 	assert(parameterized_field.status == .COMPLETE && parameterized_field_imports.mapped_names.count == 1 && parameterized_field_imports.unsupported_using_filters.count == 0);
@@ -12226,16 +12386,6 @@ JAI,
 		Extended.release_parser_names(*unsupported_alias);
 	}
 
-	PRIMITIVE_GENERIC_SOURCE :: #string JAI
-Box :: struct (T: Type) {
-	Clear: int;
-	Nested: T;
-}
-main :: () {
-	using,map(rename) box: Box(s64);
-	call := glClear;
-}
-JAI;
 	primitive_generic := Extended.parse_file(PRIMITIVE_GENERIC_SOURCE, filename);
 	primitive_generic_imports := Extended.resolve_file_imports(*primitive_generic, map_names = test_using_map_fields);
 	assert(primitive_generic.status == .COMPLETE && primitive_generic_imports.mapped_names.count == 2 && primitive_generic_imports.unsupported_using_filters.count == 0);
@@ -12435,19 +12585,6 @@ JAI,
 		Extended.release_parser_names(*generic);
 	}
 
-	TYPED_RUN_SOURCE :: #string JAI
-Procs :: struct {
-	Clear: int;
-}
-main :: () {
-	using,map(rename) procs := #run -> Procs {
-		return .{
-			Clear=1
-		};
-	};
-	call := glClear;
-}
-JAI;
 	typed_run := Extended.parse_file(TYPED_RUN_SOURCE, filename);
 	typed_run_imports := Extended.resolve_file_imports(*typed_run, map_names = test_using_map_fields);
 	assert(typed_run.status == .COMPLETE);
@@ -12600,17 +12737,6 @@ JAI
 		Extended.release_parser_names(*parsed);
 	}
 
-	EXPRESSION_RUN_SOURCE :: #string JAI
-Procs :: struct {
-	Clear: int;
-}
-main :: () {
-	using,map(rename) procs := #run Procs.{
-		Clear=1
-	};
-	call := glClear;
-}
-JAI;
 	expression_run := Extended.parse_file(EXPRESSION_RUN_SOURCE, filename);
 	expression_run_imports := Extended.resolve_file_imports(*expression_run, map_names = test_using_map_fields);
 	assert(expression_run.status == .COMPLETE);
@@ -12624,28 +12750,6 @@ JAI;
 	Extended.release_parser_tree(*expression_run);
 	Extended.release_parser_names(*expression_run);
 
-	OVERLOADED_RUN_SOURCE :: #string JAI
-Procs :: struct {
-	Clear: int;
-}
-Other :: struct {
-	PushMatrix: int;
-}
-make :: (number: int) -> Procs {
-	return .{
-		Clear=1
-	};
-}
-make :: (text: string) -> Other {
-	return .{
-		PushMatrix=1
-	};
-}
-main :: () {
-	using,map(rename) procs := #run make("text");
-	call := glClear;
-}
-JAI;
 	overloaded_run := Extended.parse_file(OVERLOADED_RUN_SOURCE, filename);
 	overloaded_run_imports := Extended.resolve_file_imports(*overloaded_run, map_names = test_using_map_fields);
 	assert(
@@ -12659,27 +12763,8 @@ JAI;
 	Extended.release_parser_tree(*overloaded_run);
 	Extended.release_parser_names(*overloaded_run);
 
-	UNTYPED_RUN_SOURCE :: #string JAI
-Procs :: struct {
-	Clear: int;
-}
-main :: () {
-	using,map(rename) procs := #run {
-		return Procs.{
-			Clear=1
-		};
-	};
-	call := glClear;
-}
-JAI;
 	assert_mapped_field_fixture(UNTYPED_RUN_SOURCE, filename, 0, 1);
 
-	UNRESOLVED_CALL_SOURCE :: #string JAI
-main :: () {
-	using,map(rename) procs := missing();
-	call := glClear;
-}
-JAI;
 	unresolved_call := Extended.parse_file(UNRESOLVED_CALL_SOURCE, filename);
 	unresolved_call_imports := Extended.resolve_file_imports(*unresolved_call, map_names = test_using_map_fields);
 	assert(unresolved_call_imports.mapped_names.count == 0 && unresolved_call_imports.unsupported_using_filters.count == 1);
@@ -12710,16 +12795,6 @@ JAI;
 	Extended.release_parser_tree(*semantic_call);
 	Extended.release_parser_names(*semantic_call);
 
-	AGGREGATE_COLLISION_SOURCE :: #string JAI
-Procs :: struct {
-	Clear: int;
-	PushMatrix: int;
-}
-main :: () {
-	using,map(rename) procs: Procs;
-	call := same_name;
-}
-JAI;
 	aggregate_collision := Extended.parse_file(AGGREGATE_COLLISION_SOURCE, filename);
 	aggregate_collision_imports := Extended.resolve_file_imports(*aggregate_collision, map_names = test_using_map_collision);
 
@@ -12736,19 +12811,6 @@ JAI;
 	Extended.release_parser_tree(*aggregate_collision);
 	Extended.release_parser_names(*aggregate_collision);
 
-	SEPARATE_SOURCE :: #string JAI
-First :: struct {
-	alpha: int;
-}
-Second :: struct {
-	beta: int;
-}
-main :: () {
-	using,map(rename) a: First;
-	using,map(rename) b: Second;
-	call := same_name;
-}
-JAI;
 	separate := Extended.parse_file(SEPARATE_SOURCE, filename);
 	separate_imports := Extended.resolve_file_imports(*separate, map_names = test_using_map_collision);
 	assert(separate_imports.map_collisions.count == 1);
@@ -12761,16 +12823,6 @@ JAI;
 	Extended.release_parser_tree(*separate);
 	Extended.release_parser_names(*separate);
 
-	LEXICAL_SOURCE :: #string JAI
-Procs :: struct {
-	Clear: int;
-}
-main :: () {
-	glClear :: 5;
-	using,map(rename) procs: Procs;
-	call := glClear;
-}
-JAI;
 	lexical := Extended.parse_file(LEXICAL_SOURCE, filename);
 	lexical_imports := Extended.resolve_file_imports(*lexical, map_names = test_using_map_fields);
 	assert(lexical_imports.map_collisions.count == 1);
@@ -12780,11 +12832,6 @@ JAI;
 	Extended.release_parser_tree(*lexical);
 	Extended.release_parser_names(*lexical);
 
-	LOCAL_SOURCE :: #string JAI
-#import,file "files/specific.jai";
-mess_up_this_string :: 4;
-call := mess_up_this_string;
-JAI;
 	local := Extended.parse_file(LOCAL_SOURCE, filename);
 	local_imports := Extended.resolve_file_imports(*local);
 	local_statements := local.root.(*Extended.Parser_Block).statements;
@@ -13003,23 +13050,24 @@ test_parameter_default_delimiters :: () {
 }
 
 test_scope_operands :: () {
+	// Pairs a scope directive spelling with its expected AST tag and optional operand presence.
 	Fixture :: struct {
-		source: string;
-		tag: type_of(Extended.Parser_Directive_Get_Scope.get_scope_type);
-		has_argument: bool;
+		source:			string;
+		tag:			type_of(Extended.Parser_Directive_Get_Scope.get_scope_type);
+		has_argument:	bool;
 	}
 
 	for Fixture.[
-		{"#scope_current", .CURRENT, false},
-		{"#scope_caller", .CALLER, false},
-		{"#scope_ident(value)", .IDENT, true},
-		{"#scope_arguments(proc)", .ARGUMENTS, true},
-		{"#scope_returns(proc)", .RETURNS, true},
-		{"#scope_constants(Thing)", .CONSTANTS, true},
-		{"#scope_body(proc)", .BODY, true},
-		{"#scope_parent()", .PARENT, false},
-		{"#scope_parent(body)", .PARENT, true},
-		{"#scope_make(#scope_parent(body))", .MAKE, true},
+		{"#scope_current",						.CURRENT,	false},
+		{"#scope_caller",						.CALLER,	false},
+		{"#scope_ident(value)",					.IDENT,		true},
+		{"#scope_arguments(proc)",				.ARGUMENTS,	true},
+		{"#scope_returns(proc)",				.RETURNS,	true},
+		{"#scope_constants(Thing)",				.CONSTANTS,	true},
+		{"#scope_body(proc)",					.BODY,		true},
+		{"#scope_parent()",						.PARENT,	false},
+		{"#scope_parent(body)",					.PARENT,	true},
+		{"#scope_make(#scope_parent(body))",	.MAKE,		true},
 	] {
 		parsed := Extended.parse_expression(it.source);
 		defer Extended.release_parser_tree(*parsed);
@@ -13136,17 +13184,6 @@ test_scope_compiler_ast :: () {
 	}
 }
 
-SCOPED_INSERT_SOURCE :: #string JAI
-{
-	target :: #scope_make(#scope_parent());
-	body :: #code { work(); };
-	#insert,scope(#scope_parent(target)) (remove={ removed(); }) body;
-	#insert,scope(#scope_parent(target)) body;
-	#insert body;
-}
-JAI
-
-#run test_scoped_insert_compiler_ast();
 test_scoped_insert_compiler_ast :: () {
 	compiler_root := compiler_node_for_source(SCOPED_INSERT_SOURCE);
 	assert(compiler_root.kind == .BLOCK);
@@ -13212,8 +13249,6 @@ test_scoped_insert :: () {
 		}
 	}
 }
-
-SCOPED_DEFER_SOURCE :: "{ defer,scope(#scope_ident(value)) work(); defer,scope(target) { work(); } defer work(); `defer work(); }";
 
 #run {
 	root := compiler_node_for_source(SCOPED_DEFER_SOURCE).(*Code_Block);
@@ -13281,8 +13316,6 @@ test_scoped_defer :: () {
 	}
 }
 
-SCOPED_PUSH_SOURCE :: "{ push_context,defer_pop(#scope_current) context; push_context,defer_pop(#scope_parent()); push_context,defer_pop context; `push_context,defer_pop context; push_context context {} }";
-
 #run {
 	root := compiler_node_for_source(SCOPED_PUSH_SOURCE).(*Code_Block);
 	assert(root.statements.count == 5);
@@ -13338,8 +13371,6 @@ test_scoped_context_push :: () {
 		assert(Extended.reconstruct_source(*recovered) == it);
 	}
 }
-
-INVOKER_RETURN_SOURCE :: "{ return,invoker; return,invoker 1; return,invoker 1, 2; return 3; `return 4; }";
 
 #run {
 	root := compiler_node_for_source(INVOKER_RETURN_SOURCE).(*Code_Block);
@@ -13448,6 +13479,20 @@ test_macro_constant_return_recovery :: () {
 }
 
 test_expression_directives :: () {
+	// Typed block runs own their return signature and leave the next declaration separate.
+	TYPED_RUN_SOURCE :: "VALUE :: #run -> [] string { return .[\"ready\"]; }\nafter :: 1;";
+	ASSERT_SOURCE :: "{ #assert ready \"not ready\"; after(); }";
+	RUN_SOURCE :: "{ #run { compile_step(); } after(); #run compute(); }";
+	FILE_RUN_SOURCE :: "#run { compile_step(); }\nmain :: () {}";
+	PLAIN_INSERT_SOURCE :: "#insert body";
+	EMPTY_SCOPE_SOURCE :: "{ code :: #code { value := 1; }; #insert,scope() code; after(); }";
+	REPLACEMENTS_SOURCE :: "{ #insert(break=break y, continue=continue y, remove=#assert(false)) body; after(); }";
+	SHORT_INSERT_SOURCE :: "{ #insert -> string { return \"x *= x;\"; } #insert -> Code { return #code x = x + 1; } after(); }";
+	PROCEDURE_SOURCE :: "{ selected := #procedure_of_call very_optional(\"Sailor?\", 2, 3, 4, **float); after(); }";
+	// String imports require a semicolon after the here-string terminator.
+	HERE_IMPORT_SOURCE :: "#import,string #string END\nVALUE :: 1;\nEND\n;\nafter :: 2;";
+	MODULE_SCOPE_SOURCE :: "#scope_module\n#import \"Math\";\nvalue :: 1;";
+
 	character := Extended.parse_expression("#char \"A\"");
 	assert(character.status == .COMPLETE);
 	character_literal := character.root.(*Extended.Parser_Literal);
@@ -13518,8 +13563,6 @@ test_expression_directives :: () {
 	assert((host_block_run_node.flags & .HAS_IMPLICIT_RETURN_TYPES) == 0);
 	assert(host_block_run_node.expression.(*Extended.Parser_Block).statements.count == 1);
 
-	// Typed block runs own their return signature and leave the next declaration separate.
-	TYPED_RUN_SOURCE :: "VALUE :: #run -> [] string { return .[\"ready\"]; }\nafter :: 1;";
 	typed_run_file := Extended.parse_file(TYPED_RUN_SOURCE);
 	assert(typed_run_file.status == .COMPLETE);
 	typed_run_statements := typed_run_file.root.(*Extended.Parser_Block).statements;
@@ -13541,7 +13584,6 @@ test_expression_directives :: () {
 	assert(host_typed_directive.expression == host_typed_directive.procedure.body_or_null.block);
 	assert(Extended.parse_expression("#run -> string").status == .INCOMPLETE);
 
-	ASSERT_SOURCE :: "{ #assert ready \"not ready\"; after(); }";
 	assert_parsed := Extended.parse_block(ASSERT_SOURCE);
 	assert(assert_parsed.status == .COMPLETE);
 	assert_statements := assert_parsed.root.(*Extended.Parser_Block).statements;
@@ -13557,14 +13599,12 @@ test_expression_directives :: () {
 	assert(module_assert.root.(*Extended.Parser_Block).statements[0].kind == .DIRECTIVE_RUN);
 	assert(Extended.parse_block("{ #assert; after(); }").status == .RECOVERED);
 
-	RUN_SOURCE :: "{ #run { compile_step(); } after(); #run compute(); }";
 	run_statements := Extended.parse_block(RUN_SOURCE);
 	assert(run_statements.status == .COMPLETE);
 	assert(run_statements.root.(*Extended.Parser_Block).statements.count == 3);
 	assert(run_statements.root.(*Extended.Parser_Block).statements[1].kind == .PROCEDURE_CALL);
 	assert(Extended.reconstruct_source(*run_statements) == RUN_SOURCE);
 
-	FILE_RUN_SOURCE :: "#run { compile_step(); }\nmain :: () {}";
 	file_run := Extended.parse_file(FILE_RUN_SOURCE);
 	assert(file_run.status == .COMPLETE);
 	assert(file_run.root.(*Extended.Parser_Block).statements.count == 2);
@@ -13572,7 +13612,6 @@ test_expression_directives :: () {
 	assert(Extended.parse_block("{ #run { compile_step(); }; after(); }").status == .COMPLETE);
 	assert(Extended.parse_block("{ #run compute() after(); }").status == .RECOVERED);
 
-	PLAIN_INSERT_SOURCE :: "#insert body";
 	insert := Extended.parse_expression(PLAIN_INSERT_SOURCE);
 	assert(insert.status == .COMPLETE);
 	plain_insert := insert.root.(*Extended.Parser_Directive_Insert);
@@ -13584,7 +13623,6 @@ test_expression_directives :: () {
 	assert(plain_insert.expansion == null);
 	assert(Extended.reconstruct_source(*insert) == PLAIN_INSERT_SOURCE);
 
-	EMPTY_SCOPE_SOURCE :: "{ code :: #code { value := 1; }; #insert,scope() code; after(); }";
 	empty_scope := Extended.parse_block(EMPTY_SCOPE_SOURCE);
 	assert(empty_scope.status == .COMPLETE);
 	empty_statements := empty_scope.root.(*Extended.Parser_Block).statements;
@@ -13604,7 +13642,6 @@ test_expression_directives :: () {
 	assert(insert_node.continue_replacement.(*Extended.Parser_Loop_Control).control_type == .CONTINUE);
 	assert(insert_node.remove_replacement.(*Extended.Parser_Loop_Control).control_type == .REMOVE);
 
-	REPLACEMENTS_SOURCE :: "{ #insert(break=break y, continue=continue y, remove=#assert(false)) body; after(); }";
 	replacements := Extended.parse_block(REPLACEMENTS_SOURCE);
 	assert(replacements.status == .COMPLETE);
 	assert(replacements.root.(*Extended.Parser_Block).statements.count == 2);
@@ -13623,7 +13660,6 @@ test_expression_directives :: () {
 	assert(implicit_run.procedure.returns.count == 1);
 	assert(implicit_run.expression.(*Extended.Parser_Block).statements.count == 1);
 
-	SHORT_INSERT_SOURCE :: "{ #insert -> string { return \"x *= x;\"; } #insert -> Code { return #code x = x + 1; } after(); }";
 	short_inserts := Extended.parse_block(SHORT_INSERT_SOURCE);
 	assert(short_inserts.status == .COMPLETE);
 	short_statements := short_inserts.root.(*Extended.Parser_Block).statements;
@@ -13658,7 +13694,6 @@ test_expression_directives :: () {
 	procedure_name := Extended.parse_expression("#procedure_name(target)");
 	assert(procedure_name.root.(*Extended.Parser_Directive_Procedure_Name).argument.kind == .IDENT);
 
-	PROCEDURE_SOURCE :: "{ selected := #procedure_of_call very_optional(\"Sailor?\", 2, 3, 4, **float); after(); }";
 	procedure_of_call := Extended.parse_block(PROCEDURE_SOURCE);
 	assert(procedure_of_call.status == .COMPLETE);
 	selected_statements := procedure_of_call.root.(*Extended.Parser_Block).statements;
@@ -13689,8 +13724,6 @@ test_expression_directives :: () {
 	directory_import := Extended.parse_expression("#import,dir \"../module\"");
 	assert(directory_import.root.(*Extended.Parser_Directive_Import).import_type == .PATH_TO_DIRECTORY);
 
-	// String imports require a semicolon after the here-string terminator.
-	HERE_IMPORT_SOURCE :: "#import,string #string END\nVALUE :: 1;\nEND\n;\nafter :: 2;";
 	here_import := Extended.parse_file(HERE_IMPORT_SOURCE);
 	assert(here_import.status == .COMPLETE);
 	assert(here_import.root.(*Extended.Parser_Block).statements.count == 2);
@@ -13729,7 +13762,6 @@ test_expression_directives :: () {
 	assert(more_parameters.program_parameters.arguments.count == 1);
 	assert(more_parameters.common_code.statements.count == 1);
 
-	MODULE_SCOPE_SOURCE :: "#scope_module\n#import \"Math\";\nvalue :: 1;";
 	module_scope := Extended.parse_file(MODULE_SCOPE_SOURCE);
 	assert(module_scope.status == .COMPLETE);
 	assert(module_scope.root.(*Extended.Parser_Block).statements.count == 3);
@@ -13883,6 +13915,12 @@ test_compound_token_evidence :: () {
 
 test_compound_declarations :: () {
 	REASSIGNED_SOURCE :: "{ out1, out2 = hello(1); out1 = 2; after(); }";
+	// Indexed and member targets must retain their syntax under compound assignment lowering.
+	INDEXED_SOURCE :: "{ array[it], array[it+1] += get_u8s(); after(); }";
+	MEMBER_SOURCE :: "{ v.x, v.y, v.z = 1, 4, 9; after(); }";
+	PARTIAL_REASSIGNMENT_SOURCE :: "{ a: int; a=, b := proc(); after(); }";
+	PARTIAL_DECLARATION_SOURCE :: "{ b: int; a:, b = proc(); after(); }";
+
 	reassigned := Extended.parse_block(REASSIGNED_SOURCE);
 	assert(reassigned.status == .COMPLETE);
 	reassigned_statements := reassigned.root.(*Extended.Parser_Block).statements;
@@ -13905,8 +13943,6 @@ test_compound_declarations :: () {
 	assert(multiple_values.status == .COMPLETE);
 	assert(multiple_values.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_Compound_Declaration).declaration_properties.expression.(*Extended.Parser_Comma_Separated_Arguments).arguments.count == 2);
 
-	// Indexed and member targets must retain their syntax under compound assignment lowering.
-	INDEXED_SOURCE :: "{ array[it], array[it+1] += get_u8s(); after(); }";
 	indexed := Extended.parse_block(INDEXED_SOURCE);
 	assert(indexed.status == .COMPLETE);
 	indexed_statements := indexed.root.(*Extended.Parser_Block).statements;
@@ -13920,7 +13956,6 @@ test_compound_declarations :: () {
 	assert(indexed_statements[1].kind == .PROCEDURE_CALL);
 	assert(Extended.reconstruct_source(*indexed) == INDEXED_SOURCE);
 
-	MEMBER_SOURCE :: "{ v.x, v.y, v.z = 1, 4, 9; after(); }";
 	members := Extended.parse_block(MEMBER_SOURCE);
 	assert(members.status == .COMPLETE);
 	member_assignment := members.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_Compound_Declaration);
@@ -13955,7 +13990,6 @@ test_compound_declarations :: () {
 	assert(shared_node.declaration_properties.expression.kind == .LITERAL);
 	assert(shared_node.declaration_properties.expression.(*Extended.Parser_Literal)._u64 == 0xFFFFFFFF);
 
-	PARTIAL_REASSIGNMENT_SOURCE :: "{ a: int; a=, b := proc(); after(); }";
 	partial_reassignment := Extended.parse_block(PARTIAL_REASSIGNMENT_SOURCE);
 	assert(partial_reassignment.status == .COMPLETE, "\e[91mPartial reassignment: status %, diagnostics %.\e[0m", partial_reassignment.status, partial_reassignment.diagnostics.count);
 	partial_reassignment_statements := partial_reassignment.root.(*Extended.Parser_Block).statements;
@@ -13968,7 +14002,6 @@ test_compound_declarations :: () {
 	assert(partial_reassignment.root_scope.children[0].bindings[1].name == "b");
 	assert(Extended.reconstruct_source(*partial_reassignment) == PARTIAL_REASSIGNMENT_SOURCE);
 
-	PARTIAL_DECLARATION_SOURCE :: "{ b: int; a:, b = proc(); after(); }";
 	partial_declaration := Extended.parse_block(PARTIAL_DECLARATION_SOURCE);
 	assert(partial_declaration.status == .COMPLETE, "\e[91mPartial declaration: status %, diagnostics %.\e[0m", partial_declaration.status, partial_declaration.diagnostics.count);
 	partial_declaration_statements := partial_declaration.root.(*Extended.Parser_Block).statements;
@@ -14017,6 +14050,39 @@ test_container_types :: () {
 }
 
 test_procedure_types :: () {
+	// The conventional expansion name is an ordinary declaration until semantic lookup.
+	VALUE_EXPANSION_SOURCE :: "for_expansion :: (holder: Holder, body: Code, flags: For_Flags) #expand {}";
+	POINTER_EXPANSION_SOURCE :: "for_expansion :: (holder: *Holder, body: Code, flags: For_Flags) #expand {}";
+	INLINE_SOURCE :: "{ #if true { inline memcpy_v3(dest, source, bytes); } after(); }";
+	DUMP_SOURCE :: "square_poly :: (value: $T) -> T #dump { return value; }\nafter :: 1;";
+	CALL_WITH_SOURCE :: #string JAI
+{
+	call_with :: (arg: $T, f: (T)) {
+		f(arg);
+	}
+	call_with(
+		5,
+		x => {
+			if x > 0
+				then #this(x-1);
+		}
+	);
+	after();
+}
+JAI;
+	UNNAMED_SOURCE :: "callback: (T) -> $R;";
+	DOTTED_SOURCE :: #string JAI
+Defaulted :: struct {
+	info: Info;
+	info.flavor = "chocolate";
+	position: Vector3;
+	position.z = 1.5;
+	brightness: float;
+	brightness = 101.2;
+	after: s64;
+}
+JAI;
+
 	definition := Extended.parse_declaration("main :: () {}");
 	assert(definition.status == .COMPLETE);
 	header_definition := definition.root.(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header);
@@ -14034,8 +14100,6 @@ test_procedure_types :: () {
 	assert(full_header.body_or_null.block.statements[0].kind == .RETURN);
 	assert(full_header.name == "map");
 
-	// The conventional expansion name is an ordinary declaration until semantic lookup.
-	VALUE_EXPANSION_SOURCE :: "for_expansion :: (holder: Holder, body: Code, flags: For_Flags) #expand {}";
 	value_expansion := Extended.parse_declaration(VALUE_EXPANSION_SOURCE);
 	assert(value_expansion.status == .COMPLETE);
 	value_expansion_declaration := value_expansion.root.(*Extended.Parser_Declaration);
@@ -14050,7 +14114,6 @@ test_procedure_types :: () {
 	assert(value_expansion_header.arguments[2].type_inst.type_valued_expression.(*Extended.Parser_Ident).name == "For_Flags");
 	assert(Extended.reconstruct_source(*value_expansion) == VALUE_EXPANSION_SOURCE);
 
-	POINTER_EXPANSION_SOURCE :: "for_expansion :: (holder: *Holder, body: Code, flags: For_Flags) #expand {}";
 	pointer_expansion := Extended.parse_declaration(POINTER_EXPANSION_SOURCE);
 	assert(pointer_expansion.status == .COMPLETE);
 	pointer_expansion_declaration := pointer_expansion.root.(*Extended.Parser_Declaration);
@@ -14065,7 +14128,6 @@ test_procedure_types :: () {
 	assert(inlined.status == .COMPLETE);
 	assert((inlined.root.(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header).procedure_flags & .SYNTACTICALLY_MARKED_AS_INLINE_YES) != 0);
 
-	INLINE_SOURCE :: "{ #if true { inline memcpy_v3(dest, source, bytes); } after(); }";
 	inline_block := Extended.parse_block(INLINE_SOURCE);
 	assert(inline_block.status == .COMPLETE);
 	inline_statements := inline_block.root.(*Extended.Parser_Block).statements;
@@ -14080,7 +14142,6 @@ test_procedure_types :: () {
 	assert(malformed_inline.status == .RECOVERED);
 	assert(malformed_inline.root.(*Extended.Parser_Block).statements[1].kind == .PROCEDURE_CALL);
 
-	DUMP_SOURCE :: "square_poly :: (value: $T) -> T #dump { return value; }\nafter :: 1;";
 	dumped := Extended.parse_file(DUMP_SOURCE);
 	assert(dumped.status == .COMPLETE);
 	dump_statements := dumped.root.(*Extended.Parser_Block).statements;
@@ -14151,21 +14212,6 @@ test_procedure_types :: () {
 	assert(quick_block_header.arguments.count == 2);
 	assert((quick_block_header.procedure_flags & .QUICK_IN_BLOCK_FORM) != 0);
 
-	CALL_WITH_SOURCE :: #string JAI
-{
-	call_with :: (arg: $T, f: (T)) {
-		f(arg);
-	}
-	call_with(
-		5,
-		x => {
-			if x > 0
-				then #this(x-1);
-		}
-	);
-	after();
-}
-JAI;
 	call_with := Extended.parse_block(CALL_WITH_SOURCE);
 	assert(call_with.status == .COMPLETE);
 	call_with_statements := call_with.root.(*Extended.Parser_Block).statements;
@@ -14197,7 +14243,6 @@ JAI;
 	assert(header.returns[1].name == "");
 	assert(header.returns[1].type_inst.type_valued_expression.(*Extended.Parser_Ident).name == "string");
 
-	UNNAMED_SOURCE :: "callback: (T) -> $R;";
 	unnamed := Extended.parse_declaration(UNNAMED_SOURCE);
 	assert(unnamed.status == .COMPLETE);
 	unnamed_header := unnamed.root.(*Extended.Parser_Declaration).type_inst.type_valued_expression.(*Extended.Parser_Procedure_Header);
@@ -14234,17 +14279,6 @@ JAI;
 	assert(assignment.left.(*Extended.Parser_Ident).name == "w");
 	assert(assignment.left.(*Extended.Parser_Ident).resolved_declaration == field);
 
-	DOTTED_SOURCE :: #string JAI
-Defaulted :: struct {
-	info: Info;
-	info.flavor = "chocolate";
-	position: Vector3;
-	position.z = 1.5;
-	brightness: float;
-	brightness = 101.2;
-	after: s64;
-}
-JAI;
 	dotted := Extended.parse_declaration(DOTTED_SOURCE);
 	assert(dotted.status == .COMPLETE);
 	dotted_members := dotted.root.(*Extended.Parser_Declaration).expression.(*Extended.Parser_Struct).block.statements;
@@ -14407,9 +14441,11 @@ check_flagged_declaration_fallback :: (source: string, expected_flag: type_of(Co
 }
 
 test_declaration_metadata :: () {
+	EXPORT_PREFIX :: "#program_export \"";
+	EXPORTED_SOURCE :: "{ `it := value; `it_index: Coordinates; `visited_index := 0; }";
+
 	check_declaration_metadata_edit("value: s64 #align 16; @Tag(1) keep := value;", "value: s64 #align 32; @Tag(1) keep := value;", 18, 20, 32, "Tag(1)");
 	check_declaration_metadata_edit("value: s64 #align 16; @Tag(1) keep := value;", "value: s64 #align 16; @Tag(2) keep := value;", 27, 28, 16, "Tag(2)");
-	EXPORT_PREFIX :: "#program_export \"";
 	check_declaration_metadata_edit(
 		tprint("%published\" value: s64 #align 16; @Tag(1) keep := value;", EXPORT_PREFIX),
 		tprint( "%released\" value: s64 #align 16; @Tag(1) keep := value;", EXPORT_PREFIX),
@@ -14580,7 +14616,6 @@ test_declaration_metadata :: () {
 	Extended.release_parser_names(*scoped_fresh);
 	free(scoped_new_source);
 
-	EXPORTED_SOURCE :: "{ `it := value; `it_index: Coordinates; `visited_index := 0; }";
 	exported := Extended.parse_block(EXPORTED_SOURCE);
 	assert(exported.status == .COMPLETE);
 
@@ -14606,11 +14641,6 @@ test_declaration_metadata :: () {
 	optional_bake := Extended.parse_declaration("$$T: Type;").root.(*Extended.Parser_Declaration);
 	assert((optional_bake.flags & .AUTO_VALUE_BAKE) != 0);
 	assert((optional_bake.flags & .AUTO_VALUE_BAKE_IS_REQUIRED) == 0);
-}
-
-Operator_Declaration_Fixture :: struct {
-	source: string;
-	name: string;
 }
 
 test_operator_declarations :: () {
@@ -14711,6 +14741,29 @@ test_basic_statements_and_blocks :: () {
 }
 
 test_loop_and_scoped_statements :: () {
+	// Prefix flags and selectors must leave both range endpoints and the following statement intact.
+	PREFIXED_RANGE_SOURCE :: "{ for < * :utf8_iter value: 1..3 { process(value); } next(); }";
+	PLAIN_RANGE_SOURCE :: "{ for value: first..last process(value); next(); }";
+	CONTROLLED_RANGE_SOURCE :: "{ for <=reverse :utf8_iter value: first..last { process(value); } next(); }";
+	// Implicit iterator names are supplied by expansion semantics, not syntax-owned identifiers.
+	IMPLICIT_SOURCE :: "{ for values process(it); }";
+	SELECTED_IMPLICIT_SOURCE :: "{ for :utf8_iter text process(it_index); }";
+	RENAMED_VALUE_SOURCE :: "{ for < :utf8_iter value: text process(value); }";
+	CONTROLLED_BINDINGS_SOURCE :: "{ for *=pointer_mode, <=reverse_mode :utf8_iter value, index: text process(value); }";
+	// The synthetic single-statement block owns the semicolon; the call node does not.
+	SINGLE_BODY_SOURCE :: "{ for <=reverse :utf8_iter value: text process(value); next(); }";
+	BACKTICKED_BINDINGS_SOURCE :: "{ for :utf8_iter `it, `it_index: text process(it); }";
+	// Parentheses keep comparison and assignment operators inside controlled flag values.
+	COMPARISON_SOURCE :: "{ for *=(left == right), <=reverse values process(it); }";
+	ASSIGNMENT_SOURCE :: "{ for <=(flag = enabled) values process(it); }";
+	// Unparenthesized operators instead belong to the collection expression.
+	COMPARISON_COLLECTION_SOURCE :: "{ for <=reverse left == right process(it); }";
+	ASSIGNMENT_COLLECTION_SOURCE :: "{ for <=reverse target = source process(it); }";
+	MISSING_SELECTOR_SOURCE :: "{ for : { tick(); } after(); }";
+	MISSING_INDEX_SOURCE :: "{ for value,: values { tick(); } after(); }";
+	MISSING_BINDING_COLON_SOURCE :: "{ for value, index values { tick(); } after(); }";
+	MALFORMED_SINGLE_BODY_SOURCE :: "outer :: () { for value,: values tick(); after := 2; }\nfinal :: 3;";
+
 	parsed := Extended.parse_block(#string JAI
 {
 	while ready {
@@ -14750,8 +14803,6 @@ JAI);
 	defer_node := range_for.block.statements[0].(*Extended.Parser_Defer);
 	assert(defer_node.block.statements[0].kind == .PROCEDURE_CALL);
 
-	// Prefix flags and selectors must leave both range endpoints and the following statement intact.
-	PREFIXED_RANGE_SOURCE :: "{ for < * :utf8_iter value: 1..3 { process(value); } next(); }";
 	prefixed_range := Extended.parse_block(PREFIXED_RANGE_SOURCE);
 	assert(prefixed_range.status == .COMPLETE);
 	prefixed_range_block := prefixed_range.root.(*Extended.Parser_Block);
@@ -14766,7 +14817,6 @@ JAI);
 	assert(prefixed_range_block.statements[1].kind == .PROCEDURE_CALL);
 	assert(Extended.reconstruct_source(*prefixed_range) == PREFIXED_RANGE_SOURCE);
 
-	PLAIN_RANGE_SOURCE :: "{ for value: first..last process(value); next(); }";
 	plain_range := Extended.parse_block(PLAIN_RANGE_SOURCE);
 	assert(plain_range.status == .COMPLETE);
 	plain_range_block := plain_range.root.(*Extended.Parser_Block);
@@ -14780,7 +14830,6 @@ JAI);
 	assert(plain_range_loop.block.statements[0].kind == .PROCEDURE_CALL);
 	assert(Extended.reconstruct_source(*plain_range) == PLAIN_RANGE_SOURCE);
 
-	CONTROLLED_RANGE_SOURCE :: "{ for <=reverse :utf8_iter value: first..last { process(value); } next(); }";
 	controlled_range := Extended.parse_block(CONTROLLED_RANGE_SOURCE);
 	assert(controlled_range.status == .COMPLETE);
 	controlled_range_block := controlled_range.root.(*Extended.Parser_Block);
@@ -14819,8 +14868,6 @@ JAI);
 	assert(compact_flags.ident_it == null);
 	assert(compact_flags.ident_it_index == null);
 
-	// Implicit iterator names are supplied by expansion semantics, not syntax-owned identifiers.
-	IMPLICIT_SOURCE :: "{ for values process(it); }";
 	implicit := Extended.parse_block(IMPLICIT_SOURCE);
 	assert(implicit.status == .COMPLETE);
 	implicit_loop := implicit.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_For);
@@ -14829,7 +14876,6 @@ JAI);
 	assert(implicit_loop.iteration_expression.(*Extended.Parser_Ident).name == "values");
 	assert(Extended.reconstruct_source(*implicit) == IMPLICIT_SOURCE);
 
-	SELECTED_IMPLICIT_SOURCE :: "{ for :utf8_iter text process(it_index); }";
 	selected_implicit := Extended.parse_block(SELECTED_IMPLICIT_SOURCE);
 	assert(selected_implicit.status == .COMPLETE);
 	selected_implicit_loop := selected_implicit.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_For);
@@ -14839,7 +14885,6 @@ JAI);
 	assert(selected_implicit_loop.iteration_expression.(*Extended.Parser_Ident).name == "text");
 	assert(Extended.reconstruct_source(*selected_implicit) == SELECTED_IMPLICIT_SOURCE);
 
-	RENAMED_VALUE_SOURCE :: "{ for < :utf8_iter value: text process(value); }";
 	renamed_value := Extended.parse_block(RENAMED_VALUE_SOURCE);
 	assert(renamed_value.status == .COMPLETE);
 	renamed_value_loop := renamed_value.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_For);
@@ -14850,7 +14895,6 @@ JAI);
 	assert(renamed_value_loop.iteration_expression.(*Extended.Parser_Ident).name == "text");
 	assert(Extended.reconstruct_source(*renamed_value) == RENAMED_VALUE_SOURCE);
 
-	CONTROLLED_BINDINGS_SOURCE :: "{ for *=pointer_mode, <=reverse_mode :utf8_iter value, index: text process(value); }";
 	controlled_bindings := Extended.parse_block(CONTROLLED_BINDINGS_SOURCE);
 	assert(controlled_bindings.status == .COMPLETE);
 	controlled_bindings_loop := controlled_bindings.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_For);
@@ -14865,8 +14909,6 @@ JAI);
 	assert(controlled_bindings_loop.macro_expansion_procedure_call == null);
 	assert(Extended.reconstruct_source(*controlled_bindings) == CONTROLLED_BINDINGS_SOURCE);
 
-	// The synthetic single-statement block owns the semicolon; the call node does not.
-	SINGLE_BODY_SOURCE :: "{ for <=reverse :utf8_iter value: text process(value); next(); }";
 	single_body := Extended.parse_block(SINGLE_BODY_SOURCE);
 	assert(single_body.status == .COMPLETE);
 	single_body_parent := single_body.root.(*Extended.Parser_Block);
@@ -14883,7 +14925,6 @@ JAI);
 	assert(Extended.token_at(*single_body, single_body_loop.one_past_last_token).original_text == "next");
 	assert(Extended.reconstruct_source(*single_body) == SINGLE_BODY_SOURCE);
 
-	BACKTICKED_BINDINGS_SOURCE :: "{ for :utf8_iter `it, `it_index: text process(it); }";
 	backticked_bindings := Extended.parse_block(BACKTICKED_BINDINGS_SOURCE);
 	assert(backticked_bindings.status == .COMPLETE);
 	backticked_loop := backticked_bindings.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_For);
@@ -14916,8 +14957,6 @@ JAI);
 	assert(pointer_loop.want_pointer_expression.(*Extended.Parser_Ident).name == "pointer_mode");
 	assert(pointer_loop.iteration_expression.(*Extended.Parser_Ident).name == "values");
 
-	// Parentheses keep comparison and assignment operators inside controlled flag values.
-	COMPARISON_SOURCE :: "{ for *=(left == right), <=reverse values process(it); }";
 	comparison := Extended.parse_block(COMPARISON_SOURCE);
 	assert(comparison.status == .COMPLETE);
 	comparison_loop := comparison.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_For);
@@ -14926,7 +14965,6 @@ JAI);
 	assert(comparison_loop.iteration_expression.(*Extended.Parser_Ident).name == "values");
 	assert(Extended.reconstruct_source(*comparison) == COMPARISON_SOURCE);
 
-	ASSIGNMENT_SOURCE :: "{ for <=(flag = enabled) values process(it); }";
 	assignment := Extended.parse_block(ASSIGNMENT_SOURCE);
 	assert(assignment.status == .COMPLETE);
 	assignment_loop := assignment.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_For);
@@ -14934,8 +14972,6 @@ JAI);
 	assert(assignment_loop.iteration_expression.(*Extended.Parser_Ident).name == "values");
 	assert(Extended.reconstruct_source(*assignment) == ASSIGNMENT_SOURCE);
 
-	// Unparenthesized operators instead belong to the collection expression.
-	COMPARISON_COLLECTION_SOURCE :: "{ for <=reverse left == right process(it); }";
 	comparison_collection := Extended.parse_block(COMPARISON_COLLECTION_SOURCE);
 	assert(comparison_collection.status == .COMPLETE);
 	comparison_collection_loop := comparison_collection.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_For);
@@ -14943,7 +14979,6 @@ JAI);
 	assert(comparison_collection_loop.iteration_expression.(*Extended.Parser_Binary_Operator).operator_type == .IS_EQUAL);
 	assert(Extended.reconstruct_source(*comparison_collection) == COMPARISON_COLLECTION_SOURCE);
 
-	ASSIGNMENT_COLLECTION_SOURCE :: "{ for <=reverse target = source process(it); }";
 	assignment_collection := Extended.parse_block(ASSIGNMENT_COLLECTION_SOURCE);
 	assert(assignment_collection.status == .COMPLETE);
 	assignment_collection_loop := assignment_collection.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_For);
@@ -14970,7 +15005,6 @@ JAI);
 	assert(missing_comma_loop.iteration_expression.(*Extended.Parser_Ident).name == "values");
 	assert(Extended.reconstruct_source(*missing_flag_comma) == "{ for *=pointer_mode <=reversed values process(it); }");
 
-	MISSING_SELECTOR_SOURCE :: "{ for : { tick(); } after(); }";
 	missing_selector := Extended.parse_block(MISSING_SELECTOR_SOURCE);
 	assert(missing_selector.status == .RECOVERED);
 	selector_block := missing_selector.root.(*Extended.Parser_Block);
@@ -14978,7 +15012,6 @@ JAI);
 	assert(selector_block.statements[0].(*Extended.Parser_For).want_replacement_for_expansion == null);
 	assert(Extended.reconstruct_source(*missing_selector) == MISSING_SELECTOR_SOURCE);
 
-	MISSING_INDEX_SOURCE :: "{ for value,: values { tick(); } after(); }";
 	missing_index := Extended.parse_block(MISSING_INDEX_SOURCE);
 	assert(missing_index.status == .RECOVERED);
 	index_loop := missing_index.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_For);
@@ -14987,7 +15020,6 @@ JAI);
 	assert(index_loop.iteration_expression.(*Extended.Parser_Ident).name == "values");
 	assert(Extended.reconstruct_source(*missing_index) == MISSING_INDEX_SOURCE);
 
-	MISSING_BINDING_COLON_SOURCE :: "{ for value, index values { tick(); } after(); }";
 	missing_binding_colon := Extended.parse_block(MISSING_BINDING_COLON_SOURCE);
 	assert(missing_binding_colon.status == .RECOVERED);
 	assert(missing_binding_colon.diagnostics[0].expected_token == #char ":");
@@ -15023,7 +15055,6 @@ JAI);
 		assert(Extended.reconstruct_source(*parsed_file) == source);
 	}
 
-	MALFORMED_SINGLE_BODY_SOURCE :: "outer :: () { for value,: values tick(); after := 2; }\nfinal :: 3;";
 	single_body_file := Extended.parse_file(MALFORMED_SINGLE_BODY_SOURCE);
 	assert(single_body_file.status == .RECOVERED);
 	single_file_statements := single_body_file.root.(*Extended.Parser_Block).statements;
@@ -15117,6 +15148,14 @@ test_for_body_forms :: () {
 
 test_duplicate_for_flags :: () {
 	LITERAL_REVERSE_SOURCE :: "{ for < < values process(it); }";
+	LITERAL_POINTER_SOURCE :: "{ for * * values process(it); }";
+	CONTROLLED_REVERSE_SOURCE :: "{ for <=first, <=second values process(it); }";
+	CONTROLLED_POINTER_SOURCE :: "{ for *=first, *=second values process(it); }";
+	MIXED_REVERSE_SOURCE :: "{ for < <=reverse values process(it); }";
+	MIXED_POINTER_SOURCE :: "{ for * *=pointer_mode values process(it); }";
+	CONTROLLED_THEN_LITERAL_REVERSE_SOURCE :: "{ for <=reverse < values process(it); }";
+	CONTROLLED_THEN_LITERAL_POINTER_SOURCE :: "{ for *=pointer_mode * values process(it); }";
+
 	literal_reverse := Extended.parse_block(LITERAL_REVERSE_SOURCE);
 	assert(literal_reverse.status == .RECOVERED);
 	assert(literal_reverse.diagnostics.count == 1);
@@ -15129,7 +15168,6 @@ test_duplicate_for_flags :: () {
 	assert(literal_reverse_loop.iteration_expression.(*Extended.Parser_Ident).name == "values");
 	assert(Extended.reconstruct_source(*literal_reverse) == LITERAL_REVERSE_SOURCE);
 
-	LITERAL_POINTER_SOURCE :: "{ for * * values process(it); }";
 	literal_pointer := Extended.parse_block(LITERAL_POINTER_SOURCE);
 	assert(literal_pointer.status == .RECOVERED);
 	assert(literal_pointer.diagnostics.count == 1);
@@ -15139,7 +15177,6 @@ test_duplicate_for_flags :: () {
 	assert(literal_pointer_loop.iteration_expression.(*Extended.Parser_Ident).name == "values");
 	assert(Extended.reconstruct_source(*literal_pointer) == LITERAL_POINTER_SOURCE);
 
-	CONTROLLED_REVERSE_SOURCE :: "{ for <=first, <=second values process(it); }";
 	controlled_reverse := Extended.parse_block(CONTROLLED_REVERSE_SOURCE);
 	assert(controlled_reverse.status == .RECOVERED);
 	assert(controlled_reverse.diagnostics.count == 1);
@@ -15149,7 +15186,6 @@ test_duplicate_for_flags :: () {
 	assert(controlled_reverse_loop.iteration_expression.(*Extended.Parser_Ident).name == "values");
 	assert(Extended.reconstruct_source(*controlled_reverse) == CONTROLLED_REVERSE_SOURCE);
 
-	CONTROLLED_POINTER_SOURCE :: "{ for *=first, *=second values process(it); }";
 	controlled_pointer := Extended.parse_block(CONTROLLED_POINTER_SOURCE);
 	assert(controlled_pointer.status == .RECOVERED);
 	assert(controlled_pointer.diagnostics.count == 1);
@@ -15158,7 +15194,6 @@ test_duplicate_for_flags :: () {
 	assert(controlled_pointer_loop.iteration_expression.(*Extended.Parser_Ident).name == "values");
 	assert(Extended.reconstruct_source(*controlled_pointer) == CONTROLLED_POINTER_SOURCE);
 
-	MIXED_REVERSE_SOURCE :: "{ for < <=reverse values process(it); }";
 	mixed_reverse := Extended.parse_block(MIXED_REVERSE_SOURCE);
 	assert(mixed_reverse.status == .RECOVERED);
 	assert(mixed_reverse.diagnostics.count == 1);
@@ -15168,7 +15203,6 @@ test_duplicate_for_flags :: () {
 	assert(mixed_reverse_loop.iteration_expression.(*Extended.Parser_Ident).name == "values");
 	assert(Extended.reconstruct_source(*mixed_reverse) == MIXED_REVERSE_SOURCE);
 
-	MIXED_POINTER_SOURCE :: "{ for * *=pointer_mode values process(it); }";
 	mixed_pointer := Extended.parse_block(MIXED_POINTER_SOURCE);
 	assert(mixed_pointer.status == .RECOVERED);
 	assert(mixed_pointer.diagnostics.count == 1);
@@ -15178,7 +15212,6 @@ test_duplicate_for_flags :: () {
 	assert(mixed_pointer_loop.iteration_expression.(*Extended.Parser_Ident).name == "values");
 	assert(Extended.reconstruct_source(*mixed_pointer) == MIXED_POINTER_SOURCE);
 
-	CONTROLLED_THEN_LITERAL_REVERSE_SOURCE :: "{ for <=reverse < values process(it); }";
 	controlled_then_literal_reverse := Extended.parse_block(CONTROLLED_THEN_LITERAL_REVERSE_SOURCE);
 	assert(controlled_then_literal_reverse.status == .RECOVERED);
 	assert(controlled_then_literal_reverse.diagnostics.count == 1);
@@ -15188,7 +15221,6 @@ test_duplicate_for_flags :: () {
 	assert(controlled_then_literal_reverse_loop.iteration_expression.(*Extended.Parser_Ident).name == "values");
 	assert(Extended.reconstruct_source(*controlled_then_literal_reverse) == CONTROLLED_THEN_LITERAL_REVERSE_SOURCE);
 
-	CONTROLLED_THEN_LITERAL_POINTER_SOURCE :: "{ for *=pointer_mode * values process(it); }";
 	controlled_then_literal_pointer := Extended.parse_block(CONTROLLED_THEN_LITERAL_POINTER_SOURCE);
 	assert(controlled_then_literal_pointer.status == .RECOVERED);
 	assert(controlled_then_literal_pointer.diagnostics.count == 1);
@@ -15200,6 +15232,43 @@ test_duplicate_for_flags :: () {
 }
 
 test_conditional_statements :: () {
+	CONDITION_SOURCE :: #string JAI
+{
+	if (mode == .ALLOCATE) && (size == 42) {
+		run();
+	}
+	if (count % 2) {
+		run();
+	}
+	if (pointer) {
+		run();
+	}
+	while (pointer) {
+		break;
+	}
+}
+JAI;
+	// Missing branches in value-form ifx are legal; the next statement stays in the outer block.
+	DEFAULT_SOURCE :: "{ name := ifx thing then thing.name; next(); }";
+	OMITTED_THEN_SOURCE :: "{ y2 := ifx x else 1; next(); }";
+	BRANCHLESS_SOURCE :: "{ y4 := ifx is_odd(x); next(); }";
+	BRACED_SOURCE :: "{ value := ifx ready { prepare(); 1; } else { 2; } next(); }";
+	SWITCH_SOURCE :: #string JAI
+{
+	if #complete value == {
+		case 1;
+			return 1;
+
+		case 2; #through;
+		case 3;
+			return 3;
+
+		case;
+			return 0;
+	}
+}
+JAI;
+
 	parsed := Extended.parse_block(#string JAI
 {
 	if ready
@@ -15220,22 +15289,6 @@ JAI);
 	nested_if := block.statements[1].(*Extended.Parser_If).then_block.statements[0].(*Extended.Parser_If);
 	assert(nested_if.else_block != null);
 
-	CONDITION_SOURCE :: #string JAI
-{
-	if (mode == .ALLOCATE) && (size == 42) {
-		run();
-	}
-	if (count % 2) {
-		run();
-	}
-	if (pointer) {
-		run();
-	}
-	while (pointer) {
-		break;
-	}
-}
-JAI;
 	conditions := Extended.parse_block(CONDITION_SOURCE);
 	assert(conditions.status == .COMPLETE);
 	condition_statements := conditions.root.(*Extended.Parser_Block).statements;
@@ -15262,8 +15315,6 @@ JAI;
 	assert(default_ifx.root.(*Extended.Parser_If).else_block == null);
 	assert(default_ifx.root.(*Extended.Parser_If).then_block.statements[0].(*Extended.Parser_Literal)._u64 == 1);
 
-	// Missing branches in value-form ifx are legal; the next statement stays in the outer block.
-	DEFAULT_SOURCE :: "{ name := ifx thing then thing.name; next(); }";
 	default_block := Extended.parse_block(DEFAULT_SOURCE);
 	assert(default_block.status == .COMPLETE);
 	default_statements := default_block.root.(*Extended.Parser_Block).statements;
@@ -15272,7 +15323,6 @@ JAI;
 	assert(default_statements[1].kind == .PROCEDURE_CALL);
 	assert(Extended.reconstruct_source(*default_block) == DEFAULT_SOURCE);
 
-	OMITTED_THEN_SOURCE :: "{ y2 := ifx x else 1; next(); }";
 	omitted_then := Extended.parse_block(OMITTED_THEN_SOURCE);
 	assert(omitted_then.status == .COMPLETE);
 	omitted_then_statements := omitted_then.root.(*Extended.Parser_Block).statements;
@@ -15288,7 +15338,6 @@ JAI;
 	assert(branchless_expression.root.(*Extended.Parser_If).then_block == null);
 	assert(branchless_expression.root.(*Extended.Parser_If).else_block == null);
 
-	BRANCHLESS_SOURCE :: "{ y4 := ifx is_odd(x); next(); }";
 	branchless := Extended.parse_block(BRANCHLESS_SOURCE);
 	assert(branchless.status == .COMPLETE);
 	branchless_statements := branchless.root.(*Extended.Parser_Block).statements;
@@ -15302,7 +15351,6 @@ JAI;
 	assert(block_ifx.status == .COMPLETE);
 	assert(block_ifx.root.(*Extended.Parser_If).then_block.statements.count == 2);
 
-	BRACED_SOURCE :: "{ value := ifx ready { prepare(); 1; } else { 2; } next(); }";
 	braced := Extended.parse_block(BRACED_SOURCE);
 	assert(braced.status == .COMPLETE);
 	braced_statements := braced.root.(*Extended.Parser_Block).statements;
@@ -15346,21 +15394,6 @@ JAI;
 	assert(declaration_semicolon.diagnostics[0].kind == .UNNECESSARY_SEMICOLON);
 	assert(Extended.parse_block("{ value := ifx ready then 1 else 2 next(); }").status == .RECOVERED);
 
-	SWITCH_SOURCE :: #string JAI
-{
-	if #complete value == {
-		case 1;
-			return 1;
-
-		case 2; #through;
-		case 3;
-			return 3;
-
-		case;
-			return 0;
-	}
-}
-JAI;
 	switch_parsed := Extended.parse_block(SWITCH_SOURCE);
 	assert(switch_parsed.status == .COMPLETE);
 	switch_node := switch_parsed.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_If);
@@ -15397,13 +15430,6 @@ JAI;
 }
 
 test_static_if_directives :: () {
-	static_ifx_expression := Extended.parse_expression("#ifx ready then 1 else 2");
-	assert(static_ifx_expression.status == .COMPLETE);
-	static_ifx := static_ifx_expression.root.(*Extended.Parser_If);
-	assert((static_ifx.if_flags & (.IS_STATIC | .IS_IFX)) == (.IS_STATIC | .IS_IFX));
-	assert(static_ifx.then_block.statements[0].(*Extended.Parser_Literal)._u64 == 1);
-	assert(static_ifx.else_block.statements[0].(*Extended.Parser_Literal)._u64 == 2);
-
 	STATIC_IFX_SOURCE :: #string JAI
 {
 	value := #ifx ready {
@@ -15415,6 +15441,28 @@ test_static_if_directives :: () {
 	next();
 }
 JAI;
+	ENUM_SOURCE :: #string JAI
+Spells :: enum {
+	BASE;
+	#if true {
+		BLORPLE;
+		#if false {
+			HIDDEN;
+		} else
+			VISIBLE;
+	} else
+		FALLBACK;
+	AFTER;
+}
+JAI;
+
+	static_ifx_expression := Extended.parse_expression("#ifx ready then 1 else 2");
+	assert(static_ifx_expression.status == .COMPLETE);
+	static_ifx := static_ifx_expression.root.(*Extended.Parser_If);
+	assert((static_ifx.if_flags & (.IS_STATIC | .IS_IFX)) == (.IS_STATIC | .IS_IFX));
+	assert(static_ifx.then_block.statements[0].(*Extended.Parser_Literal)._u64 == 1);
+	assert(static_ifx.else_block.statements[0].(*Extended.Parser_Literal)._u64 == 2);
+
 	static_ifx_block := Extended.parse_block(STATIC_IFX_SOURCE);
 	assert(static_ifx_block.status == .COMPLETE);
 	static_ifx_statements := static_ifx_block.root.(*Extended.Parser_Block).statements;
@@ -15468,20 +15516,6 @@ JAI);
 	assert((member_if.if_flags & .IS_STATIC) != 0);
 	assert(member_if.then_block.block_type == .DATA_DECLARATIONS);
 
-	ENUM_SOURCE :: #string JAI
-Spells :: enum {
-	BASE;
-	#if true {
-		BLORPLE;
-		#if false {
-			HIDDEN;
-		} else
-			VISIBLE;
-	} else
-		FALLBACK;
-	AFTER;
-}
-JAI;
 	static_enum := Extended.parse_declaration(ENUM_SOURCE);
 	assert(static_enum.status == .COMPLETE);
 	enum_statements := static_enum.root.(*Extended.Parser_Declaration).expression.(*Extended.Parser_Enum).block.statements;
@@ -15514,6 +15548,111 @@ JAI);
 
 test_preserved_directive_forms :: () {
 	PLACEHOLDER_SOURCE :: "#placeholder Apple;\nafter :: 1;";
+	USING_ENUM_SOURCE :: #string JAI
+{
+	using enum u16 {
+		CHOCOLATE :: 0;
+		VANILLA;
+	}
+	after();
+}
+JAI;
+	ASM_SOURCE :: #string JAI
+{
+	#asm AVX, AVX2 {
+		mov apple:, 10;
+		nested {
+			ignored;
+		};
+	}
+	after();
+}
+JAI;
+	REGISTER_SOURCE :: #string JAI
+{
+	#asm {
+		apple:;
+		banana: gpr;
+		mov cherry:, 10;
+		mov w: gpr === 15, 10;
+		t: gpr === a;
+		v: vec === 9;
+		x === a;
+		mov y === a, z: gpr === 9;
+	}
+}
+JAI;
+	ASM_NUMERIC_SOURCE :: #string JAI
+{
+	#asm {
+		mov dst, -10;
+		mov dst, +0x2A;
+		mov dst, -10.5;
+		mov dst, +1.25;
+		mov dst, 4294967296;
+		mov dst, [base - 10];
+	}
+}
+JAI;
+	ASM_MEMORY_SOURCE :: #string JAI
+{
+	#asm {
+		mov dst, [b];
+		mov dst, [base + index];
+		mov dst, [base + index*8 - 10];
+		mov dst, [base + vector_index*4 + (OFFSET * 2)];
+		mov dst, [base + (OFFSET + 1)];
+		mov dst, [base - (-10.5)];
+		mov dst, [base + index*(SCALE + 1)];
+		mov dst, [];
+		mov dst, [base +];
+		mov dst, [base + index*];
+	}
+}
+JAI;
+	// Tutorial addresses exercise symbolic scales and high-level constant subexpressions.
+	TUTORIAL_MEMORY_SOURCE :: #string JAI
+{
+	#asm {
+		mov t, [dummy_array_pointer + dummy_array_index*DUMMY_SCALE + DUMMY_DISP];
+		mov t, [dummy_array_pointer + dummy_array_index*(size_of(u64)) + (-10 * 2 + 13)];
+	}
+}
+JAI;
+	ASM_MODIFIER_SOURCE :: #string JAI
+{
+	#asm {
+		vload dst, [base]!;
+		vop a!, b!n, c!d, d!u, e!z;
+		vadd dst & mask, src &* mask;
+		vop [base + vector_index*4 - 10]!z &* mask, -10!, bad!x, bad &*;
+		vop [base + (OFFSET & FLAG)]!z;
+	}
+}
+JAI;
+	ASM_VALUE_SOURCE :: #string JAI
+{
+	#asm {
+		mov dst, source_value;
+		mov dst, MY_CONSTANT;
+		mov dst, s64;
+		mov dst, register_param;
+		mov dst, (MY_CONSTANT + 1);
+		mov dst, (register_param);
+		mov dst, (MY_CONSTANT * (2 + 3)) &* mask;
+		mov dst, [base + (MY_CONSTANT * 2)];
+		mov dst, some_call(1);
+	}
+}
+JAI;
+	ASM_MACRO_SOURCE :: #string JAI
+fixture_macro :: (register_param: __reg, type_param: Type) #expand {
+	#asm {
+		mov register_param, (type_param);
+	}
+}
+JAI;
+
 	placeholder := Extended.parse_file(PLACEHOLDER_SOURCE);
 	assert(placeholder.status == .COMPLETE);
 	placeholder_node := placeholder.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_Placeholder);
@@ -15547,15 +15686,6 @@ JAI);
 	assert(suffix_as.name == "base");
 	assert((suffix_as.flags & .IS_MARKED_AS_AS) != 0);
 
-	USING_ENUM_SOURCE :: #string JAI
-{
-	using enum u16 {
-		CHOCOLATE :: 0;
-		VANILLA;
-	}
-	after();
-}
-JAI;
 	using_enum := Extended.parse_block(USING_ENUM_SOURCE);
 	assert(using_enum.status == .COMPLETE);
 	using_enum_statements := using_enum.root.(*Extended.Parser_Block).statements;
@@ -15569,17 +15699,6 @@ JAI;
 	assert(ordinary_using.status == .RECOVERED);
 	assert(ordinary_using.diagnostics[0].expected_token == #char ";");
 
-	ASM_SOURCE :: #string JAI
-{
-	#asm AVX, AVX2 {
-		mov apple:, 10;
-		nested {
-			ignored;
-		};
-	}
-	after();
-}
-JAI;
 	assembly := Extended.parse_block(ASM_SOURCE);
 	assert(assembly.status == .COMPLETE);
 	assembly_block := assembly.root.(*Extended.Parser_Block);
@@ -15609,20 +15728,6 @@ JAI;
 	assert(asm_node.body_span.one_past_last > asm_node.body_span.first);
 	assert(Extended.reconstruct_source(*assembly) == ASM_SOURCE);
 
-	REGISTER_SOURCE :: #string JAI
-{
-	#asm {
-		apple:;
-		banana: gpr;
-		mov cherry:, 10;
-		mov w: gpr === 15, 10;
-		t: gpr === a;
-		v: vec === 9;
-		x === a;
-		mov y === a, z: gpr === 9;
-	}
-}
-JAI;
 	registers := Extended.parse_block(REGISTER_SOURCE);
 	assert(registers.status == .COMPLETE);
 	register_statements := registers.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_Asm).statements;
@@ -15673,18 +15778,6 @@ JAI;
 	assert(Extended.token_at(*registers, register_statements[7].instruction.operands[1].register_declaration.pinning.target.span.first).original_text == "9");
 	assert(Extended.reconstruct_source(*registers) == REGISTER_SOURCE);
 
-	ASM_NUMERIC_SOURCE :: #string JAI
-{
-	#asm {
-		mov dst, -10;
-		mov dst, +0x2A;
-		mov dst, -10.5;
-		mov dst, +1.25;
-		mov dst, 4294967296;
-		mov dst, [base - 10];
-	}
-}
-JAI;
 	asm_numeric := Extended.parse_block(ASM_NUMERIC_SOURCE);
 	assert(asm_numeric.status == .COMPLETE);
 	asm_numeric_statements := asm_numeric.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_Asm).statements;
@@ -15714,22 +15807,6 @@ JAI;
 	assert((asm_numeric_statements[5].instruction.operands[1].memory.displacement.expression.(*Extended.Parser_Literal).value_flags & .MINUS_SIGN) != 0);
 	assert(Extended.reconstruct_source(*asm_numeric) == ASM_NUMERIC_SOURCE);
 
-	ASM_MEMORY_SOURCE :: #string JAI
-{
-	#asm {
-		mov dst, [b];
-		mov dst, [base + index];
-		mov dst, [base + index*8 - 10];
-		mov dst, [base + vector_index*4 + (OFFSET * 2)];
-		mov dst, [base + (OFFSET + 1)];
-		mov dst, [base - (-10.5)];
-		mov dst, [base + index*(SCALE + 1)];
-		mov dst, [];
-		mov dst, [base +];
-		mov dst, [base + index*];
-	}
-}
-JAI;
 	asm_memory := Extended.parse_block(ASM_MEMORY_SOURCE);
 	assert(asm_memory.status == .RECOVERED);
 	assert(asm_memory.diagnostics.count == 3);
@@ -15765,15 +15842,6 @@ JAI;
 
 	assert(Extended.reconstruct_source(*asm_memory) == ASM_MEMORY_SOURCE);
 
-	// Tutorial addresses exercise symbolic scales and high-level constant subexpressions.
-	TUTORIAL_MEMORY_SOURCE :: #string JAI
-{
-	#asm {
-		mov t, [dummy_array_pointer + dummy_array_index*DUMMY_SCALE + DUMMY_DISP];
-		mov t, [dummy_array_pointer + dummy_array_index*(size_of(u64)) + (-10 * 2 + 13)];
-	}
-}
-JAI;
 	tutorial_memory := Extended.parse_block(TUTORIAL_MEMORY_SOURCE);
 	assert(tutorial_memory.status == .COMPLETE);
 	tutorial_address := tutorial_memory.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_Asm).statements[0].instruction.operands[1];
@@ -15786,17 +15854,6 @@ JAI;
 	assert(inline_address.memory.displacement.expression.(*Extended.Parser_Unary_Operator).subexpression.kind == .BINARY_OPERATOR);
 	assert(Extended.reconstruct_source(*tutorial_memory) == TUTORIAL_MEMORY_SOURCE);
 
-	ASM_MODIFIER_SOURCE :: #string JAI
-{
-	#asm {
-		vload dst, [base]!;
-		vop a!, b!n, c!d, d!u, e!z;
-		vadd dst & mask, src &* mask;
-		vop [base + vector_index*4 - 10]!z &* mask, -10!, bad!x, bad &*;
-		vop [base + (OFFSET & FLAG)]!z;
-	}
-}
-JAI;
 	asm_modifiers := Extended.parse_block(ASM_MODIFIER_SOURCE);
 	assert(asm_modifiers.status == .RECOVERED);
 	assert(asm_modifiers.diagnostics.count == 2);
@@ -15841,21 +15898,6 @@ JAI;
 	assert(nested_ampersand.modifiers.count == 1 && nested_ampersand.modifiers[0].kind == .BANG_Z);
 	assert(Extended.reconstruct_source(*asm_modifiers) == ASM_MODIFIER_SOURCE);
 
-	ASM_VALUE_SOURCE :: #string JAI
-{
-	#asm {
-		mov dst, source_value;
-		mov dst, MY_CONSTANT;
-		mov dst, s64;
-		mov dst, register_param;
-		mov dst, (MY_CONSTANT + 1);
-		mov dst, (register_param);
-		mov dst, (MY_CONSTANT * (2 + 3)) &* mask;
-		mov dst, [base + (MY_CONSTANT * 2)];
-		mov dst, some_call(1);
-	}
-}
-JAI;
 	asm_values := Extended.parse_block(ASM_VALUE_SOURCE);
 	assert(asm_values.status == .COMPLETE);
 	value_statements := asm_values.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_Asm).statements;
@@ -15887,13 +15929,6 @@ JAI;
 	assert(value_statements[8].instruction.operands[1].kind == .UNPARSED);
 	assert(Extended.reconstruct_source(*asm_values) == ASM_VALUE_SOURCE);
 
-	ASM_MACRO_SOURCE :: #string JAI
-fixture_macro :: (register_param: __reg, type_param: Type) #expand {
-	#asm {
-		mov register_param, (type_param);
-	}
-}
-JAI;
 	asm_macro := Extended.parse_file(ASM_MACRO_SOURCE);
 	assert(asm_macro.status == .COMPLETE);
 	macro_header := asm_macro.root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_Declaration).expression.(*Extended.Parser_Procedure_Header);
@@ -16029,6 +16064,45 @@ test_assembly_recovery :: () {
 	after();
 }
 JAI;
+	NUMERIC_SOURCE :: #string JAI
+{
+	#asm {
+		mov destination 10;
+		add destination, 1;
+	}
+	after();
+}
+JAI;
+	BAD_MEMORY_SOURCE :: #string JAI
+{
+	#asm {
+		mov dst, [base +];
+		add dst, 1;
+	}
+	after();
+}
+JAI;
+	UNCLOSED_MEMORY_SOURCE :: #string JAI
+{
+	#asm {
+		mov dst, [base +;
+		add dst, 1;
+	}
+	after();
+}
+JAI;
+	BAD_MODIFIER_SOURCE :: #string JAI
+{
+	#asm {
+		vop bad!x, bad &*;
+		add dst, 1;
+	}
+	after();
+}
+JAI;
+	MISSING_SEMICOLON_SOURCE :: "{ #asm { mov dst, 1 } after(); }";
+	TRUNCATED_SOURCE :: "{ #asm { mov dst, 1";
+
 	parsed := Extended.parse_block(SOURCE);
 	assert(parsed.status == .RECOVERED);
 	assert(parsed.diagnostics.count == 1);
@@ -16045,15 +16119,6 @@ JAI;
 	assert(block.statements[1].kind == .PROCEDURE_CALL);
 	assert(Extended.reconstruct_source(*parsed) == SOURCE);
 
-	NUMERIC_SOURCE :: #string JAI
-{
-	#asm {
-		mov destination 10;
-		add destination, 1;
-	}
-	after();
-}
-JAI;
 	numeric := Extended.parse_block(NUMERIC_SOURCE);
 	assert(numeric.status == .RECOVERED);
 	assert(numeric.diagnostics.count == 1 && numeric.diagnostics[0].expected_token == #char ",");
@@ -16066,15 +16131,6 @@ JAI;
 	assert(numeric_block.statements[1].kind == .PROCEDURE_CALL);
 	assert(Extended.reconstruct_source(*numeric) == NUMERIC_SOURCE);
 
-	BAD_MEMORY_SOURCE :: #string JAI
-{
-	#asm {
-		mov dst, [base +];
-		add dst, 1;
-	}
-	after();
-}
-JAI;
 	bad_memory := Extended.parse_block(BAD_MEMORY_SOURCE);
 	assert(bad_memory.status == .RECOVERED);
 	assert(bad_memory.diagnostics.count == 1);
@@ -16089,15 +16145,6 @@ JAI;
 	assert(bad_memory_block.statements[1].kind == .PROCEDURE_CALL);
 	assert(Extended.reconstruct_source(*bad_memory) == BAD_MEMORY_SOURCE);
 
-	UNCLOSED_MEMORY_SOURCE :: #string JAI
-{
-	#asm {
-		mov dst, [base +;
-		add dst, 1;
-	}
-	after();
-}
-JAI;
 	unclosed_memory := Extended.parse_block(UNCLOSED_MEMORY_SOURCE);
 	assert(unclosed_memory.status == .RECOVERED && unclosed_memory.diagnostics.count == 1);
 	unclosed_block := unclosed_memory.root.(*Extended.Parser_Block);
@@ -16109,15 +16156,6 @@ JAI;
 	assert(unclosed_block.statements[1].kind == .PROCEDURE_CALL);
 	assert(Extended.reconstruct_source(*unclosed_memory) == UNCLOSED_MEMORY_SOURCE);
 
-	BAD_MODIFIER_SOURCE :: #string JAI
-{
-	#asm {
-		vop bad!x, bad &*;
-		add dst, 1;
-	}
-	after();
-}
-JAI;
 	bad_modifier := Extended.parse_block(BAD_MODIFIER_SOURCE);
 	assert(bad_modifier.status == .RECOVERED);
 	assert(bad_modifier.diagnostics.count == 2);
@@ -16133,7 +16171,6 @@ JAI;
 	assert(bad_modifier_block.statements[1].kind == .PROCEDURE_CALL);
 	assert(Extended.reconstruct_source(*bad_modifier) == BAD_MODIFIER_SOURCE);
 
-	MISSING_SEMICOLON_SOURCE :: "{ #asm { mov dst, 1 } after(); }";
 	missing_semicolon := Extended.parse_block(MISSING_SEMICOLON_SOURCE);
 	assert(missing_semicolon.status == .RECOVERED && missing_semicolon.diagnostics.count == 1);
 	assert(missing_semicolon.diagnostics[0].expected_token == #char ";");
@@ -16147,7 +16184,6 @@ JAI;
 	assert(missing_block.statements[1].kind == .PROCEDURE_CALL);
 	assert(Extended.reconstruct_source(*missing_semicolon) == MISSING_SEMICOLON_SOURCE);
 
-	TRUNCATED_SOURCE :: "{ #asm { mov dst, 1";
 	truncated := Extended.parse_block(TRUNCATED_SOURCE);
 	assert(truncated.status == .INCOMPLETE);
 	assert(truncated.diagnostics.count >= 2);
@@ -16219,6 +16255,9 @@ JAI
 }
 
 test_section_13_recovery :: () {
+	TRUNCATED_FOR_SOURCE :: "{ for <* :utf8_iter text {";
+	MISSING_POINTER_VALUE_SOURCE :: "{ for *= { tick(); } }";
+
 	truncated_procedure := Extended.parse_file("broken :: () { value :=");
 	assert(truncated_procedure.status == .INCOMPLETE);
 	assert(!!truncated_procedure.diagnostics.count);
@@ -16306,7 +16345,6 @@ test_section_13_recovery :: () {
 	assert(truncated_insert.status == .INCOMPLETE);
 	assert(truncated_insert.root.kind == .DIRECTIVE_INSERT);
 
-	TRUNCATED_FOR_SOURCE :: "{ for <* :utf8_iter text {";
 	truncated_for := Extended.parse_block(TRUNCATED_FOR_SOURCE);
 	assert(truncated_for.status == .INCOMPLETE);
 	assert(!!truncated_for.diagnostics.count);
@@ -16322,7 +16360,6 @@ test_section_13_recovery :: () {
 	assert(missing_controlled_for.want_reverse_expression == null);
 	assert(missing_controlled_for.block != null);
 
-	MISSING_POINTER_VALUE_SOURCE :: "{ for *= { tick(); } }";
 	missing_pointer_value := Extended.parse_block(MISSING_POINTER_VALUE_SOURCE);
 	assert(missing_pointer_value.status == .RECOVERED);
 	assert(!!missing_pointer_value.diagnostics.count);

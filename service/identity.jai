@@ -9,15 +9,18 @@ Result_ID		:: #type,distinct []u8;
 Operation_ID	:: #type,distinct []u8;
 
 // Issues 1, 2, ... once each; retires at U64_MAX instead of wrapping.
+// Issues identities in one domain without silently reusing values on exhaustion.
 Identity_Counter :: struct {
 	next: u64 = 1;
 }
 
+// Identifies a service instance so handles cannot cross service lifetimes unnoticed.
 Service_Incarnation :: struct {
 	namespace:			[]u8;
 	session_counter:	Identity_Counter;
 }
 
+// Keeps the counters for distinct session-local identity domains together.
 Session_Identities :: struct {
 	session:			Session_ID;
 	world_counter:		Identity_Counter;
@@ -25,6 +28,7 @@ Session_Identities :: struct {
 	operation_counter:	Identity_Counter;
 }
 
+// Carries an opaque registration identity with its resource kind encoded in the type.
 Handle :: struct (KIND: Handle_Kind) {
 	session:		Session_ID;
 	slot:			u64;
@@ -33,6 +37,7 @@ Handle :: struct (KIND: Handle_Kind) {
 	owner_token:	u64;
 }
 
+// Tracks a registration slot and the generation needed to distinguish reuse from a live handle.
 Registration_Slot :: struct {
 	generation:	u64;
 	next_free:	u64;
@@ -41,18 +46,30 @@ Registration_Slot :: struct {
 	retired:	bool;
 }
 
+// Tracks reusable registration slots so retirement need not force registry growth.
 Free_Registration_Slots :: struct {
 	head:	u64;
 	count:	s64;
 }
 
 // Slots are zero-based and start at generation 1; a reused slot gets the next generation, and a slot whose generation reaches U64_MAX is retired permanently.
+// Maps handle registrations to live storage and rejects stale identities after retirement.
 Handle_Registry :: struct {
 	session:		Session_ID;
 	owner_service:	*void;
 	owner_token:	u64;
 	slots:			[..]Registration_Slot;
 	free_slots:		Free_Registration_Slots;
+}
+
+// Separates registration domains so a handle for one resource cannot be accepted for another.
+Handle_Kind :: enum u8 {
+	SESSION;
+	WORLD;
+	TICKET;
+	WAITER;
+	RESULT;
+	SHUTDOWN;
 }
 
 issue_token :: (counter: *Identity_Counter) -> bool, u64 {
@@ -133,15 +150,6 @@ issue_operation :: (identities: *Session_Identities) -> bool, Operation_ID {
 
 	identity_ok, identity := try_token_identity(context.allocator, "operation", xx identities.session, token);
 	return identity_ok, xx identity;
-}
-
-Handle_Kind :: enum u8 {
-	SESSION;
-	WORLD;
-	TICKET;
-	WAITER;
-	RESULT;
-	SHUTDOWN;
 }
 
 register_handle :: (registry: *Handle_Registry, $kind: Handle_Kind) -> bool, Handle(kind) {

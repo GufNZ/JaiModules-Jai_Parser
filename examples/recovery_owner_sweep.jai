@@ -12,10 +12,11 @@ Parser :: Service.Parser;
 JAI_ROOT :: #run tprint("%../../..", #filepath);
 MUTATION_POSITIONS :: 60;
 
+// Records a recovery-ownership discrepancy and where the sweep found it.
 Finding :: struct {
-	key: string;
-	count: s64;
-	example: string;
+	key:		string;
+	count:		s64;
+	example:	string;
 }
 
 findings: [..]Finding;
