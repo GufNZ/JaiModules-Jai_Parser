@@ -123,6 +123,16 @@ operator == :: Service.operator ==;
 		return proof.document_bindings.count == 1 && data.(*bool).*;
 	}
 
+	reset_denial_path: string;
+	reset_denial_handle: HANDLE;
+
+	deny_reset_head_replacement :: (checkpoint: Service.Store_Publication_Checkpoint, sequence: u64, ordinal: u64) {
+		if checkpoint == .STAGED && sequence == 3 && ordinal == 2 {
+			reset_denial_handle = CreateFileA(reset_denial_path.data, FILE_GENERIC_READ, 0);
+			assert(reset_denial_handle != INVALID_HANDLE_VALUE);
+		}
+	}
+
 	test_store_session_lane :: (root_name: string, project: Service.Path_Value, policy: Service.Store_Policy, units: []u16) {
 		issuer := Writer_Epoch_Fixture.{next = 19};
 		attested := false;
@@ -157,6 +167,8 @@ operator == :: Service.operator ==;
 			contexts = [context_registration],
 			store_policy = {Service.STORE_POLICY_SCHEMA, xx "native"},
 		};
+		reset_denial_path = tprint("%/acl-false/head.txt\0", root_name);
+		Service.test_store_publication_checkpoint = deny_reset_head_replacement;
 		ok, opened, open_error := Service.open_session(service, options);
 		assert(ok && issuer.calls == 1 && !issuer.floor, "enabled store admission: %", open_error);
 		assert(opened.description.store_mode == opened.description.store_status.mode && !opened.description.store_status.acknowledged_frontier);
@@ -192,26 +204,65 @@ operator == :: Service.operator ==;
 		overlay := Service.Document_Event.{
 			kind = .SET_OVERLAY,
 			document = document,
-			expected_provider_state = {kind = .REVISION, revision = provider_revision},
+			expected_provider_state = {
+				kind = .REVISION,
+				revision = provider_revision
+			},
 			source_context = context_registration.identity,
 			resulting_provider_revision = Service.provider_revision_id(policy.provider_namespace, session.identities.session, document, xx "two"),
-			source = {kind = .INLINE_BYTES, bytes = xx "value :: 43;"},
+			source = {
+				kind = .INLINE_BYTES,
+				bytes = xx "value :: 43;"
+			},
 		};
-		edited_ok, edited, edit_error := Service.submit_source_batch(service, opened.session, .{
+		edited_ok, edited, edit_error := Service.submit_source_batch(
+			service,
+			opened.session,
+			{
+				version = Service.INTERFACE_VERSION,
+				session = session.identities.session,
+				expected_frontier = accepted.frontier,
+				events = [overlay],
+			}
+		);
+		assert(edited_ok, "overlay submission: %", edit_error);
+		reset := Service.Document_Event.{
+			kind = .RESET_OVERLAY,
+			document = document,
+			expected_provider_state = {.REVISION, overlay.resulting_provider_revision},
+			source_context = context_registration.identity,
+			resulting_provider_revision = Service.provider_revision_id(policy.provider_namespace, session.identities.session, document, xx "reset"),
+			reset_overlay = {disk = event.disk, host_confirmation = {
+				host_authority = options.host_authority,
+				confirmation_token = xx "explicit reset",
+				document = document,
+				expected_provider_state = {.REVISION, overlay.resulting_provider_revision},
+				action = .RESET,
+			}},
+		};
+		reset_ok, reset_receipt, reset_error := Service.submit_source_batch(service, opened.session, .{
 			version = Service.INTERFACE_VERSION,
 			session = session.identities.session,
-			expected_frontier = accepted.frontier,
-			events = [overlay],
+			expected_frontier = edited.frontier,
+			events = [reset],
 		});
-		assert(edited_ok, "overlay submission: %", edit_error);
+		assert(reset_ok && !Service.bytes_equal(reset_receipt.frontier, edited.frontier), "reset submission: %", reset_error);
+		reset_live := Service.find_document(session.provider, document);
+		assert(reset_live && !reset_live.has_overlay);
 		requested, shutdown := Service.request_shutdown(service, opened.session);
 		assert(requested);
 		FOREVER :: 0xFFFFFFFFFFFFFFFF;
 		waited_ok, waited := Service.wait(service, shutdown, .{clock_identity = service.clock_identity, nanoseconds = FOREVER});
 		assert(waited_ok && !waited.timed_out && waited.observation.kind == .SHUTDOWN);
-		assert(waited.observation.persistence_status.mode == .ENABLED && !waited.observation.persistence_status.acknowledged_frontier);
+		Service.test_store_publication_checkpoint = null;
+		assert(reset_denial_handle && !!CloseHandle(reset_denial_handle));
+		reset_denial_handle = null;
+		persistence := waited.observation.persistence_status;
+		assert(persistence.mode == .DEGRADED && !persistence.acknowledged_frontier);
+		assert(persistence.diagnostics.count == 1 && persistence.diagnostics.codes[0] == .WRITE_FAILED);
 		assert(Service.release(service, accepted.ticket));
 		assert(Service.release(service, edited.ticket));
+		assert(Service.release(service, reset_receipt.ticket));
 		assert(Service.release(service, shutdown));
 		assert(Service.release(service, opened.session));
 
