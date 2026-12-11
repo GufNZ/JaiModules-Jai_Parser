@@ -1,6 +1,7 @@
 #if TEST_HOOKS {
 	Store_Publication_Checkpoint :: enum { STAGED; INSTALLED; HEAD_REPLACED; }
 	test_store_publication_checkpoint: #type (checkpoint: Store_Publication_Checkpoint, sequence: u64, ordinal: u64);
+	test_store_report_uncertain_after_replace: #type (sequence: u64) -> bool;
 
 	test_store_read_open_file :: store_read_open_file;
 	test_store_open_file_identity :: store_open_file_identity;
@@ -2418,6 +2419,11 @@ store_install_prepared_head :: (
 	defer free(evidence.data,, allocator);
 
 	publication := store_publish_head(staging, root.directory, writer_epoch, sequence, 2, staged, *predecessor.identity);
+	#if TEST_HOOKS {
+		if publication == .NONE && test_store_report_uncertain_after_replace && test_store_report_uncertain_after_replace(sequence) {
+			publication = .UNCERTAIN;
+		}
+	}
 	if publication == .NONE {
 		#if TEST_HOOKS {
 			if test_store_publication_checkpoint test_store_publication_checkpoint(.HEAD_REPLACED, sequence, 2);

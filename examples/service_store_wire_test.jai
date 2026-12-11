@@ -436,15 +436,148 @@ operator == :: Service.operator ==;
 		test_store_clear_recovery(configuration, *issuer, units, *store_binding, *binding);
 		assert(GetFileAttributesA(protected_path.data) == 0xFFFFFFFF);
 		assert(Service.bytes_equal(offer.source_bytes, xx "value :: 43;") && Service.bytes_equal(offer.context_descriptor, descriptor));
+		configuration.policy.enabled = false;
+		test_store_restore_retained_offer(root_name, service, options, *binding, context_registration.identity, *offer);
+		configuration.policy.enabled = true;
 		Service.free_recovery_offer(*offer);
 		issuer.next = 22;
 		test_store_reinitialise(root_name, configuration, *issuer, units, *store_binding);
+		issuer.next = 25;
+		test_store_uncertain_shutdown(root_name, service, options, overlay, units, *store_binding);
 
 		assert(!!DeleteFileA(tprint("%/acl-false/head.txt\0", root_name).data));
 		assert(!!DeleteFileA(tprint("%/acl-false/descriptor.txt\0", root_name).data));
 		assert(delete_directory(tprint("%/acl-false/staging", root_name)));
 		assert(delete_directory(tprint("%/acl-false/blobs", root_name)));
 		assert(delete_directory(tprint("%/acl-false/quarantine", root_name)));
+	}
+
+	uncertain_head_path: string;
+	uncertain_head_handle: HANDLE;
+	uncertain_reconciling: HANDLE;
+
+	report_uncertain_fixture_head :: (sequence: u64) -> bool {
+		assert(sequence == 1);
+		uncertain_head_handle = CreateFileA(uncertain_head_path.data, FILE_GENERIC_READ, 0);
+		assert(uncertain_head_handle != INVALID_HANDLE_VALUE);
+		return true;
+	}
+
+	observe_uncertain_reconciliation :: (checkpoint: Service.Store_Lane_Checkpoint) {
+		if checkpoint == .RECONCILING assert(!!SetEvent(uncertain_reconciling));
+	}
+
+	test_store_uncertain_shutdown :: (
+		root_name: string,
+		service: *Service.Service,
+		options: Service.Session_Options,
+		overlay_template: Service.Document_Event,
+		units: []u16,
+		binding: *Service.Store_Record_Binding
+	) {
+		uncertain_head_path = tprint("%/acl-false/head.txt\0", root_name);
+		uncertain_reconciling = CreateEventA(null, 1, 0, null);
+		assert(!!uncertain_reconciling);
+		defer CloseHandle(uncertain_reconciling);
+		Service.test_store_report_uncertain_after_replace = report_uncertain_fixture_head;
+		Service.test_store_lane_checkpoint = observe_uncertain_reconciliation;
+		opened_ok, opened := Service.open_session(service, options);
+		assert(opened_ok && opened.description.store_status.mode == .ENABLED);
+		session := Service.session_of(service, opened.session);
+		overlay := overlay_template;
+		overlay.resulting_provider_revision = Service.provider_revision_id(options.provider_namespace, session.identities.session, overlay.document, xx "uncertain");
+		defer free(overlay.resulting_provider_revision.data);
+		accepted, receipt := Service.submit_source_batch(service, opened.session, .{
+			version = Service.INTERFACE_VERSION,
+			session = session.identities.session,
+			expected_frontier = session.provider.accepted_frontier,
+			events = [overlay],
+		});
+		assert(accepted);
+		closing, shutdown := Service.request_shutdown(service, opened.session);
+		assert(closing);
+		assert(WaitForSingleObject(uncertain_reconciling, 10000) == 0);
+		polled, pending := Service.poll(service, shutdown);
+		assert(polled && pending.kind == .PENDING);
+		Service.free_observation(*pending);
+		owner: Service.Store_Windows_Root;
+		assert(Service.test_store_admit_windows_root(units, *owner) == .CONTENDED && !owner.lock);
+		assert(uncertain_head_handle && !!CloseHandle(uncertain_head_handle));
+		uncertain_head_handle = null;
+		stopped, terminal := Service.wait(service, shutdown, .{clock_identity = service.clock_identity, nanoseconds = 0xFFFFFFFFFFFFFFFF});
+		assert(stopped && terminal.observation.kind == .SHUTDOWN);
+		Service.test_store_report_uncertain_after_replace = null;
+		Service.test_store_lane_checkpoint = null;
+		persistence := terminal.observation.persistence_status;
+		assert(persistence.mode == .DEGRADED && !persistence.acknowledged_frontier);
+		assert(persistence.diagnostics.count == 1 && persistence.diagnostics.codes[0] == .PUBLICATION_UNCERTAIN);
+		assert(Service.test_store_admit_windows_root(units, *owner) == .NONE);
+		failure, manifest := Service.test_store_read_committed_manifest(*owner, binding, {});
+		assert(failure == .NONE && manifest.values[9].number == 25 && manifest.values[10].number == 1);
+		assert(Service.bytes_equal(manifest.values[11].bytes, receipt.frontier));
+		Service.free_store_wire_decoded(*manifest);
+		assert(Service.test_store_close_windows_root(*owner));
+		assert(Service.release(service, receipt.ticket));
+		assert(Service.release(service, shutdown));
+		assert(Service.release(service, opened.session));
+	}
+
+	test_store_restore_retained_offer :: (
+		root_name: string,
+		service: *Service.Service,
+		options: Service.Session_Options,
+		binding: *Service.Document_Binding,
+		context_identity: []u8,
+		offer: *Service.Recovery_Offer
+	) {
+		opened_ok, opened := Service.open_session(service, options);
+		assert(opened_ok && opened.description.store_status.mode == .DISABLED);
+		session := Service.session_of(service, opened.session);
+		assert(!Service.find_document(session.provider, binding.document));
+		revision := Service.provider_revision_id(options.provider_namespace, session.identities.session, binding.document, xx "restore");
+		defer free(revision.data);
+		restore := Service.Document_Event.{
+			kind = .RESTORE_OVERLAY,
+			document = binding.document,
+			binding = binding,
+			source_context = context_identity,
+			resulting_provider_revision = revision,
+			restore_overlay = {
+				source = {.INLINE_BYTES, offer.source_bytes},
+				recovery_candidate = offer.candidate_key.bytes,
+				host_confirmation = {
+					host_authority = options.host_authority,
+					confirmation_token = xx "explicit restart restore",
+					document = binding.document,
+					action = .RESTORE,
+					source_revision = offer.source_revision,
+					recovery_candidate = xx "mismatched candidate",
+				},
+			},
+		};
+		batch := Service.Source_Batch.{
+			version = Service.INTERFACE_VERSION,
+			session = session.identities.session,
+			expected_frontier = session.provider.accepted_frontier,
+			events = {1, *restore},
+		};
+		denied, _, error := Service.submit_source_batch(service, opened.session, batch);
+		assert(!denied && error.code == .INVALID_ARGUMENT && error.rule == .INVALID_CONFIRMATION);
+		assert(Service.bytes_equal(batch.expected_frontier, session.provider.accepted_frontier));
+		assert(!Service.find_document(session.provider, binding.document));
+		restore.restore_overlay.host_confirmation.recovery_candidate = offer.candidate_key.bytes;
+		accepted, receipt := Service.submit_source_batch(service, opened.session, batch);
+		assert(accepted && !Service.bytes_equal(receipt.frontier, batch.expected_frontier));
+		live := Service.find_document(session.provider, binding.document);
+		assert(live && live.has_overlay && Service.bytes_equal(live.overlay.source.bytes, offer.source_bytes));
+		test_store_syntax_fallback(service, session, receipt.ticket, binding.document, tprint("%/lane.jai", root_name), "value :: 43;");
+		closing, shutdown := Service.request_shutdown(service, opened.session);
+		assert(closing);
+		stopped, terminal := Service.wait(service, shutdown, .{clock_identity = service.clock_identity, nanoseconds = 0xFFFFFFFFFFFFFFFF});
+		assert(stopped && terminal.observation.kind == .SHUTDOWN && terminal.observation.persistence_status.mode == .DISABLED);
+		assert(Service.release(service, receipt.ticket));
+		assert(Service.release(service, shutdown));
+		assert(Service.release(service, opened.session));
 	}
 
 	test_store_corrupt_candidate :: (

@@ -4237,6 +4237,7 @@ Exit: user decision recorded.
 		- [x] Reread the bounded native head under ownership and distinguish the exact proposal, exact predecessor, different valid head and unreadable state.
 		- [ ] Reconcile uncertain head publication before releasing the owning store and its staging state.
 			- [x] Retain exact native head evidence and staging identity, refuse native close while unresolved, and release evidence only after observing the proposal or predecessor.
+			- [x] Inject an uncertain result after real head replacement; an unreadable head keeps shutdown pending and excludes a contender until the exact proposal is validated.
 	- [ ] Commit, read, recovery, GC and maintenance.
 		- [x] Resolve one Windows immutable blob through private shard handles, checking the exact wire length, registered kind, logical record and full-file digest.
 		- [x] Resolve the committed manifest from a bounded validated head and reject missing manifests or mismatched commit identities.
@@ -4272,6 +4273,7 @@ Exit: user decision recorded.
 		- [x] Attain a pinned recovery read and a waiting writer; verify pressure collection cannot enter until the reader releases, and a copied offer stays exact after its backing is physically deleted.
 		- [x] Phase-4 T8 store branches: exercise real head-write denial and a corrupt referenced recovery artifact; fresh source syntax remains available, cache failures stay in persistence diagnostics, and semantic/evaluator requests are terminal unsupported.
 		- [ ] Phase-4 T5 store branch: eviction and rehydration.
+			- [x] After collection removes the backing file, reject a mismatched recovery confirmation without advancing the frontier, then reparse the exact retained source on a confirmed restore with persistence disabled.
 - [ ] Phase 7: integration and acceptance.
 	- [ ] Coverage ledger expansion.
 	- [ ] A1-A15 over W1-W6.

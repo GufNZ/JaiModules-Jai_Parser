@@ -1,5 +1,5 @@
 #if TEST_HOOKS {
-	Store_Lane_Checkpoint :: enum { READ_LOCKED; WRITE_WAITING; COLLECTING; }
+	Store_Lane_Checkpoint :: enum { READ_LOCKED; WRITE_WAITING; COLLECTING; RECONCILING; }
 	test_store_lane_checkpoint: #type (checkpoint: Store_Lane_Checkpoint);
 }
 
@@ -496,6 +496,9 @@ session_store_job :: (thread: *Thread) -> s64 {
 	}
 
 	while store.root.pending.proposal.count {
+		#if TEST_HOOKS {
+			if test_store_lane_checkpoint test_store_lane_checkpoint(.RECONCILING);
+		}
 		store_reconcile_pending(*store.root, *store.binding, store.limits.wire);
 		if store.root.pending.proposal.count {
 			RETRY_INTERVAL_NS :: 250_000_000;
