@@ -4268,7 +4268,8 @@ Exit: user decision recorded.
 	- [ ] S1-S8.
 		- [x] Kill a Windows writer at eight first-initialisation and six source-successor staging/install/head boundaries; reopen under exclusive ownership and verify the interrupted bootstrap fault or complete old/new graph. Power-loss durability is not claimed.
 		- [x] Deny reset head replacement using a Windows sharing conflict after staging; verify live reset acceptance, a write-failure diagnostic with no durable frontier, and a detached old recovery offer after restart.
-		- [ ] Phase-4 store branches: T5 eviction and rehydration, T8 store-write denial and corrupt artifacts.
+		- [x] Phase-4 T8 store branches: exercise real head-write denial and a corrupt referenced recovery artifact; fresh source syntax remains available, cache failures stay in persistence diagnostics, and semantic/evaluator requests are terminal unsupported.
+		- [ ] Phase-4 T5 store branch: eviction and rehydration.
 - [ ] Phase 7: integration and acceptance.
 	- [ ] Coverage ledger expansion.
 	- [ ] A1-A15 over W1-W6.

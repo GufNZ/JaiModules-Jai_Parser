@@ -3,6 +3,7 @@
 #import "File_Utilities";
 #import "String";
 Service :: #import "Jai_Parser/service"(TEST_HOOKS = true, REAL_WORKER = true);
+Parser :: Service.Parser;
 operator == :: Service.operator ==;
 
 #if OS == .WINDOWS {
@@ -125,12 +126,61 @@ operator == :: Service.operator ==;
 
 	reset_denial_path: string;
 	reset_denial_handle: HANDLE;
+	reset_denial_attained: HANDLE;
 
 	deny_reset_head_replacement :: (checkpoint: Service.Store_Publication_Checkpoint, sequence: u64, ordinal: u64) {
 		if checkpoint == .STAGED && sequence == 3 && ordinal == 2 {
 			reset_denial_handle = CreateFileA(reset_denial_path.data, FILE_GENERIC_READ, 0);
 			assert(reset_denial_handle != INVALID_HANDLE_VALUE);
+			assert(!!SetEvent(reset_denial_attained));
 		}
+	}
+
+	test_store_syntax_fallback :: (
+		service: *Service.Service,
+		session: *Service.Session,
+		ticket: Service.Handle(.TICKET),
+		document: []u8,
+		filename: string,
+		text: string
+	) {
+		waited_ok, waited := Service.wait(service, ticket, .{clock_identity = service.clock_identity, nanoseconds = 0xFFFFFFFFFFFFFFFF});
+		assert(waited_ok && !waited.timed_out && waited.observation.update.kind == .PUBLISHED);
+		defer Service.free_observation(*waited.observation);
+
+		acquired, world := Service.acquire_world(service, .{kind = .PUBLISHED_UPDATE, update = {ticket = ticket}});
+		assert(acquired && world.kind == .ACQUIRED);
+		defer assert(Service.release(service, world.world));
+
+		ok, started := Service.query(service, .{version = Service.INTERFACE_VERSION, world = world.world, document = document, kind = .SYNTAX_SNAPSHOT});
+		assert(ok && started.kind == .AVAILABLE);
+		defer assert(Service.release(service, started.result));
+
+		read, snapshot := Service.read_result(service, started.result);
+		assert(read);
+		fresh := Parser.parse_file(copy_string(text), filename, resolve_identifiers = false);
+		defer Parser.release_parser_tree(*fresh);
+
+		parsed := *snapshot.backing.owner.parsed;
+		assert(parsed.status == fresh.status && parsed.tokens.count == fresh.tokens.count);
+		assert(parsed.diagnostics.count == fresh.diagnostics.count);
+		reconstructed := Parser.reconstruct_source(parsed);
+		defer free(reconstructed.data);
+
+		assert(reconstructed == text);
+
+		Service.with_lock(*session.gate, #code {
+			assert(!session.ready.count);
+		});
+		for kind: Service.Query_Kind.[.SEMANTIC_QUERY, .COMPILER_EVALUATION] {
+			queried, unsupported := Service.query(service, .{version = Service.INTERFACE_VERSION, world = world.world, document = document, kind = kind});
+			assert(queried && unsupported.kind == .TERMINAL && unsupported.observation.query.kind == .UNSUPPORTED);
+			assert(unsupported.observation.query.unsupported == kind);
+			Service.free_observation(*unsupported.observation);
+		}
+		Service.with_lock(*session.gate, #code {
+			assert(!session.ready.count);
+		});
 	}
 
 	test_store_session_lane :: (root_name: string, project: Service.Path_Value, policy: Service.Store_Policy, units: []u16) {
@@ -168,6 +218,10 @@ operator == :: Service.operator ==;
 			store_policy = {Service.STORE_POLICY_SCHEMA, xx "native"},
 		};
 		reset_denial_path = tprint("%/acl-false/head.txt\0", root_name);
+		reset_denial_attained = CreateEventA(null, 1, 0, null);
+		assert(!!reset_denial_attained);
+		defer CloseHandle(reset_denial_attained);
+
 		Service.test_store_publication_checkpoint = deny_reset_head_replacement;
 		ok, opened, open_error := Service.open_session(service, options);
 		assert(ok && issuer.calls == 1 && !issuer.floor, "enabled store admission: %", open_error);
@@ -249,6 +303,8 @@ operator == :: Service.operator ==;
 		assert(reset_ok && !Service.bytes_equal(reset_receipt.frontier, edited.frontier), "reset submission: %", reset_error);
 		reset_live := Service.find_document(session.provider, document);
 		assert(reset_live && !reset_live.has_overlay);
+		assert(WaitForSingleObject(reset_denial_attained, 10000) == 0);
+		test_store_syntax_fallback(service, session, reset_receipt.ticket, document, tprint("%/lane.jai", root_name), "value :: 42;");
 		requested, shutdown := Service.request_shutdown(service, opened.session);
 		assert(requested);
 		FOREVER :: 0xFFFFFFFFFFFFFFFF;
@@ -310,6 +366,7 @@ operator == :: Service.operator ==;
 		assert(Service.release(service, close_handle));
 		assert(Service.release(service, reopened.session));
 		assert(Service.bytes_equal(offer.source_bytes, xx "value :: 43;"));
+		test_store_corrupt_candidate(root_name, service, options, *proof, overlay, offer.candidate_key);
 		test_store_collection(root_name, units, *store_binding, *binding, offer.candidate_key);
 		Service.free_recovery_offer(*offer);
 		configuration.policy.limits.files = -1;
@@ -323,6 +380,55 @@ operator == :: Service.operator ==;
 		assert(delete_directory(tprint("%/acl-false/staging", root_name)));
 		assert(delete_directory(tprint("%/acl-false/blobs", root_name)));
 		assert(delete_directory(tprint("%/acl-false/quarantine", root_name)));
+	}
+
+	test_store_corrupt_candidate :: (
+		root_name: string,
+		service: *Service.Service,
+		options: Service.Session_Options,
+		proof: *Service.Store_Continuity_Proof,
+		overlay_template: Service.Document_Event,
+		candidate_key: Service.Digest_128
+	) {
+		path, _ := store_fixture_blob_path(root_name, candidate_key);
+		original, present := read_entire_file(path);
+		assert(present && original.count);
+		defer free(original.data);
+		CORRUPT_BYTES :: "corrupt recovery artifact";
+		write_store_fixture(path, CORRUPT_BYTES, TRUNCATE_EXISTING);
+		overlay := overlay_template;
+
+		opened_ok, opened := Service.open_session(service, options);
+		assert(opened_ok && opened.description.store_status.mode == .DEGRADED);
+		assert(!opened.description.store_status.acknowledged_frontier);
+		assert(Service.find_recovery_offer(service, opened.session, proof, overlay.document) != .OFFERED);
+		session := Service.session_of(service, opened.session);
+		assert(!Service.find_document(session.provider, overlay.document));
+		LIVE_BYTES :: "value :: #run 6 * 7;";
+		overlay.source.bytes = xx LIVE_BYTES;
+		overlay.resulting_provider_revision = Service.provider_revision_id(options.provider_namespace, session.identities.session, overlay.document, xx "fresh");
+		accepted, receipt := Service.submit_source_batch(service, opened.session, .{
+			version = Service.INTERFACE_VERSION,
+			session = session.identities.session,
+			expected_frontier = session.provider.accepted_frontier,
+			events = [overlay],
+		});
+		assert(accepted);
+		test_store_syntax_fallback(service, session, receipt.ticket, overlay.document, tprint("%/lane.jai", root_name), LIVE_BYTES);
+		closing, shutdown := Service.request_shutdown(service, opened.session);
+		assert(closing);
+		stopped, terminal := Service.wait(service, shutdown, .{clock_identity = service.clock_identity, nanoseconds = 0xFFFFFFFFFFFFFFFF});
+		assert(stopped && terminal.observation.kind == .SHUTDOWN);
+		persistence := terminal.observation.persistence_status;
+		assert(persistence.mode == .DEGRADED && !persistence.acknowledged_frontier);
+		assert(persistence.diagnostics.count == 1 && persistence.diagnostics.codes[0] == .UNAVAILABLE);
+		assert(Service.release(service, receipt.ticket));
+		assert(Service.release(service, shutdown));
+		assert(Service.release(service, opened.session));
+		remaining, still_present := read_entire_file(path);
+		assert(still_present && remaining == CORRUPT_BYTES);
+		free(remaining.data);
+		write_store_fixture(path, original, TRUNCATE_EXISTING);
 	}
 
 	verify_fixture_reinitialise :: (request: *Service.Store_Maintenance_Request, data: *void) -> bool {
