@@ -4274,8 +4274,9 @@ Exit: user decision recorded.
 		- [x] Persist a late save of an older overlay without replacing the newer byte-identical recovery: the reopened disk slot bears the save's sequence and the recovery record retains the newer installation key and sequence.
 		- [x] Attain a pinned recovery read and a waiting writer; verify pressure collection cannot enter until the reader releases, and a copied offer stays exact after its backing is physically deleted.
 		- [x] Phase-4 T8 store branches: exercise real head-write denial and a corrupt referenced recovery artifact; fresh source syntax remains available, cache failures stay in persistence diagnostics, and semantic/evaluator requests are terminal unsupported.
-		- [ ] Phase-4 T5 store branch: eviction and rehydration.
+		- [x] Phase-4 T5 store branch: eviction and rehydration.
 			- [x] After collection removes the backing file, reject a mismatched recovery confirmation without advancing the frontier, then reparse the exact retained source on a confirmed restore with persistence disabled.
+			- [x] Keep the rebuilt syntax result exact across shutdown and session release, then reject its released handle.
 - [ ] Phase 7: integration and acceptance.
 	- [ ] Coverage ledger expansion.
 	- [ ] A1-A15 over W1-W6.

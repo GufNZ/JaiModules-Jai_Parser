@@ -168,7 +168,8 @@ operator == :: Service.operator ==;
 		ticket: Service.Handle(.TICKET),
 		document: []u8,
 		filename: string,
-		text: string
+		text: string,
+		retained: *Service.Handle(.RESULT) = null
 	) {
 		waited_ok, waited := Service.wait(service, ticket, .{clock_identity = service.clock_identity, nanoseconds = 0xFFFFFFFFFFFFFFFF});
 		assert(waited_ok && !waited.timed_out && waited.observation.update.kind == .PUBLISHED);
@@ -180,7 +181,13 @@ operator == :: Service.operator ==;
 
 		ok, started := Service.query(service, .{version = Service.INTERFACE_VERSION, world = world.world, document = document, kind = .SYNTAX_SNAPSHOT});
 		assert(ok && started.kind == .AVAILABLE);
-		defer assert(Service.release(service, started.result));
+		defer {
+			if retained {
+				retained.* = started.result;
+			} else {
+				assert(Service.release(service, started.result));
+			}
+		}
 
 		read, snapshot := Service.read_result(service, started.result);
 		assert(read);
@@ -621,7 +628,8 @@ operator == :: Service.operator ==;
 		assert(accepted && !Service.bytes_equal(receipt.frontier, batch.expected_frontier));
 		live := Service.find_document(session.provider, binding.document);
 		assert(live && live.has_overlay && Service.bytes_equal(live.overlay.source.bytes, offer.source_bytes));
-		test_store_syntax_fallback(service, session, receipt.ticket, binding.document, tprint("%/lane.jai", root_name), "value :: 43;");
+		retained: Service.Handle(.RESULT);
+		test_store_syntax_fallback(service, session, receipt.ticket, binding.document, tprint("%/lane.jai", root_name), "value :: 43;", *retained);
 		closing, shutdown := Service.request_shutdown(service, opened.session);
 		assert(closing);
 		stopped, terminal := Service.wait(service, shutdown, .{clock_identity = service.clock_identity, nanoseconds = 0xFFFFFFFFFFFFFFFF});
@@ -629,6 +637,14 @@ operator == :: Service.operator ==;
 		assert(Service.release(service, receipt.ticket));
 		assert(Service.release(service, shutdown));
 		assert(Service.release(service, opened.session));
+		read, snapshot := Service.read_result(service, retained);
+		assert(read);
+		reconstructed := Parser.reconstruct_source(*snapshot.backing.owner.parsed);
+		defer free(reconstructed.data);
+		assert(Service.bytes_equal(xx reconstructed, offer.source_bytes));
+		assert(Service.release(service, retained));
+		valid, _, invalid := Service.read_result(service, retained);
+		assert(!valid && invalid.code == .INVALID_HANDLE);
 	}
 
 	test_store_corrupt_candidate :: (
