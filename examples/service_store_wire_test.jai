@@ -1017,6 +1017,7 @@ operator == :: Service.operator ==;
 		assert(Service.test_store_reconcile_pending(root, *binding, {}) == .PROPOSAL);
 		assert(!root.pending.proposal.count && root.lock);
 		test_store_interrupted_publication(root_name, units, root, *binding, records.head, records.manifest_key, expected_bytes);
+		test_store_interrupted_quarantine(root_name, units, root, *binding, records.head);
 		test_store_windows_proposal(root_name, root, *binding, records.descriptor.count, records.descriptor_key);
 		test_store_windows_commit_intent(root_name, root, *binding, records.head, expected_bytes);
 		assert(!!DeleteFileA(tprint("%/acl-false/head.txt\0", root_name).data));
@@ -1097,7 +1098,8 @@ operator == :: Service.operator ==;
 	publication_point: string;
 
 	store_publication_checkpoint :: (checkpoint: Service.Store_Publication_Checkpoint, sequence: u64, ordinal: u64) {
-		if tprint("%-%-%", sequence, checkpoint.(u32), ordinal) != publication_point {
+		label := ifx sequence == 0 && publication_point[0] == #char "2" then 21 else sequence;
+		if tprint("%-%-%", label, checkpoint.(u32), ordinal) != publication_point {
 			return;
 		}
 
@@ -1119,10 +1121,24 @@ operator == :: Service.operator ==;
 		workspace := Service.make_key("workspace", xx "host", xx "project");
 		binding := Service.Store_Record_Binding.{xx "store", workspace, xx "provider", 7};
 		Service.test_store_publication_checkpoint = store_publication_checkpoint;
+		if point[0] == #char "2" {
+			head := CreateFileA(tprint("%/acl-false/head.txt\0", root_name).data, FILE_GENERIC_READ, FILE_SHARE_READ);
+			assert(head != INVALID_HANDLE_VALUE);
+			identified, identity := Service.test_store_open_file_identity(head);
+			CloseHandle(head);
+			assert(identified);
+			complete, _ := Service.test_store_quarantine_windows_layout(*root, 20, identity);
+			if complete && point[1] == #char "1" {
+				Service.test_store_bootstrap_windows(*root, *binding, 20, {}, true, allow_quarantine = true);
+			}
+			ExitProcess(4);
+		}
 		if point[0] == #char "0" {
 			Service.test_store_bootstrap_windows(*root, *binding, 9, {}, true);
 			ExitProcess(4);
 		}
+
+
 		test_store_windows_commit_intent(root_name, *root, *binding, "", 0, true);
 	}
 
@@ -1205,6 +1221,49 @@ operator == :: Service.operator ==;
 			assert(Service.test_store_collect_windows(root, binding, {}, 10));
 			measured, usage := Service.test_store_measure_usage(root, {});
 			assert(measured && usage.files == 4 && usage.bytes == initial_bytes);
+		}
+	}
+
+	test_store_interrupted_quarantine :: (root_name: string, units: []u16, root: *Service.Store_Windows_Root, binding: *Service.Store_Record_Binding, initial_head: string) {
+		active := tprint("%/acl-false", root_name);
+		quarantine := tprint("%/quarantine", active);
+		epoch := tprint("%/0000000000000014", quarantine);
+		head_path := tprint("%/head.txt", epoch);
+		for point: string.["20-3-1", "20-3-2", "20-3-3", "20-3-4", "21-0-1", "21-2-4"] {
+			moved := min(it_index + 1, 4);
+			reinitialising := it_index >= 4;
+			published := it_index == 5;
+			assert(Service.test_store_close_windows_root(root));
+			kill_store_publication_child(root_name, point);
+			assert(Service.test_store_admit_windows_root(units, root) == .NONE);
+			layout := Service.test_store_prepare_windows_layout(root, binding, 21, {}, true);
+			assert(layout == (ifx published then .READY else .UNAVAILABLE));
+			preserved, found := read_entire_file(head_path);
+			assert(found && preserved == initial_head);
+			free(preserved.data);
+			if published {
+				failure, manifest := Service.test_store_read_committed_manifest(root, binding, {});
+				assert(failure == .NONE && manifest.values[9].number == 20 && !manifest.values[12].number);
+				Service.free_store_wire_decoded(*manifest);
+				assert(!!DeleteFileA(tprint("%/head.txt\0", active).data));
+				assert(!!DeleteFileA(tprint("%/descriptor.txt\0", active).data));
+			}
+			if reinitialising {
+				assert(delete_directory(tprint("%/blobs", active)));
+				assert(delete_directory(tprint("%/staging", active)));
+			}
+			for name: string.["head.txt", "descriptor.txt", "blobs", "staging"] {
+				source := tprint("%/%\0", epoch, name);
+				destination := tprint("%/%\0", active, name);
+				assert((GetFileAttributesA(source.data) != 0xFFFFFFFF) == (it_index < moved));
+				assert((GetFileAttributesA(destination.data) != 0xFFFFFFFF) == (it_index >= moved));
+				if it_index < moved {
+					assert(!!MoveFileA(source.data, destination.data));
+				}
+			}
+			assert(!!RemoveDirectoryA(tprint("%\0", epoch).data));
+			assert(!!RemoveDirectoryA(tprint("%\0", quarantine).data));
+			assert(Service.test_store_prepare_windows_layout(root, binding, 21, {}, false) == .READY);
 		}
 	}
 

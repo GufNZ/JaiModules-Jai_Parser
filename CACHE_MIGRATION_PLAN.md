@@ -4260,8 +4260,9 @@ Exit: user decision recorded.
 		- [x] Retry pressure-rejected publication after safe collection; verify source acceptance and previous recovery survive an unrecoverable file-quota denial.
 		- [x] Inspect a valid committed head and support host-confirmed offline clear transactions with exact commit preconditions; verify recovery tombstones leave the acknowledged disk stamp unchanged.
 		- [x] Reinitialise under explicit confirmation and an exact damage observation, preserve the old managed layout under a fresh quarantine epoch, and remove only explicitly confirmed quarantine epochs.
-		- [ ] Qualify interruption and partial-failure handling during quarantine and reinitialisation.
+		- [x] Qualify interruption and partial-failure handling during quarantine and reinitialisation.
 			- [x] Verify canonical present/missing damage vectors; deny a real descriptor move after relocating the head, retain the exact preserved bytes, reject stale commit authority, and reinitialise only with the new missing-head observation.
+			- [x] Kill a separate process after each native quarantine move and before and after the replacement bootstrap head. Verify the raw preserved head, inventory split, and failed or complete reopen as appropriate.
 	- [ ] Service wiring.
 		- [ ] Store policy admission (`SessionOptions.store_policy`) and store status in `DescribeSession`.
 			- [x] Require a versioned opaque selector, reject missing and unrecognised configuration, and admit an explicitly disabled store without filesystem access.

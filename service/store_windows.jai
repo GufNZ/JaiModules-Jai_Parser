@@ -1,10 +1,11 @@
 #if TEST_HOOKS {
-	Store_Publication_Checkpoint :: enum { STAGED; INSTALLED; HEAD_REPLACED; }
+	Store_Publication_Checkpoint :: enum { STAGED; INSTALLED; HEAD_REPLACED; QUARANTINED; }
 	test_store_publication_checkpoint: #type (checkpoint: Store_Publication_Checkpoint, sequence: u64, ordinal: u64);
 	test_store_report_uncertain_after_replace: #type (sequence: u64) -> bool;
 
 	test_store_read_open_file :: store_read_open_file;
 	test_store_open_file_identity :: store_open_file_identity;
+	test_store_quarantine_windows_layout :: store_quarantine_windows_layout;
 	test_store_same_file :: store_same_file;
 	test_store_acquire_owner_lock :: store_acquire_owner_lock;
 	test_store_write_staging :: store_write_staging;
@@ -3441,7 +3442,11 @@ store_quarantine_windows_layout :: (root: *Store_Windows_Root, epoch: u64, head_
 		if NtSetInformationFile(file, *io_status, *rename, size_of(Store_Native_Blob_Rename), STORE_FILE_RENAME_INFORMATION) < 0 {
 			return false, true;
 		}
+		#if TEST_HOOKS {
+			if test_store_publication_checkpoint test_store_publication_checkpoint(.QUARANTINED, epoch, it_index.(u64) + 1);
+		}
 	}
+
 
 	return true, true;
 }
