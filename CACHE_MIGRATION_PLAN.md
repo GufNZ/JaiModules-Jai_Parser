@@ -4231,6 +4231,7 @@ Exit: user decision recorded.
 		- [x] Open or create fixed store directories relative to identity-checked parent handles, without following reparse points.
 		- [x] Verify contention with a second process and acquisition after the owner closes its handle.
 		- [ ] Retain the lock through store shutdown and until all store jobs and pins stop.
+			- [x] A paused recovery read retains exclusive ownership through shutdown while an accepted source intent waits for its native gate.
 		- [x] Install staged immutable blobs without replacement and compare complete existing bytes before reuse.
 		- [x] Publish the first head without replacement and atomically replace an identity-checked head on the qualified Windows test volume.
 		- [x] Reread the bounded native head under ownership and distinguish the exact proposal, exact predecessor, different valid head and unreadable state.
@@ -4268,6 +4269,7 @@ Exit: user decision recorded.
 	- [ ] S1-S8.
 		- [x] Kill a Windows writer at eight first-initialisation and six source-successor staging/install/head boundaries; reopen under exclusive ownership and verify the interrupted bootstrap fault or complete old/new graph. Power-loss durability is not claimed.
 		- [x] Deny reset head replacement using a Windows sharing conflict after staging; verify live reset acceptance, a write-failure diagnostic with no durable frontier, and a detached old recovery offer after restart.
+		- [x] Attain a pinned recovery read and a waiting writer; verify pressure collection cannot enter until the reader releases, and a copied offer stays exact after its backing is physically deleted.
 		- [x] Phase-4 T8 store branches: exercise real head-write denial and a corrupt referenced recovery artifact; fresh source syntax remains available, cache failures stay in persistence diagnostics, and semantic/evaluator requests are terminal unsupported.
 		- [ ] Phase-4 T5 store branch: eviction and rehydration.
 - [ ] Phase 7: integration and acceptance.

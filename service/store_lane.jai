@@ -1,3 +1,8 @@
+#if TEST_HOOKS {
+	Store_Lane_Checkpoint :: enum { READ_LOCKED; WRITE_WAITING; COLLECTING; }
+	test_store_lane_checkpoint: #type (checkpoint: Store_Lane_Checkpoint);
+}
+
 #scope_module
 
 Session_Store :: struct {
@@ -328,6 +333,9 @@ find_windows_recovery_offer :: (
 			lock(
 				*store.native_gate,
 				#code {
+					#if TEST_HOOKS {
+						if test_store_lane_checkpoint test_store_lane_checkpoint(.READ_LOCKED);
+					}
 					limits := store.limits.wire;
 					limits.transaction_bytes -= limits.transaction_bytes / 2;
 					if store.binding.store_namespace.count.(u64) > limits.transaction_bytes {
@@ -444,11 +452,17 @@ session_store_job :: (thread: *Thread) -> s64 {
 			store.nonce += 1;
 			work_limits := store.limits;
 			work_limits.transaction_bytes -= work_limits.transaction_bytes / 2;
+			#if TEST_HOOKS {
+				if test_store_lane_checkpoint test_store_lane_checkpoint(.WRITE_WAITING);
+			}
 			lock(
 				*store.native_gate,
 				#code {
 					outcome = store_commit_intent(*store.root, *node.intent, store.nonce, *store.binding, work_limits, true);
 					if outcome == .PRESSURE {
+						#if TEST_HOOKS {
+							if test_store_lane_checkpoint test_store_lane_checkpoint(.COLLECTING);
+						}
 						collected, removed := store_collect_windows(*store.root, *store.binding, work_limits, store.writer_epoch);
 						cleanup_incomplete = !collected;
 						if collected && removed {

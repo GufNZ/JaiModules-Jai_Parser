@@ -2,6 +2,7 @@
 #import "File";
 #import "File_Utilities";
 #import "String";
+#import "Thread"(LOAD_THREAD_GROUP = false);
 Service :: #import "Jai_Parser/service"(TEST_HOOKS = true, REAL_WORKER = true);
 Parser :: Service.Parser;
 operator == :: Service.operator ==;
@@ -122,6 +123,31 @@ operator == :: Service.operator ==;
 
 	verify_fixture_continuity :: (proof: *Service.Store_Continuity_Proof, data: *void) -> bool {
 		return proof.document_bindings.count == 1 && data.(*bool).*;
+	}
+
+	Store_Read_Probe :: struct {
+		service: *Service.Service;
+		session: Service.Handle(.SESSION);
+		proof: *Service.Store_Continuity_Proof;
+		document: []u8;
+		outcome: Service.Store_Recovery_Outcome;
+		offer: Service.Recovery_Offer;
+	}
+
+	store_read_checkpoint_events: [3]HANDLE;
+	store_read_resume: HANDLE;
+
+	store_read_checkpoint :: (checkpoint: Service.Store_Lane_Checkpoint) {
+		assert(!!SetEvent(store_read_checkpoint_events[checkpoint.(s64)]));
+		if checkpoint == .READ_LOCKED {
+			assert(WaitForSingleObject(store_read_resume, 10000) == 0);
+		}
+	}
+
+	read_recovery_job :: (thread: *Thread) -> s64 {
+		probe := thread.data.(*Store_Read_Probe);
+		probe.outcome, probe.offer = Service.find_recovery_offer(probe.service, probe.session, probe.proof, probe.document);
+		return 0;
 	}
 
 	reset_denial_path: string;
@@ -337,9 +363,31 @@ operator == :: Service.operator ==;
 		proof := Service.Store_Continuity_Proof.{policy.workspace, policy.provider_namespace, 7, options.provider_capabilities, [binding]};
 		assert(Service.find_recovery_offer(service, reopened.session, *proof, document) == .MISS);
 		attested = true;
-		outcome, offer := Service.find_recovery_offer(service, reopened.session, *proof, document);
-		assert(outcome == .OFFERED && Service.bytes_equal(offer.source_bytes, xx "value :: 43;"));
-		assert(Service.bytes_equal(offer.context_descriptor, descriptor) && Service.bytes_equal(offer.document, document));
+		outcome, previous_offer := Service.find_recovery_offer(service, reopened.session, *proof, document);
+		assert(outcome == .OFFERED);
+		protected_path, _ := store_fixture_blob_path(root_name, previous_offer.candidate_key);
+		Service.free_recovery_offer(*previous_offer);
+		for * store_read_checkpoint_events {
+			it.* = CreateEventA(null, 1, 0, null);
+			assert(!!it.*);
+		}
+		store_read_resume = CreateEventA(null, 1, 0, null);
+		assert(!!store_read_resume);
+		defer {
+			for store_read_checkpoint_events CloseHandle(it);
+			CloseHandle(store_read_resume);
+		}
+		Service.test_store_lane_checkpoint = store_read_checkpoint;
+		probe := Store_Read_Probe.{service = service, session = reopened.session, proof = *proof, document = document};
+		reader: Thread;
+		reader.data = *probe;
+		{
+			push_allocator(context.default_allocator);
+			assert(thread_init(*reader, read_recovery_job));
+		}
+		thread_start(*reader);
+		assert(WaitForSingleObject(store_read_checkpoint_events[Service.Store_Lane_Checkpoint.READ_LOCKED.(s64)], 10000) == 0);
+		assert(Service.find_recovery_offer(service, reopened.session, *proof, document) == .BUSY);
 		restarted := Service.session_of(service, reopened.session);
 		assert(!Service.find_document(restarted.provider, document));
 		overlay.binding = *binding;
@@ -355,10 +403,25 @@ operator == :: Service.operator ==;
 		assert(advanced_ok && advanced.frontier.count, "source admission under store pressure: %", pressure_error);
 		live := Service.find_document(restarted.provider, document);
 		assert(live && live.has_overlay && Service.bytes_equal(live.overlay.source.bytes, overlay.source.bytes));
+		assert(WaitForSingleObject(store_read_checkpoint_events[Service.Store_Lane_Checkpoint.WRITE_WAITING.(s64)], 10000) == 0);
+		collecting := store_read_checkpoint_events[Service.Store_Lane_Checkpoint.COLLECTING.(s64)];
+		assert(WaitForSingleObject(collecting, 0) == 258 && GetFileAttributesA(protected_path.data) != 0xFFFFFFFF);
 		closing, close_handle := Service.request_shutdown(service, reopened.session);
 		assert(closing);
+		observed, pending := Service.poll(service, close_handle);
+		assert(observed && pending.kind == .PENDING);
+		Service.free_observation(*pending);
+		assert(Service.test_store_admit_windows_root(units, *contender) != .NONE && !contender.lock);
+		assert(!!SetEvent(store_read_resume));
+		assert(thread_is_done(*reader, 10000));
+		thread_deinit(*reader);
+		offer := probe.offer;
+		assert(probe.outcome == .OFFERED && Service.bytes_equal(offer.source_bytes, xx "value :: 43;"));
+		assert(Service.bytes_equal(offer.context_descriptor, descriptor) && Service.bytes_equal(offer.document, document));
 		stopped, terminal := Service.wait(service, close_handle, .{clock_identity = service.clock_identity, nanoseconds = FOREVER});
 		assert(stopped && terminal.observation.kind == .SHUTDOWN);
+		Service.test_store_lane_checkpoint = null;
+		assert(WaitForSingleObject(collecting, 0) == 0 && GetFileAttributesA(protected_path.data) != 0xFFFFFFFF);
 		pressure := terminal.observation.persistence_status;
 		assert(pressure.mode == .DEGRADED && !pressure.acknowledged_frontier);
 		assert(pressure.diagnostics.count == 1 && pressure.diagnostics.codes[0] == .PRESSURE);
@@ -368,10 +431,12 @@ operator == :: Service.operator ==;
 		assert(Service.bytes_equal(offer.source_bytes, xx "value :: 43;"));
 		test_store_corrupt_candidate(root_name, service, options, *proof, overlay, offer.candidate_key);
 		test_store_collection(root_name, units, *store_binding, *binding, offer.candidate_key);
-		Service.free_recovery_offer(*offer);
 		configuration.policy.limits.files = -1;
 		issuer.next = 21;
 		test_store_clear_recovery(configuration, *issuer, units, *store_binding, *binding);
+		assert(GetFileAttributesA(protected_path.data) == 0xFFFFFFFF);
+		assert(Service.bytes_equal(offer.source_bytes, xx "value :: 43;") && Service.bytes_equal(offer.context_descriptor, descriptor));
+		Service.free_recovery_offer(*offer);
 		issuer.next = 22;
 		test_store_reinitialise(root_name, configuration, *issuer, units, *store_binding);
 
