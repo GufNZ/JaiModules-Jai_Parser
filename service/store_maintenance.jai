@@ -264,20 +264,44 @@ store_damage_fingerprint :: (
 
 
 	defer free(bytes.data,, owner.allocator);
-	marker := ifx failure == .NOT_FOUND then "MISSING" else "PRESENT";
-	bound := limits.transaction_bytes - bytes.count.(u64);
-	if bytes.count.(u64) > bound || owner.binding.store_namespace.count.(u64) + 128 > bound - bytes.count.(u64) {
+
+	OBSERVATION_SCHEMA :: "jai-cache-interface/1/StoreDamageObservation";
+	present := failure == .NONE;
+	marker := ifx present then "PRESENT" else "MISSING";
+	fields: [3][]u8 = [xx OBSERVATION_SCHEMA, xx marker, {}];
+	field_count: s64 = 2;
+	if present {
+		field_count = 3;
+		fields[2].count = measure_key("bytes", [bytes]);
+	}
+	variant_bytes := measure_key("variant", {field_count, fields.data});
+	count := measure_key("store-damage", [owner.binding.store_namespace, {variant_bytes, null}]);
+	if count < 0 || bytes.count.(u64) > limits.transaction_bytes || count.(u64) > limits.transaction_bytes - bytes.count.(u64) {
 		return false, {}, {};
 	}
 
 
-	if failure == .NOT_FOUND {
-		ok, fingerprint := try_output_key(owner.allocator, "store-damage", owner.binding.store_namespace, xx marker);
-		return ok, fingerprint, identity;
+	ok, storage := try_output_array(owner.allocator, count, u8);
+	if !ok {
+		return false, {}, {};
 	}
 
-	ok, fingerprint := try_output_key(owner.allocator, "store-damage", owner.binding.store_namespace, xx marker, bytes);
-	return ok, fingerprint, identity;
+	encoded: [..]u8;
+	encoded.data = storage.data;
+	encoded.allocated = storage.count;
+	append_key_header(*encoded, "store-damage", 2);
+	append_framed(*encoded, owner.binding.store_namespace);
+	append_u64_le(*encoded, variant_bytes.(u64));
+	append_key_header(*encoded, "variant", field_count);
+	append_framed(*encoded, xx OBSERVATION_SCHEMA);
+	append_framed(*encoded, xx marker);
+	if present {
+		append_u64_le(*encoded, fields[2].count.(u64));
+		append_key_header(*encoded, "bytes", 1);
+		append_framed(*encoded, bytes);
+	}
+	assert(encoded.count == count);
+	return true, storage, identity;
 }
 
 reinitialise_windows_store :: (
@@ -309,10 +333,12 @@ reinitialise_windows_store :: (
 	if request.damage_fingerprint.count && !bytes_equal(fingerprint, request.damage_fingerprint) {
 		return rejected;
 	}
+	remaining := limits;
+	remaining.transaction_bytes -= fingerprint.count.(u64);
 
 
 	floor: u64;
-	valid, manifest := store_read_committed_manifest(*owner.root, *owner.binding, limits, allocator);
+	valid, manifest := store_read_committed_manifest(*owner.root, *owner.binding, remaining, allocator);
 	if valid == .NONE {
 		current := request.expected_commit.count && bytes_equal(request.expected_commit, manifest.values[7].bytes);
 		floor = manifest.values[9].number;
@@ -321,12 +347,12 @@ reinitialise_windows_store :: (
 			return rejected;
 		}
 	} else {
-		if !request.damage_fingerprint.count {
+		if !request.damage_fingerprint.count || (valid != .NOT_FOUND && valid != .UNSAFE_FILE) {
 			return rejected;
 		}
 
 
-		head_failure, head := store_read_owned_head(*owner.root, *owner.binding, limits, allocator);
+		head_failure, head := store_read_owned_head(*owner.root, *owner.binding, remaining, allocator);
 		if head_failure == .NONE {
 			floor = stored_commit_epoch(head.record.values[2].bytes, owner.binding.store_namespace);
 			store_free_windows_head(*head, allocator);
@@ -346,7 +372,7 @@ reinitialise_windows_store :: (
 
 
 	bootstrap_limits := owner.limits;
-	bootstrap_limits.wire = limits;
+	bootstrap_limits.wire = remaining;
 	bootstrap_limits.files -= usage.files;
 	bootstrap_limits.disk_bytes -= usage.bytes;
 	prepared, records := store_encode_bootstrap(*owner.binding, epoch, bootstrap_limits, allocator);
@@ -356,7 +382,7 @@ reinitialise_windows_store :: (
 
 
 	store_free_bootstrap(*records, allocator);
-	current, current_fingerprint, current_identity := store_damage_fingerprint(owner, limits);
+	current, current_fingerprint, current_identity := store_damage_fingerprint(owner, remaining);
 	if !current {
 		return rejected;
 	}

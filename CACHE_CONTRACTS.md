@@ -486,6 +486,7 @@ All destructive actions require scheduler `.STOPPED`, closed former store jobs, 
 Acquire fresh exclusive ownership/epoch before offline maintenance, and hold it through precondition validation, commit/reconciliation and cleanup.
 For a valid head, require a non-null `expected_commit` exactly matching it; for a damaged/missing head, require a matching `damage_fingerprint` computed over the bounded exact bad bytes or the canonical missing-head marker, plus explicit reinitialisation confirmation.
 The fingerprint is `K("store-damage", [store_namespace, V(.MISSING)])` for a missing head or `K("store-damage", [store_namespace, V(.PRESENT {head_bytes:[] u8})])` for exact bounded head bytes; unreadable/oversized bytes cannot be fingerprinted by truncation and require rejection or separately authorised external administration.
+The tagged union used by `V` is `jai-cache-interface/1/StoreDamageObservation`; the `PRESENT` arm contains exactly one canonical `bytes` field and the `MISSING` arm contains none.
 An unrelated newer head or changed damage observation rejects; do not reinterpret it as permission to clear the newly observed state.
 
 | Action. | Exact mutation/retention contract. |

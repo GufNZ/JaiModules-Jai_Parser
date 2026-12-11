@@ -444,6 +444,8 @@ operator == :: Service.operator ==;
 		test_store_reinitialise(root_name, configuration, *issuer, units, *store_binding);
 		issuer.next = 25;
 		test_store_uncertain_shutdown(root_name, service, options, overlay, units, *store_binding);
+		issuer.next = 26;
+		test_store_partial_quarantine(root_name, configuration, *issuer, units, *store_binding);
 
 		assert(!!DeleteFileA(tprint("%/acl-false/head.txt\0", root_name).data));
 		assert(!!DeleteFileA(tprint("%/acl-false/descriptor.txt\0", root_name).data));
@@ -637,6 +639,75 @@ operator == :: Service.operator ==;
 		return request.action == .DELETE_QUARANTINE && Service.bytes_equal(request.host_confirmation, xx "remove only these epochs");
 	}
 
+	Quarantine_Move_Denial :: struct {
+		path: string;
+		handle: HANDLE;
+	}
+
+	deny_quarantine_descriptor_move :: (request: *Service.Store_Maintenance_Request, data: *void) -> bool {
+		if !verify_fixture_reinitialise(request, null) {
+			return false;
+		}
+		denial := data.(*Quarantine_Move_Denial);
+		denial.handle = CreateFileA(denial.path.data, FILE_GENERIC_READ, 0);
+		return denial.handle != INVALID_HANDLE_VALUE;
+	}
+
+	test_store_partial_quarantine :: (
+		root_name: string, configuration: Service.Store_Policy_Registration, issuer: *Writer_Epoch_Fixture,
+		units: []u16, binding: *Service.Store_Record_Binding
+	) {
+		head_path := tprint("%/acl-false/head.txt\0", root_name);
+		old_head, had_head := read_entire_file(head_path);
+		assert(had_head && old_head.count);
+		defer free(old_head.data);
+		descriptor_path := tprint("%/acl-false/descriptor.txt\0", root_name);
+		old_descriptor, present := read_entire_file(descriptor_path);
+		assert(present && old_descriptor.count);
+		defer free(old_descriptor.data);
+		request := Service.Store_Maintenance_Request.{version = Service.STORE_MAINTENANCE_SCHEMA, store_namespace = binding.store_namespace};
+		previous := Service.maintain_store(configuration, 7, *request);
+		assert(previous.state == .NO_CHANGE && previous.commit.count);
+		defer assert(Service.free_store_maintenance(*previous));
+		request.action = .REINITIALISE;
+		request.expected_commit = previous.commit;
+		request.host_confirmation = xx "preserve this damage";
+		denial := Quarantine_Move_Denial.{path = descriptor_path};
+		partial := Service.maintain_store(configuration, 7, *request, deny_quarantine_descriptor_move, *denial);
+		assert(denial.handle && denial.handle != INVALID_HANDLE_VALUE && !!CloseHandle(denial.handle));
+		assert(partial.state == .PARTIAL && !partial.commit.count && partial.quarantine_epoch == 26 && !partial.cleanup_complete);
+		assert(partial.diagnostics.count == 1 && partial.diagnostics.codes[0] == .CLEANUP_INCOMPLETE);
+		assert(Service.free_store_maintenance(*partial));
+		assert(GetFileAttributesA(head_path.data) == 0xFFFFFFFF && GetFileAttributesA(descriptor_path.data) != 0xFFFFFFFF);
+		preserved_head, found_head := read_entire_file(tprint("%/acl-false/quarantine/000000000000001A/head.txt", root_name));
+		assert(found_head && preserved_head == old_head);
+		free(preserved_head.data);
+		assert(Service.maintain_store(configuration, 7, *request, verify_fixture_reinitialise).state == .REJECTED);
+
+		request.action = .INSPECT;
+		request.expected_commit = {};
+		observed := Service.maintain_store(configuration, 7, *request);
+		assert(observed.state == .NO_CHANGE && observed.damage_fingerprint.count && !observed.commit.count);
+		defer assert(Service.free_store_maintenance(*observed));
+		issuer.next = 27;
+		request.action = .REINITIALISE;
+		request.damage_fingerprint = observed.damage_fingerprint;
+		result := Service.maintain_store(configuration, 7, *request, verify_fixture_reinitialise);
+		assert(result.state == .COMMITTED && result.quarantine_epoch == 27);
+		defer assert(Service.free_store_maintenance(*result));
+		prefix := tprint("%/acl-false/quarantine/000000000000001B", root_name);
+		assert(GetFileAttributesA(tprint("%/head.txt\0", prefix).data) == 0xFFFFFFFF);
+		preserved, found := read_entire_file(tprint("%/descriptor.txt", prefix));
+		assert(found && preserved == old_descriptor);
+		free(preserved.data);
+		root: Service.Store_Windows_Root;
+		assert(Service.test_store_admit_windows_root(units, *root) == .NONE);
+		defer assert(Service.test_store_close_windows_root(*root));
+		failure, manifest := Service.test_store_read_committed_manifest(*root, binding, {});
+		assert(failure == .NONE && manifest.values[9].number == 27 && !manifest.values[12].number);
+		Service.free_store_wire_decoded(*manifest);
+	}
+
 	test_store_reinitialise :: (
 		root_name: string,
 		configuration: Service.Store_Policy_Registration,
@@ -645,18 +716,47 @@ operator == :: Service.operator ==;
 		binding: *Service.Store_Record_Binding
 	) {
 		head := tprint("%/acl-false/head.txt\0", root_name);
-		write_store_fixture(head, "first damaged head", CREATE_ALWAYS);
+		saved_head := tprint("%/saved-head.txt\0", root_name);
+		assert(!!MoveFileA(head.data, saved_head.data));
 		request := Service.Store_Maintenance_Request.{version = Service.STORE_MAINTENANCE_SCHEMA, store_namespace = binding.store_namespace};
+		missing_head := Service.maintain_store(configuration, 7, *request);
+		defer assert(Service.free_store_maintenance(*missing_head));
+
+		DAMAGE_OBSERVATION :: "jai-cache-interface/1/StoreDamageObservation";
+		missing_variant := Service.make_key("variant", xx DAMAGE_OBSERVATION, xx "MISSING");
+		defer free(missing_variant.data);
+
+		missing_key := Service.make_key("store-damage", binding.store_namespace, missing_variant);
+		defer free(missing_key.data);
+
+		assert(missing_head.state == .NO_CHANGE && !missing_head.commit.count && Service.bytes_equal(missing_head.damage_fingerprint, missing_key));
+		assert(!!MoveFileA(saved_head.data, head.data));
+
+		FIRST_DAMAGE :: "first damaged head";
+		write_store_fixture(head, FIRST_DAMAGE, CREATE_ALWAYS);
 		first := Service.maintain_store(configuration, 7, *request);
 		assert(first.state == .NO_CHANGE && first.damage_fingerprint.count && !first.commit.count);
 		defer assert(Service.free_store_maintenance(*first));
+
+		present_bytes := Service.make_key("bytes", xx FIRST_DAMAGE);
+		defer free(present_bytes.data);
+
+		present_variant := Service.make_key("variant", xx DAMAGE_OBSERVATION, xx "PRESENT", present_bytes);
+		defer free(present_variant.data);
+
+		present_key := Service.make_key("store-damage", binding.store_namespace, present_variant);
+		defer free(present_key.data);
+
+		assert(Service.bytes_equal(first.damage_fingerprint, present_key) && !Service.bytes_equal(first.damage_fingerprint, missing_head.damage_fingerprint));
 
 		damage :: "different damaged head";
 		write_store_fixture(head, damage, CREATE_ALWAYS);
 		calls := issuer.calls;
 		request.action = .REINITIALISE;
-		request.damage_fingerprint = first.damage_fingerprint;
 		request.host_confirmation = xx "preserve this damage";
+		request.damage_fingerprint = missing_head.damage_fingerprint;
+		assert(Service.maintain_store(configuration, 7, *request, verify_fixture_reinitialise).state == .REJECTED && issuer.calls == calls);
+		request.damage_fingerprint = first.damage_fingerprint;
 		stale := Service.maintain_store(configuration, 7, *request, verify_fixture_reinitialise);
 		assert(stale.state == .REJECTED && issuer.calls == calls);
 
