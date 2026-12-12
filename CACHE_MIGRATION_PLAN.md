@@ -4301,6 +4301,11 @@ Exit: user decision recorded.
 		Initial output SHA-256: `e28020682f2d2f485a4c126c01e6c678f759acd0a3468907a672c174473f68b8`.
 		W2 counts: tutorials 56, Invaders 8, parser 4, Basic 18. W3 counts: Codex View 11, VR 14 (two generated bindings), parser 93.
 		These are source selections, not completed workload executions.
+		- W2 owned-syntax check passed on Windows x64 and optimised LLVM (Jai beta 0.3.002, 2026-12-12).
+		`node examples/phase7_manifest.cjs --check-w2 SNAPSHOT_TEST_EXE` checked all 86 selected files in four groups against independent fresh parses and rechecked source SHA-256 after each group.
+		Both runs produced inventory SHA-256 `6a7669265436902a19ee7fb17a538b054b771c3d7a26d35b8eb8d014ea6c9b3d`.
+		This qualifies the owned-syntax comparison, not the W2 edit, interleaving or restart matrix.
+		- Follow-up Windows catalogue run `kRC0xZ`: static checks and all 30 configurations passed after the retained-source and budget classifier changes at parser revision `10c2729` (2026-12-12; local working tree).
 		- W3 owned-syntax check passed on Windows x64 (Jai beta 0.3.002, 2026-12-12).  `node examples/phase7_manifest.cjs --check-w3 examples/service_snapshot_test.exe` checked Codex View (11 files), Jai_Parser (93), and VR (12 authored files and two generated bindings checked separately).  Each group matched independent fresh parses and the runner rechecked source SHA-256 hashes after each group.
 		Manifest SHA-256: `357a6a34c3776294fff6e1c929689f6466fbf496a17fc0d7f83343911684db2f`.  This qualifies the exercised snapshot comparison, not the W3 edit, interleaving, restart or measurement matrix.
 		- [x] Approve the A12 [budget eviction and oversized admission rule](CACHE_CONTRACTS.md#budget-eviction-and-oversized-admission) (2026-12-12).

@@ -78,9 +78,10 @@ const inventory = `${JSON.stringify(
 )}\n`;
 process.stdout.write(inventory);
 const args = process.argv.slice(2);
-if (args.length === 2 && args[0] === '--check-w3') {
+if (args.length === 2 && ['--check-w2', '--check-w3'].includes(args[0])) {
 	const executable = path.resolve(args[1]);
-	for (const workload of workloads.filter(item => item.id.startsWith('W3-'))) {
+	const group = args[0] === '--check-w2' ? 'W2-' : 'W3-';
+	for (const workload of workloads.filter(item => item.id.startsWith(group))) {
 		for (const generated of [false, true]) {
 			const files = workload.files.filter(file => workload.generatedBindings.includes(file.name) === generated);
 			if (!files.length) {
@@ -113,7 +114,7 @@ if (args.length === 2 && args[0] === '--check-w3') {
 } else if (args.length === 4 && args[0] === '--run-p5' && ['pilot', '1', '2'].includes(args[3])) {
 	runP5(path.resolve(args[1]), path.resolve(args[2]), args[3]);
 } else if (args.length) {
-	throw new Error('Usage: node phase7_manifest.cjs [--check-w3 SNAPSHOT_TEST_EXE | --run-p1|--run-p2|--run-p4|--run-p5 EXE NEW_OUTPUT_DIR pilot|1|2]');
+	throw new Error('Usage: node phase7_manifest.cjs [--check-w2|--check-w3 SNAPSHOT_TEST_EXE | --run-p1|--run-p2|--run-p4|--run-p5 EXE NEW_OUTPUT_DIR pilot|1|2]');
 }
 
 function runP5(executable, output, round) {
