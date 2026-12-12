@@ -461,6 +461,18 @@ operator == :: Service.operator ==;
 	reset_denial_path: string;
 	reset_denial_handle: HANDLE;
 	reset_denial_attained: HANDLE;
+	late_save_receipt_lost: bool;
+
+	report_uncertain_late_save :: (sequence: u64) -> bool {
+		if sequence != 4 {
+			return false;
+		}
+
+
+		assert(!late_save_receipt_lost);
+		late_save_receipt_lost = true;
+		return true;
+	}
 
 	deny_reset_head_replacement :: (checkpoint: Service.Store_Publication_Checkpoint, sequence: u64, ordinal: u64) {
 		if checkpoint == .STAGED && sequence == 5 && ordinal == 2 {
@@ -572,6 +584,8 @@ operator == :: Service.operator ==;
 		assert(!!reset_denial_attained);
 		defer CloseHandle(reset_denial_attained);
 
+		late_save_receipt_lost = false;
+		Service.test_store_report_uncertain_after_replace = report_uncertain_late_save;
 		Service.test_store_publication_checkpoint = deny_reset_head_replacement;
 		ok, opened, open_error := Service.open_session(service, options);
 		assert(ok && issuer.calls == 1 && !issuer.floor, "enabled store admission: %", open_error);
@@ -718,7 +732,9 @@ operator == :: Service.operator ==;
 		assert(requested);
 		waited_ok, waited := Service.wait(service, shutdown, .{clock_identity = service.clock_identity, nanoseconds = FOREVER});
 		assert(waited_ok && !waited.timed_out && waited.observation.kind == .SHUTDOWN);
+		Service.test_store_report_uncertain_after_replace = null;
 		Service.test_store_publication_checkpoint = null;
+		assert(late_save_receipt_lost);
 		assert(reset_denial_handle && !!CloseHandle(reset_denial_handle));
 		reset_denial_handle = null;
 		persistence := waited.observation.persistence_status;
@@ -737,9 +753,30 @@ operator == :: Service.operator ==;
 		failure, manifest := Service.test_store_read_committed_manifest(*contender, *store_binding, {});
 		assert(failure == .NONE && manifest.values[9].number == 19 && manifest.values[10].number == 4);
 		assert(manifest.values[12].number == 1 && Service.bytes_equal(manifest.values[11].bytes, saved_receipt.frontier));
+		document_key: Service.Digest_128;
+		memcpy(document_key.bytes.data, manifest.values[16].bytes.data, document_key.bytes.count);
+		document_failure, committed_document := Service.test_store_read_blob_record(
+			*contender,
+			document_key,
+			.DOCUMENT,
+			manifest.values[17].number,
+			{},
+			*store_binding
+		);
+		assert(document_failure == .NONE && committed_document.values[8].number == 19 && committed_document.values[9].number == 4);
+		assert(committed_document.values[13].number == 2 && Service.bytes_equal(committed_document.values[26].bytes, xx "late save"));
+		disk_key: Service.Digest_128;
+		memcpy(disk_key.bytes.data, committed_document.values[17].bytes.data, disk_key.bytes.count);
+		disk_failure, committed_disk := Service.test_store_read_blob_record(*contender, disk_key, .SOURCE, committed_document.values[18].number, {});
+		assert(disk_failure == .NONE && Service.bytes_equal(committed_disk.values[1].bytes, save.ack_save.written_source_revision));
+		assert(Service.bytes_equal(committed_disk.values[2].bytes, overlay.source.bytes));
+		Service.free_store_wire_decoded(*committed_disk);
+		Service.free_store_wire_decoded(*committed_document);
 		recovery_failure, persisted := Service.test_store_read_recovery(*contender, *store_binding, *binding, {});
 		assert(recovery_failure == .NONE && persisted.candidate.values[16].number == 3);
 		assert(Service.bytes_equal(persisted.candidate.values[20].bytes, newer.resulting_provider_revision));
+		assert(Service.bytes_equal(persisted.candidate.values[21].bytes, newer_receipt.frontier));
+		assert(Service.bytes_equal(persisted.source.values[2].bytes, newer.source.bytes));
 		Service.test_store_free_recovery(*persisted);
 		Service.free_store_wire_decoded(*manifest);
 		represented: u64;
@@ -875,7 +912,7 @@ operator == :: Service.operator ==;
 		test_store_collection(root_name, units, *store_binding, *binding, offer.candidate_key);
 		configuration.policy.limits.files = -1;
 		issuer.next = 21;
-		test_store_clear_recovery(configuration, *issuer, units, *store_binding, *binding);
+		test_store_clear_recovery(root_name, configuration, *issuer, units, *store_binding, *binding, *offer);
 		assert(GetFileAttributesA(protected_path.data) == INVALID_FILE_ATTRIBUTES);
 		assert(Service.bytes_equal(offer.source_bytes, xx "value :: 43;") && Service.bytes_equal(offer.context_descriptor, descriptor));
 		configuration.policy.enabled = false;
@@ -1335,11 +1372,13 @@ operator == :: Service.operator ==;
 	}
 
 	test_store_clear_recovery :: (
+		root_name: string,
 		configuration: Service.Store_Policy_Registration,
 		issuer: *Writer_Epoch_Fixture,
 		units: []u16,
 		binding: *Service.Store_Record_Binding,
-		document: *Service.Document_Binding
+		document: *Service.Document_Binding,
+		previous: *Service.Recovery_Offer
 	) {
 		request := Service.Store_Maintenance_Request.{version = Service.STORE_MAINTENANCE_SCHEMA, store_namespace = binding.store_namespace};
 		observed := Service.maintain_store(configuration, 7, *request);
@@ -1377,6 +1416,45 @@ operator == :: Service.operator ==;
 		read_failure, stored := Service.test_store_read_blob_record(*root, key, .DOCUMENT, manifest.values[17].number, {}, binding);
 		assert(read_failure == .NONE && stored.values[8].number == 19 && stored.values[9].number == 4);
 		Service.free_store_wire_decoded(*stored);
+
+		head_path := tprint("%/acl-false/head.txt", root_name);
+		before, before_found := read_entire_file(head_path);
+		assert(before_found);
+		defer free(before.data);
+
+		token: [8]u8 = [3, 0, 0, 0, 0, 0, 0, 0];
+		session: Service.Session_ID = xx Service.make_key("session", xx "stale writer", token);
+		operation := Service.make_key("operation", session.([]u8), token);
+		frontier := Service.provider_frontier_id(binding.provider_namespace, session, 3);
+		installation := Service.provider_revision_id(binding.provider_namespace, session, document.document, xx "old overlay");
+		defer free(session.([]u8).data);
+		defer free(operation.data);
+		defer free(frontier.data);
+		defer free(installation.data);
+
+		documents := Service.Store_Intent_Document.[{
+			identity = document.document,
+			changes = .RECOVERY,
+			path = document.absolute_path,
+			policy_version = binding.document_policy_version,
+			has_recovery = true,
+			recovery_source = {revision = previous.source_revision, bytes = previous.source_bytes},
+			recovery_context = {identity = previous.context_identity, descriptor = previous.context_descriptor},
+			installation = installation,
+		}];
+		intent := Service.Store_Intent.{
+			writer_epoch = 19,
+			sequence = 3,
+			session = session,
+			operation = xx operation,
+			frontier = frontier,
+			documents = documents,
+		};
+		assert(Service.test_store_commit_intent(*root, *intent, 1, binding, {}, false) == .REJECTED);
+		after, after_found := read_entire_file(head_path);
+		assert(after_found && after == before);
+		free(after.data);
+		assert(Service.test_store_read_recovery(*root, binding, document, {}) == .NOT_FOUND);
 	}
 
 	test_store_collection :: (

@@ -140,6 +140,8 @@ build_ledger :: () -> [..]Acceptance_Case {
 					note = "Authored wire vectors cover canonical byte chunks, scalar/schema and exact/one-over bounds; malformed input allocates nothing, injected allocation failures roll back, and invalid graphs fall back to fresh source (Windows x64 and optimised LLVM)";
 				case "S2";
 					note = "Fresh processes check missing or exact complete old/new roots at eight bootstrap and seven publication checkpoints including receipt loss; uncertain reconciliation preserves identical head bytes and reports no durable frontier (Windows x64 and optimised LLVM; process atomicity only)";
+				case "S3";
+					note = "Late save with a lost receipt preserves the accepted disk and newer byte-identical overlay projections independently; stale writer cannot replace the tombstone or change head bytes, same-sequence conflicts reject, and a second process is denied ownership (Windows x64 and optimised LLVM)";
 				case "S4";
 					note = "Paused recovery read preserves the protected file while collection waits and denies a second process ownership; copied source and context remain exact after session release and collection of the backing file (Windows x64 and optimised LLVM)";
 				case "S5";
@@ -214,11 +216,12 @@ self_test :: () {
 	assert(cases[34].id == "X4" && cases[34].verdict == .PASS);
 	assert(cases[22].id == "T8" && cases[22].verdict == .PASS);
 	assert(cases[39].id == "S1" && cases[39].verdict == .PASS);
+	assert(cases[41].id == "S3" && cases[41].verdict == .PASS);
 	assert(cases[42].id == "S4" && cases[42].verdict == .PASS);
 	assert(cases[40].id == "S2" && cases[40].verdict == .PASS);
 	assert(cases[43].id == "S5" && cases[43].verdict == .PASS);
 	assert(cases[44].id == "S6" && cases[44].verdict == .PASS);
-	assert(tally_ledger(cases)[Verdict.PASS] == DIRECT_EVIDENCE.count + 19);
+	assert(tally_ledger(cases)[Verdict.PASS] == DIRECT_EVIDENCE.count + 20);
 	for REQUIREMENT_COVERAGE {
 		assert(it.id == cases[it_index].id && it.boundary.count && it.evidence.count);
 	}
