@@ -105,8 +105,10 @@ Store_Pending_Head :: struct {
 
 // Summarizes counted store resources for quota checks and maintenance results.
 Store_Usage :: struct {
-	bytes:	u64;
-	files:	u64;
+	bytes:				u64;
+	files:				u64;
+	staging_bytes:		u64;
+	quarantine_bytes:	u64;
 }
 
 // Couples usage observations with scan state so incomplete measurements are not treated as authoritative.
@@ -123,6 +125,7 @@ Store_Usage_Scan :: struct {
 	seen_blobs:			bool;
 	validate_files:		bool;
 	delete_preserved:	bool;
+	in_quarantine:		bool;
 }
 
 // Tracks observed collection work and its outcome while inspecting or removing store contents.
@@ -708,6 +711,12 @@ store_count_usage_entry :: (scan: *Store_Usage_Scan, name: []u16, attributes: u3
 
 	scan.usage.files += 1;
 	scan.usage.bytes += length.(u64);
+	if scan.in_quarantine {
+		scan.usage.quarantine_bytes += length.(u64);
+	} else if scan.level == .STAGING {
+		scan.usage.staging_bytes += length.(u64);
+	}
+
 	if scan.collection && (scan.level == .STAGING || scan.level == .SHARD) {
 		return store_visit_collection_file(scan, name, length);
 	}
@@ -744,15 +753,18 @@ store_scan_preserved_directory :: (scan: *Store_Usage_Scan, name: []u16, level: 
 	parent_identity := scan.identity;
 	previous_level := scan.level;
 	collection := scan.collection;
+	in_quarantine := scan.in_quarantine;
 	scan.parent = directory;
 	scan.identity = identity;
 	scan.level = level;
 	scan.collection = null;
+	scan.in_quarantine = in_quarantine || level == .PRESERVED;
 	ok := store_visit_usage_entries(directory, scan);
 	scan.parent = parent;
 	scan.identity = parent_identity;
 	scan.level = previous_level;
 	scan.collection = collection;
+	scan.in_quarantine = in_quarantine;
 	if !ok || !use_disposition {
 		return ok;
 	}
