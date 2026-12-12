@@ -1,0 +1,24 @@
+{
+	"profile": "phase7-p2-trials/1",
+	"round": "1",
+	"warmups": 2,
+	"trials": 21,
+	"startedUtc": "2026-12-12T06:23:36.993Z",
+	"manifestSha256": "34e7b3dfa31a0b3896f292e512588d078b8c4eda28f21081d0c94c8c4cbc5a71",
+	"executable": "D:\\jai\\modules\\Jai_Parser\\examples\\.build\\phase7_p2_trial_llvm.exe",
+	"executableSha256": "93149c1efd024ee8bb8e3afad2e4f88c334148664bdc64d4cc2ba11ead6e2a6b",
+	"node": "v26.14.0",
+	"limits": {
+		"ownedBytes": 2147483648,
+		"retainedSourceBytes": 33554432,
+		"otherCeilings": 1048576
+	},
+	"host": {
+		"platform": "win32",
+		"release": "10.0.19045",
+		"arch": "x64",
+		"cpu": "AMD Ryzen 5 7600X 6-Core Processor             ",
+		"logicalCpus": 12,
+		"memoryBytes": 33408032768
+	}
+}

@@ -4307,7 +4307,7 @@ Exit: user decision recorded.
 		- [ ] Implement per-budget LRU and the single reported oversized-item exception for eligible byte budgets, preserving pins, leases and technical bounds.
 		- [ ] Qualify A12 with direct eviction-order, protected-entry, pressure-diagnostic and second-oversized rejection vectors.
 		Existing quota-denial and collection tests do not establish those behaviours.
-	- [ ] P1-P5 results packet.
+	- [x] P1-P5 results packet for the approved Windows profile; persisted AST reload (P3) remains deferred.
 		- [x] Approve the qualification profile under [R7](CACHE_ARCHITECTURE.md#performance-comparisons) (2026-12-12): initial Windows service profile, Jai beta 0.3.002, frozen W2 and R13 W3 manifests, separate x64 and optimised LLVM results.
 		Record exact build, schemas, selected active files, host and storage conditions.
 		- P1/P2: time host request or edit submission through acquisition of the exact revision-tagged syntax and declaration index.
@@ -4329,7 +4329,14 @@ Exit: user decision recorded.
 		Raw samples separate worker parse, snapshot, index and delivery from host latency and final teardown.  Resident hits did not dispatch a worker.  No speed threshold or cross-host conclusion follows.
 		P2/P4 groundwork: the opt-in test profile reuses immutable syntax and index backing for unchanged members of the predecessor world; production defaults are unchanged.
 		The authored coordinator and native worker traces verify changed-member rebuilds, exact revision tags, forced-fresh isolation and retained-world release.
-		P2 corpus edit latency remains open.
+		- P2 corpus edit latency: [x64 round 1](examples/phase7_evidence/p2/x64-1/summary.json), [x64 round 2](examples/phase7_evidence/p2/x64-2/summary.json), [LLVM round 1](examples/phase7_evidence/p2/llvm-1/summary.json), [LLVM round 2](examples/phase7_evidence/p2/llvm-2/summary.json).
+		The test-only full-batch capture profile times overlay submission through exact syntax and index acquisition, with no publication barrier in the timed path.
+		Fresh-owned oracles, malformed/repair diagnostics and unchanged-member backing checks run outside that path.
+		Two warmups and 21 measured paired sequences per group per round across eight groups gave 1,344 measured sequences (6,720 edit samples) and no failures.
+		Ordered samples retain worker timings and separate teardown; the manifest SHA-256 is `34e7b3dfa31a0b3896f292e512588d078b8c4eda28f21081d0c94c8c4cbc5a71`.
+		All 160 group-stage medians favoured reuse on this host.
+		For the W3 parser body edit, x64 medians were 116.9-123.0 ms reuse versus 2,063.8-2,129.8 ms fresh, and LLVM medians were 28.0-29.3 ms reuse versus 506.6-517.6 ms fresh.
+		This establishes neither a preset performance gate nor a cross-host result.
 		Reading results directly from an already published world does not exercise the same update boundary.
 		Do not count a timing of that read or two all-fresh runs as qualification.
 		- P4 matched memory stress: [x64 round 1](examples/phase7_evidence/p4/x64-1/summary.json), [x64 round 2](examples/phase7_evidence/p4/x64-2/summary.json), [LLVM round 1](examples/phase7_evidence/p4/llvm-1/summary.json), [LLVM round 2](examples/phase7_evidence/p4/llvm-2/summary.json).

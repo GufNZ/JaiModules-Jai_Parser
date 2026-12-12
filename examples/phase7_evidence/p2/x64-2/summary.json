@@ -1,0 +1,1045 @@
+{
+	"failures": 0,
+	"summaries": [
+		{
+			"group": "W2-tutorials",
+			"active": "001_first.jai",
+			"files": 56,
+			"stage": "body",
+			"reuse": {
+				"count": 21,
+				"medianNs": 1536300,
+				"p95Ns": 1901000
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 118040800,
+				"p95Ns": 124891500
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 116504500,
+					"fractionOfFresh": 0.9869850085733068
+				},
+				"p95": {
+					"ns": 122990500,
+					"fractionOfFresh": 0.9847787879879736
+				}
+			}
+		},
+		{
+			"group": "W2-tutorials",
+			"active": "001_first.jai",
+			"files": 56,
+			"stage": "interface",
+			"reuse": {
+				"count": 21,
+				"medianNs": 1507900,
+				"p95Ns": 1996500
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 111395500,
+				"p95Ns": 118958200
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 109887600,
+					"fractionOfFresh": 0.9864635465525986
+				},
+				"p95": {
+					"ns": 116961700,
+					"fractionOfFresh": 0.9832167937981576
+				}
+			}
+		},
+		{
+			"group": "W2-tutorials",
+			"active": "001_first.jai",
+			"files": 56,
+			"stage": "layout",
+			"reuse": {
+				"count": 21,
+				"medianNs": 1553200,
+				"p95Ns": 1901800
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 113649000,
+				"p95Ns": 127133300
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 112095800,
+					"fractionOfFresh": 0.9863333597303979
+				},
+				"p95": {
+					"ns": 125231500,
+					"fractionOfFresh": 0.9850408980180645
+				}
+			}
+		},
+		{
+			"group": "W2-tutorials",
+			"active": "001_first.jai",
+			"files": 56,
+			"stage": "malformed",
+			"reuse": {
+				"count": 21,
+				"medianNs": 1536800,
+				"p95Ns": 1804700
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 112286300,
+				"p95Ns": 125166100
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 110749500,
+					"fractionOfFresh": 0.9863135573974742
+				},
+				"p95": {
+					"ns": 123361400,
+					"fractionOfFresh": 0.9855815592241031
+				}
+			}
+		},
+		{
+			"group": "W2-tutorials",
+			"active": "001_first.jai",
+			"files": 56,
+			"stage": "repair",
+			"reuse": {
+				"count": 21,
+				"medianNs": 1518200,
+				"p95Ns": 1959400
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 113570300,
+				"p95Ns": 121818800
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 112052100,
+					"fractionOfFresh": 0.9866320684192963
+				},
+				"p95": {
+					"ns": 119859400,
+					"fractionOfFresh": 0.9839154547573937
+				}
+			}
+		},
+		{
+			"group": "W2-invaders",
+			"active": "first.jai",
+			"files": 8,
+			"stage": "body",
+			"reuse": {
+				"count": 21,
+				"medianNs": 2953900,
+				"p95Ns": 3824200
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 30952600,
+				"p95Ns": 36375400
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 27998700,
+					"fractionOfFresh": 0.9045669830644275
+				},
+				"p95": {
+					"ns": 32551200,
+					"fractionOfFresh": 0.8948685100370031
+				}
+			}
+		},
+		{
+			"group": "W2-invaders",
+			"active": "first.jai",
+			"files": 8,
+			"stage": "interface",
+			"reuse": {
+				"count": 21,
+				"medianNs": 3085600,
+				"p95Ns": 3519100
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 31406100,
+				"p95Ns": 36696700
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 28320500,
+					"fractionOfFresh": 0.9017515705547648
+				},
+				"p95": {
+					"ns": 33177600,
+					"fractionOfFresh": 0.904103093738674
+				}
+			}
+		},
+		{
+			"group": "W2-invaders",
+			"active": "first.jai",
+			"files": 8,
+			"stage": "layout",
+			"reuse": {
+				"count": 21,
+				"medianNs": 3071400,
+				"p95Ns": 3853600
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 31216000,
+				"p95Ns": 34888900
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 28144600,
+					"fractionOfFresh": 0.9016081496668376
+				},
+				"p95": {
+					"ns": 31035300,
+					"fractionOfFresh": 0.8895465319915503
+				}
+			}
+		},
+		{
+			"group": "W2-invaders",
+			"active": "first.jai",
+			"files": 8,
+			"stage": "malformed",
+			"reuse": {
+				"count": 21,
+				"medianNs": 3022200,
+				"p95Ns": 3705000
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 30155500,
+				"p95Ns": 34285900
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 27133300,
+					"fractionOfFresh": 0.8997794763807597
+				},
+				"p95": {
+					"ns": 30580900,
+					"fractionOfFresh": 0.8919380853353711
+				}
+			}
+		},
+		{
+			"group": "W2-invaders",
+			"active": "first.jai",
+			"files": 8,
+			"stage": "repair",
+			"reuse": {
+				"count": 21,
+				"medianNs": 2906000,
+				"p95Ns": 3722300
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 29897200,
+				"p95Ns": 37959300
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 26991200,
+					"fractionOfFresh": 0.9028002622319147
+				},
+				"p95": {
+					"ns": 34237000,
+					"fractionOfFresh": 0.9019397091094936
+				}
+			}
+		},
+		{
+			"group": "W2-parser",
+			"active": "parser.jai",
+			"files": 4,
+			"stage": "body",
+			"reuse": {
+				"count": 21,
+				"medianNs": 116434100,
+				"p95Ns": 121793000
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 181476700,
+				"p95Ns": 192505600
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 65042600,
+					"fractionOfFresh": 0.3584074429389558
+				},
+				"p95": {
+					"ns": 70712600,
+					"fractionOfFresh": 0.3673274959273912
+				}
+			}
+		},
+		{
+			"group": "W2-parser",
+			"active": "parser.jai",
+			"files": 4,
+			"stage": "interface",
+			"reuse": {
+				"count": 21,
+				"medianNs": 115287800,
+				"p95Ns": 122373400
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 183464400,
+				"p95Ns": 188267100
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 68176600,
+					"fractionOfFresh": 0.37160669862927087
+				},
+				"p95": {
+					"ns": 65893700,
+					"fractionOfFresh": 0.35000114199453863
+				}
+			}
+		},
+		{
+			"group": "W2-parser",
+			"active": "parser.jai",
+			"files": 4,
+			"stage": "layout",
+			"reuse": {
+				"count": 21,
+				"medianNs": 113217900,
+				"p95Ns": 125312200
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 181756100,
+				"p95Ns": 193222400
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 68538200,
+					"fractionOfFresh": 0.3770888569902193
+				},
+				"p95": {
+					"ns": 67910200,
+					"fractionOfFresh": 0.35146132125467855
+				}
+			}
+		},
+		{
+			"group": "W2-parser",
+			"active": "parser.jai",
+			"files": 4,
+			"stage": "malformed",
+			"reuse": {
+				"count": 21,
+				"medianNs": 113677400,
+				"p95Ns": 120188900
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 182917600,
+				"p95Ns": 201646700
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 69240200,
+					"fractionOfFresh": 0.3785321915441707
+				},
+				"p95": {
+					"ns": 81457800,
+					"fractionOfFresh": 0.4039629708792656
+				}
+			}
+		},
+		{
+			"group": "W2-parser",
+			"active": "parser.jai",
+			"files": 4,
+			"stage": "repair",
+			"reuse": {
+				"count": 21,
+				"medianNs": 112565900,
+				"p95Ns": 123085400
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 183075100,
+				"p95Ns": 193318900
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 70509200,
+					"fractionOfFresh": 0.38513812091322086
+				},
+				"p95": {
+					"ns": 70233500,
+					"fractionOfFresh": 0.3633038466492412
+				}
+			}
+		},
+		{
+			"group": "W2-basic",
+			"active": "module.jai",
+			"files": 18,
+			"stage": "body",
+			"reuse": {
+				"count": 21,
+				"medianNs": 8787900,
+				"p95Ns": 9273000
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 119764900,
+				"p95Ns": 147058100
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 110977000,
+					"fractionOfFresh": 0.9266237436845018
+				},
+				"p95": {
+					"ns": 137785100,
+					"fractionOfFresh": 0.9369432897609856
+				}
+			}
+		},
+		{
+			"group": "W2-basic",
+			"active": "module.jai",
+			"files": 18,
+			"stage": "interface",
+			"reuse": {
+				"count": 21,
+				"medianNs": 8798700,
+				"p95Ns": 9701000
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 119722100,
+				"p95Ns": 124561500
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 110923400,
+					"fractionOfFresh": 0.9265073031629081
+				},
+				"p95": {
+					"ns": 114860500,
+					"fractionOfFresh": 0.9221187927248788
+				}
+			}
+		},
+		{
+			"group": "W2-basic",
+			"active": "module.jai",
+			"files": 18,
+			"stage": "layout",
+			"reuse": {
+				"count": 21,
+				"medianNs": 8978800,
+				"p95Ns": 9503500
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 120326400,
+				"p95Ns": 126776600
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 111347600,
+					"fractionOfFresh": 0.925379634062018
+				},
+				"p95": {
+					"ns": 117273100,
+					"fractionOfFresh": 0.9250374280427145
+				}
+			}
+		},
+		{
+			"group": "W2-basic",
+			"active": "module.jai",
+			"files": 18,
+			"stage": "malformed",
+			"reuse": {
+				"count": 21,
+				"medianNs": 8843300,
+				"p95Ns": 10062100
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 120032400,
+				"p95Ns": 124324900
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 111189100,
+					"fractionOfFresh": 0.9263257253874787
+				},
+				"p95": {
+					"ns": 114262800,
+					"fractionOfFresh": 0.9190660921504863
+				}
+			}
+		},
+		{
+			"group": "W2-basic",
+			"active": "module.jai",
+			"files": 18,
+			"stage": "repair",
+			"reuse": {
+				"count": 21,
+				"medianNs": 9041300,
+				"p95Ns": 9656600
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 119686700,
+				"p95Ns": 129209300
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 110645400,
+					"fractionOfFresh": 0.9244586073473494
+				},
+				"p95": {
+					"ns": 119552700,
+					"fractionOfFresh": 0.9252638935432667
+				}
+			}
+		},
+		{
+			"group": "W3-codex-view",
+			"active": "src/main.jai",
+			"files": 11,
+			"stage": "body",
+			"reuse": {
+				"count": 21,
+				"medianNs": 4578500,
+				"p95Ns": 6200200
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 52750600,
+				"p95Ns": 56291700
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 48172100,
+					"fractionOfFresh": 0.9132047787134174
+				},
+				"p95": {
+					"ns": 50091500,
+					"fractionOfFresh": 0.8898558757330122
+				}
+			}
+		},
+		{
+			"group": "W3-codex-view",
+			"active": "src/main.jai",
+			"files": 11,
+			"stage": "interface",
+			"reuse": {
+				"count": 21,
+				"medianNs": 4447200,
+				"p95Ns": 5208500
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 53430900,
+				"p95Ns": 58492100
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 48983700,
+					"fractionOfFresh": 0.9167672638866274
+				},
+				"p95": {
+					"ns": 53283600,
+					"fractionOfFresh": 0.9109537869216526
+				}
+			}
+		},
+		{
+			"group": "W3-codex-view",
+			"active": "src/main.jai",
+			"files": 11,
+			"stage": "layout",
+			"reuse": {
+				"count": 21,
+				"medianNs": 4488700,
+				"p95Ns": 5523900
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 53441300,
+				"p95Ns": 58899400
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 48952600,
+					"fractionOfFresh": 0.9160069085145758
+				},
+				"p95": {
+					"ns": 53375500,
+					"fractionOfFresh": 0.9062146643259524
+				}
+			}
+		},
+		{
+			"group": "W3-codex-view",
+			"active": "src/main.jai",
+			"files": 11,
+			"stage": "malformed",
+			"reuse": {
+				"count": 21,
+				"medianNs": 4415300,
+				"p95Ns": 5199400
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 53007300,
+				"p95Ns": 55516500
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 48592000,
+					"fractionOfFresh": 0.9167039256857075
+				},
+				"p95": {
+					"ns": 50317100,
+					"fractionOfFresh": 0.9063449605072366
+				}
+			}
+		},
+		{
+			"group": "W3-codex-view",
+			"active": "src/main.jai",
+			"files": 11,
+			"stage": "repair",
+			"reuse": {
+				"count": 21,
+				"medianNs": 4422300,
+				"p95Ns": 5978600
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 52540400,
+				"p95Ns": 55012600
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 48118100,
+					"fractionOfFresh": 0.9158304847317493
+				},
+				"p95": {
+					"ns": 49034000,
+					"fractionOfFresh": 0.8913230787128766
+				}
+			}
+		},
+		{
+			"group": "W3-parser",
+			"active": "parser.jai",
+			"files": 93,
+			"stage": "body",
+			"reuse": {
+				"count": 21,
+				"medianNs": 116916100,
+				"p95Ns": 127578900
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 2063764000,
+				"p95Ns": 2200476200
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 1946847900,
+					"fractionOfFresh": 0.9433481250763168
+				},
+				"p95": {
+					"ns": 2072897300,
+					"fractionOfFresh": 0.9420221404803196
+				}
+			}
+		},
+		{
+			"group": "W3-parser",
+			"active": "parser.jai",
+			"files": 93,
+			"stage": "interface",
+			"reuse": {
+				"count": 21,
+				"medianNs": 118246500,
+				"p95Ns": 138668800
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 2076375100,
+				"p95Ns": 2259537500
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 1958128600,
+					"fractionOfFresh": 0.9430514746588899
+				},
+				"p95": {
+					"ns": 2120868700,
+					"fractionOfFresh": 0.9386295646786124
+				}
+			}
+		},
+		{
+			"group": "W3-parser",
+			"active": "parser.jai",
+			"files": 93,
+			"stage": "layout",
+			"reuse": {
+				"count": 21,
+				"medianNs": 115071700,
+				"p95Ns": 126357100
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 2085906500,
+				"p95Ns": 2182875200
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 1970834800,
+					"fractionOfFresh": 0.9448337209745499
+				},
+				"p95": {
+					"ns": 2056518100,
+					"fractionOfFresh": 0.9421143728235127
+				}
+			}
+		},
+		{
+			"group": "W3-parser",
+			"active": "parser.jai",
+			"files": 93,
+			"stage": "malformed",
+			"reuse": {
+				"count": 21,
+				"medianNs": 114131300,
+				"p95Ns": 124848500
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 2057034500,
+				"p95Ns": 2193801300
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 1942903200,
+					"fractionOfFresh": 0.9445165844325897
+				},
+				"p95": {
+					"ns": 2068952800,
+					"fractionOfFresh": 0.9430903336596619
+				}
+			}
+		},
+		{
+			"group": "W3-parser",
+			"active": "parser.jai",
+			"files": 93,
+			"stage": "repair",
+			"reuse": {
+				"count": 21,
+				"medianNs": 118343300,
+				"p95Ns": 123156800
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 2089143300,
+				"p95Ns": 2197585900
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 1970800000,
+					"fractionOfFresh": 0.943353191712603
+				},
+				"p95": {
+					"ns": 2074429100,
+					"fractionOfFresh": 0.9439581406123875
+				}
+			}
+		},
+		{
+			"group": "W3-vr",
+			"active": "jai_vr.jai",
+			"files": 12,
+			"stage": "body",
+			"reuse": {
+				"count": 21,
+				"medianNs": 15998600,
+				"p95Ns": 18482900
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 52838400,
+				"p95Ns": 60981600
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 36839800,
+					"fractionOfFresh": 0.6972164183624031
+				},
+				"p95": {
+					"ns": 42498700,
+					"fractionOfFresh": 0.6969102155404253
+				}
+			}
+		},
+		{
+			"group": "W3-vr",
+			"active": "jai_vr.jai",
+			"files": 12,
+			"stage": "interface",
+			"reuse": {
+				"count": 21,
+				"medianNs": 15866700,
+				"p95Ns": 18874000
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 53367700,
+				"p95Ns": 64068000
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 37501000,
+					"fractionOfFresh": 0.7026909535168276
+				},
+				"p95": {
+					"ns": 45194000,
+					"fractionOfFresh": 0.7054067553224699
+				}
+			}
+		},
+		{
+			"group": "W3-vr",
+			"active": "jai_vr.jai",
+			"files": 12,
+			"stage": "layout",
+			"reuse": {
+				"count": 21,
+				"medianNs": 16588100,
+				"p95Ns": 21716800
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 52834200,
+				"p95Ns": 58482400
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 36246100,
+					"fractionOfFresh": 0.6860348032145845
+				},
+				"p95": {
+					"ns": 36765600,
+					"fractionOfFresh": 0.6286609304679699
+				}
+			}
+		},
+		{
+			"group": "W3-vr",
+			"active": "jai_vr.jai",
+			"files": 12,
+			"stage": "malformed",
+			"reuse": {
+				"count": 21,
+				"medianNs": 16075700,
+				"p95Ns": 18437900
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 53283800,
+				"p95Ns": 58701800
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 37208100,
+					"fractionOfFresh": 0.6983004215164834
+				},
+				"p95": {
+					"ns": 40263900,
+					"fractionOfFresh": 0.6859057132830679
+				}
+			}
+		},
+		{
+			"group": "W3-vr",
+			"active": "jai_vr.jai",
+			"files": 12,
+			"stage": "repair",
+			"reuse": {
+				"count": 21,
+				"medianNs": 15636200,
+				"p95Ns": 19959800
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 52994100,
+				"p95Ns": 57545100
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 37357900,
+					"fractionOfFresh": 0.7049445126910354
+				},
+				"p95": {
+					"ns": 37585300,
+					"fractionOfFresh": 0.6531450983663248
+				}
+			}
+		},
+		{
+			"group": "W3-vr-generated",
+			"active": "modules/OpenXR/bindings.jai",
+			"files": 2,
+			"stage": "body",
+			"reuse": {
+				"count": 21,
+				"medianNs": 73215700,
+				"p95Ns": 80389900
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 83179700,
+				"p95Ns": 95844800
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 9964000,
+					"fractionOfFresh": 0.11978884271042094
+				},
+				"p95": {
+					"ns": 15454900,
+					"fractionOfFresh": 0.16124922791846819
+				}
+			}
+		},
+		{
+			"group": "W3-vr-generated",
+			"active": "modules/OpenXR/bindings.jai",
+			"files": 2,
+			"stage": "interface",
+			"reuse": {
+				"count": 21,
+				"medianNs": 72713200,
+				"p95Ns": 80977900
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 82674300,
+				"p95Ns": 86181000
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 9961100,
+					"fractionOfFresh": 0.12048605189278894
+				},
+				"p95": {
+					"ns": 5203100,
+					"fractionOfFresh": 0.060374096378552115
+				}
+			}
+		},
+		{
+			"group": "W3-vr-generated",
+			"active": "modules/OpenXR/bindings.jai",
+			"files": 2,
+			"stage": "layout",
+			"reuse": {
+				"count": 21,
+				"medianNs": 75897200,
+				"p95Ns": 82022700
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 82608200,
+				"p95Ns": 88814700
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 6711000,
+					"fractionOfFresh": 0.08123890848608249
+				},
+				"p95": {
+					"ns": 6792000,
+					"fractionOfFresh": 0.07647382696783303
+				}
+			}
+		},
+		{
+			"group": "W3-vr-generated",
+			"active": "modules/OpenXR/bindings.jai",
+			"files": 2,
+			"stage": "malformed",
+			"reuse": {
+				"count": 21,
+				"medianNs": 74268400,
+				"p95Ns": 77898000
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 82431400,
+				"p95Ns": 84954700
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 8163000,
+					"fractionOfFresh": 0.0990277976596297
+				},
+				"p95": {
+					"ns": 7056700,
+					"fractionOfFresh": 0.0830642683689072
+				}
+			}
+		},
+		{
+			"group": "W3-vr-generated",
+			"active": "modules/OpenXR/bindings.jai",
+			"files": 2,
+			"stage": "repair",
+			"reuse": {
+				"count": 21,
+				"medianNs": 74048200,
+				"p95Ns": 78423900
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 84547900,
+				"p95Ns": 94502600
+			},
+			"freshMinusReuse": {
+				"median": {
+					"ns": 10499700,
+					"fractionOfFresh": 0.12418640794153374
+				},
+				"p95": {
+					"ns": 16078700,
+					"fractionOfFresh": 0.17014029243639858
+				}
+			}
+		}
+	]
+}
