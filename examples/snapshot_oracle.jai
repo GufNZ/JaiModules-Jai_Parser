@@ -16,12 +16,13 @@ Oracle_Pending :: struct {
 	path:		string;
 }
 
-// Keeps the independent traversal's work and observations together for snapshot comparison.
+// Keeps the independent traversal's work and observations together for snapshot comparison.//QUESTION: is this still correct/sufficient?
 Oracle_State :: struct {
-	forward:	Table(*void, *void);
-	reverse:	Table(*void, *void);
-	pending:	[..]Oracle_Pending;
-	error:		string;
+	forward:			Table(*void, *void);
+	reverse:			Table(*void, *void);
+	pending:			[..]Oracle_Pending;
+	error:				string;
+	compare_extension:	(state: *Oracle_State, info: *Type_Info, actual: *void, expected: *void, path: string) -> (handled: bool, matched: bool);
 }
 
 // Associates a node type with the oracle description used to traverse its layout.
@@ -164,6 +165,14 @@ oracle_literal :: (state: *Oracle_State, actual: *Parser.Parser_Literal, expecte
 oracle_value :: (state: *Oracle_State, info: *Type_Info, actual: *void, expected: *void, path: string) -> bool {
 	mark := get_temporary_storage_mark();
 	defer set_temporary_storage_mark(mark);
+
+	if state.compare_extension {
+		handled, matched := state.compare_extension(state, info, actual, expected, path);
+		if handled {
+			return matched;
+		}
+	}
+
 
 	if info.type == {
 		case .STRING;

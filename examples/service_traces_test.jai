@@ -57,6 +57,16 @@ main :: () {
 		}
 
 
+		if arguments.count > 1 && arguments[1] == "--phase7-p1-trial" {
+			assert(arguments.count >= 6 && (arguments[2] == "resident" || arguments[2] == "fresh"));
+			trace := Trace.{name = "P1-trial", root = arguments[3]};
+			reopen(*trace, owned_bytes = 2 << 30, retained_bytes = 32 << 20);
+			files := ([]string).{arguments.count - 5, arguments.data + 5};
+			phase7_p1_trial(*trace, arguments[4], files, arguments[2] == "fresh");
+			return;
+		}
+
+
 		trace_owned_startup_budget();
 	}
 
@@ -93,12 +103,13 @@ start :: (name: string) -> Trace {
 	return trace;
 }
 
-open_trace_host :: (root: string, owned_bytes: s64) -> (failure: Service.Host_Failure, host: *Service.Harness_Host, error: Service.Operation_Error) {
+open_trace_host :: (root: string, owned_bytes: s64, retained_bytes: s64 = 1 << 20) -> (failure: Service.Host_Failure, host: *Service.Harness_Host, error: Service.Operation_Error) {
 	ceilings: Service.Limits;
 	for * ceilings.values {
 		it.* = 1 << 20;
 	}
 	ceilings.values[Service.Limit_Name.OWNED_BYTES] = owned_bytes;
+	ceilings.values[Service.Limit_Name.RETAINED_SOURCE_BYTES] = retained_bytes;
 
 	minima: Service.Limits;
 	minima.values[Service.Limit_Name.LIVE_HANDLES] = 2;
@@ -107,8 +118,8 @@ open_trace_host :: (root: string, owned_bytes: s64) -> (failure: Service.Host_Fa
 	return failure, host, error;
 }
 
-reopen :: (trace: *Trace, owned_bytes: s64 = 64 << 20) {
-	failure, host, error := open_trace_host(trace.root, owned_bytes);
+reopen :: (trace: *Trace, owned_bytes: s64 = 64 << 20, retained_bytes: s64 = 1 << 20) {
+	failure, host, error := open_trace_host(trace.root, owned_bytes, retained_bytes);
 	assert(failure == .NONE, "\e[91m%: host failed to open: % %.\e[0m", trace.name, failure, error);
 	trace.host = host;
 	trace.session = Service.session_of(host.service, host.session);
@@ -282,33 +293,47 @@ phase7_p1_smoke :: (force_fresh: bool) {
 	TEXT :: "value :: 42;";
 	trace := start("P1-smoke");
 	write(*trace, RELATIVE, TEXT);
-	seed_ticket := disk(*trace, RELATIVE);
-	seed := await(*trace, seed_ticket);
+	phase7_p1_trial(*trace, RELATIVE, string.[RELATIVE], force_fresh, authored_name = "value");
+}
+
+phase7_p1_trial :: (trace: *Trace, active: string, files: []string, force_fresh: bool, authored_name := "") {
+	filename := tprint("%/%", trace.root, active);
+	text, read_ok := read_entire_file(filename);
+	assert(read_ok);
+	defer free(text.data);
+
+	batch := Service.begin_batch(trace.host);
+	documents := NewArray(files.count, []u8,, temp);
+	for files {
+		assert(Service.observe_disk(*batch, it));
+		documents[it_index] = Service.harness_document(trace.host, it);
+	}
+	seed_ticket := submit(*batch);
+	seed := await(trace, seed_ticket);
 	assert(seed.update.kind == .PUBLISHED);
-	release(*trace, seed_ticket);
+	release(trace, seed_ticket);
 	Service.with_lock(*trace.session.gate, #code {
 		trace.session.faults.force_fresh_analysis = force_fresh;
 	});
 
-	document := Service.harness_document(trace.host, RELATIVE);
 	started_at := current_time_monotonic();
-	ok, accepted := Service.request_analysis(
+	ok, accepted, error := Service.request_analysis(
 		trace.host.service,
 		trace.host.session,
 		{
 			version = Service.INTERFACE_VERSION,
 			expected_frontier = seed.provider_frontier,
-			documents = [document],
+			documents = documents,
 		}
 	);
-	assert(ok);
-	completed := await(*trace, accepted.ticket);
-	assert(completed.update.kind == .PUBLISHED);
+	assert(ok, "P1 analysis submission rejected: %", error);
+	completed := await(trace, accepted.ticket);
+	assert(completed.kind == .UPDATE && completed.update.kind == .PUBLISHED, "P1 publication failed: % %", completed.kind, completed.update);
 	acquired, acquisition := Service.acquire_world(trace.host.service, {kind = .PUBLISHED_UPDATE, update = {ticket = accepted.ticket}});
 	assert(acquired && acquisition.kind == .ACQUIRED);
 	world := acquisition.world;
-	snapshot := query(*trace, world, RELATIVE, .SYNTAX_SNAPSHOT);
-	index := query(*trace, world, RELATIVE, .SYNTAX_DECLARATION_INDEX);
+	snapshot := query(trace, world, active, .SYNTAX_SNAPSHOT);
+	index := query(trace, world, active, .SYNTAX_DECLARATION_INDEX);
 	assert(snapshot.kind == .AVAILABLE && index.kind == .AVAILABLE);
 	snapshot_ok, syntax_result := Service.read_result(trace.host.service, snapshot.result);
 	index_ok, index_result := Service.read_result(trace.host.service, index.result);
@@ -319,26 +344,126 @@ phase7_p1_smoke :: (force_fresh: bool) {
 	assert(Service.bytes_equal(syntax_result.world_identity.([]u8), seed.update.world_identity.([]u8)) != force_fresh);
 	assert(Service.bytes_equal(syntax_result.world_identity.([]u8), completed.update.world_identity.([]u8)));
 	assert(Service.bytes_equal(syntax_result.world_identity.([]u8), index_result.world_identity.([]u8)));
-	revision := Service.source_revision_of(xx TEXT);
+	revision := Service.source_revision_of(xx text);
 	defer free(revision.data);
 
 	assert(Service.bytes_equal(syntax_result.source_revision, revision) && Service.bytes_equal(index_result.source_revision, revision));
-	fresh := Service.try_own_parse(TEXT, tprint("%/%", trace.root, RELATIVE));
+	fresh := Service.try_own_parse(text, filename);
 	assert(fresh != null);
 	check_snapshot(*syntax_result.backing.owner.parsed, *fresh.parsed);
+	projection_fault, fresh_snapshot := Service.project_snapshot(fresh);
+	assert(projection_fault.failure == .NONE);
+	index_fault, fresh_index := Service.project_declaration_index(fresh_snapshot);
+	assert(index_fault.failure == .NONE);
+	phase7_check_index(index_result.index, fresh_index);
+	Service.release_declaration_index(fresh_index);
+	Service.release_snapshot(fresh_snapshot);
 	Service.release_owned_syntax(fresh);
-	assert(index_result.index.entries.count == 1);
-	name := index_result.index.entries[0].name;
-	assert(name.kind == .SPELLED && Service.bytes_equal(name.spelled.spelling_bytes, xx "value"));
+	if authored_name {
+		assert(index_result.index.entries.count == 1);
+		name := index_result.index.entries[0].name;
+		assert(name.kind == .SPELLED && Service.bytes_equal(name.spelled.spelling_bytes, xx authored_name));
+	}
 
-	release(*trace, index.result);
-	release(*trace, snapshot.result);
-	release(*trace, world);
-	release(*trace, accepted.ticket);
+	release(trace, index.result);
+	release(trace, snapshot.result);
+	release(trace, world);
+	release(trace, accepted.ticket);
 	Service.free_observation(*completed);
 	Service.free_observation(*seed);
-	finish(*trace);
-	print("P1 smoke mode=% elapsed_ns=%\n", ifx force_fresh then "fresh" else "resident", elapsed);
+	finish(trace);
+	print("P1 sample mode=% elapsed_ns=%\n", ifx force_fresh then "fresh" else "resident", elapsed);
+}
+
+phase7_check_index :: (actual: *Service.Declaration_Index, expected: *Service.Declaration_Index) {
+	storage: Pool;
+	set_allocators(*storage);
+	defer release(*storage);
+
+	push_allocator({proc = pool_allocator_proc, data = *storage});
+	state := Oracle_State.{compare_extension = phase7_check_origin};
+	assert(actual.entries.count == expected.entries.count);
+	matched := oracle_field(*state, *actual.coverage, *expected.coverage, "index.coverage")
+		&& oracle_field(*state, *actual.shared_regions, *expected.shared_regions, "index.shared_regions");
+	for * actual.entries {
+		if !matched {
+			break;
+		}
+
+
+		other := *expected.entries[it_index];
+		entry_path := tprint("index.entries[%]", it_index);
+		matched = phase7_check_index_entry(*state, it, other, entry_path);
+	}
+
+	cursor: s64;
+	while matched && cursor < state.pending.count {
+		entry := state.pending[cursor];
+		matched = oracle_value(*state, entry.info, entry.actual, entry.expected, entry.path);
+		cursor += 1;
+	}
+
+	assert(matched, "Declaration index disagrees with fresh projection: %", state.error);
+}
+
+phase7_check_origin :: (state: *Oracle_State, info: *Type_Info, actual: *void, expected: *void, path: string) -> bool, bool {
+	if info != type_info(Service.Origin) {
+		return false, false;
+	}
+
+
+	left := actual.(*Service.Origin);
+	right := expected.(*Service.Origin);
+	if left.kind != right.kind {
+		return true, oracle_fail(state, path, "origin tag differs");
+	}
+
+
+	if left.kind == {
+		case .SOURCE;		return true, oracle_field(state, *left.span, *right.span, path);
+		case .INSERTED;		return true, oracle_field(state, *left.inserted, *right.inserted, path);
+		case .UNLOCATED;	return true, oracle_field(state, *left.reason, *right.reason, path);
+	}
+
+
+	return true, oracle_fail(state, path, "unknown origin tag");
+}
+
+phase7_check_index_entry :: (state: *Oracle_State, actual: *Service.Index_Entry, expected: *Service.Index_Entry, path: string) -> bool {
+	if (actual.local_entry_id != expected.local_entry_id || actual.declaration_node_id != expected.declaration_node_id
+		|| actual.syntax_kind != expected.syntax_kind || actual.name.kind != expected.name.kind || actual.recovery_status.kind != expected.recovery_status.kind
+	) {
+		return oracle_fail(state, path, "entry identity or tag differs");
+	}
+
+
+	if actual.name.kind == {
+		case .SPELLED;
+			if !oracle_field(state, *actual.name.spelled, *expected.name.spelled, path) {
+				return false;
+			}
+
+		case .MISSING;
+			if !oracle_field(state, *actual.name.missing_origin, *expected.name.missing_origin, path) {
+				return false;
+			}
+
+		case .UNMAPPED;
+			if !oracle_field(state, *actual.name.unmapped, *expected.name.unmapped, path) {
+				return false;
+			}
+	}
+
+
+	if actual.recovery_status.kind == .UNCLASSIFIED && !oracle_field(state, *actual.recovery_status.reason, *expected.recovery_status.reason, path) {
+		return false;
+	}
+
+
+	return oracle_field(state, *actual.declaration_origin, *expected.declaration_origin, path)
+		&& oracle_field(state, *actual.container, *expected.container, path)
+		&& oracle_field(state, *actual.visibility_syntax, *expected.visibility_syntax, path)
+		&& oracle_field(state, *actual.program_export_syntax, *expected.program_export_syntax, path);
 }
 
 // T1: capture disk A, notify overlay B, await B and query it; no semantic promise, and A's leased results stay exact.

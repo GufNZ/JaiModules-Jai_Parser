@@ -1,4 +1,5 @@
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
@@ -65,24 +66,19 @@ const workloads = selections.map(
 	}
 );
 
-process.stdout.write(
-	`${JSON.stringify(
-		{
-			profile: 'phase7-source-inventory/1',
-			excludedDirectories: [...excluded],
-			fileSelection: 'regular .jai files only; no filesystem links or import traversal',
-			workloads,
-		},
-		null,
-		'\t'
-	)}\n`
-);
+const inventory = `${JSON.stringify(
+	{
+		profile: 'phase7-source-inventory/1',
+		excludedDirectories: [...excluded],
+		fileSelection: 'regular .jai files only; no filesystem links or import traversal',
+		workloads,
+	},
+	null,
+	'\t'
+)}\n`;
+process.stdout.write(inventory);
 const args = process.argv.slice(2);
-if (args.length && (args.length !== 2 || args[0] !== '--check-w3')) {
-	throw new Error('Usage: node phase7_manifest.cjs [--check-w3 SNAPSHOT_TEST_EXE]');
-}
-
-if (args.length) {
+if (args.length === 2 && args[0] === '--check-w3') {
 	const executable = path.resolve(args[1]);
 	for (const workload of workloads.filter(item => item.id.startsWith('W3-'))) {
 		for (const generated of [false, true]) {
@@ -107,5 +103,177 @@ if (args.length) {
 				}
 			}
 		}
+	}
+} else if (args.length === 4 && args[0] === '--run-p1' && ['pilot', '1', '2'].includes(args[3])) {
+	runP1(path.resolve(args[1]), path.resolve(args[2]), args[3]);
+} else if (args.length) {
+	throw new Error('Usage: node phase7_manifest.cjs [--check-w3 SNAPSHOT_TEST_EXE | --run-p1 TRACE_EXE NEW_OUTPUT_DIR pilot|1|2]');
+}
+
+
+function runP1(executable, output, round) {
+	const pilot = round === 'pilot';
+	const warmups = pilot ? 0 : 2;
+	const trials = pilot ? 1 : 21;
+	const executableHash = sha256(fs.readFileSync(executable));
+	fs.mkdirSync(output);
+	fs.writeFileSync(path.join(output, 'manifest.json'), inventory);
+	const cpu = os.cpus()[0];
+	const header = {
+		profile: 'phase7-p1-trials/1',
+		round, warmups, trials,
+		startedUtc: new Date().toISOString(),
+		manifestSha256: sha256(inventory),
+		executable,
+		executableSha256: executableHash,
+		node: process.version,
+		limits: {
+			ownedBytes: 2 ** 31,
+			retainedSourceBytes: 32 * 2 ** 20,
+			otherCeilings: 2 ** 20
+		},
+		host: {
+			platform: os.platform(),
+			release: os.release(),
+			arch: os.arch(),
+			cpu: cpu?.model,
+			logicalCpus: os.cpus().length,
+			memoryBytes: os.totalmem()
+		},
+	};
+
+	fs.writeFileSync(path.join(output, 'run.json'), JSON.stringify(header, null, '\t'));
+	const journal = path.join(output, 'samples.jsonl');
+	const summaries = [];
+	let failures = 0;
+	for (const workload of workloads) {
+		for (const generated of [false, true]) {
+			const files = workload.files.filter(file => workload.generatedBindings.includes(file.name) === generated);
+			if (!files.length) {
+				continue;
+			}
+
+
+			const group = generated ? `${workload.id}-generated` : workload.id;
+			const active = generated ? files[0].name : workload.activeFile;
+			if (!files.some(file => file.name === active)) {
+				throw new Error(`Missing active file in ${group}: ${active}`);
+			}
+
+
+			const root = path.join(output, group);
+			for (const file of files) {
+				const target = path.join(root, file.name);
+				const bytes = fs.readFileSync(path.join(sdk, workload.directory, file.name));
+				if (sha256(bytes) !== file.sha256) {
+					throw new Error(`Source changed before staging: ${group}/${file.name}`);
+				}
+
+
+				fs.mkdirSync(path.dirname(target), { recursive: true });
+				fs.writeFileSync(target, bytes, { flag: 'wx' });
+			}
+
+
+			const measured = { resident: [], fresh: [] };
+			for (let pair = 0; pair < warmups + trials; pair++) {
+				const firstFresh = (pair + Number(round === '2')) % 2 !== 0;
+				for (const mode of firstFresh ? ['fresh', 'resident'] : ['resident', 'fresh']) {
+					const result = spawnSync(
+						executable,
+						[
+							'--phase7-p1-trial',
+							mode,
+							root.replaceAll('\\', '/'),
+							active,
+							...files.map(file => file.name)
+						],
+						{
+							encoding: 'utf8',
+							timeout: 120000,
+							windowsHide: true,
+						}
+					);
+					const matches = [...(result.stdout || '').matchAll(/^P1 sample mode=(resident|fresh) elapsed_ns=(\d+)\r?$/gm)];
+					const elapsedNs = matches.length === 1 && matches[0][1] === mode ? Number(matches[0][2]) : null;
+					const warmup = pair < warmups;
+					const ok = result.status === 0 && !result.error && Number.isSafeInteger(elapsedNs);
+					fs.appendFileSync(
+						journal,
+						`${JSON.stringify(
+							{
+								group, pair, warmup, mode, ok, elapsedNs,
+								status: result.status,
+								signal: result.signal,
+								error: result.error?.message || (ok ? null : 'Invalid sample or unsuccessful child'),
+								stdout: result.stdout,
+								stderr: result.stderr,
+							}
+						)}\n`);
+					if (!ok) {
+						failures++;
+					} else if (!warmup) {
+						measured[mode].push(elapsedNs);
+					}
+				}
+			}
+
+
+			for (const file of files) {
+				if (sha256(fs.readFileSync(path.join(sdk, workload.directory, file.name))) !== file.sha256
+					|| sha256(fs.readFileSync(path.join(root, file.name))) !== file.sha256
+				) {
+					throw new Error(`Source changed during trials: ${group}/${file.name}`);
+				}
+			}
+
+
+			const stats = values => {
+				const sorted = [...values].sort((a, b) => a - b);
+				const middle = Math.floor(sorted.length / 2);
+				if (!sorted.length) {
+					return { count: 0, medianNs: null, p95Ns: null };
+				}
+
+
+				return {
+					count: sorted.length,
+					medianNs: sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2,
+					p95Ns: sorted[Math.ceil(0.95 * sorted.length) - 1],
+				};
+			};
+
+			const resident = stats(measured.resident);
+			const fresh = stats(measured.fresh);
+			const delta = (reuse, baseline) => reuse === null || baseline === null
+				? null
+				: {
+					ns: baseline - reuse,
+					fractionOfFresh: baseline ? (baseline - reuse) / baseline : null,
+				};
+			summaries.push(
+				{
+					group, active,
+					files: files.length,
+					resident, fresh,
+					freshMinusResident: {
+						median: delta(resident.medianNs, fresh.medianNs),
+						p95: delta(resident.p95Ns, fresh.p95Ns)
+					},
+				}
+			);
+			process.stderr.write(`${group}: ${measured.resident.length}/${measured.fresh.length} usable resident/fresh samples\n`);
+		}
+	}
+
+
+	if (sha256(fs.readFileSync(executable)) !== executableHash) {
+		throw new Error('Executable changed during trials');
+	}
+
+
+	fs.writeFileSync(path.join(output, 'summary.json'), JSON.stringify({ failures, summaries }, null, '\t'));
+	if (failures) {
+		process.exitCode = 1;
 	}
 }
