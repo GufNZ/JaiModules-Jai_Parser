@@ -4290,6 +4290,7 @@ Exit: user decision recorded.
 		- [x] C4 exit: static checks and all 30 Windows catalogue configurations passed (x64, optimised LLVM, real-worker and differential cases; 2026-12-11, run `4YxNTa`). The exit covers process-visible commits on the initial qualified binding, not power-loss durability, automatic expiry or an optional persistent revision archive.
 - [ ] Phase 7: integration and acceptance.
 	- [ ] Coverage ledger expansion.
+		- Initial A1-A15 evidence index and strict completeness check in [cache_acceptance.jai](examples/cache_acceptance.jai). Candidate suites are not imported as verdicts; direct subcase records and evidence remain open.
 	- [ ] A1-A15 over W1-W6.
 	- [ ] P1-P5 results packet.
 - [ ] Phase 8: cutover review.

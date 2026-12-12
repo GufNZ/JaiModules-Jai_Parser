@@ -39,7 +39,7 @@ ANALYSIS_TICKET_ONLY :: WORKER_TEST_MODE == "analysis-ticket";
 QUERY_OPERATION_ONLY :: WORKER_TEST_MODE == "query-operation";
 
 // Lets tests reject one allocation while checking which other allocations survive rollback.
-// Recording sizes and frees separately distinguishes a correct error return from an operation that returned the right status but leaked, freed the wrong backing, or disturbed its quota.
+// Recording sizes and frees separately catches leaks, incorrect frees, and quota changes even when an operation returns the right error.
 Allocation_Ledger :: struct {
 	source_cleanup_order:			*Source_Cleanup_Order;
 	gate:							Mutex;

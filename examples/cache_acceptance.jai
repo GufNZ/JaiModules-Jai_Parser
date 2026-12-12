@@ -53,6 +53,31 @@ FAMILIES :: Case_Family.[
 	{prefix = "D", count = 8, scope = .DEFERRED_FEATURE},
 ];
 
+// Names direct acceptance obligations separately from the trace families that exercise them.
+Requirement_Coverage :: struct {
+	id:			string;
+	boundary:	string;
+	evidence:	string;
+}
+
+REQUIREMENT_COVERAGE :: Requirement_Coverage.[
+	{"A1", "Registry routes, payload arms, spans, recovery and owned syntax", "service_snapshot_test, snapshot_oracle"},
+	{"A2", "Source selection, event variants and atomic batch admission", "service_provider_test, service_host_test, service_worker_test"},
+	{"A3", "Identity domains, generations, producer and context isolation", "service_foundations_test, service_context_test"},
+	{"A4", "Save, reset and recovery authority", "service_provider_test, service_store_wire_test"},
+	{"A5", "World membership, task attempts, joins and publication", "service_coordinator_test, service_traces_test, service_worker_test"},
+	{"A6", "API result/error arms, delivery, wakeup and required work", "service_coordinator_test, service_worker_test"},
+	{"A7", "Shutdown, retained accessors and final ownership", "service_traces_test, service_worker_test"},
+	{"A8", "Wire kinds, active fields, exact bounds and graph reconstruction", "service_store_wire_test"},
+	{"A9", "Writer/sequence ordering and interruption boundaries", "service_store_wire_test"},
+	{"A10", "Pins, collection, maintenance and quarantine", "service_store_wire_test"},
+	{"A11", "Unsupported capabilities, diagnostics and absence of work", "service_traces_test, service_store_wire_test"},
+	{"A12", "Quota negotiation, exact/one-over edges and protected eviction", "service_foundations_test, service_provider_test, service_worker_test, service_store_wire_test"},
+	{"A13", "Project-relative placement, privacy and containment", "service_host_test, service_store_wire_test"},
+	{"A14", "Fault boundaries, rollback, cleanup and retry", "service_host_test, service_worker_test, service_store_wire_test"},
+	{"A15", "Paired end-to-end latency, memory and store measurements", "No qualifying paired rounds recorded"},
+];
+
 build_ledger :: () -> [..]Acceptance_Case {
 	cases: [..]Acceptance_Case;
 	for family: FAMILIES {
@@ -88,30 +113,61 @@ ledger_failed :: (tally: [VERDICT_COUNT]s64) -> bool {
 	return tally[Verdict.FAIL] || tally[Verdict.BLOCKED];
 }
 
+qualification_incomplete :: (cases: []Acceptance_Case) -> bool {
+	for cases {
+		if it.scope == .INITIAL_FEATURE || it.scope == .INITIAL_REJECTION {
+			if it.verdict != .PASS return true;
+		}
+	}
+	return false;
+}
+
 self_test :: () {
 	cases := build_ledger();
 	defer array_free(cases);
 
 	assert(!ledger_failed(tally_ledger(cases)));
+	assert(qualification_incomplete(cases));
+	assert(REQUIREMENT_COVERAGE.count == FAMILIES[0].count);
+	for REQUIREMENT_COVERAGE {
+		assert(it.id == cases[it_index].id && it.boundary.count && it.evidence.count);
+	}
 	cases[0].verdict = .FAIL;
 	assert(ledger_failed(tally_ledger(cases)));
 	cases[0].verdict = .BLOCKED;
 	assert(ledger_failed(tally_ledger(cases)));
 	cases[0].verdict = .PASS;
 	assert(!ledger_failed(tally_ledger(cases)));
+	for * cases {
+		if it.scope == .INITIAL_FEATURE it.verdict = .PASS;
+	}
+	assert(!qualification_incomplete(cases));
+	cases[0].scope = .INITIAL_REJECTION;
+	cases[0].verdict = .DEFERRED;
+	assert(qualification_incomplete(cases));
 	print("Self-test PASS.\n");
 }
 
 main :: () {
 	arguments := get_command_line_arguments();
-	if arguments.count > 1 && arguments[1] == "--self-test" {
+	if arguments.count == 2 && arguments[1] == "--self-test" {
 		self_test();
 		return;
 	}
 
+	strict := arguments.count == 2 && arguments[1] == "--require-complete";
+	if arguments.count != 1 && !strict {
+		print("Usage: cache_acceptance [--self-test | --require-complete]\n");
+		exit(2);
+	}
 
 	cases := build_ledger();
+	defer array_free(cases);
 	tally := tally_ledger(cases);
+	print("Requirement boundaries and candidate evidence (not verdicts):\n");
+	for REQUIREMENT_COVERAGE {
+		print("  %: % [%]\n", it.id, it.boundary, it.evidence);
+	}
 	for cases {
 		if it.verdict == .FAIL || it.verdict == .BLOCKED {
 			print("% %: %\n", it.id, it.verdict, it.note);
@@ -123,7 +179,7 @@ main :: () {
 		print("  %: %\n", it_index.(Verdict), it);
 	}
 
-	if ledger_failed(tally) {
+	if ledger_failed(tally) || strict && qualification_incomplete(cases) {
 		exit(1);
 	}
 }
