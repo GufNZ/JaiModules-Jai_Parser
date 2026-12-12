@@ -898,7 +898,12 @@ release_job :: (thread: *Thread) -> s64 {
 	return 0;
 }
 
-open :: (name: string, max_handles: s64 = 1 << 20, retained_source_bytes: s64 = 1 << 20) -> Fixture {
+open :: (
+	name: string,
+	max_handles: s64 = 1 << 20,
+	retained_source_bytes: s64 = 1 << 20,
+	requested_limits := Service.Limit_Request.{}
+) -> Fixture {
 	root := tprint("%.build/worker/%", #filepath, name);
 	make_directory_if_it_does_not_exist(root, recursive = true);
 	ceilings: Service.Limits;
@@ -913,7 +918,7 @@ open :: (name: string, max_handles: s64 = 1 << 20, retained_source_bytes: s64 = 
 	minima: Service.Limits;
 	minima.values[Service.Limit_Name.LIVE_HANDLES] = 2;
 	minima.values[Service.Limit_Name.IN_FLIGHT_OPERATIONS] = 1;
-	failure, host, error := Service.open_harness_host(root, ceilings, minima);
+	failure, host, error := Service.open_harness_host(root, ceilings, minima, requested_limits);
 	assert(failure == .NONE, "Cannot open worker fixture %: % (%).", root, failure, error);
 	return {host = host, session = Service.session_of(host.service, host.session)};
 }
@@ -21699,6 +21704,32 @@ test_retained_source_byte_limit :: () {
 	print("X5 aggregate retained source byte limit exact/one-over/retry \e[92mPASS\e[0m\n");
 }
 
+test_retained_source_oversized_budget :: () {
+	FIRST :: "first :: 1;";
+	SECOND :: "second :: 2;";
+	request: Service.Limit_Request;
+	request.values[Service.Limit_Name.RETAINED_SOURCE_BYTES] = FIRST.count - 1;
+	fixture := open("retained-source-oversized-budget", retained_source_bytes = FIRST.count + SECOND.count, requested_limits = request);
+	batch := Service.begin_batch(fixture.host);
+	assert(Service.set_overlay(*batch, "a.jai", FIRST));
+	ok, accepted := Service.submit_batch(*batch);
+	assert(ok && accepted.budget_pressure == .RETAINED_SOURCE_BYTES);
+	free(accepted.frontier.data);
+	world := world_of(fixture, accepted.ticket);
+
+	replacement := Service.begin_batch(fixture.host);
+	assert(Service.set_overlay(*replacement, "a.jai", SECOND));
+	replaced, rejected, error := Service.submit_batch(*replacement);
+	assert(!replaced && !rejected.budget_pressure);
+	assert(error.code == .ADMISSION_DENIED && error.admission.kind == .LIMIT && error.admission.limit == .RETAINED_SOURCE_BYTES);
+	free(error.path.data);
+
+	release(fixture, world);
+	release(fixture, accepted.ticket);
+	close(fixture);
+	assert_no_owned_allocations();
+}
+
 test_owned_byte_limit :: () {
 	EXTRA :: 64;
 
@@ -22024,6 +22055,7 @@ test_source_batch_pool_checks :: () {
 	}
 
 	test_retained_source_byte_limit();
+	test_retained_source_oversized_budget();
 	test_owned_byte_limit();
 	test_owner_delegate_gate();
 	test_source_batch_pool_defaults();

@@ -208,9 +208,11 @@ Operation_Error :: struct {
 
 // Accounts for source bytes while provider operations and retained observations overlap.
 Source_Byte_Quota :: struct {
-	gate:	Mutex;
-	limit:	s64;
-	bytes:	s64;
+	gate:			Mutex;
+	limit:			s64;
+	budget:			s64 = NO_CONFIGURED_QUOTA;
+	bytes:			s64;
+	oversized:		bool;
 }
 
 // Keeps exact revision bytes alive independently of the document's current selection.
@@ -222,6 +224,7 @@ Source_Backing :: struct {
 	references:			s64;
 	retired_references:	s64;
 	next_retired:		*Source_Backing;
+	oversized:			bool;
 }
 
 // Retains the accepted disk-side state even when an overlay is currently selected.
@@ -495,20 +498,25 @@ release_source :: (backing: *Source_Backing) {
 	if previous == 1 {
 		quota := backing.quota;
 		count := backing.bytes.count;
+		oversized := backing.oversized;
 		free(backing.revision.data);
 		free(backing.bytes.data);
 		free(backing);
-		return_source_bytes(quota, count);
+		return_source_bytes(quota, count, oversized);
 	}
 }
 
-return_source_bytes :: (quota: *Source_Byte_Quota, count: s64) {
+return_source_bytes :: (quota: *Source_Byte_Quota, count: s64, oversized: bool) {
 	if quota && count {
 		lock(
 			*quota.gate,
 			#code {
 				assert(quota.bytes >= count);
 				quota.bytes -= count;
+				if oversized {
+					assert(quota.oversized);
+					quota.oversized = false;
+				}
 			}
 		);
 	}
@@ -1112,16 +1120,20 @@ capability :: (staging: *Batch_Staging, schema: string) -> bool {
 new_source :: (staging: *Batch_Staging, bytes: []u8) -> *Source_Backing {
 	quota := staging.source_quota;
 	count := bytes.count;
+	oversized: bool;
 	if quota && count {
 		lock(
 			*quota.gate,
 			#code {
-				if count > quota.limit - quota.bytes {
+				admission := budget_admission(quota.budget, quota.limit, quota.bytes, count, false, true, quota.oversized);
+				if admission == .REJECTED {
 					limit(staging, .RETAINED_SOURCE_BYTES);
 					return null;
 				}
 
 
+				oversized = admission == .OVERSIZED;
+				quota.oversized ||= oversized;
 				quota.bytes += count;
 			}
 		);
@@ -1130,7 +1142,7 @@ new_source :: (staging: *Batch_Staging, bytes: []u8) -> *Source_Backing {
 	transferred := false;
 	defer {
 		if !transferred {
-			return_source_bytes(quota, count);
+			return_source_bytes(quota, count, oversized);
 		}
 	}
 
@@ -1170,6 +1182,7 @@ new_source :: (staging: *Batch_Staging, bytes: []u8) -> *Source_Backing {
 	backing.revision = identity;
 	backing.references = 1;
 	backing.quota = quota;
+	backing.oversized = oversized;
 	transferred = true;
 	return backing;
 }

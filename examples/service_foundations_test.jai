@@ -344,6 +344,18 @@ test_handle_registry :: () {
 }
 
 test_limits :: () {
+	assert(Service.budget_admission(-1, 100, 25, 75, false, true, false) == .FITS);
+	assert(Service.budget_admission(40, 100, 25, 15, false, true, false) == .FITS);
+	assert(Service.budget_admission(40, 100, 25, 16, true, true, false) == .EVICT);
+	assert(Service.budget_admission(40, 100, 25, 16, false, true, false) == .OVERSIZED);
+	assert(Service.budget_admission(40, 100, 41, 1, false, true, true) == .REJECTED);
+	assert(Service.budget_admission(40, 100, 41, 1, true, true, true) == .EVICT);
+	assert(Service.budget_admission(40, 100, 25, 16, false, false, false) == .REJECTED);
+	assert(Service.budget_admission(0, 100, 0, 1, true, true, false) == .REJECTED);
+	assert(Service.budget_admission(40, 100, 25, 76, false, true, false) == .REJECTED);
+	assert(Service.budget_admission(40, 100, 25, 76, true, true, false) == .EVICT);
+	assert(Service.budget_admission(40, 100, 0, 101, true, true, false) == .REJECTED);
+
 	ceilings: Service.Limits;
 	minima: Service.Limits;
 	for * ceilings.values {

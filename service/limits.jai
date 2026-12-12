@@ -110,6 +110,59 @@ within_limit :: (limits: Limits, name: Limit_Name, value: s64) -> bool {
 	return value >= 0 && value <= limits.values[name];
 }
 
+Budget_Admission :: enum u8 {
+	FITS;
+	EVICT;
+	OVERSIZED;
+	REJECTED;
+}
+
+Budget_Pressure :: enum_flags u8 {
+	RETAINED_SOURCE_BYTES;
+}
+
+budget_admission :: (
+	configured: s64,
+	ceiling: s64,
+	used: s64,
+	amount: s64,
+	can_evict: bool,
+	allow_oversized: bool,
+	oversized_live: bool
+) -> Budget_Admission {
+	if used < 0 || amount < 0 || used > ceiling || amount > ceiling - used {
+		if can_evict && used > 0 && configured > 0 && amount >= 0 && amount <= ceiling {
+			return .EVICT;
+		}
+
+
+		return .REJECTED;
+	}
+
+
+	if !amount || configured == NO_CONFIGURED_QUOTA || amount <= configured - used {
+		return .FITS;
+	}
+
+
+	if configured <= 0 {
+		return .REJECTED;
+	}
+
+
+	if can_evict {
+		return .EVICT;
+	}
+
+
+	if allow_oversized && !oversized_live {
+		return .OVERSIZED;
+	}
+
+
+	return .REJECTED;
+}
+
 // All-or-nothing: either every amount is reserved or none is:
 // Aggregate repeated charges before checking limits.  Record nothing until every category fits so callers do not have to undo partial charges when a multi-resource request fails.
 reserve :: (ledger: *Resource_Ledger, amounts: .. Ledger_Amount) -> bool {

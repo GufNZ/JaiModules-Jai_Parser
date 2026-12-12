@@ -1110,6 +1110,10 @@ With `-1` there is no quota to evict for; only technical bounds and resource fai
 
 The initial profile discards unconsumed output and keeps no optional history, so it has few evictable entries; the rule governs any retention it does hold and every later retention policy.
 
+A source batch that installs an oversized retained source reports `Accepted.budget_pressure` with `.RETAINED_SOURCE_BYTES`.
+Pending reservations count against the budget, but a rejected or retried batch does not report successful admission.
+The oversized reservation remains charged until its last backing reference is released.
+
 ### Completion Observation and Host Delivery
 
 An immediate terminal query response needs no later completion notification for that call.

@@ -190,8 +190,9 @@ Opened :: struct {
 
 // Returns the receipt for accepted work so callers can observe it separately from submission.
 Accepted :: struct {
-	ticket:		Handle(.TICKET);
-	frontier:	[]u8;
+	ticket:				Handle(.TICKET);
+	frontier:			[]u8;
+	budget_pressure:	Budget_Pressure;
 }
 
 // Specifies the source and context selection to analyze before the coordinator creates or joins work.
@@ -877,7 +878,8 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 	init(*session.gate);
 	init(*session.changed);
 	init(*session.source_quota.gate);
-	session.source_quota.limit = limits.values[Limit_Name.RETAINED_SOURCE_BYTES];
+	session.source_quota.limit = service.ceilings.values[Limit_Name.RETAINED_SOURCE_BYTES];
+	session.source_quota.budget = options.requested_limits.values[Limit_Name.RETAINED_SOURCE_BYTES];
 	#if TEST_HOOKS {
 		for * session.pauses {
 			init(*it.arrived);
@@ -1960,6 +1962,19 @@ submit_source_batch_attempt :: (
 	};
 
 	ticket := register(session, .TICKET, {operation = operation});
+	budget_pressure: Budget_Pressure;
+	for batch.events {
+		before := find_document(session.provider, it.document);
+		after := find_document(staged, it.document);
+		if (
+			(after.disk.source && after.disk.source.oversized && (!before || after.disk.source != before.disk.source))
+			|| (after.overlay.source && after.overlay.source.oversized && (!before || after.overlay.source != before.overlay.source))
+		) {
+			budget_pressure = .RETAINED_SOURCE_BYTES;
+			break;
+		}
+	}
+
 	commit_provider_copy(session.provider, staged, *transfer);
 	#if OS == .WINDOWS {
 		if capture_for_store && enqueue_session_store_intent(session, store_node, operation.identity) {
@@ -1970,7 +1985,7 @@ submit_source_batch_attempt :: (
 	backing.* = {};
 	supersede_obsolete(session);
 	start_candidate(session, operation, *candidate_capture, *candidate_world, *candidate_task, *candidate_join);
-	accepted := Accepted.{ticket = ticket, frontier = output};
+	accepted := Accepted.{ticket = ticket, frontier = output, budget_pressure = budget_pressure};
 	frontier = [];
 	output = [];
 	return true, accepted, {}, false;
