@@ -106,8 +106,76 @@ if (args.length === 2 && args[0] === '--check-w3') {
 	}
 } else if (args.length === 4 && args[0] === '--run-p1' && ['pilot', '1', '2'].includes(args[3])) {
 	runP1(path.resolve(args[1]), path.resolve(args[2]), args[3]);
+} else if (args.length === 4 && args[0] === '--run-p4' && ['pilot', '1', '2'].includes(args[3])) {
+	runP4(path.resolve(args[1]), path.resolve(args[2]), args[3]);
 } else if (args.length) {
-	throw new Error('Usage: node phase7_manifest.cjs [--check-w3 SNAPSHOT_TEST_EXE | --run-p1 TRACE_EXE NEW_OUTPUT_DIR pilot|1|2]');
+	throw new Error('Usage: node phase7_manifest.cjs [--check-w3 SNAPSHOT_TEST_EXE | --run-p1|--run-p4 TRACE_EXE NEW_OUTPUT_DIR pilot|1|2]');
+}
+
+function runP4(executable, output, round) {
+	const variants = [ ['reuse', 'current'], ['fresh', 'current'], ['fresh', 'two-older'], ['reuse', 'two-older'] ];
+	const metrics = ['upstreamPeakBytes', 'processPeakWorkingSetBytes', 'processPeakPagefileBytes'];
+	const warmups = round === 'pilot' ? 0 : 2;
+	const trials = round === 'pilot' ? 1 : 21;
+	const executableHash = sha256(fs.readFileSync(executable));
+	fs.mkdirSync(output);
+	const journal = path.join(output, 'samples.jsonl');
+	fs.writeFileSync(path.join(output, 'run.json'), JSON.stringify({
+		round, warmups, trials, cycles: 64, documents: 8, executable: path.basename(executable), executableHash,
+		platform: os.platform(), release: os.release(), arch: os.arch(), cpu: os.cpus()[0]?.model,
+		logicalCpus: os.cpus().length, memoryBytes: os.totalmem(),
+	}, null, '\t'));
+	const measured = variants.map(() => []);
+	let failures = 0;
+	for (let trial = 0; trial < warmups + trials; trial++) {
+		for (let position = 0; position < variants.length; position++) {
+			const index = (trial + position + (round === '2' ? 2 : 0)) % variants.length;
+			const [mode, leases] = variants[index];
+			const result = spawnSync(executable, ['--phase7-p4-stress', mode, leases], { encoding: 'utf8', timeout: 120000, windowsHide: true });
+			const matches = [...(result.stdout || '').matchAll(/^P4 mode=(reuse|fresh) cycles=64 older_leases=(0|2) upstream_peak_bytes=(\d+) process_peak_working_set_bytes=(\d+) process_peak_pagefile_bytes=(\d+) final_upstream_bytes=0\r?$/gm)];
+			const match = matches.length === 1 && matches[0][1] === mode && matches[0][2] === (leases === 'current' ? '0' : '2') ? matches[0] : null;
+			const values = match?.slice(3).map(Number);
+			const ok = result.status === 0 && !result.error && !!values && values.every(value => Number.isSafeInteger(value) && value > 0);
+			const warmup = trial < warmups;
+			fs.appendFileSync(journal, `${JSON.stringify({
+				trial, position, warmup, mode, leases, ok,
+				peaks: values && Object.fromEntries(metrics.map((metric, field) => [metric, values[field]])),
+				status: result.status, signal: result.signal, error: result.error?.message || (ok ? null : 'Invalid sample or unsuccessful child'),
+				stdout: result.stdout, stderr: result.stderr,
+			})}\n`);
+			if (!ok) {
+				failures++;
+			} else if (!warmup) {
+				measured[index].push(values);
+			}
+		}
+	}
+
+	const summary = variants.map(([mode, leases], index) => ({
+		mode, leases, count: measured[index].length,
+		peaks: Object.fromEntries(metrics.map((metric, field) => {
+			const sorted = measured[index].map(values => values[field]).sort((a, b) => a - b);
+			const mid = Math.floor(sorted.length / 2);
+			const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+			return [metric, { median: sorted.length ? median : null, p95: sorted[Math.ceil(0.95 * sorted.length) - 1] ?? null }];
+		})),
+	}));
+	const comparisons = ['current', 'two-older'].map(leases => {
+		const fresh = summary.find(item => item.mode === 'fresh' && item.leases === leases);
+		const reuse = summary.find(item => item.mode === 'reuse' && item.leases === leases);
+		return { leases, freshMinusReuse: Object.fromEntries(metrics.map(metric => [metric, Object.fromEntries(['median', 'p95'].map(stat => {
+			const baseline = fresh.peaks[metric][stat];
+			const candidate = reuse.peaks[metric][stat];
+			return [stat, baseline === null || candidate === null ? null : { bytes: baseline - candidate, fractionOfFresh: (baseline - candidate) / baseline }];
+		}))])) };
+	});
+	if (sha256(fs.readFileSync(executable)) !== executableHash) {
+		throw new Error('Executable changed during trials');
+	}
+	fs.writeFileSync(path.join(output, 'summary.json'), JSON.stringify({ failures, summary, comparisons }, null, '\t'));
+	if (failures) {
+		process.exitCode = 1;
+	}
 }
 
 

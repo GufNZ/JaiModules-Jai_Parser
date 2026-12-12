@@ -1,0 +1,153 @@
+{
+	"failures": 0,
+	"summary": [
+		{
+			"mode": "reuse",
+			"leases": "current",
+			"count": 21,
+			"peaks": {
+				"upstreamPeakBytes": {
+					"median": 8773013,
+					"p95": 8773013
+				},
+				"processPeakWorkingSetBytes": {
+					"median": 45809664,
+					"p95": 45965312
+				},
+				"processPeakPagefileBytes": {
+					"median": 37576704,
+					"p95": 37675008
+				}
+			}
+		},
+		{
+			"mode": "fresh",
+			"leases": "current",
+			"count": 21,
+			"peaks": {
+				"upstreamPeakBytes": {
+					"median": 9730284,
+					"p95": 9730284
+				},
+				"processPeakWorkingSetBytes": {
+					"median": 50343936,
+					"p95": 51048448
+				},
+				"processPeakPagefileBytes": {
+					"median": 42999808,
+					"p95": 43483136
+				}
+			}
+		},
+		{
+			"mode": "fresh",
+			"leases": "two-older",
+			"count": 21,
+			"peaks": {
+				"upstreamPeakBytes": {
+					"median": 11923558,
+					"p95": 11923558
+				},
+				"processPeakWorkingSetBytes": {
+					"median": 54292480,
+					"p95": 54706176
+				},
+				"processPeakPagefileBytes": {
+					"median": 46489600,
+					"p95": 47198208
+				}
+			}
+		},
+		{
+			"mode": "reuse",
+			"leases": "two-older",
+			"count": 21,
+			"peaks": {
+				"upstreamPeakBytes": {
+					"median": 9051745,
+					"p95": 9051745
+				},
+				"processPeakWorkingSetBytes": {
+					"median": 45887488,
+					"p95": 46075904
+				},
+				"processPeakPagefileBytes": {
+					"median": 38510592,
+					"p95": 38580224
+				}
+			}
+		}
+	],
+	"comparisons": [
+		{
+			"leases": "current",
+			"freshMinusReuse": {
+				"upstreamPeakBytes": {
+					"median": {
+						"bytes": 957271,
+						"fractionOfFresh": 0.09838058169730708
+					},
+					"p95": {
+						"bytes": 957271,
+						"fractionOfFresh": 0.09838058169730708
+					}
+				},
+				"processPeakWorkingSetBytes": {
+					"median": {
+						"bytes": 4534272,
+						"fractionOfFresh": 0.09006590187942397
+					},
+					"p95": {
+						"bytes": 5083136,
+						"fractionOfFresh": 0.0995747412340528
+					}
+				},
+				"processPeakPagefileBytes": {
+					"median": {
+						"bytes": 5423104,
+						"fractionOfFresh": 0.12611926081158314
+					},
+					"p95": {
+						"bytes": 5808128,
+						"fractionOfFresh": 0.1335719668425019
+					}
+				}
+			}
+		},
+		{
+			"leases": "two-older",
+			"freshMinusReuse": {
+				"upstreamPeakBytes": {
+					"median": {
+						"bytes": 2871813,
+						"fractionOfFresh": 0.2408520174934361
+					},
+					"p95": {
+						"bytes": 2871813,
+						"fractionOfFresh": 0.2408520174934361
+					}
+				},
+				"processPeakWorkingSetBytes": {
+					"median": {
+						"bytes": 8404992,
+						"fractionOfFresh": 0.15480950584685024
+					},
+					"p95": {
+						"bytes": 8630272,
+						"fractionOfFresh": 0.15775681341719078
+					}
+				},
+				"processPeakPagefileBytes": {
+					"median": {
+						"bytes": 7979008,
+						"fractionOfFresh": 0.17162995594713656
+					},
+					"p95": {
+						"bytes": 8617984,
+						"fractionOfFresh": 0.1825913390610084
+					}
+				}
+			}
+		}
+	]
+}

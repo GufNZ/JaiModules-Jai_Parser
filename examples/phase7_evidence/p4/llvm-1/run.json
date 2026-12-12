@@ -1,0 +1,15 @@
+{
+	"round": "1",
+	"warmups": 2,
+	"trials": 21,
+	"cycles": 64,
+	"documents": 8,
+	"executable": "phase7_p4_llvm.exe",
+	"executableHash": "ffc59691361ff0cfffdacaf0ac284409548e4a2746d88491605d16316a9a2b87",
+	"platform": "win32",
+	"release": "10.0.19045",
+	"arch": "x64",
+	"cpu": "AMD Ryzen 5 7600X 6-Core Processor             ",
+	"logicalCpus": 12,
+	"memoryBytes": 33408032768
+}

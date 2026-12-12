@@ -1,0 +1,153 @@
+{
+	"failures": 0,
+	"summary": [
+		{
+			"mode": "reuse",
+			"leases": "current",
+			"count": 21,
+			"peaks": {
+				"upstreamPeakBytes": {
+					"median": 8773013,
+					"p95": 8773013
+				},
+				"processPeakWorkingSetBytes": {
+					"median": 44093440,
+					"p95": 44273664
+				},
+				"processPeakPagefileBytes": {
+					"median": 37511168,
+					"p95": 37576704
+				}
+			}
+		},
+		{
+			"mode": "fresh",
+			"leases": "current",
+			"count": 21,
+			"peaks": {
+				"upstreamPeakBytes": {
+					"median": 9730284,
+					"p95": 9730284
+				},
+				"processPeakWorkingSetBytes": {
+					"median": 48865280,
+					"p95": 49471488
+				},
+				"processPeakPagefileBytes": {
+					"median": 42864640,
+					"p95": 43429888
+				}
+			}
+		},
+		{
+			"mode": "fresh",
+			"leases": "two-older",
+			"count": 21,
+			"peaks": {
+				"upstreamPeakBytes": {
+					"median": 11923558,
+					"p95": 11923558
+				},
+				"processPeakWorkingSetBytes": {
+					"median": 52588544,
+					"p95": 53055488
+				},
+				"processPeakPagefileBytes": {
+					"median": 46448640,
+					"p95": 47185920
+				}
+			}
+		},
+		{
+			"mode": "reuse",
+			"leases": "two-older",
+			"count": 21,
+			"peaks": {
+				"upstreamPeakBytes": {
+					"median": 9051745,
+					"p95": 9051745
+				},
+				"processPeakWorkingSetBytes": {
+					"median": 44367872,
+					"p95": 44589056
+				},
+				"processPeakPagefileBytes": {
+					"median": 38424576,
+					"p95": 38518784
+				}
+			}
+		}
+	],
+	"comparisons": [
+		{
+			"leases": "current",
+			"freshMinusReuse": {
+				"upstreamPeakBytes": {
+					"median": {
+						"bytes": 957271,
+						"fractionOfFresh": 0.09838058169730708
+					},
+					"p95": {
+						"bytes": 957271,
+						"fractionOfFresh": 0.09838058169730708
+					}
+				},
+				"processPeakWorkingSetBytes": {
+					"median": {
+						"bytes": 4771840,
+						"fractionOfFresh": 0.09765297569153394
+					},
+					"p95": {
+						"bytes": 5197824,
+						"fractionOfFresh": 0.10506706408345752
+					}
+				},
+				"processPeakPagefileBytes": {
+					"median": {
+						"bytes": 5353472,
+						"fractionOfFresh": 0.12489249880554229
+					},
+					"p95": {
+						"bytes": 5853184,
+						"fractionOfFresh": 0.1347731774026219
+					}
+				}
+			}
+		},
+		{
+			"leases": "two-older",
+			"freshMinusReuse": {
+				"upstreamPeakBytes": {
+					"median": {
+						"bytes": 2871813,
+						"fractionOfFresh": 0.2408520174934361
+					},
+					"p95": {
+						"bytes": 2871813,
+						"fractionOfFresh": 0.2408520174934361
+					}
+				},
+				"processPeakWorkingSetBytes": {
+					"median": {
+						"bytes": 8220672,
+						"fractionOfFresh": 0.1563205857153984
+					},
+					"p95": {
+						"bytes": 8466432,
+						"fractionOfFresh": 0.15957693198486836
+					}
+				},
+				"processPeakPagefileBytes": {
+					"median": {
+						"bytes": 8024064,
+						"fractionOfFresh": 0.17275132275132274
+					},
+					"p95": {
+						"bytes": 8667136,
+						"fractionOfFresh": 0.18368055555555557
+					}
+				}
+			}
+		}
+	]
+}

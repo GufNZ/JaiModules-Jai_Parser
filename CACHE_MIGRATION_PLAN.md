@@ -4329,7 +4329,7 @@ Exit: user decision recorded.
 		Raw samples separate worker parse, snapshot, index and delivery from host latency and final teardown.  Resident hits did not dispatch a worker.  No speed threshold or cross-host conclusion follows.
 		P2/P4 groundwork: the opt-in test profile reuses immutable syntax and index backing for unchanged members of the predecessor world; production defaults are unchanged.
 		The authored coordinator and native worker traces verify changed-member rebuilds, exact revision tags, forced-fresh isolation and retained-world release.
-		Corpus edit sequences and matched memory stress measurements remain open.
+		P2 corpus edit latency remains open.
 		Reading results directly from an already published world does not exercise the same update boundary.
 		Do not count a timing of that read or two all-fresh runs as qualification.
 		- P5 groundwork: native inventory now separates active staging and quarantine bytes from the total.
@@ -4338,3 +4338,9 @@ Exit: user decision recorded.
 		Both backends verify deduplication and distinct history inclusion, and reject an incomplete graph without publishing a total.
 		The workload-level runner still needs phase sampling for staging and cleanup peaks; the fixture is not a qualifying measurement.
 - [ ] Phase 8: cutover review.
+		- P4 matched memory stress: [x64 round 1](examples/phase7_evidence/p4/x64-1/summary.json), [x64 round 2](examples/phase7_evidence/p4/x64-2/summary.json), [LLVM round 1](examples/phase7_evidence/p4/llvm-1/summary.json), [LLVM round 2](examples/phase7_evidence/p4/llvm-2/summary.json).
+		Each child runs 64 edits to one of eight documents under the real Windows worker, with no explicit older lease or two explicit older leases, and compares exact revisions and syntax against fresh-owned oracles.
+		The seed and first edit remain independently readable after the last edit in the two-lease workload.  Every run ended with zero live owner allocations and zero delegated owner backing.
+		Two rotated rounds per backend, with two warmups and 21 measured trials per variant per round, gave 336 measured samples and zero failures.  The adjacent run files record the executable hashes and host, and the ordered samples include the full child outputs.
+		Owner backing includes allocation headers and resize overlap, but excludes caller allocations and allocator internals.  Median and nearest-rank p95 were both 8,773,013 / 9,730,284 bytes for reuse / fresh without older leases and 9,051,745 / 11,923,558 bytes with two older leases in every round.
+		Windows process peak working set and peak pagefile usage are reported separately and include fixture and oracle work.  These results apply to this authored workload and host only, with no performance threshold.

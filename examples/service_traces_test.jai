@@ -78,7 +78,15 @@ main :: () {
 		#if OS == .WINDOWS {
 			if arguments.count == 3 && arguments[1] == "--phase7-p4-smoke" {
 				assert(arguments[2] == "reuse" || arguments[2] == "fresh");
-				phase7_p4_smoke(arguments[2] == "fresh");
+				phase7_p4_trial(arguments[2] == "fresh", 0, false);
+				return;
+			}
+
+
+			if arguments.count == 4 && arguments[1] == "--phase7-p4-stress" {
+				assert(arguments[2] == "reuse" || arguments[2] == "fresh");
+				assert(arguments[3] == "current" || arguments[3] == "two-older");
+				phase7_p4_trial(arguments[2] == "fresh", 64, arguments[3] == "two-older");
 				return;
 			}
 		}
@@ -255,6 +263,8 @@ await :: (trace: *Trace, ticket: Service.Handle(.TICKET)) -> Service.Observation
 
 world_of :: (trace: *Trace, ticket: Service.Handle(.TICKET)) -> Service.Handle(.WORLD) {
 	observation := await(trace, ticket);
+	defer Service.free_observation(*observation);
+
 	assert(observation.update.kind == .PUBLISHED, "\e[91m%: update ended %.\e[0m", trace.name, observation.update.kind);
 	ok, acquisition := Service.acquire_world(trace.host.service, {kind = .PUBLISHED_UPDATE, update = {ticket = ticket}});
 	assert(ok && acquisition.kind == .ACQUIRED);
@@ -362,21 +372,111 @@ phase7_track_upstream :: (mode: Allocator_Mode, size: s64, old_size: s64, old_me
 		probe.peak = 0;
 	}
 
-	phase7_p4_smoke :: (force_fresh: bool) {
+	phase7_p4_trial :: (force_fresh: bool, cycles: int, pin_older: bool) {
 		probe := Upstream_Peak_Probe.{delegate = context.default_allocator};
 		init(*probe.gate);
 		defer destroy(*probe.gate);
+
 		phase7_check_upstream_probe(*probe);
 		Service.owner_heap_test_allocator = {proc = phase7_track_upstream, data = *probe};
 		defer Service.owner_heap_test_allocator = {};
-		phase7_p2_reuse_trace(force_fresh);
+
+		if cycles {
+			phase7_p4_edit_trace(force_fresh, cycles, pin_older);
+		} else {
+			phase7_p2_reuse_trace(force_fresh);
+		}
 		assert(!probe.live && probe.peak > 0);
 		counters := Process_Memory_Counters.{size = size_of(Process_Memory_Counters)};
 		assert(!!K32GetProcessMemoryInfo(GetCurrentProcess(), *counters, counters.size));
 		assert(counters.peak_working_set >= counters.working_set && counters.peak_pagefile_usage >= counters.pagefile_usage);
-		print("P4 smoke mode=% upstream_peak_bytes=% process_peak_working_set_bytes=% process_peak_pagefile_bytes=% final_upstream_bytes=%\n",
-			ifx force_fresh then "fresh" else "reuse", probe.peak, counters.peak_working_set, counters.peak_pagefile_usage, probe.live);
+		print(
+			"P4 mode=% cycles=% older_leases=% upstream_peak_bytes=% process_peak_working_set_bytes=% process_peak_pagefile_bytes=% final_upstream_bytes=%\n",
+			ifx force_fresh
+				then "fresh"
+				else "reuse",
+			cycles,
+			ifx pin_older
+				then 2
+				else 0,
+			probe.peak,
+			counters.peak_working_set,
+			counters.peak_pagefile_usage,
+			probe.live
+		);
 	}
+}
+
+phase7_p4_edit_trace :: (force_fresh: bool, cycles: int, pin_older: bool) {
+	trace := start("P4-stress");
+	main_file :: "main.jai";
+	files := string.[main_file, "steady_1.jai", "steady_2.jai", "steady_3.jai", "steady_4.jai", "steady_5.jai", "steady_6.jai", "steady_7.jai"];
+	documents: [files.count][]u8;
+	seed_batch := Service.begin_batch(trace.host);
+	for files {
+		write(*trace, it, ifx it_index == 0 then "value :: 0;" else "steady :: 7;");
+		assert(Service.observe_disk(*seed_batch, it));
+		documents[it_index] = Service.harness_document(trace.host, it);
+	}
+	seed_ticket, seed_frontier := submit(*seed_batch);
+	free(seed_frontier.data);
+	seed := world_of(*trace, seed_ticket);
+	release(*trace, seed_ticket);
+	if !pin_older {
+		release(*trace, seed);
+	}
+	Service.with_lock(*trace.session.gate, #code {
+		trace.session.reuse_unchanged_members = true;
+		trace.session.faults.force_fresh_analysis = force_fresh;
+	});
+
+	first_edit: Service.Handle(.WORLD);
+	for 1..cycles {
+		mark := get_temporary_storage_mark();
+		defer set_temporary_storage_mark(mark);
+
+		text := tprint("value :: %;", it);
+		current, ticket := phase7_publish_edit(*trace, main_file, text, documents);
+		for files {
+			phase7_check_p4_syntax(*trace, current, documents[it_index], it, ifx it_index == 0 then text else "steady :: 7;");
+		}
+		release(*trace, ticket);
+		if pin_older && it == 1 {
+			first_edit = current;
+		} else {
+			release(*trace, current);
+		}
+	}
+
+	if pin_older {
+		phase7_check_p4_syntax(*trace, seed, documents[0], main_file, "value :: 0;");
+		phase7_check_p4_syntax(*trace, first_edit, documents[0], main_file, "value :: 1;");
+		release(*trace, first_edit);
+		release(*trace, seed);
+	}
+	finish(*trace);
+	assert(!trace.host.service.owned_allocations && !trace.host.service.owned_bytes);
+	for documents {
+		free(it.data);
+	}
+}
+
+phase7_check_p4_syntax :: (trace: *Trace, world: Service.Handle(.WORLD), document: []u8, relative: string, text: string) {
+	ok, start := Service.query(trace.host.service, {version = Service.INTERFACE_VERSION, world = world, document = document, kind = .SYNTAX_SNAPSHOT});
+	assert(ok && start.kind == .AVAILABLE);
+	defer release(trace, start.result);
+
+	read_ok, result := Service.read_result(trace.host.service, start.result);
+	assert(read_ok);
+	marked_revision := Service.source_revision_of(xx text);
+	defer free(marked_revision.data);
+
+	assert(Service.bytes_equal(result.source_revision, marked_revision));
+	fresh := Service.try_own_parse(text, tprint("%/%", trace.root, relative));
+	assert(fresh != null);
+	defer Service.release_owned_syntax(fresh);
+
+	check_snapshot(*result.backing.owner.parsed, *fresh.parsed);
 }
 
 phase7_p2_reuse_trace :: (force_fresh: bool) {
@@ -394,12 +494,33 @@ phase7_p2_reuse_trace :: (force_fresh: bool) {
 		trace.session.faults.force_fresh_analysis = force_fresh;
 	});
 
+	documents := ([]u8).[Service.harness_document(trace.host, "main.jai"), Service.harness_document(trace.host, "steady.jai")];
+	current, ticket := phase7_publish_edit(*trace, "main.jai", "after :: 2;", documents);
+	changed := query(*trace, current, "main.jai", .SYNTAX_SNAPSHOT);
+	unchanged := query(*trace, current, "steady.jai", .SYNTAX_DECLARATION_INDEX);
+	assert(changed.kind == .AVAILABLE && unchanged.kind == .AVAILABLE);
+	expect_result(*trace, changed.result, "main.jai", "after :: 2;");
+	next_ok, next := Service.read_result(trace.host.service, unchanged.result);
+	assert(next_ok && (next.index == old.index) == !force_fresh);
+	assert(!Service.bytes_equal(next.world_identity.([]u8), old.world_identity.([]u8)) && Service.bytes_equal(next.source_revision, old.source_revision));
+	release(*trace, steady.result);
+	release(*trace, seed);
+	release(*trace, seed_ticket);
+	expect_result(*trace, unchanged.result, "steady.jai", "steady :: 7;");
+	release(*trace, changed.result);
+	release(*trace, unchanged.result);
+	release(*trace, current);
+	release(*trace, ticket);
+	finish(*trace);
+	assert(!trace.host.service.owned_allocations && !trace.host.service.owned_bytes);
+}
+
+phase7_publish_edit :: (trace: *Trace, relative: string, text: string, documents: [][]u8) -> Service.Handle(.WORLD), Service.Handle(.TICKET) {
 	Service.arm_pause(trace.session, .PUBLICATION);
 	batch := Service.begin_batch(trace.host);
-	assert(Service.set_overlay(*batch, "main.jai", "after :: 2;"));
+	assert(Service.set_overlay(*batch, relative, text));
 	edit_ticket, edited_frontier := submit(*batch);
 	assert(Service.await_pause(trace.session, .PUBLICATION));
-	documents := ([]u8).[Service.harness_document(trace.host, "main.jai"), Service.harness_document(trace.host, "steady.jai")];
 	accepted_ok, accepted := Service.request_analysis(
 		trace.host.service,
 		trace.host.session,
@@ -413,25 +534,9 @@ phase7_p2_reuse_trace :: (force_fresh: bool) {
 	free(accepted.frontier.data);
 	free(edited_frontier.data);
 	Service.resume_pause(trace.session, .PUBLICATION);
-	current := world_of(*trace, accepted.ticket);
-	changed := query(*trace, current, "main.jai", .SYNTAX_SNAPSHOT);
-	unchanged := query(*trace, current, "steady.jai", .SYNTAX_DECLARATION_INDEX);
-	assert(changed.kind == .AVAILABLE && unchanged.kind == .AVAILABLE);
-	expect_result(*trace, changed.result, "main.jai", "after :: 2;");
-	next_ok, next := Service.read_result(trace.host.service, unchanged.result);
-	assert(next_ok && (next.index == old.index) == !force_fresh);
-	assert(!Service.bytes_equal(next.world_identity.([]u8), old.world_identity.([]u8)) && Service.bytes_equal(next.source_revision, old.source_revision));
-	release(*trace, edit_ticket);
-	release(*trace, steady.result);
-	release(*trace, seed);
-	release(*trace, seed_ticket);
-	expect_result(*trace, unchanged.result, "steady.jai", "steady :: 7;");
-	release(*trace, changed.result);
-	release(*trace, unchanged.result);
-	release(*trace, current);
-	release(*trace, accepted.ticket);
-	finish(*trace);
-	assert(!trace.host.service.owned_allocations && !trace.host.service.owned_bytes);
+	current := world_of(trace, accepted.ticket);
+	release(trace, edit_ticket);
+	return current, accepted.ticket;
 }
 
 phase7_p1_smoke :: (force_fresh: bool) {

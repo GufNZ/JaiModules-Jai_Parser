@@ -81,6 +81,7 @@ REQUIREMENT_COVERAGE :: Requirement_Coverage.[
 DIRECT_EVIDENCE :: Acceptance_Case.[
 	{id = "A15.P1",					scope = .INITIAL_FEATURE, verdict = .PASS, note = "Eight frozen groups, two rounds per Windows backend; examples/phase7_evidence/p1"},
 	{id = "A15.P2.reuse-control",	scope = .INITIAL_FEATURE, verdict = .PASS, note = "Authored two-document native and deterministic reuse, forced-fresh and lease checks; not latency qualification"},
+	{id = "A15.P4",					scope = .INITIAL_FEATURE, verdict = .PASS, note = "64 sparse edits, zero or two older leases, two rounds per Windows backend; examples/phase7_evidence/p4"},
 ];
 
 build_ledger :: () -> [..]Acceptance_Case {
