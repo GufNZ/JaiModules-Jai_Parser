@@ -4318,7 +4318,9 @@ Exit: user decision recorded.
 		Report median and nearest-rank p95 with absolute and relative deltas where defined; apply no preset speedup gate.
 		- The E12 experiment does not exercise the timed service boundary.
 		Build an equivalent service-level paired harness before collecting qualifying results; the approved profile has not been measured.
-		- P1 has exact-capture world reuse, but no equivalent forced-fresh control that preserves the service boundaries and matched retention.
+		- P1 groundwork: the test-only control skips published capture hits but preserves pending joins.
+		Build `service_traces_test.jai` with `- real-worker` and run with `--phase7-p1-smoke` to exercise both modes through syntax/index acquisition.
+		The authored smoke passed on x64 and optimised LLVM with a fresh syntax oracle and exact revision and declaration checks; neither its timings nor its one-file fixture qualify the corpus profile.
 		P2 and matched-mode P4 still need reuse across changed worlds: each new `.PARSE_INDEX` task parses, projects and indexes every present member.
 		Reading results directly from an already published world does not exercise the same update boundary.
 		Do not count a timing of that read or two all-fresh runs as qualification.

@@ -49,6 +49,14 @@ Startup_Allocation_Probe :: struct {
 
 main :: () {
 	#if REAL_WORKER {
+		arguments := get_command_line_arguments();
+		if arguments.count == 2 && arguments[1] == "--phase7-p1-smoke" {
+			phase7_p1_smoke(false);
+			phase7_p1_smoke(true);
+			return;
+		}
+
+
 		trace_owned_startup_budget();
 	}
 
@@ -267,6 +275,70 @@ overlay :: (trace: *Trace, relative: string, text: string) -> Service.Handle(.TI
 	assert(Service.set_overlay(*batch, relative, text));
 	ticket := submit(*batch);
 	return ticket;
+}
+
+phase7_p1_smoke :: (force_fresh: bool) {
+	RELATIVE :: "main.jai";
+	TEXT :: "value :: 42;";
+	trace := start("P1-smoke");
+	write(*trace, RELATIVE, TEXT);
+	seed_ticket := disk(*trace, RELATIVE);
+	seed := await(*trace, seed_ticket);
+	assert(seed.update.kind == .PUBLISHED);
+	release(*trace, seed_ticket);
+	Service.with_lock(*trace.session.gate, #code {
+		trace.session.faults.force_fresh_analysis = force_fresh;
+	});
+
+	document := Service.harness_document(trace.host, RELATIVE);
+	started_at := current_time_monotonic();
+	ok, accepted := Service.request_analysis(
+		trace.host.service,
+		trace.host.session,
+		{
+			version = Service.INTERFACE_VERSION,
+			expected_frontier = seed.provider_frontier,
+			documents = [document],
+		}
+	);
+	assert(ok);
+	completed := await(*trace, accepted.ticket);
+	assert(completed.update.kind == .PUBLISHED);
+	acquired, acquisition := Service.acquire_world(trace.host.service, {kind = .PUBLISHED_UPDATE, update = {ticket = accepted.ticket}});
+	assert(acquired && acquisition.kind == .ACQUIRED);
+	world := acquisition.world;
+	snapshot := query(*trace, world, RELATIVE, .SYNTAX_SNAPSHOT);
+	index := query(*trace, world, RELATIVE, .SYNTAX_DECLARATION_INDEX);
+	assert(snapshot.kind == .AVAILABLE && index.kind == .AVAILABLE);
+	snapshot_ok, syntax_result := Service.read_result(trace.host.service, snapshot.result);
+	index_ok, index_result := Service.read_result(trace.host.service, index.result);
+	elapsed, clock_ok := to_nanoseconds(current_time_monotonic() - started_at);
+	assert(clock_ok && elapsed >= 0 && snapshot_ok && index_ok);
+
+	assert(Service.bytes_equal(accepted.frontier, seed.provider_frontier));
+	assert(Service.bytes_equal(syntax_result.world_identity.([]u8), seed.update.world_identity.([]u8)) != force_fresh);
+	assert(Service.bytes_equal(syntax_result.world_identity.([]u8), completed.update.world_identity.([]u8)));
+	assert(Service.bytes_equal(syntax_result.world_identity.([]u8), index_result.world_identity.([]u8)));
+	revision := Service.source_revision_of(xx TEXT);
+	defer free(revision.data);
+
+	assert(Service.bytes_equal(syntax_result.source_revision, revision) && Service.bytes_equal(index_result.source_revision, revision));
+	fresh := Service.try_own_parse(TEXT, tprint("%/%", trace.root, RELATIVE));
+	assert(fresh != null);
+	check_snapshot(*syntax_result.backing.owner.parsed, *fresh.parsed);
+	Service.release_owned_syntax(fresh);
+	assert(index_result.index.entries.count == 1);
+	name := index_result.index.entries[0].name;
+	assert(name.kind == .SPELLED && Service.bytes_equal(name.spelled.spelling_bytes, xx "value"));
+
+	release(*trace, index.result);
+	release(*trace, snapshot.result);
+	release(*trace, world);
+	release(*trace, accepted.ticket);
+	Service.free_observation(*completed);
+	Service.free_observation(*seed);
+	finish(*trace);
+	print("P1 smoke mode=% elapsed_ns=%\n", ifx force_fresh then "fresh" else "resident", elapsed);
 }
 
 // T1: capture disk A, notify overlay B, await B and query it; no semantic promise, and A's leased results stay exact.

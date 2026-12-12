@@ -3734,6 +3734,9 @@ free_observation :: (observation: *Observation) {
 		skip_publication_frontier_check: bool;
 		// Leave a joined published candidate's update pending; `trace_t7` verifies immediate resolution:
 		leave_published_join_pending: bool;
+
+		// Benchmark control: ignore published captures while still joining equal pending work.
+		force_fresh_analysis: bool;
 		// Keep work/output without consumers; same late-delivery and queued-last-consumer controls:
 		keep_unconsumed_work: bool;
 
@@ -4606,6 +4609,13 @@ sort_canonical :: (values: [][]u8) {
 
 find_candidate_world :: (session: *Session, key: []u8) -> *World {
 	for session.worlds {
+		#if TEST_HOOKS {
+			if session.faults.force_fresh_analysis && it.state == .PUBLISHED {
+				continue;
+			}
+		}
+
+
 		if (it.state == .PENDING || it.state == .PUBLISHED) && bytes_equal(it.capture_key, key) {
 			return it;
 		}

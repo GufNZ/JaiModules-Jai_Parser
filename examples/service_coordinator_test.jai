@@ -641,6 +641,23 @@ test_analysis_requests :: () {
 	assert(!ok && error.rule == .MISSING);
 	assert(Service.bytes_equal(fixture.session.provider.accepted_frontier, frontier), "\e[91mAnalysis advanced the frontier.\e[0m");
 
+	fixture.session.faults.force_fresh_analysis = true;
+	fresh_ok, fresh := request(*fixture, frontier, doc("main"));
+	assert(fresh_ok && Service.bytes_equal(fresh.frontier, frontier) && fixture.session.ready.count == 1);
+	pending_ok, pending_join := request(*fixture, frontier, doc("main"));
+	assert(pending_ok && fixture.session.ready.count == 1);
+	Service.executor_run(fixture.session);
+	fresh_polled, fresh_observation := Service.poll(fixture.service, fresh.ticket);
+	assert(fresh_polled && fresh_observation.kind == .UPDATE && fresh_observation.update.kind == .PUBLISHED);
+	assert(!same(fresh_observation.update.world_identity, published.update.world_identity));
+	pending_polled, pending_observation := Service.poll(fixture.service, pending_join.ticket);
+	assert(pending_polled && pending_observation.kind == .UPDATE && pending_observation.update.kind == .PUBLISHED);
+	assert(same(pending_observation.update.world_identity, fresh_observation.update.world_identity));
+	assert(Service.bytes_equal(fixture.session.provider.accepted_frontier, frontier));
+	Service.free_observation(*pending_observation);
+	Service.free_observation(*fresh_observation);
+	release(*fixture, pending_join.ticket);
+	release(*fixture, fresh.ticket);
 	release(*fixture, joined.ticket);
 	release(*fixture, ticket);
 	close(*fixture);
