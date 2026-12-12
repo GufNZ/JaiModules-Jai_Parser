@@ -58,7 +58,13 @@ Host_Failure :: enum u8 {
 
 Completion_Handler :: #type (host: *Harness_Host, record: Completion_Record) -> bool;
 
-open_harness_host :: (root: string, ceilings: Limits, minima: Limits, requested_limits := Limit_Request.{}) -> Host_Failure, *Harness_Host, Operation_Error {
+open_harness_host :: (
+	root: string,
+	ceilings: Limits,
+	minima: Limits,
+	requested_limits := Limit_Request.{},
+	persistence := false
+) -> Host_Failure, *Harness_Host, Operation_Error {
 	allocator := context.allocator;
 	exhausted := Operation_Error.{code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 	root_ok, root_bytes := try_output_bytes(allocator, xx root);
@@ -115,7 +121,7 @@ open_harness_host :: (root: string, ceilings: Limits, minima: Limits, requested_
 
 	authority := authority_text.([]u8);
 	workspace_ok: bool;
-	workspace_ok, workspace = try_output_key(allocator, "harness-workspace", authority);
+	workspace_ok, workspace = try_output_key(allocator, "workspace", xx HARNESS_AUTHORITY_PREFIX, xx normalised);
 	if !workspace_ok {
 		return .SESSION_REJECTED, null, exhausted;
 	}
@@ -147,6 +153,45 @@ open_harness_host :: (root: string, ceilings: Limits, minima: Limits, requested_
 	}
 
 
+	selector := disabled_store_policy();
+	registry: Store_Policy_Registry;
+	project: Path_Value;
+	store_namespace: []u8;
+	defer free(project.code_units.data,, allocator);
+	defer free(store_namespace.data,, allocator);
+
+	configuration: Store_Policy_Registration;
+	writer := Harness_Writer_Epoch.{normalised, authority, epoch};
+	if persistence {
+		#if OS == .WINDOWS {
+			path_ok: bool;
+			path_ok, project = try_host_path_value(normalised);
+			namespace_ok: bool;
+			namespace_ok, store_namespace = try_output_key(allocator, "harness-store", authority);
+			if !path_ok || !namespace_ok {
+				return .SESSION_REJECTED, null, exhausted;
+			}
+
+
+			configuration = {
+				policy = {
+					store_namespace = store_namespace,
+					workspace = workspace,
+					provider_namespace = provider_namespace,
+				},
+				project_root = project,
+				authorise_initialisation = true,
+				reserve_writer_epoch = reserve_harness_writer_epoch,
+				epoch_data = *writer,
+			};
+			selector = {STORE_POLICY_SCHEMA, xx "harness"};
+			registry = {resolve_harness_store, *configuration};
+		} else {
+			return .SESSION_REJECTED, null, capability(STORE_LOCAL_BINDING);
+		}
+	}
+
+
 	host_ok, hosts := try_output_array(allocator, 1, Harness_Host);
 	if !host_ok {
 		return .SESSION_REJECTED, null, exhausted;
@@ -157,7 +202,7 @@ open_harness_host :: (root: string, ceilings: Limits, minima: Limits, requested_
 	host.* = {};
 	host.root = normalised;
 	host.epoch = epoch;
-	host.service = try_open_service(authority, epoch_bytes, ceilings, minima);
+    host.service = try_open_service(authority, epoch_bytes, ceilings, minima, registry);
 	if !host.service {
 		free(host);
 		return .SESSION_REJECTED, null, exhausted;
@@ -168,7 +213,7 @@ open_harness_host :: (root: string, ceilings: Limits, minima: Limits, requested_
 	host.provider_namespace = provider_namespace;
 	host.host_authority = host_authority;
 	options := Session_Options.{
-		store_policy = disabled_store_policy(),
+		store_policy = selector,
 		version = INTERFACE_VERSION,
 		workspace = host.workspace,
 		provider_namespace = host.provider_namespace,
@@ -187,6 +232,7 @@ open_harness_host :: (root: string, ceilings: Limits, minima: Limits, requested_
 	};
 
 	opened_ok, opened, error := open_session(host.service, options);
+	host.service.store_policies = {};
 	if !opened_ok {
 		destroy(*host.service.directory);
 		free(host.service.clock_identity.data);
@@ -550,6 +596,32 @@ try_host_join :: (allocator: Allocator, prefix: string, separator: string, suffi
 }
 
 #scope_file
+
+Harness_Writer_Epoch :: struct {
+	root: string;
+	authority: []u8;
+	initial_epoch: u64;
+}
+
+reserve_harness_writer_epoch :: (floor: u64, data: *void) -> u64 {
+	writer := data.(*Harness_Writer_Epoch);
+	if writer.initial_epoch > floor {
+		return writer.initial_epoch;
+	}
+
+
+	ok, epoch := reserve_epoch(writer.root, writer.authority, floor);
+	return (ifx ok then epoch else 0);
+}
+
+resolve_harness_store :: (key: []u8, data: *void) -> (found: bool, registration: Store_Policy_Registration) {
+	if !bytes_equal(key, xx "harness") {
+		return false, {};
+	}
+
+
+	return true, data.(*Store_Policy_Registration).*;
+}
 
 // Describes the host's root observation separately from errors returned by the service itself.
 Host_Root_Status :: enum {

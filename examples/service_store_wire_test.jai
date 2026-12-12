@@ -73,7 +73,7 @@ operator == :: Service.operator ==;
 		bytes: *u32
 	) -> BOOL #foreign fixture_advapi32;
 
-	test_store_windows_acl :: (root_name: string, broad: bool, phase7_peaks := false) {
+	create_store_acl_fixture :: (path: string, broad: bool) {
 		storage: [16]u64;
 		sid := Service.test_store_process_user(*storage);
 		assert(!!sid);
@@ -90,8 +90,12 @@ operator == :: Service.operator ==;
 		attributes: SECURITY_ATTRIBUTES;
 		attributes.nLength = size_of(SECURITY_ATTRIBUTES);
 		attributes.lpSecurityDescriptor = descriptor;
+		assert(!!CreateDirectoryA(tprint("%\0", path).data, *attributes));
+	}
+
+	test_store_windows_acl :: (root_name: string, broad: bool, phase7_peaks := false) {
 		path := tprint("%/acl-%\0", root_name, broad);
-		assert(!!CreateDirectoryA(path.data, *attributes));
+		create_store_acl_fixture(string.{path.count - 1, path.data}, broad);
 		defer {
 			if phase7_peaks {
 				assert(delete_directory(path));
@@ -164,6 +168,46 @@ operator == :: Service.operator ==;
 			assert(Service.test_store_close_windows_root(*admitted));
 			test_store_session_lane(root_name, project, policy, units);
 		}
+	}
+
+	test_harness_store_opt_in :: (root: string) {
+		project := tprint("%/host-store", root);
+		make_directory_if_it_does_not_exist(project);
+		assert(file_exists(project));
+		defer assert(delete_directory(project));
+
+		cache := tprint("%/%", project, Service.STORE_ROOT_NAME);
+		create_store_acl_fixture(cache, false);
+		ceilings: Service.Limits;
+		for * ceilings.values {
+			it.* = 1 << 20;
+		}
+
+		failure, host, error := Service.open_harness_host(project, ceilings, {}, persistence = true);
+		assert(failure == .NONE, "Harness persistence open: %", error);
+		contender_failure, contender, contender_error := Service.open_harness_host(project, ceilings, {}, persistence = true);
+		assert(contender_failure == .NONE, "Contended harness must remain usable: %", contender_error);
+		ok, status := Service.describe_session(contender.service, contender.session);
+		assert(ok && status.store_mode == .DEGRADED && !status.store_status.acknowledged_frontier);
+		assert(Service.close_harness_host(contender));
+
+		assert(write_entire_file(tprint("%/source.jai", project), "value :: 42;"));
+		batch := Service.begin_batch(host);
+		assert(Service.observe_disk(*batch, "source.jai"));
+		submitted, receipt := Service.submit_batch(*batch);
+		assert(submitted);
+		defer free(receipt.frontier.data);
+
+		assert(Service.release(host.service, receipt.ticket));
+		assert(Service.close_harness_host(host));
+		assert(file_exists(tprint("%/head.txt", cache)));
+
+		reopen_failure, reopened, reopen_error := Service.open_harness_host(project, ceilings, {}, persistence = true);
+		assert(reopen_failure == .NONE, "Harness store reopen: %", reopen_error);
+		ok, status = Service.describe_session(reopened.service, reopened.session);
+		assert(ok && status.store_mode == .ENABLED);
+		assert(Service.close_harness_host(reopened));
+		print("Harness persistence opt-in, contention and reopen PASS\n");
 	}
 
 	Store_Peak_Probe :: struct {
@@ -2189,6 +2233,7 @@ operator == :: Service.operator ==;
 
 
 		test_store_windows_acl(root_name, true);
+		test_harness_store_opt_in(root_name);
 
 		{
 			identity_ok, root_identity := Service.test_store_open_file_identity(root);

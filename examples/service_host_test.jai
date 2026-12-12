@@ -81,7 +81,7 @@ test_open_backing_failures :: (root: string) {
 	epoch_path := tprint("%/%", project, Service.EPOCH_FILE_NAME);
 	authority := tprint("%1%2", Service.HARNESS_AUTHORITY_PREFIX, project);
 	epoch_bytes: [8]u8;
-	workspace := Service.make_key("harness-workspace", xx authority);
+	workspace := Service.make_key("workspace", xx Service.HARNESS_AUTHORITY_PREFIX, xx project);
 	provider := Service.make_key("harness-provider", xx authority);
 	host_key := Service.make_key("harness-host", xx authority, epoch_bytes);
 	incarnation := Service.make_service_incarnation(xx authority, 0);
