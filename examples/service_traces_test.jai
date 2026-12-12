@@ -1066,10 +1066,12 @@ trace_t5 :: () {
 	leased := query(*trace, world_a, "a.jai", .SYNTAX_DECLARATION_INDEX);
 	ticket_b := overlay(*trace, "a.jai", "b :: 2;");
 	world_b := world_of(*trace, ticket_b);
+	leased_b := query(*trace, world_b, "a.jai", .SYNTAX_SNAPSHOT);
 	release(*trace, world_a);
 	release(*trace, ticket_a);
 
 	expect_result(*trace, leased.result, "a.jai", "a :: 1;");
+	expect_result(*trace, leased_b.result, "a.jai", "b :: 2;");
 	release(*trace, leased.result);
 	stale_ok, _, stale_error := Service.read_result(trace.host.service, leased.result);
 	assert(!stale_ok && stale_error.code == .INVALID_HANDLE);
@@ -1079,9 +1081,14 @@ trace_t5 :: () {
 	stale_ok = Service.read_result(trace.host.service, leased.result);
 	assert(!stale_ok, "\e[91mA stale handle reached the reused slot.\e[0m");
 
-	release(*trace, reused.result);
 	release(*trace, world_b);
 	release(*trace, ticket_b);
+	expect_result(*trace, leased_b.result, "a.jai", "b :: 2;");
+	expect_result(*trace, reused.result, "a.jai", "b :: 2;");
+	release(*trace, reused.result);
+	release(*trace, leased_b.result);
+	stale_b_ok, _, stale_b_error := Service.read_result(trace.host.service, leased_b.result);
+	assert(!stale_b_ok && stale_b_error.code == .INVALID_HANDLE);
 	finish(*trace);
 }
 

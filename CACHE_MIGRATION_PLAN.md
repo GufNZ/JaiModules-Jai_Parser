@@ -4295,13 +4295,15 @@ Exit: user decision recorded.
 		- [x] C4 exit: static checks and all 30 Windows catalogue configurations passed (x64, optimised LLVM, real-worker and differential cases; 2026-12-11, run `4YxNTa`)
 		The exit covers process-visible commits on the initial qualified binding, not power-loss durability, automatic expiry or an optional persistent revision archive.
 - [ ] Phase 7: integration and acceptance.
-	- [ ] Strict acceptance gate: 35 PASS, 27 NOT_RUN, 8 DEFERRED on 2026-12-13.
+	- [ ] Strict acceptance gate: 36 PASS, 26 NOT_RUN, 8 DEFERRED on 2026-12-13.
 	`--require-complete` returned 1; the catalogue pass does not satisfy this gate.
 	- [ ] Coverage ledger expansion.
+		- [x] `T5` retention and reload: overlapping leases remain exact after world and ticket release; recycled generations reject stale handles.  Explicit maintenance removes persisted recovery backing, and confirmed reconstruction from detached bytes returns exact syntax while persistence is disabled (Windows x64 and optimised LLVM, real workers).
 		- [x] `S3` competing slot updates: lose the late save's receipt and independently verify its persisted disk projection and the newer byte-identical recovery.  Reject an old writer after the tombstone without changing head bytes, reject conflicting sequences, and deny ownership to a second process (Windows x64 and optimised LLVM).
 		- [x] `S6` failed reset: deny head replacement, reopen under a changed producer, and offer only the detached committed candidate after continuity attestation.  Missing candidate or context records fail closed; restoration rejects both mismatched confirmation and the old context, then reparses exact source with the current context (Windows x64 and optimised LLVM).
 		- S7 disabled-store control: a disabled session restores exact source while a separate root owner holds the lock; the committed head and measured file and byte counts stay unchanged (Windows x64 and optimised LLVM)
-		This does not qualify the full expiry, failed-delete and I/O monitoring matrix.
+		This does not qualify the full expiry and external I/O monitoring matrix.
+		- [x] `S7` denied deletion: a real sharing denial preserves the sole eligible staging file and does not report reclaimed bytes.  Releasing the handle lets the next sweep remove exactly one file and reclaim its 21 bytes (Windows x64 and optimised LLVM `--phase7-p5-pilot`).
 		- [x] S5 corrupt roots: damaged or indeterminate roots fail closed under inventory bounds and unsafe links
 		Explicit repair rejects stale damage observations and preserves the quarantined bytes; fresh source syntax survives corrupt recovery backing on Windows x64 and optimised LLVM.
 		- [x] S4 reader versus collection: the paused read preserves its backing and denies a fresh process ownership; independently copied recovery bytes remain exact after session release and collection on Windows x64 and optimised LLVM.

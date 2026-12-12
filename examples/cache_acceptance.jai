@@ -116,6 +116,8 @@ build_ledger :: () -> [..]Acceptance_Case {
 					note = "Stale base and invalid range reject without changing the frontier or world; full replacement succeeds (Windows trace run kRC0xZ)";
 				case "T3";
 					note = "Late save acknowledgement updates disk without discarding the newer equal-byte overlay (Windows trace run kRC0xZ)";
+				case "T5";
+					note = "Overlapping A/B leases stay exact after world and ticket release, and freed generations reject after slot reuse. Explicit store maintenance removes recovery backing; the detached copy supports confirmed fresh reconstruction with persistence disabled (Windows x64 and optimised LLVM, real workers)";
 				case "T6";
 					note = "Shared diagnostic work survives one caller cancellation; duplicate delivery and cancelled acquisition reject (Windows trace run kRC0xZ)";
 				case "T8";
@@ -212,6 +214,7 @@ self_test :: () {
 	assert(cases[14].id == "A15" && cases[14].verdict == .PASS);
 	assert(cases[16].id == "T2" && cases[16].verdict == .PASS);
 	assert(cases[17].id == "T3" && cases[17].verdict == .PASS);
+	assert(cases[19].id == "T5" && cases[19].verdict == .PASS);
 	assert(cases[31].id == "X1" && cases[31].verdict == .PASS);
 	assert(cases[34].id == "X4" && cases[34].verdict == .PASS);
 	assert(cases[22].id == "T8" && cases[22].verdict == .PASS);
@@ -221,7 +224,7 @@ self_test :: () {
 	assert(cases[40].id == "S2" && cases[40].verdict == .PASS);
 	assert(cases[43].id == "S5" && cases[43].verdict == .PASS);
 	assert(cases[44].id == "S6" && cases[44].verdict == .PASS);
-	assert(tally_ledger(cases)[Verdict.PASS] == DIRECT_EVIDENCE.count + 20);
+	assert(tally_ledger(cases)[Verdict.PASS] == DIRECT_EVIDENCE.count + 21);
 	for REQUIREMENT_COVERAGE {
 		assert(it.id == cases[it_index].id && it.boundary.count && it.evidence.count);
 	}

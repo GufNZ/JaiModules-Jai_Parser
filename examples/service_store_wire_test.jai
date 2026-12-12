@@ -335,9 +335,21 @@ operator == :: Service.operator ==;
 
 		STALE :: "stale staging payload";
 		// The formatted path is passed directly to CreateFileA.
-		stale := tprint("%/acl-false/staging/0000000000000008-0000000000000001-0000000000000001.tmp", root_name);
+		stale := tprint("%/acl-false/staging/0000000000000008-0000000000000001-0000000000000001.tmp\0", root_name);
 		write_store_fixture(stale, STALE, CREATE_NEW);
 		before := phase7_p5_sample_usage(*probe);
+		denial := CreateFileA(stale.data, FILE_GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE);
+		assert(denial != INVALID_HANDLE_VALUE);
+		denied_bytes := Service.U64_MAX;
+		denied, denied_removed := Service.test_store_collect_windows(root, *binding, {}, 9, cleanup_bytes = *denied_bytes);
+		assert(!denied && !denied_removed && denied_bytes == Service.U64_MAX);
+		blocked := phase7_p5_sample_usage(*probe);
+		assert(blocked.files == before.files && blocked.bytes == before.bytes && blocked.staging_bytes == STALE.count.(u64));
+		assert(!!CloseHandle(denial));
+		staged_payload, payload_present := read_entire_file(slice(stale, 0, stale.count - 1));
+		assert(payload_present && staged_payload == STALE);
+		free(staged_payload.data);
+
 		cleanup_bytes: u64;
 		collected, removed := Service.test_store_collect_windows(root, *binding, {}, 9, cleanup_bytes = *cleanup_bytes);
 		after := phase7_p5_sample_usage(*probe);
@@ -932,7 +944,7 @@ operator == :: Service.operator ==;
 		restore_context := Service.Context_Registration.{Service.context_id(restore_descriptor), restore_descriptor};
 		restore_options := options;
 		restore_options.contexts = [restore_context];
-		test_store_restore_retained_offer(root_name, service, restore_options, *binding, restore_context.identity, *offer);
+		test_store_restore_retained_offer(root_name, service, restore_options, *proof, *binding, restore_context.identity, *offer);
 		Service.test_set_alternate_parser_producer(false);
 		after_measured, after_usage := Service.test_store_measure_usage(*contender, {});
 		assert(after_measured && after_usage.files == before_usage.files && after_usage.bytes == before_usage.bytes);
@@ -1048,6 +1060,7 @@ operator == :: Service.operator ==;
 		root_name: string,
 		service: *Service.Service,
 		options: Service.Session_Options,
+		proof: *Service.Store_Continuity_Proof,
 		binding: *Service.Document_Binding,
 		context_identity: []u8,
 		offer: *Service.Recovery_Offer
@@ -1056,6 +1069,9 @@ operator == :: Service.operator ==;
 		assert(opened_ok && opened.description.store_status.mode == .DISABLED);
 		run_store_lock_child(tprint("%/acl-false", root_name), CHILD_LOCK_CONTENDED);
 		session := Service.session_of(service, opened.session);
+		frontier := session.provider.accepted_frontier;
+		assert(Service.find_recovery_offer(service, opened.session, proof, binding.document) == .MISS);
+		assert(Service.bytes_equal(session.provider.accepted_frontier, frontier));
 		assert(!Service.find_document(session.provider, binding.document));
 		revision := Service.provider_revision_id(options.provider_namespace, session.identities.session, binding.document, xx "restore");
 		defer free(revision.data);
