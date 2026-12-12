@@ -1,0 +1,34 @@
+{
+	"failures": 0,
+	"count": 21,
+	"summary": {
+		"managed_bytes": {
+			"median": 19003,
+			"p95": 19003
+		},
+		"represented_source_bytes": {
+			"median": 12,
+			"p95": 12
+		},
+		"managed_peak_bytes": {
+			"median": 21362,
+			"p95": 21362
+		},
+		"staging_peak_bytes": {
+			"median": 10118,
+			"p95": 10118
+		},
+		"quarantine_peak_bytes": {
+			"median": 19003,
+			"p95": 19003
+		},
+		"cleanup_bytes": {
+			"median": 21,
+			"p95": 21
+		},
+		"staged_samples": {
+			"median": 14,
+			"p95": 14
+		}
+	}
+}

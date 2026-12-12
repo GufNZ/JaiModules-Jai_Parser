@@ -73,7 +73,7 @@ operator == :: Service.operator ==;
 		bytes: *u32
 	) -> BOOL #foreign fixture_advapi32;
 
-	test_store_windows_acl :: (root_name: string, broad: bool) {
+	test_store_windows_acl :: (root_name: string, broad: bool, phase7_peaks := false) {
 		storage: [16]u64;
 		sid := Service.test_store_process_user(*storage);
 		assert(!!sid);
@@ -92,7 +92,13 @@ operator == :: Service.operator ==;
 		attributes.lpSecurityDescriptor = descriptor;
 		path := tprint("%/acl-%\0", root_name, broad);
 		assert(!!CreateDirectoryA(path.data, *attributes));
-		defer assert(!!RemoveDirectoryA(path.data));
+		defer {
+			if phase7_peaks {
+				assert(delete_directory(path));
+			} else {
+				assert(!!RemoveDirectoryA(path.data));
+			}
+		}
 
 		root := CreateFileA(path.data, FILE_GENERIC_READ, FILE_SHARE_READ, null, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS);
 		assert(root != INVALID_HANDLE_VALUE);
@@ -140,6 +146,12 @@ operator == :: Service.operator ==;
 			assert(GetFileAttributesA(lock_path.data) == INVALID_FILE_ATTRIBUTES);
 		} else {
 			assert(failure == .NONE && admitted.directory && admitted.lock);
+			if phase7_peaks {
+				phase7_p5_store_trial(root_name, *admitted, workspace);
+				return;
+			}
+
+
 			assert(Service.test_store_root_accepts_bootstrap(*admitted));
 			unknown_path := tprint("%/acl-false/unrelated.txt\0", root_name);
 			write_store_fixture(unknown_path, "must stay untouched", CREATE_NEW);
@@ -152,6 +164,143 @@ operator == :: Service.operator ==;
 			assert(Service.test_store_close_windows_root(*admitted));
 			test_store_session_lane(root_name, project, policy, units);
 		}
+	}
+
+	Store_Peak_Probe :: struct {
+		root:				*Service.Store_Windows_Root;
+		managed_peak:		u64;
+		staging_peak:		u64;
+		quarantine_peak:	u64;
+		staged_samples:		u64;
+	}
+
+	phase7_store_peak_probe: *Store_Peak_Probe;
+
+	phase7_p5_sample_usage :: (probe: *Store_Peak_Probe) -> Service.Store_Usage {
+		ok, usage := Service.test_store_measure_usage(probe.root, {}, allow_incomplete = true);
+		assert(ok && usage.staging_bytes + usage.quarantine_bytes <= usage.bytes);
+		probe.managed_peak = max(probe.managed_peak, usage.bytes);
+		probe.staging_peak = max(probe.staging_peak, usage.staging_bytes);
+		probe.quarantine_peak = max(probe.quarantine_peak, usage.quarantine_bytes);
+		return usage;
+	}
+
+	phase7_p5_sample_checkpoint :: (checkpoint: Service.Store_Publication_Checkpoint, sequence: u64, ordinal: u64) {
+		probe := phase7_store_peak_probe;
+		if checkpoint != .QUARANTINED {
+			usage := phase7_p5_sample_usage(probe);
+			if checkpoint == .STAGED {
+				assert(usage.staging_bytes > 0);
+				probe.staged_samples += 1;
+			}
+		}
+	}
+
+	phase7_p5_store_trial :: (root_name: string, root: *Service.Store_Windows_Root, workspace: []u8) {
+		binding := Service.Store_Record_Binding.{xx "store", workspace, xx "provider", 7};
+		probe := Store_Peak_Probe.{root = root};
+		phase7_store_peak_probe = *probe;
+		Service.test_store_publication_checkpoint = phase7_p5_sample_checkpoint;
+		defer {
+			Service.test_store_publication_checkpoint = null;
+			phase7_store_peak_probe = null;
+		}
+
+		assert(Service.test_store_bootstrap_windows(root, *binding, 9, {}, true) == .COMMITTED);
+		committed := phase7_p5_sample_usage(*probe);
+		assert(probe.staged_samples && probe.staging_peak && !committed.staging_bytes);
+
+		STALE :: "stale staging payload";
+		stale := tprint("%/acl-false/staging/0000000000000008-0000000000000001-0000000000000001.tmp\0", root_name);
+		write_store_fixture(stale, STALE, CREATE_NEW);
+		before := phase7_p5_sample_usage(*probe);
+		cleanup_bytes: u64;
+		collected, removed := Service.test_store_collect_windows(root, *binding, {}, 9, cleanup_bytes = *cleanup_bytes);
+		after := phase7_p5_sample_usage(*probe);
+		assert(collected && removed == 1 && cleanup_bytes == STALE.count.(u64));
+		assert(before.bytes == after.bytes + cleanup_bytes && !after.staging_bytes);
+
+		SOURCE :: "value :: 42;";
+		phase7_p5_publish_source(root, *binding, SOURCE);
+		active := phase7_p5_sample_usage(*probe);
+		represented := phase7_p5_represented_bytes(root, *binding);
+		assert(represented == SOURCE.count.(u64) && !active.staging_bytes);
+
+		head_path := tprint("%/acl-false/head.txt", root_name);
+		head := CreateFileA(head_path.data, FILE_GENERIC_READ, FILE_SHARE_READ);
+		assert(head != INVALID_HANDLE_VALUE);
+		identified, identity := Service.test_store_open_file_identity(head);
+		assert(!!CloseHandle(head) && identified);
+		quarantined, moved := Service.test_store_quarantine_windows_layout(root, 10, identity);
+		assert(quarantined && moved);
+		preserved := phase7_p5_sample_usage(*probe);
+		assert(preserved.quarantine_bytes == active.bytes && preserved.bytes == active.bytes && !preserved.staging_bytes);
+		assert(Service.test_store_bootstrap_windows(root, *binding, 10, {}, true, allow_quarantine = true) == .COMMITTED);
+		final := phase7_p5_sample_usage(*probe);
+		assert(final.bytes > preserved.bytes && final.quarantine_bytes == preserved.quarantine_bytes && !final.staging_bytes);
+		assert(!phase7_p5_represented_bytes(root, *binding));
+		print(
+			"P5 pilot managed_bytes=% represented_source_bytes=% managed_peak_bytes=% staging_peak_bytes=% quarantine_peak_bytes=% cleanup_bytes=% staged_samples=%\n",
+			active.bytes,
+			represented,
+			probe.managed_peak,
+			probe.staging_peak,
+			probe.quarantine_peak,
+			cleanup_bytes,
+			probe.staged_samples
+		);
+	}
+
+	phase7_p5_represented_bytes :: (root: *Service.Store_Windows_Root, binding: *Service.Store_Record_Binding) -> u64 {
+		represented: u64;
+		failure, marks := Service.test_store_mark_committed(root, binding, {}, represented_source_bytes = *represented);
+		assert(failure == .NONE);
+		Service.test_store_free_marks(*marks);
+		return represented;
+	}
+
+	phase7_p5_publish_source :: (root: *Service.Store_Windows_Root, binding: *Service.Store_Record_Binding, text: string) {
+		token: [8]u8 = [1, 0, 0, 0, 0, 0, 0, 0];
+		session: Service.Session_ID = xx Service.make_key("session", xx "incarnation", token);
+		operation := Service.make_key("operation", session.([]u8), token);
+		frontier := Service.provider_frontier_id(binding.provider_namespace, session, 1);
+		document := Service.document_id(binding.provider_namespace, 7, xx "phase7.jai");
+		installation := Service.provider_revision_id(binding.provider_namespace, session, document, xx "edit");
+		revision := Service.source_revision_of(xx text);
+		defer free(session.([]u8).data);
+		defer free(operation.data);
+		defer free(frontier.data);
+		defer free(document.data);
+		defer free(installation.data);
+		defer free(revision.data);
+
+		path_ok, path := Service.posix_path_value("/phase7.jai");
+		assert(path_ok);
+		descriptor_ok, descriptor := Service.syntax_context_descriptor({visible_filename = path, visible_directory = path, relative_base = path});
+		assert(descriptor_ok);
+		context_key := Service.context_id(descriptor);
+		defer free(descriptor.data);
+		defer free(context_key.data);
+
+		documents := Service.Store_Intent_Document.[{
+			identity = document,
+			changes = .RECOVERY,
+			path = path,
+			policy_version = 7,
+			has_recovery = true,
+			recovery_source = {revision = revision, bytes = xx text},
+			recovery_context = {identity = context_key, descriptor = descriptor},
+			installation = installation,
+		}];
+		intent := Service.Store_Intent.{
+			writer_epoch = 9,
+			sequence = 1,
+			session = session,
+			operation = xx operation,
+			frontier = frontier,
+			documents = documents,
+		};
+		assert(Service.test_store_commit_intent(root, *intent, 2, binding, {}, false) == .COMMITTED);
 	}
 
 	reserve_fixture_writer_epoch :: (floor: u64, data: *void) -> u64 {
@@ -1956,7 +2105,7 @@ operator == :: Service.operator ==;
 		assert(code == expected, "Store lock child returned %, wanted %.", code, expected);
 	}
 
-	test_store_windows_owner_lock :: () {
+	test_store_windows_owner_lock :: (phase7_peaks := false) {
 		PAYLOAD :: "staged store bytes";
 		NEW_HEAD :: "new head bytes";
 
@@ -1979,7 +2128,12 @@ operator == :: Service.operator ==;
 		defer CloseHandle(root);
 
 		assert(!Service.test_store_private_acl(root));
-		test_store_windows_acl(root_name, false);
+		test_store_windows_acl(root_name, false, phase7_peaks);
+		if phase7_peaks {
+			return;
+		}
+
+
 		test_store_windows_acl(root_name, true);
 
 		{
@@ -2221,6 +2375,12 @@ main :: () {
 		args := get_command_line_arguments();
 		if args.count == 3 && args[1] == "--store-lock-child" {
 			store_lock_child(args[2]);
+		if args.count == 2 && args[1] == "--phase7-p5-pilot" {
+			test_store_windows_owner_lock(phase7_peaks = true);
+			return;
+		}
+
+
 		}
 		if args.count == 5 && args[1] == "--store-publication-child" {
 			store_publication_child(args[2], args[3], args[4]);

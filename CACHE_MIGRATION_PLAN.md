@@ -4332,15 +4332,25 @@ Exit: user decision recorded.
 		P2 corpus edit latency remains open.
 		Reading results directly from an already published world does not exercise the same update boundary.
 		Do not count a timing of that read or two all-fresh runs as qualification.
-		- P5 groundwork: native inventory now separates active staging and quarantine bytes from the total.
-		The native store fixture checks exact deltas on both Windows backends.
-		The validated committed graph can report unique represented source payload bytes across disk, recovery and history references.
-		Both backends verify deduplication and distinct history inclusion, and reject an incomplete graph without publishing a total.
-		The workload-level runner still needs phase sampling for staging and cleanup peaks; the fixture is not a qualifying measurement.
-- [ ] Phase 8: cutover review.
 		- P4 matched memory stress: [x64 round 1](examples/phase7_evidence/p4/x64-1/summary.json), [x64 round 2](examples/phase7_evidence/p4/x64-2/summary.json), [LLVM round 1](examples/phase7_evidence/p4/llvm-1/summary.json), [LLVM round 2](examples/phase7_evidence/p4/llvm-2/summary.json).
 		Each child runs 64 edits to one of eight documents under the real Windows worker, with no explicit older lease or two explicit older leases, and compares exact revisions and syntax against fresh-owned oracles.
 		The seed and first edit remain independently readable after the last edit in the two-lease workload.  Every run ended with zero live owner allocations and zero delegated owner backing.
 		Two rotated rounds per backend, with two warmups and 21 measured trials per variant per round, gave 336 measured samples and zero failures.  The adjacent run files record the executable hashes and host, and the ordered samples include the full child outputs.
 		Owner backing includes allocation headers and resize overlap, but excludes caller allocations and allocator internals.  Median and nearest-rank p95 were both 8,773,013 / 9,730,284 bytes for reuse / fresh without older leases and 9,051,745 / 11,923,558 bytes with two older leases in every round.
 		Windows process peak working set and peak pagefile usage are reported separately and include fixture and oracle work.  These results apply to this authored workload and host only, with no performance threshold.
+		- P5 groundwork: native inventory now separates active staging and quarantine bytes from the total.
+		The native store fixture checks exact deltas on both Windows backends.
+		The validated committed graph can report unique represented source payload bytes across disk, recovery and history references.
+		Both backends verify deduplication and distinct history inclusion, and reject an incomplete graph without publishing a total.
+		- P5 enabled-store workload: [x64 round 1](examples/phase7_evidence/p5/x64-1/summary.json), [x64 round 2](examples/phase7_evidence/p5/x64-2/summary.json), [LLVM round 1](examples/phase7_evidence/p5/llvm-1/summary.json), [LLVM round 2](examples/phase7_evidence/p5/llvm-2/summary.json).
+		Each child opens an isolated private store, bootstraps, reclaims a known stale staging file, commits authored recovery source, quarantines the active layout and reboots the store layout.
+		The independent byte checks compare cleanup with the managed-byte drop, represented source with the authored payload, and preserved quarantine with the old managed layout.
+		Inventory is sampled at staging and publication checkpoints and after quarantine closes its move handles.
+		The quarantine total is monotonic for this workload.
+		Cleanup backlog is measured before its sole sweep; it can overlap active staging and must not be added to the other categories.
+		Two rounds per backend, with two warmups and 21 measured trials per round, gave 84 measured samples and zero failures.
+		Median and nearest-rank p95 agreed in each round: 19,003 managed bytes after source publication, 12 represented source bytes, 21,362 peak managed bytes, 10,118 peak staging bytes, 19,003 peak quarantine bytes and 21 bytes peak cleanup backlog.
+		Built `service_store_wire_test.jai` with Jai beta `0.3.002` using `-x64` and `-o -llvm`; ran `node phase7_manifest.cjs --run-p5 EXE NEW_OUTPUT_DIR 1|2` on the same Windows profile.
+		The adjacent run files and ordered samples record executable hashes and full child outputs.
+		This is an authored native-store lifecycle, not a cross-host result or a capacity claim.
+- [ ] Phase 8: cutover review.

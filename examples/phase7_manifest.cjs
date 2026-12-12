@@ -108,8 +108,59 @@ if (args.length === 2 && args[0] === '--check-w3') {
 	runP1(path.resolve(args[1]), path.resolve(args[2]), args[3]);
 } else if (args.length === 4 && args[0] === '--run-p4' && ['pilot', '1', '2'].includes(args[3])) {
 	runP4(path.resolve(args[1]), path.resolve(args[2]), args[3]);
+} else if (args.length === 4 && args[0] === '--run-p5' && ['pilot', '1', '2'].includes(args[3])) {
+	runP5(path.resolve(args[1]), path.resolve(args[2]), args[3]);
 } else if (args.length) {
-	throw new Error('Usage: node phase7_manifest.cjs [--check-w3 SNAPSHOT_TEST_EXE | --run-p1|--run-p4 TRACE_EXE NEW_OUTPUT_DIR pilot|1|2]');
+	throw new Error('Usage: node phase7_manifest.cjs [--check-w3 SNAPSHOT_TEST_EXE | --run-p1|--run-p4|--run-p5 EXE NEW_OUTPUT_DIR pilot|1|2]');
+}
+
+function runP5(executable, output, round) {
+	const metrics = ['managed_bytes', 'represented_source_bytes', 'managed_peak_bytes', 'staging_peak_bytes', 'quarantine_peak_bytes', 'cleanup_bytes', 'staged_samples'];
+	const pattern = new RegExp(`^P5 pilot ${metrics.map(metric => `${metric}=(\\d+)`).join(' ')}\\r?$`, 'gm');
+	const warmups = round === 'pilot' ? 0 : 2;
+	const trials = round === 'pilot' ? 1 : 21;
+	const executableHash = sha256(fs.readFileSync(executable));
+	const childArgs = ['--phase7-p5-pilot'];
+	fs.mkdirSync(output);
+	const journal = path.join(output, 'samples.jsonl');
+	fs.writeFileSync(path.join(output, 'run.json'), JSON.stringify({
+		round, warmups, trials, childArgs, executable: path.basename(executable), executableHash,
+		platform: os.platform(), release: os.release(), arch: os.arch(), cpu: os.cpus()[0]?.model,
+		logicalCpus: os.cpus().length, memoryBytes: os.totalmem(),
+		storage: 'Local fixed NTFS, private PID-scoped store root; no OS-cold claim',
+	}, null, '\t'));
+	const measured = [];
+	let failures = 0;
+	for (let trial = 0; trial < warmups + trials; trial++) {
+		const result = spawnSync(executable, childArgs, { encoding: 'utf8', timeout: 120000, windowsHide: true });
+		const matches = [...(result.stdout || '').matchAll(pattern)];
+		const values = matches.length === 1 ? matches[0].slice(1).map(Number) : null;
+		const ok = result.status === 0 && !result.error && !!values && values.every(value => Number.isSafeInteger(value) && value > 0);
+		const warmup = trial < warmups;
+		fs.appendFileSync(journal, `${JSON.stringify({
+			trial, warmup, ok, values: values && Object.fromEntries(metrics.map((metric, field) => [metric, values[field]])),
+			status: result.status, signal: result.signal, error: result.error?.message || (ok ? null : 'Invalid sample or unsuccessful child'),
+			stdout: result.stdout, stderr: result.stderr,
+		})}\n`);
+		if (!ok) {
+			failures++;
+		} else if (!warmup) {
+			measured.push(values);
+		}
+	}
+	const summary = Object.fromEntries(metrics.map((metric, field) => {
+		const sorted = measured.map(values => values[field]).sort((a, b) => a - b);
+		const mid = Math.floor(sorted.length / 2);
+		const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+		return [metric, { median: sorted.length ? median : null, p95: sorted[Math.ceil(0.95 * sorted.length) - 1] ?? null }];
+	}));
+	if (sha256(fs.readFileSync(executable)) !== executableHash) {
+		throw new Error('Executable changed during trials');
+	}
+	fs.writeFileSync(path.join(output, 'summary.json'), JSON.stringify({ failures, count: measured.length, summary }, null, '\t'));
+	if (failures) {
+		process.exitCode = 1;
+	}
 }
 
 function runP4(executable, output, round) {

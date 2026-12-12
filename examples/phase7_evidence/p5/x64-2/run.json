@@ -1,0 +1,17 @@
+{
+	"round": "2",
+	"warmups": 2,
+	"trials": 21,
+	"childArgs": [
+		"--phase7-p5-pilot"
+	],
+	"executable": "phase7_p5_pilot_x64.exe",
+	"executableHash": "7c65ac456f068016e6a1be3b3d088693919799d036307aaf2957bb9c19be1c1f",
+	"platform": "win32",
+	"release": "10.0.19045",
+	"arch": "x64",
+	"cpu": "AMD Ryzen 5 7600X 6-Core Processor             ",
+	"logicalCpus": 12,
+	"memoryBytes": 33408032768,
+	"storage": "Local fixed NTFS, private PID-scoped store root; no OS-cold claim"
+}
