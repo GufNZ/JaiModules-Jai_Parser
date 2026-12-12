@@ -4290,7 +4290,10 @@ Exit: user decision recorded.
 		- [x] C4 exit: static checks and all 30 Windows catalogue configurations passed (x64, optimised LLVM, real-worker and differential cases; 2026-12-11, run `4YxNTa`). The exit covers process-visible commits on the initial qualified binding, not power-loss durability, automatic expiry or an optional persistent revision archive.
 - [ ] Phase 7: integration and acceptance.
 	- [ ] Coverage ledger expansion.
-		- Initial A1-A15 evidence index and strict completeness check in [cache_acceptance.jai](examples/cache_acceptance.jai). Candidate suites are not imported as verdicts; direct subcase records and evidence remain open.
+		- Initial A1-A15 evidence index and strict completeness check in [cache_acceptance.jai](examples/cache_acceptance.jai).
+		Candidate suites are not imported as verdicts; direct subcase records and evidence remain open.
 	- [ ] A1-A15 over W1-W6.
+		- Windows x64/LLVM catalogue passed all 30 configurations on Jai beta 0.3.002 at parser revision `7e4cf17` (2026-12-12). This is supporting evidence, not an A1-A15 verdict. The snapshot suite observed 311 routes and reported 12 unobserved registered kinds or enum names.
+		- [Read-only inventory generator](examples/phase7_manifest.cjs): `node examples/phase7_manifest.cjs`. Initial output SHA-256: `e28020682f2d2f485a4c126c01e6c678f759acd0a3468907a672c174473f68b8`. W2 counts: tutorials 56, Invaders 8, parser 4, Basic 18. W3 counts: Codex View 11, VR 14 (two generated bindings), parser 93. These are source selections, not completed workload executions.
 	- [ ] P1-P5 results packet.
 - [ ] Phase 8: cutover review.
