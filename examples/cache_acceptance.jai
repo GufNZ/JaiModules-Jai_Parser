@@ -144,6 +144,8 @@ build_ledger :: () -> [..]Acceptance_Case {
 					note = "Paused recovery read preserves the protected file while collection waits and denies a second process ownership; copied source and context remain exact after session release and collection of the backing file (Windows x64 and optimised LLVM)";
 				case "S5";
 					note = "Damaged roots and unknown, over-bound or hard-linked inventory fail closed without deleting candidates or mutating the outside sentinel; explicit repair rejects stale fingerprints and preserves quarantined bytes; fresh syntax remains usable (Windows x64 and optimised LLVM)";
+				case "S6";
+					note = "Denied reset selects live disk syntax without durable acknowledgement; restart under a changed producer offers exact prior recovery only after continuity attestation. Missing candidate/context records fail closed, and restore needs fresh confirmation and a current context (Windows x64 and optimised LLVM)";
 			}
 			if note {
 				verdict = .PASS;
@@ -215,7 +217,8 @@ self_test :: () {
 	assert(cases[42].id == "S4" && cases[42].verdict == .PASS);
 	assert(cases[40].id == "S2" && cases[40].verdict == .PASS);
 	assert(cases[43].id == "S5" && cases[43].verdict == .PASS);
-	assert(tally_ledger(cases)[Verdict.PASS] == DIRECT_EVIDENCE.count + 18);
+	assert(cases[44].id == "S6" && cases[44].verdict == .PASS);
+	assert(tally_ledger(cases)[Verdict.PASS] == DIRECT_EVIDENCE.count + 19);
 	for REQUIREMENT_COVERAGE {
 		assert(it.id == cases[it_index].id && it.boundary.count && it.evidence.count);
 	}

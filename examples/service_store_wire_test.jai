@@ -750,6 +750,8 @@ operator == :: Service.operator ==;
 
 		issuer.next = 20;
 		configuration.policy.limits.files = 4;
+		Service.test_set_alternate_parser_producer(true);
+		assert(Service.admit_context(context_registration.identity, descriptor) == .UNSUPPORTED_PRODUCER);
 		restarted_filename_ok, restarted_filename := Service.windows_path_value(tprint("%/restart.jai", root_name));
 		assert(restarted_filename_ok);
 		restarted_descriptor_ok, restarted_descriptor := Service.syntax_context_descriptor(.{restarted_filename, project, project});
@@ -765,6 +767,12 @@ operator == :: Service.operator ==;
 		attested = true;
 		outcome, previous_offer := Service.find_recovery_offer(service, reopened.session, *proof, document);
 		assert(outcome == .OFFERED);
+		restarted := Service.session_of(service, reopened.session);
+		assert(!Service.find_document(restarted.provider, document));
+		assert(!Service.find_context(restarted.provider, context_registration.identity));
+		assert(Service.find_context(restarted.provider, restarted_context.identity) != null);
+		assert(Service.bytes_equal(previous_offer.context_descriptor, descriptor));
+		assert(Service.bytes_equal(previous_offer.source_bytes, xx "value :: 43;"));
 		protected_path, _ := store_fixture_blob_path(root_name, previous_offer.candidate_key);
 		Service.free_recovery_offer(*previous_offer);
 		for * store_read_checkpoint_events {
@@ -789,7 +797,6 @@ operator == :: Service.operator ==;
 		thread_start(*reader);
 		assert(WaitForSingleObject(store_read_checkpoint_events[Service.Store_Lane_Checkpoint.READ_LOCKED.(s64)], FIXTURE_WAIT_MS) == WAIT_OBJECT_0);
 		assert(Service.find_recovery_offer(service, reopened.session, *proof, document) == .BUSY);
-		restarted := Service.session_of(service, reopened.session);
 		assert(!Service.find_document(restarted.provider, document));
 		overlay.binding = *binding;
 		overlay.source_context = restarted_context.identity;
@@ -836,6 +843,33 @@ operator == :: Service.operator ==;
 		assert(Service.release(service, close_handle));
 		assert(Service.release(service, reopened.session));
 		assert(Service.bytes_equal(offer.source_bytes, xx "value :: 43;"));
+		for Service.Digest_128.[offer.candidate_key, offer.storage.source_context.blob_key] {
+			path, _ := store_fixture_blob_path(root_name, it);
+			saved_path := tprint("%/withheld-recovery-record\0", root_name);
+			withheld := MoveFileA(path.data, saved_path.data);
+			assert(!!withheld, "Withholding recovery record failed: %", GetLastError());
+			missing_ok, missing := Service.open_session(service, restarted_options);
+			assert(missing_ok && missing.description.store_status.mode == .DEGRADED);
+			assert(!missing.description.store_status.acknowledged_frontier);
+			assert(Service.find_recovery_offer(service, missing.session, *proof, document) == .MISS);
+			missing_session := Service.session_of(service, missing.session);
+			assert(!Service.find_document(missing_session.provider, document));
+			missing_closing, missing_shutdown := Service.request_shutdown(service, missing.session);
+			assert(missing_closing);
+			missing_stopped, missing_terminal := Service.wait(
+				service,
+				missing_shutdown,
+				.{clock_identity = service.clock_identity, nanoseconds = FOREVER}
+			);
+			assert(missing_stopped && missing_terminal.observation.kind == .SHUTDOWN);
+			assert(Service.release(service, missing_shutdown));
+			assert(Service.release(service, missing.session));
+			assert(GetFileAttributesA(path.data) == INVALID_FILE_ATTRIBUTES);
+			restored := MoveFileA(saved_path.data, path.data);
+			assert(!!restored, "Restoring recovery record failed: %", GetLastError());
+		}
+
+		Service.test_set_alternate_parser_producer(false);
 		overlay.source_context = context_registration.identity;
 		test_store_corrupt_candidate(root_name, service, options, *proof, overlay, offer.candidate_key);
 		test_store_collection(root_name, units, *store_binding, *binding, offer.candidate_key);
@@ -853,7 +887,16 @@ operator == :: Service.operator ==;
 		assert(Service.test_store_admit_windows_root(units, *contender) == .NONE);
 		before_measured, before_usage := Service.test_store_measure_usage(*contender, {});
 		assert(before_measured);
-		test_store_restore_retained_offer(root_name, service, options, *binding, context_registration.identity, *offer);
+		Service.test_set_alternate_parser_producer(true);
+		restore_filename_ok, restore_filename := Service.windows_path_value(tprint("%/lane.jai", root_name));
+		assert(restore_filename_ok);
+		restore_descriptor_ok, restore_descriptor := Service.syntax_context_descriptor(.{restore_filename, project, project});
+		assert(restore_descriptor_ok);
+		restore_context := Service.Context_Registration.{Service.context_id(restore_descriptor), restore_descriptor};
+		restore_options := options;
+		restore_options.contexts = [restore_context];
+		test_store_restore_retained_offer(root_name, service, restore_options, *binding, restore_context.identity, *offer);
+		Service.test_set_alternate_parser_producer(false);
 		after_measured, after_usage := Service.test_store_measure_usage(*contender, {});
 		assert(after_measured && after_usage.files == before_usage.files && after_usage.bytes == before_usage.bytes);
 		assert(Service.test_store_close_windows_root(*contender));
@@ -1010,6 +1053,11 @@ operator == :: Service.operator ==;
 		assert(Service.bytes_equal(batch.expected_frontier, session.provider.accepted_frontier));
 		assert(!Service.find_document(session.provider, binding.document));
 		restore.restore_overlay.host_confirmation.recovery_candidate = offer.candidate_key.bytes;
+		restore.source_context = offer.context_identity;
+		old_context_accepted, _, _ := Service.submit_source_batch(service, opened.session, batch);
+		assert(!old_context_accepted && Service.bytes_equal(batch.expected_frontier, session.provider.accepted_frontier));
+		assert(!Service.find_document(session.provider, binding.document));
+		restore.source_context = context_identity;
 		accepted, receipt := Service.submit_source_batch(service, opened.session, batch);
 		assert(accepted && !Service.bytes_equal(receipt.frontier, batch.expected_frontier));
 		live := Service.find_document(session.provider, binding.document);

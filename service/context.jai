@@ -383,6 +383,15 @@ context_id :: (descriptor: []u8) -> []u8 {
 	return make_key("context", xx SYNTAX_CONTEXT_SCHEMA, descriptor);
 }
 
+#if TEST_HOOKS {
+	test_set_alternate_parser_producer :: (enabled: bool) {
+		parser_build_digest = PARSER_BUILD_DIGEST_BYTES;
+		if enabled {
+			parser_build_digest[0] ^= 0xFF;
+		}
+	}
+}
+
 // Parses and validates a `ContextRegistration` against this build, then recomputes its identity; the result owns copies of both byte strings:
 admit_context :: (identity: []u8, descriptor: []u8) -> Context_Failure, Admitted_Context {
 	failure, result := validate_context_registration(identity, descriptor);
@@ -421,7 +430,7 @@ admit_context :: (identity: []u8, descriptor: []u8) -> Context_Failure, Admitted
 
 // An identity can agree with a descriptor that this build cannot reproduce.  Validate the
 // descriptor against the local producer, options, and schema before accepting that identity.
-validate_context_registration :: (identity: []u8, descriptor: []u8) -> Context_Failure, Admitted_Context {
+validate_context_registration :: (identity: []u8, descriptor: []u8, $allow_other_build := false) -> Context_Failure, Admitted_Context {
 	root_storage: [SYNTAX_CONTEXT_FIELDS.count][]u8;
 	ok, root := parse_key_into(descriptor, root_storage);
 	if !ok || root.tag.(string) != SYNTAX_CONTEXT_DESCRIPTOR || root.fields.count != SYNTAX_CONTEXT_FIELDS.count {
@@ -448,8 +457,21 @@ validate_context_registration :: (identity: []u8, descriptor: []u8) -> Context_F
 		values := field.fields;
 		if it_index.(Syntax_Context_Field) == {
 			case .producer;
-				if !values_equal(values, expected.producer) {
-					return .UNSUPPORTED_PRODUCER, {};
+				#if allow_other_build {
+					if (values.count != expected.producer.count
+						|| !bytes_equal(values[0], expected.producer[0])
+						|| values[1].count != expected.producer[1].count
+						|| !bytes_equal(values[2], expected.producer[2])
+						|| values[3].count != expected.producer[3].count
+						|| values[4].count != expected.producer[4].count
+						|| !bytes_equal(values[5], expected.producer[5])
+					) {
+						return .UNSUPPORTED_PRODUCER, {};
+					}
+				} else {
+					if !values_equal(values, expected.producer) {
+						return .UNSUPPORTED_PRODUCER, {};
+					}
 				}
 
 			case .syntax_schemas;

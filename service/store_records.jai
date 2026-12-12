@@ -522,7 +522,7 @@ validate_store_record :: (kind: Store_Wire_Kind, values: []Store_Wire_Value, bin
 
 
 	if kind == .CONTEXT {
-		failure := validate_context_registration(values[1].bytes, values[2].bytes);
+		failure := validate_context_registration(values[1].bytes, values[2].bytes, allow_other_build = true);
 		return failure == .NONE;
 	}
 
