@@ -4318,6 +4318,11 @@ Exit: user decision recorded.
 		Report median and nearest-rank p95 with absolute and relative deltas where defined; apply no preset speedup gate.
 		- The E12 experiment does not exercise the timed service boundary.
 		Build an equivalent service-level paired harness before collecting qualifying results; the approved profile has not been measured.
-		- P1/P2 and matched-mode P4 are blocked: the service's `compute_task` parses, projects and indexes every present member of each `.PARSE_INDEX` task.  It has no update-time resident syntax/index reuse path to pair against forced-fresh execution.
-		Reading results from an already published world does not exercise the same update boundary.  Do not count a timing of that read or two all-fresh runs as qualification.
+		- P1 has exact-capture world reuse, but no equivalent forced-fresh control that preserves the service boundaries and matched retention.
+		P2 and matched-mode P4 still need reuse across changed worlds: each new `.PARSE_INDEX` task parses, projects and indexes every present member.
+		Reading results directly from an already published world does not exercise the same update boundary.
+		Do not count a timing of that read or two all-fresh runs as qualification.
+		- P5 groundwork: native inventory now separates active staging and quarantine bytes from the total.
+		The native store fixture checks exact deltas on both Windows backends.
+		The workload-level runner still needs unique represented source byte accounting and phase sampling for staging and cleanup peaks; the fixture is not a qualifying measurement.
 - [ ] Phase 8: cutover review.
