@@ -79,6 +79,7 @@ REQUIREMENT_COVERAGE :: Requirement_Coverage.[
 ];
 
 DIRECT_EVIDENCE :: Acceptance_Case.[
+	{id = "S2.process-kill-reader", scope = .INITIAL_FEATURE, verdict = .PASS, note = "Eight bootstrap and seven commit checkpoints including receipt loss; fresh process checks missing/old/new head and validated manifest on Windows x64 and optimised LLVM"},
 	{id = "T4.host-reset-reopen",	scope = .INITIAL_FEATURE, verdict = .PASS, note = "Host reopen selects current disk after reset; only an explicit restore selects B again (not persisted recovery qualification)"},
 	{id = "A1.W2.snapshot",			scope = .INITIAL_FEATURE, verdict = .PASS, note = "Independent fresh-owned snapshot comparison over 86 frozen W2 files on x64 and optimised LLVM"},
 	{id = "A1.W3.snapshot",			scope = .INITIAL_FEATURE, verdict = .PASS, note = "Independent fresh-owned snapshot comparison over 118 frozen W3 files on x64, with generated bindings separate"},

@@ -1356,7 +1356,12 @@ operator == :: Service.operator ==;
 		documents := Service.Store_Intent_Document.[{identity = identity, changes = .RECOVERY, path = path, policy_version = 7}];
 		intent := Service.Store_Intent.{writer_epoch = 9, sequence = 1, session = session, operation = xx operation, frontier = frontier, documents = documents};
 		if interrupted {
-			Service.test_store_commit_intent(root, *intent, 2, binding, {}, false);
+			outcome := Service.test_store_commit_intent(root, *intent, 2, binding, {}, false);
+			if publication_point == "1-receipt" {
+				assert(outcome == .COMMITTED);
+				assert(!!SetEvent(publication_event));
+				WaitForSingleObject(GetCurrentProcess(), INFINITE);
+			}
 			ExitProcess(CHILD_CHECKPOINT_NOT_REACHED);
 		}
 
@@ -1453,6 +1458,46 @@ operator == :: Service.operator ==;
 		assert(attained == WAIT_OBJECT_0, "Publication checkpoint % was not reached.", point);
 	}
 
+	store_publication_reader :: (root_name: string, expected: string) {
+		assert(expected == "missing" || expected == "old" || expected == "new");
+		path := tprint("%/acl-false\0", root_name);
+		wide: [4096]u16;
+		count := MultiByteToWideChar(0, 0, path.data, -1, wide.data, wide.count);
+		assert(count > 1);
+		root: Service.Store_Windows_Root;
+		assert(Service.test_store_admit_windows_root({count - 1, wide.data}, *root) == .NONE);
+		defer assert(Service.test_store_close_windows_root(*root));
+
+		head_path := tprint("%/acl-false/head.txt", root_name);
+		found := file_exists(head_path);
+		assert(found == (expected != "missing"));
+		if found {
+			head, read_ok := read_entire_file(head_path);
+			assert(read_ok);
+			defer free(head);
+
+			valid := Service.store_wire_preflight(head, .HEAD);
+			assert(valid);
+		}
+
+		workspace := Service.make_key("workspace", xx "host", xx "project");
+		defer free(workspace.data);
+
+		binding := Service.Store_Record_Binding.{xx "store", workspace, xx "provider", 7};
+		failure, manifest := Service.test_store_read_committed_manifest(*root, *binding, {});
+		if expected == "missing" {
+			assert(failure != .NONE);
+			return;
+		}
+
+
+		assert(failure == .NONE);
+		defer Service.free_store_wire_decoded(*manifest);
+
+		sequence := (ifx expected == "new" then 1 else 0).(u64);
+		assert(manifest.values[10].number == sequence && manifest.values[12].number == sequence);
+	}
+
 	test_store_interrupted_bootstrap :: (
 		root_name: string,
 		units: []u16,
@@ -1462,11 +1507,13 @@ operator == :: Service.operator ==;
 	) {
 		head_path := tprint("%/acl-false/head.txt\0", root_name);
 		descriptor_path := tprint("%/acl-false/descriptor.txt\0", root_name);
-		for point: string.["0-0-1", "0-1-1", "0-0-2", "0-1-2", "0-0-3", "0-1-3", "0-0-4", "0-2-4"] {
+		points :: string.["0-0-1", "0-1-1", "0-0-2", "0-1-2", "0-0-3", "0-1-3", "0-0-4", "0-2-4"];
+		for point: points {
 			assert(Service.test_store_close_windows_root(root));
 			kill_store_publication_child(root_name, point);
-			assert(Service.test_store_admit_windows_root(units, root) == .NONE);
 			published := point == "0-2-4";
+			run_store_check_child(tprint("--store-publication-reader \"%\" %", root_name, ifx published then "old" else "missing"), CHILD_OK);
+			assert(Service.test_store_admit_windows_root(units, root) == .NONE);
 			assert((GetFileAttributesA(head_path.data) != INVALID_FILE_ATTRIBUTES) == published);
 			failure, manifest := Service.test_store_read_committed_manifest(root, binding, {});
 			if published {
@@ -1484,6 +1531,7 @@ operator == :: Service.operator ==;
 			assert(delete_directory(tprint("%/acl-false/blobs", root_name)));
 			assert(Service.test_store_root_accepts_bootstrap(root));
 		}
+		print("S2 interrupted bootstrap: % attained checkpoints with fresh reader \e[92mPASS\e[0m\n", points.count);
 	}
 
 	test_store_interrupted_publication :: (
@@ -1495,12 +1543,14 @@ operator == :: Service.operator ==;
 		initial_key: Service.Digest_128,
 		initial_bytes: u64
 	) {
-		points :: string.["1-0-3", "1-1-3", "1-0-1", "1-1-1", "1-0-2", "1-2-2"];
+		points :: string.["1-0-3", "1-1-3", "1-0-1", "1-1-1", "1-0-2", "1-2-2", "1-receipt"];
 
 		head_path := tprint("%/acl-false/head.txt\0", root_name);
 		for point: points {
 			assert(Service.test_store_close_windows_root(root));
 			kill_store_publication_child(root_name, point);
+			replaced := point == "1-2-2" || point == "1-receipt";
+			run_store_check_child(tprint("--store-publication-reader \"%\" %", root_name, ifx replaced then "new" else "old"), CHILD_OK);
 
 			head := CreateFileA(head_path.data, FILE_GENERIC_READ, FILE_SHARE_READ);
 			assert(head != INVALID_HANDLE_VALUE);
@@ -1509,7 +1559,6 @@ operator == :: Service.operator ==;
 			assert(raw_failure == .NONE);
 			defer free(raw.data);
 
-			replaced := point == "1-2-2";
 			assert((raw.(string) != initial_head) == replaced);
 			assert(Service.test_store_admit_windows_root(units, root) == .NONE);
 			failure, manifest := Service.test_store_read_committed_manifest(root, binding, {});
@@ -1524,6 +1573,7 @@ operator == :: Service.operator ==;
 			measured, usage := Service.test_store_measure_usage(root, {});
 			assert(measured && usage.files == 4 && usage.bytes == initial_bytes);
 		}
+		print("S2 interrupted publication: % attained checkpoints, including receipt loss \e[9mPASS\e[0m\n", points.count);
 	}
 
 	test_store_interrupted_quarantine :: (root_name: string, units: []u16, root: *Service.Store_Windows_Root, binding: *Service.Store_Record_Binding, initial_head: string) {
@@ -2084,10 +2134,14 @@ operator == :: Service.operator ==;
 	}
 
 	run_store_lock_child :: (root_name: string, expected: DWORD) {
+		run_store_check_child(tprint("--store-lock-child \"%\"", root_name), expected);
+	}
+
+	run_store_check_child :: (arguments: string, expected: DWORD) {
 		application: [4096]u8;
 		length := GetModuleFileNameA(null, application.data, application.count);
 		assert(length > 0 && length < application.count);
-		command := tprint("\"%\" --store-lock-child \"%\"\0", string.{length, application.data}, root_name);
+		command := tprint("\"%\" %\0", string.{length, application.data}, arguments);
 		startup: STARTUPINFOA;
 		startup.cb = size_of(STARTUPINFOA);
 		child: PROCESS_INFORMATION;
@@ -2097,12 +2151,12 @@ operator == :: Service.operator ==;
 
 		if WaitForSingleObject(child.hProcess, FIXTURE_WAIT_MS) != WAIT_OBJECT_0 {
 			TerminateProcess(child.hProcess, CHILD_LOCK_FAILED);
-			assert(false, "Store lock child did not finish within the wait bound.");
+			assert(false, "Store check child did not finish within the wait bound: %.", arguments);
 		}
 
 		code: DWORD;
 		assert(!!GetExitCodeProcess(child.hProcess, *code));
-		assert(code == expected, "Store lock child returned %, wanted %.", code, expected);
+		assert(code == expected, "Store check child returned %, wanted %: %.", code, expected, arguments);
 	}
 
 	test_store_windows_owner_lock :: (phase7_peaks := false) {
@@ -2373,15 +2427,21 @@ main :: () {
 
 	#if OS == .WINDOWS {
 		args := get_command_line_arguments();
-		if args.count == 3 && args[1] == "--store-lock-child" {
-			store_lock_child(args[2]);
 		if args.count == 2 && args[1] == "--phase7-p5-pilot" {
 			test_store_windows_owner_lock(phase7_peaks = true);
 			return;
 		}
 
 
+		if args.count == 3 && args[1] == "--store-lock-child" {
+			store_lock_child(args[2]);
 		}
+		if args.count == 4 && args[1] == "--store-publication-reader" {
+			store_publication_reader(args[2], args[3]);
+			return;
+		}
+
+
 		if args.count == 5 && args[1] == "--store-publication-child" {
 			store_publication_child(args[2], args[3], args[4]);
 			ExitProcess(CHILD_CHECKPOINT_NOT_REACHED);
