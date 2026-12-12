@@ -587,6 +587,7 @@ Session :: struct {
 		measure_worker: bool;
 		worker_timing: Worker_Test_Timing;
 		reuse_unchanged_members: bool;
+		capture_all_batch_documents:	bool;
 		// One barrier per `Test_Boundary`; worker lifecycle/wait races and native service trace tests:
 		pauses: [#run enum_names(Test_Boundary).count]Test_Pause;
 	}
@@ -1731,9 +1732,28 @@ submit_source_batch_attempt :: (
 				capture_allocator := owner_allocator(session);
 				#if TEST_HOOKS {
 					capture_allocator = {proc = source_candidate_capture_allocate, data = session};
+					if session.capture_all_batch_documents {
+						ok, documents = try_output_array(capture_allocator, staged.documents.count, []u8);
+						if ok {
+							for staged.documents {
+								documents[it_index] = it.document;
+							}
+							sort_canonical(documents);
+						}
+					}
 				}
 
-				ok, candidate_capture = try_source_candidate_capture(staged, session.identities.session, frontier, documents, capture_allocator);
+				#if TEST_HOOKS {
+					defer {
+						if session.capture_all_batch_documents {
+							free(documents.data,, capture_allocator);
+						}
+					}
+				}
+
+				if ok {
+					ok, candidate_capture = try_source_candidate_capture(staged, session.identities.session, frontier, documents, capture_allocator);
+				}
 				if !ok {
 					error = {code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
 				}

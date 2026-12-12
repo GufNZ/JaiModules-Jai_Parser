@@ -75,6 +75,13 @@ Upstream_Peak_Probe :: struct {
 main :: () {
 	#if REAL_WORKER {
 		arguments := get_command_line_arguments();
+		if arguments.count == 3 && arguments[1] == "--phase7-p2-batch-smoke" {
+			assert(arguments[2] == "reuse" || arguments[2] == "fresh");
+			phase7_p2_reuse_trace(arguments[2] == "fresh", pause_free = true);
+			return;
+		}
+
+
 		#if OS == .WINDOWS {
 			if arguments.count == 3 && arguments[1] == "--phase7-p4-smoke" {
 				assert(arguments[2] == "reuse" || arguments[2] == "fresh");
@@ -105,6 +112,16 @@ main :: () {
 			reopen(*trace, owned_bytes = 2 << 30, retained_bytes = 32 << 20);
 			files := ([]string).{arguments.count - 5, arguments.data + 5};
 			phase7_p1_trial(*trace, arguments[4], files, arguments[2] == "fresh");
+			return;
+		}
+
+
+		if arguments.count > 1 && arguments[1] == "--phase7-p2-trial" {
+			assert(arguments.count >= 7 && (arguments[2] == "reuse" || arguments[2] == "fresh"));
+			trace := Trace.{name = "P2-trial", root = arguments[3]};
+			reopen(*trace, owned_bytes = 2 << 30, retained_bytes = 32 << 20);
+			files := ([]string).{arguments.count - 5, arguments.data + 5};
+			phase7_p2_trial(*trace, arguments[4], files, arguments[2] == "fresh");
 			return;
 		}
 
@@ -479,7 +496,7 @@ phase7_check_p4_syntax :: (trace: *Trace, world: Service.Handle(.WORLD), documen
 	check_snapshot(*result.backing.owner.parsed, *fresh.parsed);
 }
 
-phase7_p2_reuse_trace :: (force_fresh: bool) {
+phase7_p2_reuse_trace :: (force_fresh: bool, pause_free := false) {
 	trace := start(ifx force_fresh then "P2-fresh" else "P2-reuse");
 	write(*trace, "main.jai", "before :: 1;");
 	write(*trace, "steady.jai", "steady :: 7;");
@@ -492,10 +509,22 @@ phase7_p2_reuse_trace :: (force_fresh: bool) {
 	Service.with_lock(*trace.session.gate, #code {
 		trace.session.reuse_unchanged_members = true;
 		trace.session.faults.force_fresh_analysis = force_fresh;
+		trace.session.capture_all_batch_documents = pause_free;
 	});
 
-	documents := ([]u8).[Service.harness_document(trace.host, "main.jai"), Service.harness_document(trace.host, "steady.jai")];
-	current, ticket := phase7_publish_edit(*trace, "main.jai", "after :: 2;", documents);
+	current: Service.Handle(.WORLD);
+	ticket: Service.Handle(.TICKET);
+	if pause_free {
+		batch := Service.begin_batch(trace.host);
+		assert(Service.set_overlay(*batch, "main.jai", "after :: 2;"));
+		submitted, frontier := submit(*batch);
+		free(frontier.data);
+		ticket = submitted;
+		current = world_of(*trace, ticket);
+	} else {
+		documents := ([]u8).[Service.harness_document(trace.host, "main.jai"), Service.harness_document(trace.host, "steady.jai")];
+		current, ticket = phase7_publish_edit(*trace, "main.jai", "after :: 2;", documents);
+	}
 	changed := query(*trace, current, "main.jai", .SYNTAX_SNAPSHOT);
 	unchanged := query(*trace, current, "steady.jai", .SYNTAX_DECLARATION_INDEX);
 	assert(changed.kind == .AVAILABLE && unchanged.kind == .AVAILABLE);
@@ -537,6 +566,146 @@ phase7_publish_edit :: (trace: *Trace, relative: string, text: string, documents
 	current := world_of(trace, accepted.ticket);
 	release(trace, edit_ticket);
 	return current, accepted.ticket;
+}
+
+phase7_p2_trial :: (trace: *Trace, active: string, files: []string, force_fresh: bool) {
+	filename := tprint("%/%", trace.root, active);
+	base, read_ok := read_entire_file(filename);
+	assert(read_ok);
+	defer free(base.data);
+
+	seed_batch := Service.begin_batch(trace.host);
+	steady: string;
+	for files {
+		assert(Service.observe_disk(*seed_batch, it));
+		if it != active && !steady {
+			steady = it;
+		}
+	}
+	assert(!!steady);
+	seed_ticket, seed_frontier := submit(*seed_batch);
+	seed := world_of(trace, seed_ticket);
+	free(seed_frontier.data);
+	release(trace, seed);
+	release(trace, seed_ticket);
+	Service.with_lock(*trace.session.gate, #code {
+		trace.session.capture_all_batch_documents = true;
+		trace.session.reuse_unchanged_members = true;
+		trace.session.faults.force_fresh_analysis = force_fresh;
+	});
+
+	stages := string.["setup", "body", "interface", "layout", "malformed", "repair"];
+	suffixes := string.[
+		"phase7_probe_68e2 :: (input: s32) -> s32 { return input + 1; }",
+		"phase7_probe_68e2 :: (input: s32) -> s32 { return input + 2; }",
+		"phase7_probe_68e2 :: (input: s64) -> s64 { return input + 2; }",
+		"phase7_probe_68e2 :: (input: s64) -> s64 {\n\treturn input + 2;\n}",
+		"phase7_probe_68e2 :: (input: s64) -> s64 {\n\treturn input + ;\n}",
+		"phase7_probe_68e2 :: (input: s64) -> s64 {\n\treturn input + 3;\n}",
+	];
+	previous_world: Service.Handle(.WORLD);
+	previous_index: Service.Handle(.RESULT);
+	layout_errors: u64;
+	for suffixes {
+		mark := get_temporary_storage_mark();
+		defer set_temporary_storage_mark(mark);
+
+		text := tprint("%\n%\n", base, it);
+		batch := Service.begin_batch(trace.host);
+		assert(Service.set_overlay(*batch, active, text));
+		Service.with_lock(*trace.session.gate, #code {
+			trace.session.measure_worker = true;
+			trace.session.worker_timing = {};
+		});
+
+		started := current_time_monotonic();
+		ticket, frontier := submit(*batch);
+		world := world_of(trace, ticket);
+		syntax := query(trace, world, active, .SYNTAX_SNAPSHOT);
+		index := query(trace, world, active, .SYNTAX_DECLARATION_INDEX);
+		assert(syntax.kind == .AVAILABLE && index.kind == .AVAILABLE);
+		syntax_ok, syntax_result := Service.read_result(trace.host.service, syntax.result);
+		index_ok, index_result := Service.read_result(trace.host.service, index.result);
+		elapsed := phase7_time_ns(current_time_monotonic() - started);
+		assert(syntax_ok && index_ok);
+
+		timing: Service.Worker_Test_Timing;
+		Service.with_lock(*trace.session.gate, #code {
+			timing = trace.session.worker_timing;
+		});
+
+		assert(timing.deliveries == 1);
+		phase7_p2_check_edit(text, filename, *syntax_result, *index_result);
+		errors := syntax_result.diagnostics_status.error_count;
+		if stages[it_index] == {
+			case "layout";
+				layout_errors = errors;
+			case "malformed";
+				assert(errors > layout_errors);
+			case "repair";
+				assert(errors == layout_errors);
+		}
+
+		steady_index := query(trace, world, steady, .SYNTAX_DECLARATION_INDEX);
+		assert(steady_index.kind == .AVAILABLE);
+		if it_index {
+			old_ok, old := Service.read_result(trace.host.service, previous_index);
+			new_ok, current := Service.read_result(trace.host.service, steady_index.result);
+			assert(old_ok && new_ok && (old.index == current.index) == !force_fresh);
+			assert(Service.bytes_equal(old.source_revision, current.source_revision));
+			assert(!Service.bytes_equal(old.world_identity.([]u8), current.world_identity.([]u8)));
+			release(trace, previous_index);
+			release(trace, previous_world);
+			print(
+				"P2 sample mode=% stage=% elapsed_ns=% parse_ns=% snapshot_ns=% index_ns=% publication_ns=%\n",
+				ifx force_fresh
+					then "fresh"
+					else "reuse",
+				stages[it_index],
+				elapsed,
+				phase7_time_ns(timing.parse),
+				phase7_time_ns(timing.snapshot),
+				phase7_time_ns(timing.index),
+				phase7_time_ns(timing.publication)
+			);
+		}
+
+		previous_world = world;
+		previous_index = steady_index.result;
+		release(trace, syntax.result);
+		release(trace, index.result);
+		release(trace, ticket);
+		free(frontier.data);
+	}
+
+	teardown_started := current_time_monotonic();
+	release(trace, previous_index);
+	release(trace, previous_world);
+	finish(trace);
+	assert(!trace.host.service.owned_allocations && !trace.host.service.owned_bytes);
+	print("P2 teardown_ns=%\n", phase7_time_ns(current_time_monotonic() - teardown_started));
+}
+
+phase7_p2_check_edit :: (text: string, filename: string, syntax: *Service.Result_Description, index: *Service.Result_Description) {
+	revision := Service.source_revision_of(xx text);
+	defer free(revision.data);
+
+	assert(Service.bytes_equal(syntax.source_revision, revision) && Service.bytes_equal(index.source_revision, revision));
+	assert(Service.bytes_equal(syntax.world_identity.([]u8), index.world_identity.([]u8)));
+	fresh := Service.try_own_parse(text, filename);
+	assert(fresh != null);
+	defer Service.release_owned_syntax(fresh);
+
+	check_snapshot(*syntax.backing.owner.parsed, *fresh.parsed);
+	snapshot_fault, snapshot := Service.project_snapshot(fresh);
+	assert(snapshot_fault.failure == .NONE);
+	defer Service.release_snapshot(snapshot);
+
+	index_fault, expected := Service.project_declaration_index(snapshot);
+	assert(index_fault.failure == .NONE);
+	defer Service.release_declaration_index(expected);
+
+	phase7_check_index(index.index, expected);
 }
 
 phase7_p1_smoke :: (force_fresh: bool) {

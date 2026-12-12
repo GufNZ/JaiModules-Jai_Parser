@@ -106,12 +106,14 @@ if (args.length === 2 && args[0] === '--check-w3') {
 	}
 } else if (args.length === 4 && args[0] === '--run-p1' && ['pilot', '1', '2'].includes(args[3])) {
 	runP1(path.resolve(args[1]), path.resolve(args[2]), args[3]);
+} else if (args.length === 4 && args[0] === '--run-p2' && ['pilot', '1', '2'].includes(args[3])) {
+	runP1(path.resolve(args[1]), path.resolve(args[2]), args[3], true);
 } else if (args.length === 4 && args[0] === '--run-p4' && ['pilot', '1', '2'].includes(args[3])) {
 	runP4(path.resolve(args[1]), path.resolve(args[2]), args[3]);
 } else if (args.length === 4 && args[0] === '--run-p5' && ['pilot', '1', '2'].includes(args[3])) {
 	runP5(path.resolve(args[1]), path.resolve(args[2]), args[3]);
 } else if (args.length) {
-	throw new Error('Usage: node phase7_manifest.cjs [--check-w3 SNAPSHOT_TEST_EXE | --run-p1|--run-p4|--run-p5 EXE NEW_OUTPUT_DIR pilot|1|2]');
+	throw new Error('Usage: node phase7_manifest.cjs [--check-w3 SNAPSHOT_TEST_EXE | --run-p1|--run-p2|--run-p4|--run-p5 EXE NEW_OUTPUT_DIR pilot|1|2]');
 }
 
 function runP5(executable, output, round) {
@@ -230,7 +232,27 @@ function runP4(executable, output, round) {
 }
 
 
-function runP1(executable, output, round) {
+function parseP2Samples(stdout, mode, stages) {
+	const labels = ['elapsedNs', 'parseNs', 'snapshotNs', 'indexNs', 'publicationNs'];
+	const matches = [...stdout.matchAll(/^P2 sample mode=(reuse|fresh) stage=(\w+) elapsed_ns=(\d+) parse_ns=(\d+) snapshot_ns=(\d+) index_ns=(\d+) publication_ns=(\d+)\r?$/gm)];
+	const teardown = [...stdout.matchAll(/^P2 teardown_ns=(\d+)\r?$/gm)];
+	if (matches.length !== stages.length || teardown.length !== 1 || !Number.isSafeInteger(Number(teardown[0][1]))) {
+		return null;
+	}
+	const samples = [];
+	for (const [index, match] of matches.entries()) {
+		const values = match.slice(3).map(Number);
+		if (match[1] !== mode || match[2] !== stages[index] || !values.every(Number.isSafeInteger)) {
+			return null;
+		}
+		samples.push({ stage: match[2], ...Object.fromEntries(labels.map((label, field) => [label, values[field]])) });
+	}
+	return { samples, teardownNs: Number(teardown[0][1]) };
+}
+
+function runP1(executable, output, round, edits = false) {
+	const stages = ['body', 'interface', 'layout', 'malformed', 'repair'];
+	const candidateMode = edits ? 'reuse' : 'resident';
 	const pilot = round === 'pilot';
 	const warmups = pilot ? 0 : 2;
 	const trials = pilot ? 1 : 21;
@@ -239,7 +261,9 @@ function runP1(executable, output, round) {
 	fs.writeFileSync(path.join(output, 'manifest.json'), inventory);
 	const cpu = os.cpus()[0];
 	const header = {
-		profile: 'phase7-p1-trials/1',
+		profile: edits
+			? 'phase7-p2-trials/1'
+			: 'phase7-p1-trials/1',
 		round, warmups, trials,
 		startedUtc: new Date().toISOString(),
 		manifestSha256: sha256(inventory),
@@ -294,14 +318,17 @@ function runP1(executable, output, round) {
 			}
 
 
-			const measured = { resident: [], fresh: [] };
+			const measured = { [candidateMode]: [], fresh: [] };
+			const editTimings = Object.fromEntries(stages.map(stage => [stage, { reuse: [], fresh: [] }]));
 			for (let pair = 0; pair < warmups + trials; pair++) {
 				const firstFresh = (pair + Number(round === '2')) % 2 !== 0;
-				for (const mode of firstFresh ? ['fresh', 'resident'] : ['resident', 'fresh']) {
+				for (const mode of firstFresh ? ['fresh', candidateMode] : [candidateMode, 'fresh']) {
 					const result = spawnSync(
 						executable,
 						[
-							'--phase7-p1-trial',
+							edits
+								? '--phase7-p2-trial'
+								: '--phase7-p1-trial',
 							mode,
 							root.replaceAll('\\', '/'),
 							active,
@@ -313,6 +340,26 @@ function runP1(executable, output, round) {
 							windowsHide: true,
 						}
 					);
+					if (edits) {
+						const timing = parseP2Samples(result.stdout || '', mode, stages);
+						const warmup = pair < warmups;
+						const ok = result.status === 0 && !result.error && timing !== null;
+						fs.appendFileSync(journal, `${JSON.stringify({
+							group, pair, warmup, mode, ok, timing, status: result.status, signal: result.signal,
+							error: result.error?.message || (ok ? null : 'Invalid sample or unsuccessful child'),
+							stdout: result.stdout, stderr: result.stderr,
+						})}\n`);
+						if (!ok) {
+							failures++;
+						} else if (!warmup) {
+							for (const sample of timing.samples) {
+								editTimings[sample.stage][mode].push(sample.elapsedNs);
+							}
+						}
+						continue;
+					}
+
+
 					const matches = [...(result.stdout || '').matchAll(/^P1 sample mode=(resident|fresh) elapsed_ns=(\d+) parse_ns=(\d+) snapshot_ns=(\d+) index_ns=(\d+) publication_ns=(\d+) teardown_ns=(\d+)\r?$/gm)];
 					const timing = matches.length === 1 && matches[0][1] === mode ? matches[0].slice(2).map(Number) : null;
 					const [elapsedNs, parseNs, snapshotNs, indexNs, publicationNs, teardownNs] = timing || [];
@@ -363,14 +410,28 @@ function runP1(executable, output, round) {
 				};
 			};
 
-			const resident = stats(measured.resident);
-			const fresh = stats(measured.fresh);
 			const delta = (reuse, baseline) => reuse === null || baseline === null
 				? null
 				: {
 					ns: baseline - reuse,
 					fractionOfFresh: baseline ? (baseline - reuse) / baseline : null,
 				};
+			if (edits) {
+				for (const stage of stages) {
+					const reuse = stats(editTimings[stage].reuse);
+					const fresh = stats(editTimings[stage].fresh);
+					summaries.push({ group, active, files: files.length, stage, reuse, fresh, freshMinusReuse: {
+						median: delta(reuse.medianNs, fresh.medianNs),
+						p95: delta(reuse.p95Ns, fresh.p95Ns),
+					} });
+				}
+				process.stderr.write(`${group}: ${editTimings.body.reuse.length}/${editTimings.body.fresh.length} usable reuse/fresh sequences\n`);
+				continue;
+			}
+
+
+			const resident = stats(measured.resident);
+			const fresh = stats(measured.fresh);
 			summaries.push(
 				{
 					group, active,
