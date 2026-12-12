@@ -4305,7 +4305,7 @@ Exit: user decision recorded.
 		Manifest SHA-256: `357a6a34c3776294fff6e1c929689f6466fbf496a17fc0d7f83343911684db2f`.  This qualifies the exercised snapshot comparison, not the W3 edit, interleaving, restart or measurement matrix.
 		- A12 still needs a policy decision on the proposed [budget eviction and oversized admission rule](CACHE_CONTRACTS.md#budget-eviction-and-oversized-admission).  Do not count existing quota-denial and collection tests as evidence of per-budget LRU or a one-item oversized exception.
 	- [ ] P1-P5 results packet.
-		- Proposed qualification profile for agreement under [R7](CACHE_ARCHITECTURE.md#performance-comparisons): initial Windows service profile, Jai beta 0.3.002, frozen W2 and R13 W3 manifests, separate x64 and optimised LLVM results.
+		- [x] Approve the qualification profile under [R7](CACHE_ARCHITECTURE.md#performance-comparisons) (2026-12-12): initial Windows service profile, Jai beta 0.3.002, frozen W2 and R13 W3 manifests, separate x64 and optimised LLVM results.
 		Record exact build, schemas, selected active files, host and storage conditions.
 		- P1/P2: time host request or edit submission through acquisition of the exact revision-tagged syntax and declaration index.
 		Compare against a forced-fresh path with the same service validation, publication and retention boundaries.
@@ -4317,5 +4317,7 @@ Exit: user decision recorded.
 		Retain ordered samples and failed samples with reasons.
 		Report median and nearest-rank p95 with absolute and relative deltas where defined; apply no preset speedup gate.
 		- The E12 experiment does not exercise the timed service boundary.
-		Build an equivalent service-level paired harness before collecting qualifying results; the profile above is proposed, not approved or measured.
+		Build an equivalent service-level paired harness before collecting qualifying results; the approved profile has not been measured.
+		- P1/P2 and matched-mode P4 are blocked: the service's `compute_task` parses, projects and indexes every present member of each `.PARSE_INDEX` task.  It has no update-time resident syntax/index reuse path to pair against forced-fresh execution.
+		Reading results from an already published world does not exercise the same update boundary.  Do not count a timing of that read or two all-fresh runs as qualification.
 - [ ] Phase 8: cutover review.
