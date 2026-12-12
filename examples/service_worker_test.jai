@@ -369,6 +369,7 @@ Source_Candidate_Capacity_Race :: enum {
 
 // Has another thread try the session gate during join preparation, proving the allocator callback can make progress while the call stays pinned.
 Source_Join_Gate_Probe :: struct {
+	single_attempt:	bool;
 	session:		*Service.Session;
 	thread:			Thread;
 	completed:		Semaphore;
@@ -1309,6 +1310,8 @@ test_required_fifo :: () {
 
 dispatch_world: Service.Handle(.WORLD);
 dispatch_shutdown: Service.Handle(.SHUTDOWN);
+dispatch_retained_result: Service.Handle(.RESULT);
+dispatch_transfer_result: bool;
 dispatch_count: s64;
 dispatch_nested_count: s64;
 dispatch_bypass_guard: bool;
@@ -1347,7 +1350,11 @@ reenter_dispatch :: (host: *Service.Harness_Host, record: Service.Completion_Rec
 	assert(Service.release(host.service, started.result));
 	_, description := Service.read_result(host.service, retained);
 	assert(description.snapshot.source == "answer :: 42;");
-	assert(Service.release(host.service, retained));
+	if dispatch_transfer_result {
+		dispatch_retained_result = retained;
+	} else {
+		assert(Service.release(host.service, retained));
+	}
 	_, cancelled := Service.cancel_waiter(host.service, record.registration);
 	assert(cancelled.already_terminal);
 	Service.free_observation(*cancelled.observation);
@@ -1356,8 +1363,10 @@ reenter_dispatch :: (host: *Service.Harness_Host, record: Service.Completion_Rec
 	return false;
 }
 
-test_reentrant_dispatch :: (negative_control := false) {
+test_reentrant_dispatch :: (negative_control := false, transfer_result := false) {
 	fixture := open("X4");
+	dispatch_transfer_result = transfer_result;
+	dispatch_retained_result = {};
 	dispatch_count = 0;
 	dispatch_nested_count = 0;
 	dispatch_bypass_guard = negative_control;
@@ -1376,13 +1385,20 @@ test_reentrant_dispatch :: (negative_control := false) {
 	assert(!Service.dispatch_completions(fixture.host, reenter_dispatch));
 	observation := await(fixture, dispatch_shutdown);
 	Service.free_observation(*observation);
+	assert(!!dispatch_retained_result.owner_token == transfer_result);
+	if transfer_result {
+		readable, retained := Service.read_result(fixture.host.service, dispatch_retained_result);
+		assert(readable && retained.snapshot.source == "answer :: 42;");
+		release(fixture, dispatch_retained_result);
+		dispatch_retained_result = {};
+	}
 	release(fixture, dispatch_shutdown);
 	release(fixture, dispatch_world);
 	release(fixture, attached.waiter);
 	release(fixture, second.waiter);
 	release(fixture, ticket);
 	close(fixture);
-	print("X4 reentrant dispatch (guard bypass: %) \e[92mPASS\e[0m\n", negative_control);
+	print("X4 reentrant dispatch (guard bypass: %, result transferred: %) \e[92mPASS\e[0m\n", negative_control, transfer_result);
 }
 
 test_pressure_and_reserved_shutdown :: () {
@@ -5073,17 +5089,30 @@ source_join_gate_waiter :: (thread: *Thread) -> s64 {
 	}
 
 	section := *probe.session.gate.csection;
-	#if OS == .WINDOWS {
-		probe.progress = !!TryEnterCriticalSection(section);
-		if probe.progress {
-			Windows.LeaveCriticalSection(section);
+	attempts := ifx probe.single_attempt
+		then 1
+		else 64;
+	for 1..attempts {
+		#if OS == .WINDOWS {
+			probe.progress = !!TryEnterCriticalSection(section);
+			if probe.progress {
+				Windows.LeaveCriticalSection(section);
+			}
+		} else {
+			status := POSIX.pthread_mutex_trylock(section);
+			assert(!status || status == POSIX.EBUSY);
+			probe.progress = !status;
+			if probe.progress {
+				assert(!POSIX.pthread_mutex_unlock(section));
+			}
 		}
-	} else {
-		status := POSIX.pthread_mutex_trylock(section);
-		assert(!status || status == POSIX.EBUSY);
-		probe.progress = !status;
 		if probe.progress {
-			assert(!POSIX.pthread_mutex_unlock(section));
+			break;
+		}
+
+
+		if it < attempts {
+			sleep_milliseconds(1);
 		}
 	}
 
@@ -5130,6 +5159,7 @@ probe_source_candidate_with_gate_held :: (size: s64, data: *void) -> bool {
 	}
 
 
+	probe.single_attempt = true;
 	accepted: bool;
 	Service.with_lock(
 		*probe.session.gate,
@@ -25774,6 +25804,7 @@ main :: () {
 		test_retirement_while_waiting();
 		test_retirement_while_waiting(negative_control = true);
 		test_reentrant_dispatch();
+		test_reentrant_dispatch(transfer_result = true);
 		test_reentrant_dispatch(negative_control = true);
 		test_pressure_and_reserved_shutdown();
 		test_combined_retirement_at_capacity();
