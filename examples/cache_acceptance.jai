@@ -79,6 +79,10 @@ REQUIREMENT_COVERAGE :: Requirement_Coverage.[
 ];
 
 DIRECT_EVIDENCE :: Acceptance_Case.[
+	{id = "A1.W2.snapshot",			scope = .INITIAL_FEATURE, verdict = .PASS, note = "Independent fresh-owned snapshot comparison over 86 frozen W2 files on x64 and optimised LLVM"},
+	{id = "A1.W3.snapshot",			scope = .INITIAL_FEATURE, verdict = .PASS, note = "Independent fresh-owned snapshot comparison over 118 frozen W3 files on x64, with generated bindings separate"},
+	{id = "A12.limit-negotiation",	scope = .INITIAL_FEATURE, verdict = .PASS, note = "Foundations test_limits and test_ledger: defaults, zero, malformed/minimum limits, exact/one-over and atomic charges; not resident eviction"},
+	{id = "A12.source-readmission", scope = .INITIAL_FEATURE, verdict = .PASS, note = "Worker retained-source budget vector: reset preserves the old lease charge; final release permits a new reported oversized source on x64 and optimised LLVM"},
 	{id = "A12.retained-source",	scope = .INITIAL_FEATURE, verdict = .PASS, note = "Hard ceiling, reported oversized admission, allocation rollback and protected second-request rejection"},
 	{id = "A15.P1",					scope = .INITIAL_FEATURE, verdict = .PASS, note = "Eight frozen groups, two rounds per Windows backend; examples/phase7_evidence/p1"},
 	{id = "A15.P2",					scope = .INITIAL_FEATURE, verdict = .PASS, note = "Five edits across eight groups, two rounds per Windows backend; examples/phase7_evidence/p2"},
@@ -91,16 +95,23 @@ build_ledger :: () -> [..]Acceptance_Case {
 	cases: [..]Acceptance_Case;
 	for family: FAMILIES {
 		for 1..family.count {
-			id := sprint("%1%2", family.prefix, it);
+			id := tprint("%1%2", family.prefix, it);
 
 			verdict: Verdict = ifx family.scope == .DEFERRED_FEATURE
 				then .DEFERRED
 				else .NOT_RUN;
 
 			note: string;
-			if id == "A15" {
+			if id == {
+				case "A15";
+					note = "P1, P2, P4 and P5 qualified on the approved Windows profile; P3 deferred";
+				case "T2";
+					note = "Stale base and invalid range reject without changing the frontier or world; full replacement succeeds (Windows trace run kRC0xZ)";
+				case "T3";
+					note = "Late save acknowledgement updates disk without discarding the newer equal-byte overlay (Windows trace run kRC0xZ)";
+			}
+			if note {
 				verdict = .PASS;
-				note = "P1, P2, P4 and P5 qualified on the approved Windows profile; P3 deferred";
 			}
 
 			array_add(
@@ -120,13 +131,6 @@ build_ledger :: () -> [..]Acceptance_Case {
 	}
 
 	return cases;
-}
-
-free_ledger :: (cases: *[..]Acceptance_Case) {
-	for 0..cases.count - DIRECT_EVIDENCE.count - 1 {
-		free(cases.*[it].id);
-	}
-	array_free(cases.*);
 }
 
 tally_ledger :: (cases: []Acceptance_Case) -> [VERDICT_COUNT]s64 {
@@ -153,9 +157,12 @@ qualification_incomplete :: (cases: []Acceptance_Case) -> bool {
 
 self_test :: () {
 	cases := build_ledger();
-	defer free_ledger(*cases);
+	defer array_free(cases);
 
 	assert(!ledger_failed(tally_ledger(cases)));
+	mark := get_temporary_storage_mark();
+	defer set_temporary_storage_mark(mark);
+
 	assert(qualification_incomplete(cases));
 	assert(REQUIREMENT_COVERAGE.count == FAMILIES[0].count);
 	for REQUIREMENT_COVERAGE {
@@ -164,7 +171,9 @@ self_test :: () {
 	cases[0].verdict = .FAIL;
 	assert(cases[11].id == "A12" && cases[11].verdict == .NOT_RUN, "Expected A12 NOT_RUN, got % %", cases[11].id, cases[11].verdict);
 	assert(cases[14].id == "A15" && cases[14].verdict == .PASS);
-	assert(tally_ledger(cases)[Verdict.PASS] == DIRECT_EVIDENCE.count + 1);
+	assert(cases[16].id == "T2" && cases[16].verdict == .PASS);
+	assert(cases[17].id == "T3" && cases[17].verdict == .PASS);
+	assert(tally_ledger(cases)[Verdict.PASS] == DIRECT_EVIDENCE.count + 3);
 	assert(ledger_failed(tally_ledger(cases)));
 	cases[0].verdict = .BLOCKED;
 	assert(ledger_failed(tally_ledger(cases)));
@@ -194,9 +203,12 @@ main :: () {
 	}
 
 	cases := build_ledger();
-	defer free_ledger(*cases);
+	defer array_free(cases);
 
 	tally := tally_ledger(cases);
+	mark := get_temporary_storage_mark();
+	defer set_temporary_storage_mark(mark);
+
 	print("Requirement boundaries and candidate evidence (not verdicts):\n");
 	for REQUIREMENT_COVERAGE {
 		print("  %: % [%]\n", it.id, it.boundary, it.evidence);
