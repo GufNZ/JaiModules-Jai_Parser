@@ -333,6 +333,15 @@ main :: () {
 	route_allocator = context.allocator;
 	route_counts.allocator = context.allocator;
 
+	arguments := get_command_line_arguments();
+	if arguments.count > 1 {
+		assert(arguments.count > 2 && arguments[1] == "--corpus-files", "Expected --corpus-files followed by one or more source paths.");
+		files: []string = .{data = arguments.data + 2, count = arguments.count - 2};
+		check_corpus_files(files);
+		print("Corpus snapshot PASS.\n");
+		return;
+	}
+
 	test_snapshot_oracle();
 	test_borrowed_parse_negative_control();
 	test_token_tags();
@@ -364,21 +373,26 @@ main :: () {
 	recursive := bool.[false, true, false, false];
 	for inventories {
 		files := inventory_files(tprint("%/%", JAI_ROOT, it), recursive[it_index]);
-		bytes: s64;
-		for path: files {
-			source, ok := read_entire_file(path);
-			assert(ok, "\e[91mUnable to read %.\e[0m", path);
-			bytes += source.count;
-			check_owned_parse(source, path);
-			free(source);
-		}
-
+		bytes := check_corpus_files(files);
 		print("W2 %: % files, % bytes.\n", it, files.count, bytes);
-		report_node_coverage();
 	}
 
 	report_route_coverage();
 	print("Service snapshot \e[92mPASS\e[0m.\n");
+}
+
+check_corpus_files :: (files: []string) -> s64 {
+	bytes: s64;
+	for path: files {
+		source, ok := read_entire_file(path);
+		assert(ok, "\e[91mUnable to read %.\e[0m", path);
+		bytes += source.count;
+		check_owned_parse(source, path);
+		free(source);
+	}
+
+	report_node_coverage();
+	return bytes;
 }
 
 inventory_files :: (directory: string, recursive: bool) -> [..]string {

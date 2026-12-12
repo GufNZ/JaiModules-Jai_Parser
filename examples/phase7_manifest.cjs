@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
+const { spawnSync } = require('node:child_process');
 
 const sdk = path.resolve(__dirname, '../../..');
 const excluded = new Set(['.git', '.build', '.jaiParserCache']);
@@ -11,6 +12,7 @@ const selections = [
 	['W2-parser',		'modules/Jai_Parser',	false,	'parser.jai'],
 	['W2-basic',		'modules/Basic',		false,	'module.jai'],
 	['W3-codex-view',	'examples/codex_view',	true,	'src/main.jai'],
+	['W3-parser',		'modules/Jai_Parser',	true,	'parser.jai'],
 	['W3-vr',			'examples/VR',			true,	'jai_vr.jai'],
 ];
 
@@ -75,3 +77,35 @@ process.stdout.write(
 		'\t'
 	)}\n`
 );
+const args = process.argv.slice(2);
+if (args.length && (args.length !== 2 || args[0] !== '--check-w3')) {
+	throw new Error('Usage: node phase7_manifest.cjs [--check-w3 SNAPSHOT_TEST_EXE]');
+}
+
+if (args.length) {
+	const executable = path.resolve(args[1]);
+	for (const workload of workloads.filter(item => item.id.startsWith('W3-'))) {
+		for (const generated of [false, true]) {
+			const files = workload.files.filter(file => workload.generatedBindings.includes(file.name) === generated);
+			if (!files.length) {
+				continue;
+			}
+
+
+			const directory = path.join(sdk, workload.directory);
+			const paths = files.map(file => path.join(directory, file.name).split(path.sep).join('/'));
+			process.stderr.write(`${workload.id}${generated ? ' (generated bindings)' : ''}: ${files.length} files\n`);
+			const result = spawnSync(executable, ['--corpus-files', ...paths], { stdio: ['ignore', 2, 2] });
+			if (result.error || result.status !== 0) {
+				throw result.error || new Error(`Snapshot oracle failed: ${workload.id}`);
+			}
+
+
+			for (const [index, file] of files.entries()) {
+				if (sha256(fs.readFileSync(paths[index])) !== file.sha256) {
+					throw new Error(`Source changed during check: ${paths[index]}`);
+				}
+			}
+		}
+	}
+}

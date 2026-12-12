@@ -4295,15 +4295,27 @@ Exit: user decision recorded.
 	- [ ] A1-A15 over W1-W6.
 		- Windows x64/LLVM catalogue passed all 30 configurations on Jai beta 0.3.002 at parser revision `7e4cf17` (2026-12-12).
 		This is supporting evidence, not an A1-A15 verdict.
-		The x64 snapshot route audit observed 311 distinct routes and reported 12 compiler-only dispositions and no undispositioned gaps.  This audit covers kinds, helper layouts and enum names; it is not a complete field-by-field A1 verdict.
+		The x64 snapshot route audit observed 311 distinct routes and reported 12 compiler-only dispositions and no undispositioned gaps.
+		This audit covers kinds, helper layouts and enum names; it is not a complete field-by-field A1 verdict.
 		- [Read-only inventory generator](examples/phase7_manifest.cjs): `node examples/phase7_manifest.cjs`.
 		Initial output SHA-256: `e28020682f2d2f485a4c126c01e6c678f759acd0a3468907a672c174473f68b8`.
 		W2 counts: tutorials 56, Invaders 8, parser 4, Basic 18. W3 counts: Codex View 11, VR 14 (two generated bindings), parser 93.
 		These are source selections, not completed workload executions.
+		- W3 owned-syntax check passed on Windows x64 (Jai beta 0.3.002, 2026-12-12).  `node examples/phase7_manifest.cjs --check-w3 examples/service_snapshot_test.exe` checked Codex View (11 files), Jai_Parser (93), and VR (12 authored files and two generated bindings checked separately).  Each group matched independent fresh parses and the runner rechecked source SHA-256 hashes after each group.
+		Manifest SHA-256: `357a6a34c3776294fff6e1c929689f6466fbf496a17fc0d7f83343911684db2f`.  This qualifies the exercised snapshot comparison, not the W3 edit, interleaving, restart or measurement matrix.
+		- A12 still needs a policy decision on the proposed [budget eviction and oversized admission rule](CACHE_CONTRACTS.md#budget-eviction-and-oversized-admission).  Do not count existing quota-denial and collection tests as evidence of per-budget LRU or a one-item oversized exception.
 	- [ ] P1-P5 results packet.
-		- Proposed qualification profile for agreement under [R7](CACHE_ARCHITECTURE.md#performance-comparisons): initial Windows service profile, Jai beta 0.3.002, frozen W2 and R13 W3 manifests, separate x64 and optimised LLVM results.  Record exact build, schemas, selected active files, host and storage conditions.
-		- P1/P2: time host request or edit submission through acquisition of the exact revision-tagged syntax and declaration index.  Compare against a forced-fresh path with the same service validation, publication and retention boundaries.  Check both results against a fresh-owned oracle outside the timed paths and report worker phases and teardown separately.
-		- P4: compare matched ownership in current-world-only and two-older-world stress runs; report upstream backing and process peaks separately and verify zero final live allocations.  P5: use an isolated enabled store and report managed bytes, represented source bytes and peak staging, quarantine and cleanup space separately.  P3 successful persisted AST reload remains deferred.
-		- Run two local rounds with at least 21 measured trials per mode after warmups, rotating order.  Retain ordered samples and failed samples with reasons.  Report median and nearest-rank p95 with absolute and relative deltas where defined; apply no preset speedup gate.
-		- The E12 experiment does not exercise the timed service boundary.  Build an equivalent service-level paired harness before collecting qualifying results; the profile above is proposed, not approved or measured.
+		- Proposed qualification profile for agreement under [R7](CACHE_ARCHITECTURE.md#performance-comparisons): initial Windows service profile, Jai beta 0.3.002, frozen W2 and R13 W3 manifests, separate x64 and optimised LLVM results.
+		Record exact build, schemas, selected active files, host and storage conditions.
+		- P1/P2: time host request or edit submission through acquisition of the exact revision-tagged syntax and declaration index.
+		Compare against a forced-fresh path with the same service validation, publication and retention boundaries.
+		Check both results against a fresh-owned oracle outside the timed paths and report worker phases and teardown separately.
+		- P4: compare matched ownership in current-world-only and two-older-world stress runs; report upstream backing and process peaks separately and verify zero final live allocations.
+		P5: use an isolated enabled store and report managed bytes, represented source bytes and peak staging, quarantine and cleanup space separately.
+		P3 successful persisted AST reload remains deferred.
+		- Run two local rounds with at least 21 measured trials per mode after warmups, rotating order.
+		Retain ordered samples and failed samples with reasons.
+		Report median and nearest-rank p95 with absolute and relative deltas where defined; apply no preset speedup gate.
+		- The E12 experiment does not exercise the timed service boundary.
+		Build an equivalent service-level paired harness before collecting qualifying results; the profile above is proposed, not approved or measured.
 - [ ] Phase 8: cutover review.
