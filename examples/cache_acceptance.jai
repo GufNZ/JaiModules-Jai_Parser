@@ -79,6 +79,7 @@ REQUIREMENT_COVERAGE :: Requirement_Coverage.[
 ];
 
 DIRECT_EVIDENCE :: Acceptance_Case.[
+	{id = "T4.host-reset-reopen",	scope = .INITIAL_FEATURE, verdict = .PASS, note = "Host reopen selects current disk after reset; only an explicit restore selects B again (not persisted recovery qualification)"},
 	{id = "A1.W2.snapshot",			scope = .INITIAL_FEATURE, verdict = .PASS, note = "Independent fresh-owned snapshot comparison over 86 frozen W2 files on x64 and optimised LLVM"},
 	{id = "A1.W3.snapshot",			scope = .INITIAL_FEATURE, verdict = .PASS, note = "Independent fresh-owned snapshot comparison over 118 frozen W3 files on x64, with generated bindings separate"},
 	{id = "A12.limit-negotiation",	scope = .INITIAL_FEATURE, verdict = .PASS, note = "Foundations test_limits and test_ledger: defaults, zero, malformed/minimum limits, exact/one-over and atomic charges; not resident eviction"},
@@ -119,6 +120,8 @@ build_ledger :: () -> [..]Acceptance_Case {
 					note = "Uncaptured and confirmed absent queries return distinct terminal outcomes without queued work (Windows trace run kRC0xZ)";
 				case "V3";
 					note = "A later document is excluded from an older world and an explicit successor captures both exact members (Windows trace run kRC0xZ)";
+				case "V4";
+					note = "Same-size NTFS mutation with restored last-write time leaves sequential capture exact and labelled immutable (x64 and optimised LLVM real-worker)";
 				case "V5";
 					note = "A stale member or unsupported rename rejects the whole batch; a valid replacement captures both exact members (Windows trace run kRC0xZ)";
 				case "V7";
@@ -183,7 +186,7 @@ self_test :: () {
 	assert(cases[14].id == "A15" && cases[14].verdict == .PASS);
 	assert(cases[16].id == "T2" && cases[16].verdict == .PASS);
 	assert(cases[17].id == "T3" && cases[17].verdict == .PASS);
-	assert(tally_ledger(cases)[Verdict.PASS] == DIRECT_EVIDENCE.count + 10);
+	assert(tally_ledger(cases)[Verdict.PASS] == DIRECT_EVIDENCE.count + 11);
 	for REQUIREMENT_COVERAGE {
 		assert(it.id == cases[it_index].id && it.boundary.count && it.evidence.count);
 	}

@@ -56,6 +56,7 @@ Upstream_Peak_Probe :: struct {
 
 #if OS == .WINDOWS {
 	#import "Windows";
+	#import "Windows_Utf8";
 	trace_kernel32 :: #system_library "kernel32";
 	Process_Memory_Counters :: struct {
 		size: u32;
@@ -70,6 +71,7 @@ Upstream_Peak_Probe :: struct {
 		peak_pagefile_usage: u64;
 	}
 	K32GetProcessMemoryInfo :: (process: HANDLE, counters: *Process_Memory_Counters, size: u32) -> BOOL #foreign trace_kernel32;
+	SetFileTime :: (file: HANDLE, creation: *FILETIME, access: *FILETIME, write: *FILETIME) -> BOOL #foreign trace_kernel32;
 }
 
 main :: () {
@@ -1367,9 +1369,36 @@ trace_v4 :: () {
 	trace := start("V4");
 	write(*trace, "a.jai", "a :: 1;");
 	write(*trace, "b.jai", "b :: 2;");
+	filename := tprint("%/a.jai", trace.root);
+	#if OS == .WINDOWS {
+		original: FILETIME;
+		{
+			file := CreateFileW(xx utf8_to_wide(filename,, temp), FILE_READ_ATTRIBUTES);
+			assert(file != INVALID_HANDLE_VALUE);
+			defer CloseHandle(file);
+
+			assert(GetFileTime(file, null, null, *original) != 0);
+		}
+	}
+
 	batch := Service.begin_batch(trace.host);
 	assert(Service.observe_disk(*batch, "a.jai"));
-	write(*trace, "a.jai", "a :: 100;");
+	write(*trace, "a.jai", "a :: 9;");
+	#if OS == .WINDOWS {
+		FILE_WRITE_ATTRIBUTES :: 0x100;
+		file := CreateFileW(xx utf8_to_wide(filename,, temp), FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES);
+		assert(file != INVALID_HANDLE_VALUE);
+		defer CloseHandle(file);
+
+		assert(SetFileTime(file, null, null, *original) != 0);
+		observed: FILETIME;
+		assert(GetFileTime(file, null, null, *observed) != 0);
+		assert(observed.dwLowDateTime == original.dwLowDateTime && observed.dwHighDateTime == original.dwHighDateTime);
+	}
+
+	changed, read_ok := read_entire_file(filename);
+	assert(read_ok && changed == "a :: 9;");
+	free(changed);
 	assert(Service.observe_disk(*batch, "b.jai"));
 	ticket := submit(*batch);
 	world := world_of(*trace, ticket);
