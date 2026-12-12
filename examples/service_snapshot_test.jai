@@ -2974,10 +2974,16 @@ report_route_coverage :: () {
 		}
 	}
 
-	print("Route coverage: % distinct routes observed; % registered enum names or kinds never observed:\n", route_counts.count, missing.count);
+	dispositioned := 0;
 	for missing {
-		print("  %\n", it);
+		if array_find(COMPILER_ONLY, it) {
+			dispositioned += 1;
+			print("  Compiler-only route not observed: %\n", it);
+		} else {
+			print("  Undispositioned route not observed: %\n", it);
+		}
 	}
+	print("Route coverage: % distinct routes observed; % compiler-only dispositions; % undispositioned gaps.\n", route_counts.count, dispositioned, missing.count - dispositioned);
 
 	for missing {
 		assert(array_find(COMPILER_ONLY, it), "\e[91mRegistered route % has neither a vector nor a recorded disposition.\e[0m", it);
