@@ -355,6 +355,9 @@ test_limits :: () {
 	assert(Service.budget_admission(40, 100, 25, 76, false, true, false) == .REJECTED);
 	assert(Service.budget_admission(40, 100, 25, 76, true, true, false) == .EVICT);
 	assert(Service.budget_admission(40, 100, 0, 101, true, true, false) == .REJECTED);
+	assert(Service.budget_admission(40, 100, 101, 1, true, true, false) == .REJECTED);
+	assert(Service.budget_admission(-2, 100, 0, 0, true, true, false) == .REJECTED);
+	assert(Service.budget_admission(40, 100, 0, 41, true, true, false) == .OVERSIZED);
 
 	ceilings: Service.Limits;
 	minima: Service.Limits;

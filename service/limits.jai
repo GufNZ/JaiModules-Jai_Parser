@@ -130,8 +130,13 @@ budget_admission :: (
 	allow_oversized: bool,
 	oversized_live: bool
 ) -> Budget_Admission {
-	if used < 0 || amount < 0 || used > ceiling || amount > ceiling - used {
-		if can_evict && used > 0 && configured > 0 && amount >= 0 && amount <= ceiling {
+	if configured < NO_CONFIGURED_QUOTA || used < 0 || used > ceiling || amount < 0 || amount > ceiling {
+		return .REJECTED;
+	}
+
+
+	if amount > ceiling - used {
+		if can_evict && used && configured > 0 {
 			return .EVICT;
 		}
 
@@ -150,7 +155,7 @@ budget_admission :: (
 	}
 
 
-	if can_evict {
+	if can_evict && used {
 		return .EVICT;
 	}
 
