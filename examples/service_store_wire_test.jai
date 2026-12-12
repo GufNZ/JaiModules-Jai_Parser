@@ -1050,8 +1050,9 @@ operator == :: Service.operator ==;
 			write_store_fixture(it, "staged fixture", CREATE_NEW);
 		}
 
-		rejected, rejected_removed := Service.test_store_collect_windows(*root, binding, {}, 20);
-		assert(!rejected && !rejected_removed);
+		cleanup_bytes: u64 = Service.U64_MAX;
+		rejected, rejected_removed := Service.test_store_collect_windows(*root, binding, {}, 20, cleanup_bytes = *cleanup_bytes);
+		assert(!rejected && !rejected_removed && cleanup_bytes == Service.U64_MAX);
 		assert(GetFileAttributesA(orphan.data) != INVALID_FILE_ATTRIBUTES && GetFileAttributesA(former.data) != INVALID_FILE_ATTRIBUTES);
 		assert(!!DeleteFileA(unknown.data));
 
@@ -1073,8 +1074,13 @@ operator == :: Service.operator ==;
 		assert(present && outside == SENTINEL_BYTES);
 		free(outside.data);
 
-		collected, removed := Service.test_store_collect_windows(*root, binding, {}, 20);
-		assert(collected && removed >= 2);
+		before_ok, before := Service.test_store_measure_usage(*root, {});
+		assert(before_ok);
+		collected, removed := Service.test_store_collect_windows(*root, binding, {}, 20, cleanup_bytes = *cleanup_bytes);
+		after_ok, after := Service.test_store_measure_usage(*root, {});
+		assert(collected && removed >= 2 && after_ok);
+		assert(before.bytes >= after.bytes && cleanup_bytes == before.bytes - after.bytes);
+		assert(cleanup_bytes >= (ORPHAN_TEXT.count + "staged fixture".count).(u64));
 		assert(GetFileAttributesA(orphan.data) == INVALID_FILE_ATTRIBUTES && GetFileAttributesA(former.data) == INVALID_FILE_ATTRIBUTES);
 		assert(GetFileAttributesA(current.data) != INVALID_FILE_ATTRIBUTES);
 		failure, copied := Service.test_store_read_recovery(*root, binding, document, {});

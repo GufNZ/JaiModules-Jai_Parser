@@ -134,6 +134,8 @@ Store_Collection_Scan :: struct {
 	writer_epoch:	u64;
 	sweep:			bool;
 	removed:		u64;
+	measure_bytes:	bool;
+	eligible_bytes:	u64;
 }
 
 // Matches the native ACL header needed to inspect store access rules.
@@ -880,6 +882,8 @@ store_visit_collection_file :: (scan: *Store_Usage_Scan, name: []u16, length: s6
 
 	if delete_entry {
 		collection.removed += 1;
+	} else if eligible && collection.measure_bytes && !collection.sweep {
+		collection.eligible_bytes += length.(u64);
 	}
 
 	return true;
@@ -935,7 +939,8 @@ store_collect_windows :: (
 	binding: *Store_Record_Binding,
 	limits: Store_Limits,
 	writer_epoch: u64,
-	allocator: Allocator = context.allocator
+	allocator: Allocator = context.allocator,
+	cleanup_bytes: *u64 = null
 ) -> (complete: bool, removed: u64) {
 	if !writer_epoch || root.pending.proposal.count {
 		return false, 0;
@@ -972,7 +977,7 @@ store_collect_windows :: (
 	}
 
 
-	collection := Store_Collection_Scan.{marks = *marks, writer_epoch = writer_epoch};
+	collection := Store_Collection_Scan.{marks = *marks, writer_epoch = writer_epoch, measure_bytes = !!cleanup_bytes};
 	if !store_measure_usage(root, limits, *collection) {
 		return false, 0;
 	}
@@ -993,6 +998,10 @@ store_collect_windows :: (
 
 	collection.sweep = true;
 	complete := store_measure_usage(root, limits, *collection);
+	if complete && cleanup_bytes {
+		cleanup_bytes.* = collection.eligible_bytes;
+	}
+
 	return complete, collection.removed;
 }
 
