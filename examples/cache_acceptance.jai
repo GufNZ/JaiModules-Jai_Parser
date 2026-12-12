@@ -75,7 +75,12 @@ REQUIREMENT_COVERAGE :: Requirement_Coverage.[
 	{"A12", "Quota negotiation, exact/one-over edges and protected eviction", "service_foundations_test, service_provider_test, service_worker_test, service_store_wire_test"},
 	{"A13", "Project-relative placement, privacy and containment", "service_host_test, service_store_wire_test"},
 	{"A14", "Fault boundaries, rollback, cleanup and retry", "service_host_test, service_worker_test, service_store_wire_test"},
-	{"A15", "Paired end-to-end latency, memory and store measurements", "No qualifying paired rounds recorded"},
+	{"A15", "Paired end-to-end latency, memory and store measurements", "P1 rounds recorded; P2, P4 and P5 measurements pending; P3 deferred"},
+];
+
+DIRECT_EVIDENCE :: Acceptance_Case.[
+	{id = "A15.P1",					scope = .INITIAL_FEATURE, verdict = .PASS, note = "Eight frozen groups, two rounds per Windows backend; examples/phase7_evidence/p1"},
+	{id = "A15.P2.reuse-control",	scope = .INITIAL_FEATURE, verdict = .PASS, note = "Authored two-document native and deterministic reuse, forced-fresh and lease checks; not latency qualification"},
 ];
 
 build_ledger :: () -> [..]Acceptance_Case {
@@ -95,6 +100,10 @@ build_ledger :: () -> [..]Acceptance_Case {
 				}
 			);
 		}
+	}
+
+	for DIRECT_EVIDENCE {
+		array_add(*cases, it);
 	}
 
 	return cases;
@@ -133,6 +142,8 @@ self_test :: () {
 		assert(it.id == cases[it_index].id && it.boundary.count && it.evidence.count);
 	}
 	cases[0].verdict = .FAIL;
+	assert(cases[14].id == "A15" && cases[14].verdict == .NOT_RUN);
+	assert(tally_ledger(cases)[Verdict.PASS] == DIRECT_EVIDENCE.count);
 	assert(ledger_failed(tally_ledger(cases)));
 	cases[0].verdict = .BLOCKED;
 	assert(ledger_failed(tally_ledger(cases)));
@@ -180,6 +191,9 @@ main :: () {
 	}
 
 	if ledger_failed(tally) || strict && qualification_incomplete(cases) {
+	for evidence: DIRECT_EVIDENCE {
+		print("  %: % (%).\n", evidence.id, evidence.verdict, evidence.note);
+	}
 		exit(1);
 	}
 }

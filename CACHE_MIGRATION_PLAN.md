@@ -4327,7 +4327,9 @@ Exit: user decision recorded.
 		Each round has eight groups (VR generated bindings separate), two warmups and 21 measured trials per mode/group, with rotating pair order, 1,344 measured samples total and no trial failures.
 		The test-only control skips published capture hits but preserves pending joins; each timed request reads exact active-file syntax and index, followed by fresh-owned syntax and fresh-projection index checks outside timing.
 		Raw samples separate worker parse, snapshot, index and delivery from host latency and final teardown.  Resident hits did not dispatch a worker.  No speed threshold or cross-host conclusion follows.
-		P2 and matched-mode P4 still need reuse across changed worlds: each new `.PARSE_INDEX` task parses, projects and indexes every present member.
+		P2/P4 groundwork: the opt-in test profile reuses immutable syntax and index backing for unchanged members of the predecessor world; production defaults are unchanged.
+		The authored coordinator and native worker traces verify changed-member rebuilds, exact revision tags, forced-fresh isolation and retained-world release.
+		Corpus edit sequences and matched memory stress measurements remain open.
 		Reading results directly from an already published world does not exercise the same update boundary.
 		Do not count a timing of that read or two all-fresh runs as qualification.
 		- P5 groundwork: native inventory now separates active staging and quarantine bytes from the total.
