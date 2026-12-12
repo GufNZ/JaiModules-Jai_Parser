@@ -314,6 +314,7 @@ phase7_p1_trial :: (trace: *Trace, active: string, files: []string, force_fresh:
 	release(trace, seed_ticket);
 	Service.with_lock(*trace.session.gate, #code {
 		trace.session.faults.force_fresh_analysis = force_fresh;
+		trace.session.measure_worker = true;
 	});
 
 	started_at := current_time_monotonic();
@@ -339,6 +340,11 @@ phase7_p1_trial :: (trace: *Trace, active: string, files: []string, force_fresh:
 	index_ok, index_result := Service.read_result(trace.host.service, index.result);
 	elapsed, clock_ok := to_nanoseconds(current_time_monotonic() - started_at);
 	assert(clock_ok && elapsed >= 0 && snapshot_ok && index_ok);
+	timing: Service.Worker_Test_Timing;
+	Service.with_lock(*trace.session.gate, #code {
+		timing = trace.session.worker_timing;
+	});
+	assert(timing.deliveries == (ifx force_fresh then 1 else 0));
 
 	assert(Service.bytes_equal(accepted.frontier, seed.provider_frontier));
 	assert(Service.bytes_equal(syntax_result.world_identity.([]u8), seed.update.world_identity.([]u8)) != force_fresh);
@@ -365,6 +371,7 @@ phase7_p1_trial :: (trace: *Trace, active: string, files: []string, force_fresh:
 		assert(name.kind == .SPELLED && Service.bytes_equal(name.spelled.spelling_bytes, xx authored_name));
 	}
 
+	teardown_started := current_time_monotonic();
 	release(trace, index.result);
 	release(trace, snapshot.result);
 	release(trace, world);
@@ -372,7 +379,25 @@ phase7_p1_trial :: (trace: *Trace, active: string, files: []string, force_fresh:
 	Service.free_observation(*completed);
 	Service.free_observation(*seed);
 	finish(trace);
-	print("P1 sample mode=% elapsed_ns=%\n", ifx force_fresh then "fresh" else "resident", elapsed);
+	teardown := phase7_time_ns(current_time_monotonic() - teardown_started);
+	print(
+		"P1 sample mode=% elapsed_ns=% parse_ns=% snapshot_ns=% index_ns=% publication_ns=% teardown_ns=%\n",
+		ifx force_fresh
+			then "fresh"
+			else "resident",
+		elapsed,
+		phase7_time_ns(timing.parse),
+		phase7_time_ns(timing.snapshot),
+		phase7_time_ns(timing.index),
+		phase7_time_ns(timing.publication),
+		teardown
+	);
+}
+
+phase7_time_ns :: (duration: Apollo_Time) -> s64 {
+	nanoseconds, ok := to_nanoseconds(duration);
+	assert(ok && nanoseconds >= 0);
+	return nanoseconds;
 }
 
 phase7_check_index :: (actual: *Service.Declaration_Index, expected: *Service.Declaration_Index) {

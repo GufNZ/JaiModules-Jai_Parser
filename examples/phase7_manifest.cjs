@@ -194,15 +194,16 @@ function runP1(executable, output, round) {
 							windowsHide: true,
 						}
 					);
-					const matches = [...(result.stdout || '').matchAll(/^P1 sample mode=(resident|fresh) elapsed_ns=(\d+)\r?$/gm)];
-					const elapsedNs = matches.length === 1 && matches[0][1] === mode ? Number(matches[0][2]) : null;
+					const matches = [...(result.stdout || '').matchAll(/^P1 sample mode=(resident|fresh) elapsed_ns=(\d+) parse_ns=(\d+) snapshot_ns=(\d+) index_ns=(\d+) publication_ns=(\d+) teardown_ns=(\d+)\r?$/gm)];
+					const timing = matches.length === 1 && matches[0][1] === mode ? matches[0].slice(2).map(Number) : null;
+					const [elapsedNs, parseNs, snapshotNs, indexNs, publicationNs, teardownNs] = timing || [];
 					const warmup = pair < warmups;
-					const ok = result.status === 0 && !result.error && Number.isSafeInteger(elapsedNs);
+					const ok = result.status === 0 && !result.error && timing !== null && timing.every(Number.isSafeInteger);
 					fs.appendFileSync(
 						journal,
 						`${JSON.stringify(
 							{
-								group, pair, warmup, mode, ok, elapsedNs,
+								group, pair, warmup, mode, ok, elapsedNs, parseNs, snapshotNs, indexNs, publicationNs, teardownNs,
 								status: result.status,
 								signal: result.signal,
 								error: result.error?.message || (ok ? null : 'Invalid sample or unsuccessful child'),

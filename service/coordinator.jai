@@ -450,6 +450,20 @@ Mailbox :: struct {
 	syntax:			[]Member_Syntax;
 	diagnostics:	*Diagnostics_Projection;
 	retired_output:	Retired_Output;
+	#if TEST_HOOKS {
+		measure_worker: bool;
+		worker_timing: Worker_Test_Timing;
+	}
+}
+
+#if TEST_HOOKS {
+	Worker_Test_Timing :: struct {
+		parse:			Apollo_Time;
+		snapshot:		Apollo_Time;
+		index:			Apollo_Time;
+		publication:	Apollo_Time;
+		deliveries:		s64;
+	}
 }
 
 // Identifies a slot and its generation so internal references can detect reuse.
@@ -569,6 +583,8 @@ Session :: struct {
 		// == Per-session controls and deterministic barriers ==
 		// Behaviour switches and allocator callbacks; worker failure/interleaving controls and coordinator negative controls:
 		faults: Test_Faults;
+		measure_worker: bool;
+		worker_timing: Worker_Test_Timing;
 		// One barrier per `Test_Boundary`; worker lifecycle/wait races and native service trace tests:
 		pauses: [#run enum_names(Test_Boundary).count]Test_Pause;
 	}
@@ -4140,6 +4156,10 @@ select_task :: (session: *Session) -> *Mailbox {
 	mailbox.session = session;
 	mailbox.task = task;
 	mailbox.attempt = task.attempt;
+	#if TEST_HOOKS {
+		mailbox.measure_worker = session.measure_worker;
+		mailbox.worker_timing = {};
+	}
 	session.last_dispatched_mailbox = mailbox;
 	return mailbox;
 }
@@ -4170,7 +4190,14 @@ compute_task :: (session: *Session, mailbox: *Mailbox) {
 
 
 			syntax := *mailbox.syntax[it_index];
+			phase_start: Apollo_Time;
+			#if TEST_HOOKS {
+				if mailbox.measure_worker phase_start = current_time_monotonic();
+			}
 			syntax.owner = try_own_parse(xx it.source.bytes, it.filename);
+			#if TEST_HOOKS {
+				if mailbox.measure_worker mailbox.worker_timing.parse += current_time_monotonic() - phase_start;
+			}
 			if !syntax.owner {
 				mailbox.ok = false;
 				mailbox.failure = {stage = .PARSER, code = .RESOURCE_LIMIT};
@@ -4188,14 +4215,26 @@ compute_task :: (session: *Session, mailbox: *Mailbox) {
 
 
 			fault: Projection_Fault;
+			#if TEST_HOOKS {
+				if mailbox.measure_worker phase_start = current_time_monotonic();
+			}
 			fault, syntax.snapshot = project_snapshot(syntax.owner);
+			#if TEST_HOOKS {
+				if mailbox.measure_worker mailbox.worker_timing.snapshot += current_time_monotonic() - phase_start;
+			}
 			if stop_requested(session, task) {
 				return;
 			}
 
 
 			if fault.failure == .NONE {
+				#if TEST_HOOKS {
+					if mailbox.measure_worker phase_start = current_time_monotonic();
+				}
 				fault, syntax.index = project_declaration_index(syntax.snapshot);
+				#if TEST_HOOKS {
+					if mailbox.measure_worker mailbox.worker_timing.index += current_time_monotonic() - phase_start;
+				}
 			}
 
 			#if TEST_HOOKS {

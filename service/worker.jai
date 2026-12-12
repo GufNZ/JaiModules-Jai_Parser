@@ -361,7 +361,20 @@ compute_job :: (thread: *Thread) -> s64 {
 					}
 				);
 
-				deliver_mailbox(session, mailbox);
+				#if TEST_HOOKS {
+					if mailbox.measure_worker {
+						timing := mailbox.worker_timing;
+						started_at := current_time_monotonic();
+						deliver_mailbox(session, mailbox);
+						timing.publication = current_time_monotonic() - started_at;
+						timing.deliveries = session.worker_timing.deliveries + 1;
+						session.worker_timing = timing;
+					} else {
+						deliver_mailbox(session, mailbox);
+					}
+				} else {
+					deliver_mailbox(session, mailbox);
+				}
 				wake_all(*session.changed);
 				unlock(
 					*session.gate,

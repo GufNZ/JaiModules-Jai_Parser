@@ -1,0 +1,205 @@
+{
+	"failures": 0,
+	"summaries": [
+		{
+			"group": "W2-tutorials",
+			"active": "001_first.jai",
+			"files": 56,
+			"resident": {
+				"count": 21,
+				"medianNs": 493500,
+				"p95Ns": 607200
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 22361600,
+				"p95Ns": 24526700
+			},
+			"freshMinusResident": {
+				"median": {
+					"ns": 21868100,
+					"fractionOfFresh": 0.9779309172867773
+				},
+				"p95": {
+					"ns": 23919500,
+					"fractionOfFresh": 0.9752433062743867
+				}
+			}
+		},
+		{
+			"group": "W2-invaders",
+			"active": "first.jai",
+			"files": 8,
+			"resident": {
+				"count": 21,
+				"medianNs": 98300,
+				"p95Ns": 158300
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 6556100,
+				"p95Ns": 7345000
+			},
+			"freshMinusResident": {
+				"median": {
+					"ns": 6457800,
+					"fractionOfFresh": 0.9850063299827642
+				},
+				"p95": {
+					"ns": 7186700,
+					"fractionOfFresh": 0.9784479237576583
+				}
+			}
+		},
+		{
+			"group": "W2-parser",
+			"active": "parser.jai",
+			"files": 4,
+			"resident": {
+				"count": 21,
+				"medianNs": 62300,
+				"p95Ns": 69200
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 39358700,
+				"p95Ns": 44077900
+			},
+			"freshMinusResident": {
+				"median": {
+					"ns": 39296400,
+					"fractionOfFresh": 0.9984171225167497
+				},
+				"p95": {
+					"ns": 44008700,
+					"fractionOfFresh": 0.9984300522484056
+				}
+			}
+		},
+		{
+			"group": "W2-basic",
+			"active": "module.jai",
+			"files": 18,
+			"resident": {
+				"count": 21,
+				"medianNs": 173900,
+				"p95Ns": 211200
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 25043900,
+				"p95Ns": 26722000
+			},
+			"freshMinusResident": {
+				"median": {
+					"ns": 24870000,
+					"fractionOfFresh": 0.9930561933245221
+				},
+				"p95": {
+					"ns": 26510800,
+					"fractionOfFresh": 0.9920963999700622
+				}
+			}
+		},
+		{
+			"group": "W3-codex-view",
+			"active": "src/main.jai",
+			"files": 11,
+			"resident": {
+				"count": 21,
+				"medianNs": 111100,
+				"p95Ns": 155000
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 11236900,
+				"p95Ns": 12142900
+			},
+			"freshMinusResident": {
+				"median": {
+					"ns": 11125800,
+					"fractionOfFresh": 0.9901129315024606
+				},
+				"p95": {
+					"ns": 11987900,
+					"fractionOfFresh": 0.9872353391693912
+				}
+			}
+		},
+		{
+			"group": "W3-parser",
+			"active": "parser.jai",
+			"files": 93,
+			"resident": {
+				"count": 21,
+				"medianNs": 1088000,
+				"p95Ns": 1490600
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 491989000,
+				"p95Ns": 542511500
+			},
+			"freshMinusResident": {
+				"median": {
+					"ns": 490901000,
+					"fractionOfFresh": 0.9977885684436034
+				},
+				"p95": {
+					"ns": 541020900,
+					"fractionOfFresh": 0.9972524084742904
+				}
+			}
+		},
+		{
+			"group": "W3-vr",
+			"active": "jai_vr.jai",
+			"files": 12,
+			"resident": {
+				"count": 21,
+				"medianNs": 114200,
+				"p95Ns": 153400
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 11674400,
+				"p95Ns": 13011500
+			},
+			"freshMinusResident": {
+				"median": {
+					"ns": 11560200,
+					"fractionOfFresh": 0.9902179126978689
+				},
+				"p95": {
+					"ns": 12858100,
+					"fractionOfFresh": 0.9882104292356761
+				}
+			}
+		},
+		{
+			"group": "W3-vr-generated",
+			"active": "modules/OpenXR/bindings.jai",
+			"files": 2,
+			"resident": {
+				"count": 21,
+				"medianNs": 50200,
+				"p95Ns": 75100
+			},
+			"fresh": {
+				"count": 21,
+				"medianNs": 17672200,
+				"p95Ns": 20367000
+			},
+			"freshMinusResident": {
+				"median": {
+					"ns": 17622000,
+					"fractionOfFresh": 0.997159380269576
+				},
+				"p95": {
+					"ns": 20291900,
+					"fractionOfFresh": 0.996312662640546
+				}
+			}
+		}
+	]
+}

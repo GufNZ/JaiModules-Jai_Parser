@@ -1,0 +1,1097 @@
+{
+	"profile": "phase7-source-inventory/1",
+	"excludedDirectories": [
+		".git",
+		".build",
+		".jaiParserCache"
+	],
+	"fileSelection": "regular .jai files only; no filesystem links or import traversal",
+	"workloads": [
+		{
+			"id": "W2-tutorials",
+			"directory": "how_to",
+			"recursive": false,
+			"activeFile": "001_first.jai",
+			"generatedBindings": [],
+			"files": [
+				{
+					"name": "001_first.jai",
+					"bytes": 2505,
+					"sha256": "2c77c1129f83408744874320098d8d6deb3d7fe1342859ff62882927492d1ed4"
+				},
+				{
+					"name": "002_number_types.jai",
+					"bytes": 5804,
+					"sha256": "65ededc47ce7fa5f0e5432f5f8e238fece2e185d8d67f149867a6cda347320cc"
+				},
+				{
+					"name": "003_booleans.jai",
+					"bytes": 2886,
+					"sha256": "c4764e0c21f19af974db79d8d92b9da398d04967ea1e358eafb70665ebbbfbaf"
+				},
+				{
+					"name": "004_arrays.jai",
+					"bytes": 17961,
+					"sha256": "be3adc64821ceda746cfff3a4361ddef0453e487b7c502dd62d117f42ecb9167"
+				},
+				{
+					"name": "005_strings.jai",
+					"bytes": 17023,
+					"sha256": "dfd08781e258ebb2980c55e74063bc2b54f6051504f6e5f06930b286bb53c061"
+				},
+				{
+					"name": "006_structs.jai",
+					"bytes": 19239,
+					"sha256": "6df51b62f4d509e4ddea75bb15ee24bfd7262c9fc47e5a14e0aa7ad68e8844c4"
+				},
+				{
+					"name": "007_struct_literals.jai",
+					"bytes": 10828,
+					"sha256": "8b021b88230e5cc78f3c17aea1e23a62a26f52d790042f33026d10ceaa610f2d"
+				},
+				{
+					"name": "008_types.jai",
+					"bytes": 11029,
+					"sha256": "730b9a8d0490607a3b1f8f3ee507fd47e191dc876b4671758a2c0c5d614157b1"
+				},
+				{
+					"name": "010_calling_procedures.jai",
+					"bytes": 17107,
+					"sha256": "1a2df16c418abd1ddb8c9e6a9fc0f079ac7d1c0a56daecf1b28c32ba8a364a5d"
+				},
+				{
+					"name": "011_context.jai",
+					"bytes": 13349,
+					"sha256": "3dec8edba26de178e12366a90d05577de1c0b247df24f4159c969344dd20ef48"
+				},
+				{
+					"name": "012_temporary_storage.jai",
+					"bytes": 11499,
+					"sha256": "b3b699bcb829f91707789e4bc540680b929074fb250c89d5f18e3de4f5a92c98"
+				},
+				{
+					"name": "013_enums.jai",
+					"bytes": 10319,
+					"sha256": "1adba7ec0eb27748a71b58e22c8bee76a03288c0d1ac619868493df189f8d117"
+				},
+				{
+					"name": "014_enum_unary_dot.jai",
+					"bytes": 3397,
+					"sha256": "6c3f72e9a9acfce5dc393046b127d43489edfe2eb1a749133cc9a767210012f5"
+				},
+				{
+					"name": "015_array_literals.jai",
+					"bytes": 4550,
+					"sha256": "0e0bfc1bc6a0d2612467b541723e54042429056341661e0da0e2a4c8cfcd0be0"
+				},
+				{
+					"name": "018_print_functions.jai",
+					"bytes": 25064,
+					"sha256": "450c158dfd46c1577e6c14e1f2dfd320497a07c85cf7c81368ab3b5584868474"
+				},
+				{
+					"name": "019_looping.jai",
+					"bytes": 26695,
+					"sha256": "01b0ab138f4589b6a4ddb6e52a906527b6e76309f32d686542ef7612f2e518ab"
+				},
+				{
+					"name": "020_type_info.jai",
+					"bytes": 1560,
+					"sha256": "413565b5aefbcacaecd5e8318ccf5ec3d4d3bd58a3b6dcf5f8e5c726713bcac2"
+				},
+				{
+					"name": "022_if.jai",
+					"bytes": 6015,
+					"sha256": "6427fb505cb871b809ac527a21d024b5f0382b8aaf2612b6aaa1f7be1a60b5ef"
+				},
+				{
+					"name": "025_ifx.jai",
+					"bytes": 10223,
+					"sha256": "16361fdc62840d8e92c8f526e6cb24f2af91f1aeac728663238ba396f6aac1f9"
+				},
+				{
+					"name": "027_if_case.jai",
+					"bytes": 9448,
+					"sha256": "95f86ca83677699a0061ee90077769a471b33a2793f3783f146f1d9b840f505d"
+				},
+				{
+					"name": "030_any.jai",
+					"bytes": 10978,
+					"sha256": "0d0b7e616da92aaf4692d8b38d091de2d12aa8f762b4c414c37910aa9d018deb"
+				},
+				{
+					"name": "042_using.jai",
+					"bytes": 11073,
+					"sha256": "6f4d2ce71b571655a79031f488c2db307cb3ded6718b7a1acf79f139d49efb2f"
+				},
+				{
+					"name": "050_this.jai",
+					"bytes": 2944,
+					"sha256": "40e5c6f019bb8dc3139f25401fe4379b1674a31bca105e62d91771b7af70393d"
+				},
+				{
+					"name": "080_scopes.jai",
+					"bytes": 13505,
+					"sha256": "c4c3f78e962ee42c10fd99058dbefe93c6d00539bd86fb7f2ef68ff87c91a364"
+				},
+				{
+					"name": "085_default_types_for_literals.jai",
+					"bytes": 14250,
+					"sha256": "c825ff6da6b5454b51be80204c8dceacb27c625f004ef8d03673d5f4ce0ee297"
+				},
+				{
+					"name": "090_how_typechecking_works.jai",
+					"bytes": 24701,
+					"sha256": "e35c90d87453432c7330d22345f1f059d0b154313869b22e2e67151c459ce71a"
+				},
+				{
+					"name": "093_operator_overloading.jai",
+					"bytes": 16770,
+					"sha256": "79ab782013ab1a3dfb4bb2f2eeb08fa5279c3ce0811bf5fd67f56744d6ec6b80"
+				},
+				{
+					"name": "094_array_operators.jai",
+					"bytes": 8204,
+					"sha256": "852ace633b5493dc3da3c2a7deb00df38e2cb64d45016b5df8d131c5b5103ec8"
+				},
+				{
+					"name": "095_static_if.jai",
+					"bytes": 10932,
+					"sha256": "d511b034a8a6eb1b43973c00b95fa4d56ea353fbe2e192faaec334b41a2bcafd"
+				},
+				{
+					"name": "100_polymorphic_procedures.jai",
+					"bytes": 35792,
+					"sha256": "a09573e083c753843d57f0f87fb8855bbe5949e70fa1d66280a1d9f15f12c16d"
+				},
+				{
+					"name": "110_polymorphic_arguments.jai",
+					"bytes": 9082,
+					"sha256": "bb392c941cc2c6a989ec4d5979f68423ae39897623644801d200d5b82fc25418"
+				},
+				{
+					"name": "115_auto_bakes.jai",
+					"bytes": 14112,
+					"sha256": "354bbf728452ca08cd29eb388eb451eba03cd1a16795b604a1db5a1872a7e313"
+				},
+				{
+					"name": "120_polymorphic_structs.jai",
+					"bytes": 17148,
+					"sha256": "67429c470a6fe9c7ae47583d2eb77f3c9d20f02aa4e16eea95473558f882a915"
+				},
+				{
+					"name": "160_type_restrictions.jai",
+					"bytes": 15140,
+					"sha256": "faf36f6685e15f3928414f56eec32e555c303543f6ea77b6680ce8c3e9b7b84e"
+				},
+				{
+					"name": "170_modify.jai",
+					"bytes": 20176,
+					"sha256": "6f0e2708d1952a730f17b12ab64a3bf5fe4ea4eb1cb8dcc670d276e5f75f4e9d"
+				},
+				{
+					"name": "180_type_variants.jai",
+					"bytes": 5818,
+					"sha256": "fd7b29d9c09491263cd8b1643520665233fda5c03e06ae197550d5aed5ad1650"
+				},
+				{
+					"name": "200_memory_management.jai",
+					"bytes": 51515,
+					"sha256": "062e40d8057061c3993cf3f724db16617cb50b04774a1b79d9f4a4908109b145"
+				},
+				{
+					"name": "225_comma_comma.jai",
+					"bytes": 4594,
+					"sha256": "40a72efaf9279423b080fd2f7eecb2b90c5e034116e5403aca827f823c086f87"
+				},
+				{
+					"name": "250_how_parameters_are_passed.jai",
+					"bytes": 12250,
+					"sha256": "7a0b36190803266ef6cc97cf3ec1c79a39f40ba82915663ee3a093d52d7ebd5f"
+				},
+				{
+					"name": "350_logging.jai",
+					"bytes": 13045,
+					"sha256": "4918ee927e07dfc4aaa60c23a2d279cf002d1b85ebcac7ac825ded05f7fe68f3"
+				},
+				{
+					"name": "400_workspaces.jai",
+					"bytes": 15270,
+					"sha256": "cbf552677165611e89b9ea037c0c5e004d39336a17da80c14d8512669952bbe4"
+				},
+				{
+					"name": "420_command_line.jai",
+					"bytes": 2577,
+					"sha256": "f3e353ea5d6e349d5f5f3fe116c98feade5120f47f34c70c7c121e3a6c83f1e2"
+				},
+				{
+					"name": "495_default_metaprogram.jai",
+					"bytes": 2849,
+					"sha256": "84a0193706bc3d3390bb45aa4b97a12514ef9bf94525ecf6754d3891b69c48bb"
+				},
+				{
+					"name": "497_caller_code.jai",
+					"bytes": 2799,
+					"sha256": "32f517098c9b1542b231d742c87326a2be6c0497635690a76bafe302348af7f7"
+				},
+				{
+					"name": "500_use_of_compile_time_execution.jai",
+					"bytes": 5123,
+					"sha256": "3b9ebfe3860825bd4058d7f5e1ff5c089b5ca9c86f8da32710daee9f9aa6916f"
+				},
+				{
+					"name": "550_is_constant.jai",
+					"bytes": 8989,
+					"sha256": "efb2837a291bc9f101d70845b61ae137a933b6377d586e3d966e5810aa0aedd3"
+				},
+				{
+					"name": "551_things_that_are_constant.jai",
+					"bytes": 14978,
+					"sha256": "206b8c12b7853a8f8476a398057ac51d94288e574656a1474edfd1cf25e2b728"
+				},
+				{
+					"name": "560_no_reset.jai",
+					"bytes": 5521,
+					"sha256": "0f5fae5640919e81a39bb7e52389a6c79a108220028badad9218338d013d2d6d"
+				},
+				{
+					"name": "600_insert.jai",
+					"bytes": 13127,
+					"sha256": "8ccc29306f2b9606b476e177ed2116b01901f78e23aaa5fe9bb5f371398c88c4"
+				},
+				{
+					"name": "630_compiler_get_nodes.jai",
+					"bytes": 5727,
+					"sha256": "5bc8ed257b720c2809f8bb05ac068e96eea1ad36ad6c19d71272d394abef22dd"
+				},
+				{
+					"name": "700_stack_trace.jai",
+					"bytes": 4492,
+					"sha256": "8da013b7a150561d88a980e4f905fbbb2dba2480301c501170e52db69ecfe86c"
+				},
+				{
+					"name": "730_for_expansions.jai",
+					"bytes": 18035,
+					"sha256": "44f3799d40b9cf652c68abbd6b6927d4fc4ee8ad25e3f555ba84ca71a728f9f0"
+				},
+				{
+					"name": "800_allocators.jai",
+					"bytes": 12566,
+					"sha256": "d7f19491b0c142da03432a59c7fdc923cdeaebb9008aad00130a41bc58d4a5ea"
+				},
+				{
+					"name": "900_inline_assembly.jai",
+					"bytes": 25211,
+					"sha256": "b596b6cc21374b618e1c9fabc1b40a22733a552121058bb49ec00d5c2443a5e9"
+				},
+				{
+					"name": "935_type_info_reduction.jai",
+					"bytes": 7434,
+					"sha256": "09e7d8e933a4d500f6967bb843bdd6e7f9dd6d73b9cb68d7f27cd1731c739aee"
+				},
+				{
+					"name": "999_temperance.jai",
+					"bytes": 3029,
+					"sha256": "69375f5c434fc31a2ad78dbc5fbaa13b8c53c241e47ce18a13d0192b1d92aba7"
+				}
+			]
+		},
+		{
+			"id": "W2-invaders",
+			"directory": "examples/invaders",
+			"recursive": true,
+			"activeFile": "first.jai",
+			"generatedBindings": [],
+			"files": [
+				{
+					"name": "first.jai",
+					"bytes": 9056,
+					"sha256": "efed2c4e5eb57ed9dca0e1fec7e7eb49ff73ed1c00ea7026dd5ef7b79a195f6b"
+				},
+				{
+					"name": "source/entities.jai",
+					"bytes": 1035,
+					"sha256": "113616734dd152f13e7b1d4c50afa8ba0f7dd2fdb30c764432cf924007882291"
+				},
+				{
+					"name": "source/invaders.jai",
+					"bytes": 32531,
+					"sha256": "8fa43af611c843ec8773a493967680b96b1d799432a48a4e53266edf7117241c"
+				},
+				{
+					"name": "source/levels.jai",
+					"bytes": 3599,
+					"sha256": "0e964a8ab9a2f7d6067534ae7a695acabb7213b22117b233e4b6ee41e44210dd"
+				},
+				{
+					"name": "source/onscreen_controls.jai",
+					"bytes": 9809,
+					"sha256": "9355ded62e3f91fa3afdffa3474543b27767874fe502ac39ceafdfac2ae21c65"
+				},
+				{
+					"name": "source/particles.jai",
+					"bytes": 3763,
+					"sha256": "e95c11fc94414477513ed983798fd05c1743f2778a9a4ed5d19eb21acfd2ea31"
+				},
+				{
+					"name": "source/pathing.jai",
+					"bytes": 4870,
+					"sha256": "ff0c1e001522ff6fe4d70103493e1b9bcfe397469d02c9ef43e49c6fc99cc57e"
+				},
+				{
+					"name": "source/simulate.jai",
+					"bytes": 10668,
+					"sha256": "5800f579bb4d510c0044a2558383a47d391fbd4fb8f7a781b73405b6c486da11"
+				}
+			]
+		},
+		{
+			"id": "W2-parser",
+			"directory": "modules/Jai_Parser",
+			"recursive": false,
+			"activeFile": "parser.jai",
+			"generatedBindings": [],
+			"files": [
+				{
+					"name": "lexer.jai",
+					"bytes": 76210,
+					"sha256": "71d1dc2f0af3851e8bfc2b7483fcbfe43f99c6275601477174e368a47c5a4dea"
+				},
+				{
+					"name": "module.jai",
+					"bytes": 742,
+					"sha256": "a97689338652b774fef2816b258be53a33f1781b8a36fdc1a2d1cf4a56c8beb1"
+				},
+				{
+					"name": "parser.jai",
+					"bytes": 249302,
+					"sha256": "6296fbacd45ea3c84c640a5d3e5d8349b8b7622528c13b8c7e5d3f7f951e16bc"
+				},
+				{
+					"name": "resolution.jai",
+					"bytes": 72719,
+					"sha256": "f19a66d5b731157b162c10fd0b05118e5080685e771f815c1f1cb4f98c26365d"
+				}
+			]
+		},
+		{
+			"id": "W2-basic",
+			"directory": "modules/Basic",
+			"recursive": false,
+			"activeFile": "module.jai",
+			"generatedBindings": [],
+			"files": [
+				{
+					"name": "Apollo_Time.jai",
+					"bytes": 40580,
+					"sha256": "081fb2649945eda87b3f6726c395e3d1473bc1d4107d2de0990120eb186f2d2f"
+				},
+				{
+					"name": "Array.jai",
+					"bytes": 11445,
+					"sha256": "162b103b1901104c2fb582a8aff182136461159727b3fe7468b5c62ee847498f"
+				},
+				{
+					"name": "Int128.jai",
+					"bytes": 27267,
+					"sha256": "bd9a705240138a102f6d77ddc85d12cf386f246851f7713c296166470e6c152f"
+				},
+				{
+					"name": "Memory_Debugger.jai",
+					"bytes": 51801,
+					"sha256": "8cf0e808e5e5f11014eead23448c50df94f724b677f4cb488b982904314ba114"
+				},
+				{
+					"name": "Print.jai",
+					"bytes": 41816,
+					"sha256": "514ffdc55bdde5548f3de1ce1fab32316a09ffec020733446a2542d425f16e71"
+				},
+				{
+					"name": "Simple_String.jai",
+					"bytes": 8168,
+					"sha256": "9190009c54e3803fe548e52ff80143feb2371fa5854954f1569d57123456fe9c"
+				},
+				{
+					"name": "String_Builder.jai",
+					"bytes": 12950,
+					"sha256": "e2dcf2250d2a86f62f391c6fee7114c251f6c421d3d5160907a46f895825a1cc"
+				},
+				{
+					"name": "Temporary_Storage_Flat_Pool.jai",
+					"bytes": 9053,
+					"sha256": "b43bd972d3f43f77e4300c5157947982c287bec57fc3f355570ddbbb7eb0e631"
+				},
+				{
+					"name": "Temporary_Storage_Paged_Alloc.jai",
+					"bytes": 9154,
+					"sha256": "ad11794c1b6fc49092c8d9e81e2658d49dc72f7095b431875afaff2617727bfb"
+				},
+				{
+					"name": "Visualize_Memory_Debugger.jai",
+					"bytes": 14274,
+					"sha256": "4d7202e074c859ca8222402874686c301b32470499888ddd3aee575dc7b899b3"
+				},
+				{
+					"name": "float_to_string.jai",
+					"bytes": 26735,
+					"sha256": "9a146488ebaeb21e0b64de27539449a7687764cfd43b9d19d5dcb56a056ae4cc"
+				},
+				{
+					"name": "linux.jai",
+					"bytes": 946,
+					"sha256": "0cea898607a576a6b7ba370557ecd1ec7c07c455d3eada8c2935f4727137e687"
+				},
+				{
+					"name": "module.jai",
+					"bytes": 22373,
+					"sha256": "7fed83812f259d4e080ccf3ea370d9729b89dd8345ab25874c10ae1c9eec3df2"
+				},
+				{
+					"name": "osx.jai",
+					"bytes": 1657,
+					"sha256": "eaa55345157e64874c08040a5b6d1516df0fbf814750bc3d27fe8851e0c14458"
+				},
+				{
+					"name": "posix.jai",
+					"bytes": 2065,
+					"sha256": "4a4e74ee77542cc5d6bfe505c00f7510018ef40ecba16e504b567ec12cf92c2f"
+				},
+				{
+					"name": "string_to_float.jai",
+					"bytes": 39813,
+					"sha256": "2d3706a144abf978b06af6b1686ccdcd3e38e57313d644426e9cbc381eeda2e6"
+				},
+				{
+					"name": "tests.jai",
+					"bytes": 30817,
+					"sha256": "e0e8ff8ce1277a04710b96c2056672b4d7e05b6c232ee9cbb5b0f44ce8a038cc"
+				},
+				{
+					"name": "windows.jai",
+					"bytes": 2420,
+					"sha256": "36ab738af0de752e53beccf188efff966edf324f702ef926c7cb966cdec55af2"
+				}
+			]
+		},
+		{
+			"id": "W3-codex-view",
+			"directory": "examples/codex_view",
+			"recursive": true,
+			"activeFile": "src/main.jai",
+			"generatedBindings": [],
+			"files": [
+				{
+					"name": "build.jai",
+					"bytes": 318,
+					"sha256": "25570df16b603de06510803dd523d59d1acae56e51fc631863d06f10a40bdc98"
+				},
+				{
+					"name": "src/draw_live_allocations.jai",
+					"bytes": 43958,
+					"sha256": "c7c37a2d929101c1b40b59b31084be54d3d53eeb41a208e945832154113bde50"
+				},
+				{
+					"name": "src/draw_metrics.jai",
+					"bytes": 18695,
+					"sha256": "aaef4312096b70d1ef0cf3a7c1452d8ce18f077bd88b8c9ad3c09008916c222d"
+				},
+				{
+					"name": "src/graphs.jai",
+					"bytes": 15635,
+					"sha256": "0dae939d12c4f500e15af6a472f2f2b9ebcde256a1801160da35fc30c01c80bf"
+				},
+				{
+					"name": "src/info.jai",
+					"bytes": 3897,
+					"sha256": "71575237d5119a1fd26823183048d12aab44104287e44f4b4506534ee4aa265c"
+				},
+				{
+					"name": "src/live_allocations.jai",
+					"bytes": 13298,
+					"sha256": "671c8f8471e217fe2c0d22ef33da841072600af2d0bf0f96c5000a02777a272d"
+				},
+				{
+					"name": "src/main.jai",
+					"bytes": 10944,
+					"sha256": "28e15ceb47bb358d38df8e82ccd61cea310169dbc30305a50f048275368b655e"
+				},
+				{
+					"name": "src/recording.jai",
+					"bytes": 11918,
+					"sha256": "391efd40ff427139d77252abdea8b32a065bf2f140a0b6c9db6bd7955e470a20"
+				},
+				{
+					"name": "src/settings.jai",
+					"bytes": 1501,
+					"sha256": "7b3d1abc67eaac8accd60ca6c0794aba711350d0acb3f7477937c40a0918f06c"
+				},
+				{
+					"name": "src/sidebar.jai",
+					"bytes": 1458,
+					"sha256": "8d84fc70e06368979a4cf44fd9cc624499e8d0550a373365da3485481e0adbc2"
+				},
+				{
+					"name": "src/treemap.jai",
+					"bytes": 12709,
+					"sha256": "cec2a2a8d23adef27a5bcf9032ddcd0df40bbbdb068f462916227dd9de285f4e"
+				}
+			]
+		},
+		{
+			"id": "W3-parser",
+			"directory": "modules/Jai_Parser",
+			"recursive": true,
+			"activeFile": "parser.jai",
+			"generatedBindings": [],
+			"files": [
+				{
+					"name": "examples/benchmark_ast_reuse.jai",
+					"bytes": 32446,
+					"sha256": "b469e8f62c3a12ca961d38468c1b1f9f32a9a97a6d72093d2a1dc5a1c0aafb7e"
+				},
+				{
+					"name": "examples/cache_acceptance.jai",
+					"bytes": 6232,
+					"sha256": "c47148961d1c00177401edb607148b37f4b0708fc4a24d46ebfb9edb228f3780"
+				},
+				{
+					"name": "examples/code_field_inventory.jai",
+					"bytes": 1542,
+					"sha256": "0ef040c54f32ba674be611d5f4161ea2dddb946476f7f35fec0ce4fee06ae90a"
+				},
+				{
+					"name": "examples/differential_runner.jai",
+					"bytes": 74829,
+					"sha256": "3479f3a30d9f13c715f1ef53c03fd2e385cba69ead8ae7a04cce50f878b830a0"
+				},
+				{
+					"name": "examples/differential_test.jai",
+					"bytes": 166755,
+					"sha256": "24441fcb55c2e6e34141e6f5041a5fe303ac7b16c942c380d2d159165c3c8a67"
+				},
+				{
+					"name": "examples/enum_values_probes/duplicate_name.jai",
+					"bytes": 127,
+					"sha256": "670e277f92428bdb8ce6c672ff61a9bfb599398a7ff7fa1ffbdd71cf849c9d67"
+				},
+				{
+					"name": "examples/enum_values_probes/flags_after_combination.jai",
+					"bytes": 143,
+					"sha256": "e228a665d949e1b2dacd3d5523223c94609f705dd8ce626adada2bc423c5c642"
+				},
+				{
+					"name": "examples/enum_values_probes/flags_after_zero.jai",
+					"bytes": 133,
+					"sha256": "1618cf56c6f3a96906de11b322c57bf3fb000b1a8c1342daea3c9400f2841ae3"
+				},
+				{
+					"name": "examples/enum_values_probes/flags_generated_overflow.jai",
+					"bytes": 152,
+					"sha256": "617cc5a6c28f44a6d255e52a24a4532de7349e57ba457beb263fb85fc9b07dfb"
+				},
+				{
+					"name": "examples/enum_values_probes/generated_overflow.jai",
+					"bytes": 139,
+					"sha256": "be35de16de8dfc318816a95b8896e05e0261e3ffe597c8e1372adfe8323e564e"
+				},
+				{
+					"name": "examples/enum_values_probes/specified_overflow.jai",
+					"bytes": 135,
+					"sha256": "7f1715b8dbfe10d84d5b099715174d9ace265f5b55890e91f74554652f300c7f"
+				},
+				{
+					"name": "examples/enum_values_probes/specified_unset.jai",
+					"bytes": 149,
+					"sha256": "1d5289257fe02b65a9c1dc9eb23db429fb1853bd90196834e9e539d877f65ea4"
+				},
+				{
+					"name": "examples/experiment_allocation_eviction.jai",
+					"bytes": 19182,
+					"sha256": "1bf5e50e9ed8477e8ea815c8bd002a50a4a237892d361717438a5beccbf515f8"
+				},
+				{
+					"name": "examples/experiment_compiler_evaluation.jai",
+					"bytes": 14983,
+					"sha256": "534c160e64c0e8f132a2b5ec90651891d4da20f22ae7ffb4d33f3b5f7f8c6a7a"
+				},
+				{
+					"name": "examples/experiment_dependency_revisions.jai",
+					"bytes": 27243,
+					"sha256": "8e49333cac530dfa928e2b13038886f040bc526d96169165063fda3e9b85471b"
+				},
+				{
+					"name": "examples/experiment_enum_values.jai",
+					"bytes": 3793,
+					"sha256": "99844331ca5c17eac331a2459ad5784a623f563fd533bbe6c9ea3ba9478f7be1"
+				},
+				{
+					"name": "examples/experiment_import_visibility.jai",
+					"bytes": 8229,
+					"sha256": "57d66626f299949e625b3e19057705db9e227eb77edbc7536568e01e128c4d9c"
+				},
+				{
+					"name": "examples/experiment_load_composition.jai",
+					"bytes": 13892,
+					"sha256": "0cae422e06659d48a40d3d3b43cb3403f71c414b4fce0c758bb12ce8d12814b3"
+				},
+				{
+					"name": "examples/experiment_module_identity.jai",
+					"bytes": 12748,
+					"sha256": "a94fbc03ea5c6aba633a27e8040f1db738903777cd305dd140eda97639f9430c"
+				},
+				{
+					"name": "examples/experiment_pipeline_scheduler.jai",
+					"bytes": 27587,
+					"sha256": "2934db5715755d364565d93a26f96167e37d392bdd972de76399190ab8531c89"
+				},
+				{
+					"name": "examples/experiment_project_baseline.jai",
+					"bytes": 16658,
+					"sha256": "751c730d3c92b65d4470175d209f69d6968301a96e59fa9eb45910ff014aa1c9"
+				},
+				{
+					"name": "examples/experiment_snapshot_codec.jai",
+					"bytes": 29208,
+					"sha256": "9ad22a01ed23ece3500d6b84365583dffdf970ff50551be1f9704da118f57e5b"
+				},
+				{
+					"name": "examples/experiment_source_context.jai",
+					"bytes": 15960,
+					"sha256": "2eef748ca13ba0d995ebdeb60de45591111c22c2458bfa976c5ee31ca3e57d7e"
+				},
+				{
+					"name": "examples/experiment_syntax_independence.jai",
+					"bytes": 20026,
+					"sha256": "6f4ca8129d54f6edc3f9f839e919c761d92e34ee58b3ea2460ab6f07ac745a49"
+				},
+				{
+					"name": "examples/experiment_text_artifacts.jai",
+					"bytes": 32159,
+					"sha256": "5049a271e2993ff3a845ef78642949c1789862693c5eb3a67c56cbdccff1d6d7"
+				},
+				{
+					"name": "examples/jai_parser_differential_14_123_1.jai",
+					"bytes": 101,
+					"sha256": "4bbeb4f9ca8af11488e0a6e65ea2330b774f81c0bef739f1c76b0860a24c9851"
+				},
+				{
+					"name": "examples/jai_parser_differential_14_124_1.jai",
+					"bytes": 101,
+					"sha256": "06514c7a5644773725deb84edd70e3f50309d69eb8b7ecc632f1630b0e5d71d3"
+				},
+				{
+					"name": "examples/jai_parser_differential_14_141_1.jai",
+					"bytes": 101,
+					"sha256": "a514ec91198bf8bfaf9ade41da69c654ec0de2f96517cea107f8e319fba108b7"
+				},
+				{
+					"name": "examples/jai_parser_differential_14_142_1.jai",
+					"bytes": 101,
+					"sha256": "dfc9fee306d9dcb0d2e34561eb0d2f58e42ae29eba43337f7c360d403cf0c02e"
+				},
+				{
+					"name": "examples/jai_parser_differential_14_159_1.jai",
+					"bytes": 101,
+					"sha256": "2cc9248eb1dc34c0ade3e103774934fae1e0d1764a3732942773ccfd5bc342cc"
+				},
+				{
+					"name": "examples/jai_parser_differential_14_160_1.jai",
+					"bytes": 101,
+					"sha256": "bf075f7f5e91e098ddd0983448ffb40dbfaffc630892598cbd8d00c12996ca8f"
+				},
+				{
+					"name": "examples/jai_parser_differential_14_175_1.jai",
+					"bytes": 102,
+					"sha256": "5938e6e09c3561135e6109f4975bbcb5163e9329e6331c6bb455905d35768aca"
+				},
+				{
+					"name": "examples/jai_parser_differential_14_176_1.jai",
+					"bytes": 102,
+					"sha256": "c04c4f51c75e9d03c7408ec43a433a8734809e17c1aee81365b605db5d0ff2e5"
+				},
+				{
+					"name": "examples/jai_parser_differential_14_193_1.jai",
+					"bytes": 102,
+					"sha256": "f4e624acb0ad2adbba0d46e5f476cfa808b438498488a39688e3d6c5bca95c46"
+				},
+				{
+					"name": "examples/jai_parser_differential_14_194_1.jai",
+					"bytes": 102,
+					"sha256": "1e39ba55cb6e41cfbcdf7018e53c8cfdbfd437be408d4cc5ea6b73c99683d9e2"
+				},
+				{
+					"name": "examples/jai_parser_differential_14_209_1.jai",
+					"bytes": 102,
+					"sha256": "92888d5772e9b8523d99f08d46d176512b47b14e76b9f51b3e32c7c741349dfe"
+				},
+				{
+					"name": "examples/jai_parser_differential_14_210_1.jai",
+					"bytes": 102,
+					"sha256": "66b5066f8bea662cc0a94794e02e4c4b2fc3ba4aa6506b59a5facc37facb7ef2"
+				},
+				{
+					"name": "examples/jai_parser_differential_14_299_1.jai",
+					"bytes": 84,
+					"sha256": "749a8e65fdd703eb55caec32895c7c0c0ed902c9b54eaebbdb11f41aafd5e80a"
+				},
+				{
+					"name": "examples/jai_parser_differential_14_300_1.jai",
+					"bytes": 84,
+					"sha256": "d38acb7609eedd80395eb11742958978348f4a7b814091e73bbfab59e02227e7"
+				},
+				{
+					"name": "examples/jai_parser_differential_14_319_1.jai",
+					"bytes": 88,
+					"sha256": "41da0ca08e9631035aa0821992875173a5f898bc48393ffe314014915c7c695e"
+				},
+				{
+					"name": "examples/jai_parser_differential_14_320_1.jai",
+					"bytes": 88,
+					"sha256": "2a7358302de7856e78329d2416df3bc4d23a5253d9ef3916c41bc08e2e55f3a5"
+				},
+				{
+					"name": "examples/jai_parser_differential_14_339_1.jai",
+					"bytes": 93,
+					"sha256": "e4d8cde638737116b3ec6d3f6a76c7212271fbcc612cc526a76646389f5d6aaa"
+				},
+				{
+					"name": "examples/jai_parser_differential_14_340_1.jai",
+					"bytes": 93,
+					"sha256": "8aec0f1cd5092eb9191186f93c9a553bea78dcc608a4ddb960bf7fc806244c31"
+				},
+				{
+					"name": "examples/jai_parser_differential_23_125_1.jai",
+					"bytes": 112,
+					"sha256": "4942ab1a7e626ca9caf4160cf6739616e1230475fca099f7bc411d3f221ae11d"
+				},
+				{
+					"name": "examples/layout_test.jai",
+					"bytes": 25505,
+					"sha256": "b7ce3e32fa378fcfaa00478c25e1e235cf82b343ec2428e6021ad4208608bbe1"
+				},
+				{
+					"name": "examples/lex_all_files.jai",
+					"bytes": 17066,
+					"sha256": "7cf42626e4d641e1da2d589e8b4d1e95934366528cf0cf54e46a9344f03bec01"
+				},
+				{
+					"name": "examples/parse_how_to.jai",
+					"bytes": 10942,
+					"sha256": "19d42d8c38e248333f7bb16b04d6200433bc513031c4ec8f2c3ff0f2d233585e"
+				},
+				{
+					"name": "examples/parser_tokens_test.jai",
+					"bytes": 888888,
+					"sha256": "f5a4515e6e5e0dc85d2e49f0c7594d6f48d4cd0723c8e461252cd6c9dd71e3dc"
+				},
+				{
+					"name": "examples/probe_integer_boundaries.jai",
+					"bytes": 7722,
+					"sha256": "0ba21dac23058bdba0cd017e8a896fedc2afa93144f7437f91c7ef7a8055c3cf"
+				},
+				{
+					"name": "examples/recovery_owner_sweep.jai",
+					"bytes": 3699,
+					"sha256": "8ab8972b90b5bb26ef4d7a40527feafd1cf95fb7db904399d58f7e676d4c5e94"
+				},
+				{
+					"name": "examples/repro_compile_time_pmovmskb.jai",
+					"bytes": 4287,
+					"sha256": "70ec52ba6544c86a44f7af478b6b2bfae8c7d7c82a1a36d58c2d22c14f169129"
+				},
+				{
+					"name": "examples/scope_field_inventory.jai",
+					"bytes": 433,
+					"sha256": "a3246c7be17870e7b624bc929b7bd00a494bb4cced6bfe52b3b7802045986046"
+				},
+				{
+					"name": "examples/service_context_test.jai",
+					"bytes": 24425,
+					"sha256": "ba9adf81758a7d0363131443f872c35246f2bff52e08ff0afa4d8475f1944df7"
+				},
+				{
+					"name": "examples/service_coordinator_test.jai",
+					"bytes": 37833,
+					"sha256": "65f31abb6620e270810c4dc034482fe86369ea91b33d007a6c0f419d52b0d87b"
+				},
+				{
+					"name": "examples/service_cross_check.jai",
+					"bytes": 1146,
+					"sha256": "c77435917e7f35866190ccf10a5e661855808ce8a2de1b5651b28b204276fe90"
+				},
+				{
+					"name": "examples/service_foundations_test.jai",
+					"bytes": 27487,
+					"sha256": "2207277072b1b5467d36dc114838a165af3aa6363a06468fed40db4f1916a3a5"
+				},
+				{
+					"name": "examples/service_host_test.jai",
+					"bytes": 24096,
+					"sha256": "5100cb0bd23aa5f1dd7bd0513a0f303102ef46568283828d1f6064d6c894204f"
+				},
+				{
+					"name": "examples/service_provider_test.jai",
+					"bytes": 28607,
+					"sha256": "70b88c5d65cce672bc8a60920ec281fa4ce7769a89d52840bfebf97c36f806f1"
+				},
+				{
+					"name": "examples/service_snapshot_test.jai",
+					"bytes": 120014,
+					"sha256": "97623ad4409031adda5338019ed33da4cf914f49a8e036979ebcceed95002f88"
+				},
+				{
+					"name": "examples/service_store_wire_test.jai",
+					"bytes": 137480,
+					"sha256": "03f551e32a2a0e30f3bff47cb375c7af38cd296ca9da8363294f34935f01381c"
+				},
+				{
+					"name": "examples/service_traces_test.jai",
+					"bytes": 46349,
+					"sha256": "80e6af66f55bc1a5f289f8e6fc753025cf38aa9d86dec21defebff2dc7175d2e"
+				},
+				{
+					"name": "examples/service_worker_test.jai",
+					"bytes": 1006042,
+					"sha256": "b62fc48f12c4587cf7ef42bb314f2263b84f9a5b374e3e03b8a6341576d3fe9a"
+				},
+				{
+					"name": "examples/snapshot_oracle.jai",
+					"bytes": 18333,
+					"sha256": "d812744f091ce25e4b441475b913b7c10b5c1e3a1f17e5742f45dd4b1be69d51"
+				},
+				{
+					"name": "examples/test_fixtures.jai",
+					"bytes": 79082,
+					"sha256": "1956fc366c7335e15249de31af62782c1d9c0bbc60d7c466811d2d29739abb72"
+				},
+				{
+					"name": "lexer.jai",
+					"bytes": 76210,
+					"sha256": "71d1dc2f0af3851e8bfc2b7483fcbfe43f99c6275601477174e368a47c5a4dea"
+				},
+				{
+					"name": "module.jai",
+					"bytes": 742,
+					"sha256": "a97689338652b774fef2816b258be53a33f1781b8a36fdc1a2d1cf4a56c8beb1"
+				},
+				{
+					"name": "parser.jai",
+					"bytes": 249302,
+					"sha256": "6296fbacd45ea3c84c640a5d3e5d8349b8b7622528c13b8c7e5d3f7f951e16bc"
+				},
+				{
+					"name": "resolution.jai",
+					"bytes": 72719,
+					"sha256": "f19a66d5b731157b162c10fd0b05118e5080685e771f815c1f1cb4f98c26365d"
+				},
+				{
+					"name": "service/canonical.jai",
+					"bytes": 8352,
+					"sha256": "d387c71af3349c4118d03389af483f1933f202ed09ec2f6b1121d78ea08d7c51"
+				},
+				{
+					"name": "service/context.jai",
+					"bytes": 23519,
+					"sha256": "6ea52e176b27cb3bd6cffc217e57c96385c6edc971f373b50ba91eb138f9dc76"
+				},
+				{
+					"name": "service/coordinator.jai",
+					"bytes": 164088,
+					"sha256": "a7819260a41f96d30f8192d2cf075ce37b2c119f69b684673cfbfd7fa0e5e4b7"
+				},
+				{
+					"name": "service/diagnostics.jai",
+					"bytes": 8027,
+					"sha256": "944c5b929dc4b9b2d9bf87fa1c24bc4ff798a7a676369bb88fccd2cf3e1644e4"
+				},
+				{
+					"name": "service/digest.jai",
+					"bytes": 2311,
+					"sha256": "a1ec1c03f695e220e65f7b7be36a0ac1df2c547d55ddf18fb83f02add2764e4e"
+				},
+				{
+					"name": "service/epoch.jai",
+					"bytes": 16875,
+					"sha256": "e44a81e02756e46986dbd8934d697db4053395d60c40d07430db1eb79c59b9fb"
+				},
+				{
+					"name": "service/host.jai",
+					"bytes": 26266,
+					"sha256": "211a36b27bc3717f9d87f2938feeeeacd27feb0436bcd41d2abe394b030f27df"
+				},
+				{
+					"name": "service/identity.jai",
+					"bytes": 7847,
+					"sha256": "69850ffbe6757c4b56f8014755718f59a9ef646fd0b8ce1857d8dbdb7b9e81f0"
+				},
+				{
+					"name": "service/index.jai",
+					"bytes": 39946,
+					"sha256": "8d2612979a95f570afd9d0a5f25e12e989119bf71871bc467a3f8b428fc48c01"
+				},
+				{
+					"name": "service/limits.jai",
+					"bytes": 4497,
+					"sha256": "5b1e139784df6f50b6667ec484145754a4de83e3dcf8514b29eb6104f0112eab"
+				},
+				{
+					"name": "service/module.jai",
+					"bytes": 4948,
+					"sha256": "f85dbb34ac192899ab0f84474f7a3c4365259655200c7747df2445aaaa01124c"
+				},
+				{
+					"name": "service/nodes.jai",
+					"bytes": 60171,
+					"sha256": "fe3b10e4f20eb852f7cecc51e5f04343b4f81b96572cc56f6f00f2a186d2ed5f"
+				},
+				{
+					"name": "service/ownership.jai",
+					"bytes": 82134,
+					"sha256": "5b23d604d916bcf0cf05ebb197dc9b9e98e059d84249e4b013af5f355c234659"
+				},
+				{
+					"name": "service/projection.jai",
+					"bytes": 15726,
+					"sha256": "35f0dd910ba37187384485fbcb05267e62f0de205c67a1e3ad27ebd777d77b16"
+				},
+				{
+					"name": "service/provider.jai",
+					"bytes": 51192,
+					"sha256": "811439c08ae6a9ebf3dc5b39fb39850ae3e837c6f9e98a95393c9a9123599416"
+				},
+				{
+					"name": "service/snapshot.jai",
+					"bytes": 6894,
+					"sha256": "e8e06896606c44fcd1f20d95955d35030dd9d066824e0ffc31f28226ed37e44d"
+				},
+				{
+					"name": "service/store_intent.jai",
+					"bytes": 22244,
+					"sha256": "4037ed8d062438074af4ddf1476fb03f1ee85fc17badc7500617ab1ee29e2f06"
+				},
+				{
+					"name": "service/store_lane.jai",
+					"bytes": 15132,
+					"sha256": "a0e1ae439b168d8c026fdf64fde5335d9235eacdf656f3bd933aed00ceec03d4"
+				},
+				{
+					"name": "service/store_maintenance.jai",
+					"bytes": 18405,
+					"sha256": "0b5fd9053725dd381bd837bb9ceb33d98defe98b9f180b2cfe9ce6e61db14670"
+				},
+				{
+					"name": "service/store_policy.jai",
+					"bytes": 15643,
+					"sha256": "f0e0aea0cf91eff14cf2d2980c0a3d1dc3a892d454c1e5caed478d3f1523be2d"
+				},
+				{
+					"name": "service/store_records.jai",
+					"bytes": 24733,
+					"sha256": "0deacc4a874a9a7528e5f9ba354ba8be0ede3b51aabded281b6c22473988335f"
+				},
+				{
+					"name": "service/store_windows.jai",
+					"bytes": 99691,
+					"sha256": "75b1aa1035d65e65d223894571fec27cbbb5f1ea2737cff442b40343115f4ac4"
+				},
+				{
+					"name": "service/store_wire.jai",
+					"bytes": 4754,
+					"sha256": "bb16e59e48ba5f4eef1bce82fc62b96fc292f2dd28f0f9c5a6697b0d9ef2d02c"
+				},
+				{
+					"name": "service/store_wire_body.jai",
+					"bytes": 18360,
+					"sha256": "a192039f0901e8a6724d0c2a1b403e11f92eed76c9740afd388612996357710c"
+				},
+				{
+					"name": "service/worker.jai",
+					"bytes": 16866,
+					"sha256": "52e8a86a0923376feffaac15c615889c330dfaa1b2a99ad09681e7e73ee7ff82"
+				}
+			]
+		},
+		{
+			"id": "W3-vr",
+			"directory": "examples/VR",
+			"recursive": true,
+			"activeFile": "jai_vr.jai",
+			"generatedBindings": [
+				"modules/OpenXR/bindings.jai",
+				"modules/Vulkan_Memory_Allocator/bindings.jai"
+			],
+			"files": [
+				{
+					"name": "first.jai",
+					"bytes": 5397,
+					"sha256": "ed46ebabb69f829ac4bc62dc984a2937f0c6967d1743bd05be95cf29eda0241c"
+				},
+				{
+					"name": "jai_vr.jai",
+					"bytes": 41255,
+					"sha256": "8c8ab3b5fbbc88367f5a6afe35fc147b09a5ab7e1456ca35e14dd91d1bdc0464"
+				},
+				{
+					"name": "modules/OpenXR/bindings.jai",
+					"bytes": 213983,
+					"sha256": "46f55c1c7c3ad2cc418bbd134fbec34ea2e0e7c6ab19d3c9fdff3ba90e6e04a7"
+				},
+				{
+					"name": "modules/OpenXR/generate.jai",
+					"bytes": 10500,
+					"sha256": "50e48e9b85b180c44c586cb257606217faa167708a6a9583d1ac2fcd3a0551bb"
+				},
+				{
+					"name": "modules/OpenXR/module.jai",
+					"bytes": 309,
+					"sha256": "eea7b7428ed34b164ca42a04c9fe4acae65b51cf8cc8a9bfc2422dc694932c7c"
+				},
+				{
+					"name": "modules/Vulkan_Memory_Allocator/bindings.jai",
+					"bytes": 73903,
+					"sha256": "73b8cca4f5cba215dd52760961a6f92aa087daff7ffc009e71a12a17c62254e6"
+				},
+				{
+					"name": "modules/Vulkan_Memory_Allocator/generate.jai",
+					"bytes": 5477,
+					"sha256": "019720433cd7dbc384584b6fc51c33f0178963c54846ea7c3b13a767b5c1d7f9"
+				},
+				{
+					"name": "modules/Vulkan_Memory_Allocator/module.jai",
+					"bytes": 42,
+					"sha256": "e3b3ddebd4235a3d88aa5625bae8c4a2d30aa13bfbf950569d1fe9f483d2fb8f"
+				},
+				{
+					"name": "modules/Vulkan_Paths.jai",
+					"bytes": 1008,
+					"sha256": "69db745a0ef71d305fc4f1c820b3e4cb4a52d8ff782ffd2eb86db00d724652bd"
+				},
+				{
+					"name": "modules/Vulkan_Render/examples/example.jai",
+					"bytes": 3020,
+					"sha256": "78083bf4ad0ce602406389a17b470c208c9f768f1960bc6c608844efe3057acc"
+				},
+				{
+					"name": "modules/Vulkan_Render/examples/first.jai",
+					"bytes": 1441,
+					"sha256": "542345397919481e2c9a1ac515a528751b144fc4fff15e94b56acdff32fa19e3"
+				},
+				{
+					"name": "modules/Vulkan_Render/module.jai",
+					"bytes": 61655,
+					"sha256": "747d9e85111f7a3d5d9c93d26db3e453d4363414e71789feee3001a43deb80c7"
+				},
+				{
+					"name": "modules/Vulkan_Render/shader_compilation.jai",
+					"bytes": 2264,
+					"sha256": "6aa1d3768bbf19f9c5c4d32efcfe876575fb0c6cddfdfde014f851a31823945d"
+				},
+				{
+					"name": "modules/Vulkan_Render/shaders/build.jai",
+					"bytes": 204,
+					"sha256": "29b534f63dfc408c372a44e122685f9e73b41b5b6e63195689b680cb8ecf46b8"
+				}
+			]
+		}
+	]
+}

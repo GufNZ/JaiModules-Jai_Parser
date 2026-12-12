@@ -1,0 +1,24 @@
+{
+	"profile": "phase7-p1-trials/1",
+	"round": "2",
+	"warmups": 2,
+	"trials": 21,
+	"startedUtc": "2026-12-12T03:48:06.005Z",
+	"manifestSha256": "b36796c9bea4ede646d14cf615a10a581ffaf741f0d0ee7502066b8ea362e80e",
+	"executable": "D:\\jai\\modules\\Jai_Parser\\examples\\.build\\phase7_p1_attribution_x64.exe",
+	"executableSha256": "0ea87f134d4e3f201d77a66cf2e5e2c19f0c75aec9e78929f0258fcab3bc52fd",
+	"node": "v26.14.0",
+	"limits": {
+		"ownedBytes": 2147483648,
+		"retainedSourceBytes": 33554432,
+		"otherCeilings": 1048576
+	},
+	"host": {
+		"platform": "win32",
+		"release": "10.0.19045",
+		"arch": "x64",
+		"cpu": "AMD Ryzen 5 7600X 6-Core Processor             ",
+		"logicalCpus": 12,
+		"memoryBytes": 33408032768
+	}
+}
