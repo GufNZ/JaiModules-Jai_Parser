@@ -105,10 +105,24 @@ build_ledger :: () -> [..]Acceptance_Case {
 			if id == {
 				case "A15";
 					note = "P1, P2, P4 and P5 qualified on the approved Windows profile; P3 deferred";
+				case "T1";
+					note = "Overlay and leased prior syntax match fresh parses and diagnostic summaries; semantic query is unsupported (Windows trace run kRC0xZ)";
 				case "T2";
 					note = "Stale base and invalid range reject without changing the frontier or world; full replacement succeeds (Windows trace run kRC0xZ)";
 				case "T3";
 					note = "Late save acknowledgement updates disk without discarding the newer equal-byte overlay (Windows trace run kRC0xZ)";
+				case "T6";
+					note = "Shared diagnostic work survives one caller cancellation; duplicate delivery and cancelled acquisition reject (Windows trace run kRC0xZ)";
+				case "V1";
+					note = "External disk changes, save and reset preserve exact leased overlay bytes (Windows trace run kRC0xZ)";
+				case "V2";
+					note = "Uncaptured and confirmed absent queries return distinct terminal outcomes without queued work (Windows trace run kRC0xZ)";
+				case "V3";
+					note = "A later document is excluded from an older world and an explicit successor captures both exact members (Windows trace run kRC0xZ)";
+				case "V5";
+					note = "A stale member or unsupported rename rejects the whole batch; a valid replacement captures both exact members (Windows trace run kRC0xZ)";
+				case "V7";
+					note = "Poisoning and freeing the submitter's buffer, then resetting it, leaves its leased capture exact (Windows trace run kRC0xZ)";
 			}
 			if note {
 				verdict = .PASS;
@@ -156,24 +170,24 @@ qualification_incomplete :: (cases: []Acceptance_Case) -> bool {
 }
 
 self_test :: () {
+	mark := get_temporary_storage_mark();
+	defer set_temporary_storage_mark(mark);
+
 	cases := build_ledger();
 	defer array_free(cases);
 
 	assert(!ledger_failed(tally_ledger(cases)));
-	mark := get_temporary_storage_mark();
-	defer set_temporary_storage_mark(mark);
-
 	assert(qualification_incomplete(cases));
 	assert(REQUIREMENT_COVERAGE.count == FAMILIES[0].count);
-	for REQUIREMENT_COVERAGE {
-		assert(it.id == cases[it_index].id && it.boundary.count && it.evidence.count);
-	}
-	cases[0].verdict = .FAIL;
 	assert(cases[11].id == "A12" && cases[11].verdict == .NOT_RUN, "Expected A12 NOT_RUN, got % %", cases[11].id, cases[11].verdict);
 	assert(cases[14].id == "A15" && cases[14].verdict == .PASS);
 	assert(cases[16].id == "T2" && cases[16].verdict == .PASS);
 	assert(cases[17].id == "T3" && cases[17].verdict == .PASS);
-	assert(tally_ledger(cases)[Verdict.PASS] == DIRECT_EVIDENCE.count + 3);
+	assert(tally_ledger(cases)[Verdict.PASS] == DIRECT_EVIDENCE.count + 10);
+	for REQUIREMENT_COVERAGE {
+		assert(it.id == cases[it_index].id && it.boundary.count && it.evidence.count);
+	}
+	cases[0].verdict = .FAIL;
 	assert(ledger_failed(tally_ledger(cases)));
 	cases[0].verdict = .BLOCKED;
 	assert(ledger_failed(tally_ledger(cases)));
@@ -202,13 +216,13 @@ main :: () {
 		exit(2);
 	}
 
+	mark := get_temporary_storage_mark();
+	defer set_temporary_storage_mark(mark);
+
 	cases := build_ledger();
 	defer array_free(cases);
 
 	tally := tally_ledger(cases);
-	mark := get_temporary_storage_mark();
-	defer set_temporary_storage_mark(mark);
-
 	print("Requirement boundaries and candidate evidence (not verdicts):\n");
 	for REQUIREMENT_COVERAGE {
 		print("  %: % [%]\n", it.id, it.boundary, it.evidence);
