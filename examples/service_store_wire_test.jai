@@ -464,6 +464,10 @@ operator == :: Service.operator ==;
 		assert(Service.bytes_equal(persisted.candidate.values[20].bytes, newer.resulting_provider_revision));
 		Service.test_store_free_recovery(*persisted);
 		Service.free_store_wire_decoded(*manifest);
+		represented: u64;
+		marked, marks := Service.test_store_mark_committed(*contender, *store_binding, {}, represented_source_bytes = *represented);
+		assert(marked == .NONE && represented == overlay.source.bytes.count.(u64));
+		Service.test_store_free_marks(*marks);
 		assert(Service.test_store_close_windows_root(*contender));
 
 		issuer.next = 20;
@@ -1528,7 +1532,12 @@ operator == :: Service.operator ==;
 		candidate_key := Service.digest_128(xx candidate_text);
 		candidate_named_ref := fixture_ref("", .DOCUMENT, candidate_text.count, candidate_key);
 		candidate_ref := slice(candidate_named_ref, 3, candidate_named_ref.count - 3);
-		history := tprint("A 1\nR 5\n%%%F origin\nE OVERLAY\nF created_unix_seconds\nS -1\n", identity, source_ref, context_ref);
+		history_revision := Service.source_revision_of(xx "older");
+		defer free(history_revision.data);
+		history_source := record_fixture(.SOURCE, tprint("R 2\n%%", fixture_field_bytes("source_revision", history_revision), fixture_field_bytes("source_bytes", xx "older")));
+		history_key := Service.digest_128(xx history_source);
+		history_ref := fixture_ref("source", .SOURCE, history_source.count, history_key);
+		history := tprint("A 1\nR 5\n%%%F origin\nE OVERLAY\nF created_unix_seconds\nS -1\n", identity, history_ref, context_ref);
 		manifest_prefix := tprint("R 9\n%%%%F writer_epoch\nU 9\nF source_sequence\nU 1\n%F documents\n", namespace, descriptor, commit_field, previous_field, frontier_field);
 		staging_failure, staging, _ := Service.test_store_open_directory(root.directory, root.identity, .STAGING, false);
 		assert(staging_failure == .NONE);
@@ -1606,8 +1615,13 @@ operator == :: Service.operator ==;
 
 				missing_source, no_source := Service.test_store_read_committed_manifest(root, binding, {});
 				assert(missing_source != .NONE && !no_source.values.count);
+				represented: u64 = 42;
+				assert(Service.test_store_mark_committed(root, binding, {}, represented_source_bytes = *represented) == missing_source);
+				assert(represented == 42);
 				source_file, source_shard := make_store_fixture_blob(root_name, source_key, source_text);
 				defer delete_store_fixture_blob(source_file, source_shard);
+				history_file, history_shard := make_store_fixture_blob(root_name, history_key, history_source);
+				defer delete_store_fixture_blob(history_file, history_shard);
 
 				missing_context, no_context := Service.test_store_read_committed_manifest(root, binding, {});
 				assert(missing_context != .NONE && !no_context.values.count);
@@ -1626,9 +1640,9 @@ operator == :: Service.operator ==;
 				assert(different_path_ok);
 				expected.absolute_path = different_path;
 				assert(Service.test_store_read_recovery(root, binding, *expected, {}) == .NOT_FOUND);
-				mark_failure, marks, marked_manifest := Service.test_store_mark_committed(root, binding, {});
-				assert(mark_failure == .NONE && marked_manifest == graph_key);
-				for Service.Digest_128.[descriptor_key, graph_key, candidate_key, recovery_key, source_key, context_key] {
+				mark_failure, marks, marked_manifest := Service.test_store_mark_committed(root, binding, {}, represented_source_bytes = *represented);
+				assert(mark_failure == .NONE && marked_manifest == graph_key && represented == 11);
+				for Service.Digest_128.[descriptor_key, graph_key, candidate_key, recovery_key, source_key, history_key, context_key] {
 					assert(Service.test_store_blob_marked(*marks, it));
 				}
 				assert(!Service.test_store_blob_marked(*marks, absent_key));

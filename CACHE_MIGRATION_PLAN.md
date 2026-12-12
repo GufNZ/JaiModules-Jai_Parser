@@ -4326,5 +4326,7 @@ Exit: user decision recorded.
 		Do not count a timing of that read or two all-fresh runs as qualification.
 		- P5 groundwork: native inventory now separates active staging and quarantine bytes from the total.
 		The native store fixture checks exact deltas on both Windows backends.
-		The workload-level runner still needs unique represented source byte accounting and phase sampling for staging and cleanup peaks; the fixture is not a qualifying measurement.
+		The validated committed graph can report unique represented source payload bytes across disk, recovery and history references.
+		Both backends verify deduplication and distinct history inclusion, and reject an incomplete graph without publishing a total.
+		The workload-level runner still needs phase sampling for staging and cleanup peaks; the fixture is not a qualifying measurement.
 - [ ] Phase 8: cutover review.

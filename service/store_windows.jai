@@ -188,6 +188,16 @@ Store_Blob_Marks :: struct {
 	allocator:	Allocator;
 }
 
+Store_Source_Reference :: struct {
+	key:		Digest_128;
+	wire_bytes:	u64;
+}
+
+Store_Source_References :: struct {
+	entries:	[]Store_Source_Reference;
+	count:		s64;
+}
+
 // Accumulates the state needed to merge queued changes before publishing a store update.
 Store_Intent_Merge :: struct {
 	references:	[]Store_Intent_Document_Ref;
@@ -1434,6 +1444,15 @@ store_mark_reference :: (marks: *Store_Blob_Marks, values: []Store_Wire_Value, c
 	marks.count += 1;
 }
 
+store_mark_source_reference :: (marks: *Store_Blob_Marks, values: []Store_Wire_Value, cursor: s64, sources: *Store_Source_References) {
+	store_mark_reference(marks, values, cursor);
+	if sources {
+		assert(sources.count < sources.entries.count);
+		sources.entries[sources.count] = {marks.keys[marks.count - 1], values[cursor + 4].number};
+		sources.count += 1;
+	}
+}
+
 store_reference_key :: (values: []Store_Wire_Value, cursor: s64) -> Digest_128 {
 	key: Digest_128;
 	memcpy(key.bytes.data, values[cursor + 3].bytes.data, key.bytes.count);
@@ -1467,7 +1486,8 @@ store_mark_committed :: (
 	root: *Store_Windows_Root,
 	binding: *Store_Record_Binding,
 	limits: Store_Wire_Limits,
-	allocator: Allocator = context.allocator
+	allocator: Allocator = context.allocator,
+	represented_source_bytes: *u64 = null
 ) -> (failure: Store_Read_Failure, marks: Store_Blob_Marks, manifest_key: Digest_128) {
 	if root.pending.proposal.count {
 		return .UNSAFE_FILE, {}, {};
@@ -1513,11 +1533,33 @@ store_mark_committed :: (
 		}
 	}
 
+	source_storage: Store_Source_References;
+	sources: *Store_Source_References;
+	defer {
+		if source_storage.entries.count {
+			free(source_storage.entries.data,, allocator);
+		}
+	}
+	if represented_source_bytes {
+		source_capacity := 2 * documents + histories;
+		if !store_charge_intent_items(*available, source_capacity, size_of(Store_Source_Reference)) {
+			return .INVALID_SIZE, {}, {};
+		}
+		if source_capacity {
+			source_ok: bool;
+			source_ok, source_storage.entries = try_output_array(allocator, source_capacity, Store_Source_Reference);
+			if !source_ok {
+				return .OUT_OF_MEMORY, {}, {};
+			}
+		}
+		sources = *source_storage;
+	}
+
 	store_mark_reference(*marks, values, 2);
 	for index: 0..documents - 1 {
 		cursor := 13 + 5 * index;
 		store_mark_reference(*marks, values, cursor);
-		failure := store_mark_document(root, *marks, values, cursor, binding, available, allocator);
+		failure := store_mark_document(root, *marks, values, cursor, binding, available, allocator, sources);
 		if failure != .NONE {
 			return failure, {}, {};
 		}
@@ -1525,13 +1567,51 @@ store_mark_committed :: (
 
 	for index: 0..histories - 1 {
 		cursor := history + 3 + 14 * index;
-		store_mark_reference(*marks, values, cursor);
+		store_mark_source_reference(*marks, values, cursor, sources);
 		store_mark_reference(*marks, values, cursor + 5);
+	}
+
+	if sources {
+		failure, source_bytes := store_measure_source_references(root, sources, binding, available, allocator);
+		if failure != .NONE {
+			return failure, {}, {};
+		}
+		represented_source_bytes.* = source_bytes;
 	}
 
 	quick_sort(([]Digest_128).{marks.count, marks.keys.data}, store_compare_blob_keys);
 	complete = true;
 	return .NONE, marks, manifest.blob_key;
+}
+
+store_measure_source_references :: (
+	root: *Store_Windows_Root,
+	sources: *Store_Source_References,
+	binding: *Store_Record_Binding,
+	limits: Store_Wire_Limits,
+	allocator: Allocator
+) -> (failure: Store_Read_Failure, bytes: u64) {
+	entries := ([]Store_Source_Reference).{sources.count, sources.entries.data};
+	quick_sort(entries, (left: Store_Source_Reference, right: Store_Source_Reference) -> s32 {
+		return store_compare_blob_keys(left.key, right.key);
+	});
+	total: u64;
+	for entries {
+		if it_index && !store_compare_blob_keys(it.key, entries[it_index - 1].key) {
+			continue;
+		}
+		failure, source := store_read_blob_record(root, it.key, .SOURCE, it.wire_bytes, limits, binding, allocator);
+		if failure != .NONE {
+			return failure, 0;
+		}
+		length := source.values[2].bytes.count.(u64);
+		free_store_wire_decoded(*source);
+		if length > U64_MAX - total {
+			return .INVALID_SIZE, 0;
+		}
+		total += length;
+	}
+	return .NONE, total;
 }
 
 store_mark_document :: (
@@ -1541,7 +1621,8 @@ store_mark_document :: (
 	reference: s64,
 	binding: *Store_Record_Binding,
 	limits: Store_Wire_Limits,
-	allocator: Allocator
+	allocator: Allocator,
+	sources: *Store_Source_References
 ) -> Store_Read_Failure {
 	failure, document := store_read_reference(root, manifest, reference, .DOCUMENT, binding, limits, allocator);
 	if failure != .NONE {
@@ -1560,7 +1641,7 @@ store_mark_document :: (
 	state := values[cursor].number;
 	cursor += 1;
 	if state == 2 {
-		store_mark_reference(marks, values, cursor);
+		store_mark_source_reference(marks, values, cursor, sources);
 		cursor += 5;
 	}
 	if state {
@@ -1596,7 +1677,7 @@ store_mark_document :: (
 
 	defer free_store_wire_decoded(*candidate);
 
-	store_mark_reference(marks, candidate.values, 3);
+	store_mark_source_reference(marks, candidate.values, 3, sources);
 	store_mark_reference(marks, candidate.values, 8);
 	return .NONE;
 }
