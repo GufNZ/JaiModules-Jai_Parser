@@ -28,6 +28,8 @@ main :: () {
 	test_open_session();
 	test_store_intent_copy();
 	test_edit_and_query();
+	test_unchanged_member_reuse(false);
+	test_unchanged_member_reuse(true);
 	test_shared_waiters();
 	test_supersession();
 	test_analysis_requests();
@@ -595,7 +597,7 @@ test_supersession :: () {
 	assert(kept.kind == .AVAILABLE, "\e[91mB's published syntax became unreadable.\e[0m");
 
 	Service.executor_run(fixture.session);
-	_, c2 = Service.poll(fixture.service, ticket_c2);
+	_, c2 = Service.poll(fixture.service, ticket_c2);//FIXME: why are these calls to poll unchecked?
 	assert(c2.update.kind == .PUBLISHED && same(fixture.session.head.identity, c2.update.world_identity));
 
 	for Service.Handle(.WAITER).[first.waiter, second.waiter] {
@@ -610,6 +612,73 @@ test_supersession :: () {
 
 	close(*fixture);
 	print("Supersession \e[92mPASS\e[0m\n");
+}
+
+test_unchanged_member_reuse :: (force_fresh: bool) {
+	fixture := open();
+	first := set_text(*fixture, "steady", "steady :: 7;");
+	assert(Service.executor_run(fixture.session) == 1);
+	release(*fixture, first);
+	registered, baseline := set_text(*fixture, "main", "before :: 1;");
+	assert(Service.executor_run(fixture.session) == 1);
+	release(*fixture, registered);
+	documents := ([]u8).[doc("main"), doc("steady")];
+	seed_ok, seeded := Service.request_analysis(
+		fixture.service,
+		fixture.handle,
+		{
+			version = Service.INTERFACE_VERSION,
+			expected_frontier = baseline,
+			documents = documents,
+		}
+	);
+	assert(seed_ok && Service.executor_run(fixture.session) == 1);
+	seed := seeded.ticket;
+	previous := world_of(*fixture, seed);
+	old_steady := query(*fixture, previous, "steady", .SYNTAX_DECLARATION_INDEX);
+	old_main := query(*fixture, previous, "main", .SYNTAX_SNAPSHOT);
+	assert(old_steady.kind == .AVAILABLE && old_main.kind == .AVAILABLE);
+	steady_ok, steady := Service.read_result(fixture.service, old_steady.result);
+	main_ok, before := Service.read_result(fixture.service, old_main.result);
+	assert(steady_ok && main_ok && before.snapshot.source == "before :: 1;");
+
+	fixture.session.reuse_unchanged_members = true;
+	fixture.session.faults.force_fresh_analysis = force_fresh;
+	changed, next_frontier := set_text(*fixture, "main", "after :: 2;");
+	edit_ok, analysed := Service.request_analysis(
+		fixture.service, fixture.handle, {
+			version = Service.INTERFACE_VERSION,
+			expected_frontier = next_frontier,
+			documents = documents,
+		}
+	);
+	assert(edit_ok);
+	release(*fixture, changed);
+	assert(Service.executor_run(fixture.session) == 2);
+	edited := analysed.ticket;
+	current := world_of(*fixture, edited);
+	current_steady := query(*fixture, current, "steady", .SYNTAX_DECLARATION_INDEX);
+	current_main := query(*fixture, current, "main", .SYNTAX_SNAPSHOT);
+	assert(current_steady.kind == .AVAILABLE && current_main.kind == .AVAILABLE);
+	current_ok, next_steady := Service.read_result(fixture.service, current_steady.result);
+	edited_ok, after := Service.read_result(fixture.service, current_main.result);
+	assert(current_ok && edited_ok && after.snapshot.source == "after :: 2;");
+	assert(after.backing != before.backing && before.snapshot.source == "before :: 1;");
+	assert((next_steady.backing == steady.backing) == !force_fresh && (next_steady.index == steady.index) == !force_fresh);
+	assert(!same(next_steady.world_identity, steady.world_identity) && Service.bytes_equal(next_steady.source_revision, steady.source_revision));
+
+	release(*fixture, old_main.result);
+	release(*fixture, old_steady.result);
+	release(*fixture, previous);
+	release(*fixture, seed);
+	still_ok, still := Service.read_result(fixture.service, current_steady.result);
+	assert(still_ok && still.index.entries.count == 1 && still.backing.source == "steady :: 7;");
+	release(*fixture, current_steady.result);
+	release(*fixture, current_main.result);
+	release(*fixture, current);
+	release(*fixture, edited);
+	close(*fixture);
+	print("Unchanged member reuse (force fresh: %) PASS\n", force_fresh);
 }
 
 test_analysis_requests :: () {

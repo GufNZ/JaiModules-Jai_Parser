@@ -453,6 +453,7 @@ Mailbox :: struct {
 	#if TEST_HOOKS {
 		measure_worker: bool;
 		worker_timing: Worker_Test_Timing;
+		reuse_world: *World;
 	}
 }
 
@@ -585,6 +586,7 @@ Session :: struct {
 		faults: Test_Faults;
 		measure_worker: bool;
 		worker_timing: Worker_Test_Timing;
+		reuse_unchanged_members: bool;
 		// One barrier per `Test_Boundary`; worker lifecycle/wait races and native service trace tests:
 		pauses: [#run enum_names(Test_Boundary).count]Test_Pause;
 	}
@@ -4159,6 +4161,10 @@ select_task :: (session: *Session) -> *Mailbox {
 	#if TEST_HOOKS {
 		mailbox.measure_worker = session.measure_worker;
 		mailbox.worker_timing = {};
+		if task.kind == .PARSE_INDEX && session.reuse_unchanged_members && !session.faults.force_fresh_analysis && session.head {
+			mailbox.reuse_world = session.head;
+			mailbox.reuse_world.references += 1;
+		}
 	}
 	session.last_dispatched_mailbox = mailbox;
 	return mailbox;
@@ -4196,6 +4202,13 @@ compute_task :: (session: *Session, mailbox: *Mailbox) {
 			}
 			syntax.owner = try_own_parse(xx it.source.bytes, it.filename);
 			#if TEST_HOOKS {
+			#if TEST_HOOKS {
+				if mailbox.reuse_world && try_reuse_member_syntax(mailbox.reuse_world, *world.members[it_index], syntax) {
+					continue;
+				}
+			}
+
+
 				if mailbox.measure_worker mailbox.worker_timing.parse += current_time_monotonic() - phase_start;
 			}
 			if !syntax.owner {
@@ -4210,6 +4223,7 @@ compute_task :: (session: *Session, mailbox: *Mailbox) {
 			}
 
 			if stop_requested(session, task) {
+				syntax.owner.member_references = 1;
 				return;
 			}
 
@@ -4285,6 +4299,39 @@ conversion_failure :: (failure: Projection_Failure) -> Failure {
 	return {stage = .CONVERSION, code = .INVALID_EVIDENCE};
 }
 
+#if TEST_HOOKS {
+	try_reuse_member_syntax :: (previous: *World, selected: *Selected_Member, output: *Member_Syntax) -> bool {
+		first: s64;
+		end := previous.members.count;
+		while first < end {
+			middle := first + (end - first) / 2;
+			candidate := *previous.members[middle];
+			order := compare_canonical(candidate.document, selected.document);
+			if order < 0 {
+				first = middle + 1;
+			} else if order > 0 {
+				end = middle;
+			} else {
+				if (candidate.state != .PRESENT || candidate.source != selected.source || candidate.filename != selected.filename
+					|| !bytes_equal(candidate.context_identity, selected.context_identity)
+				) {
+					return false;
+				}
+
+
+				syntax := *previous.syntax[middle];
+				assert(syntax.owner != null);
+				atomic_add(*syntax.owner.member_references, 1);
+				output.* = {owner = syntax.owner, snapshot = syntax.snapshot, index = syntax.index, status = syntax.status};
+				return true;
+			}
+		}
+
+
+		return false;
+	}
+}
+
 // Consumes a mailbox once; a duplicate or stale delivery is rejected without touching published state.
 deliver_mailbox :: (session: *Session, mailbox: *Mailbox) -> Delivery {
 	// Claim this delivery once and match it to the active task attempt.
@@ -4307,6 +4354,15 @@ deliver_mailbox :: (session: *Session, mailbox: *Mailbox) -> Delivery {
 	#if TEST_HOOKS {
 		if session.faults.skip_publication_frontier_check {
 			stopped = task.phase == .STOP_REQUESTED;
+	defer {
+		#if TEST_HOOKS {
+			if mailbox.reuse_world {
+				release_world(session, mailbox.reuse_world);
+				mailbox.reuse_world = null;
+			}
+		}
+	}
+
 		}
 	}
 
@@ -5382,6 +5438,13 @@ release_member_syntax :: (syntax: *Member_Syntax) {
 	if syntax.owner {
 		release_owned_syntax(syntax.owner);
 	}
+	#if TEST_HOOKS {
+		if syntax.owner && atomic_add(*syntax.owner.member_references, -1) > 1 {
+			syntax.* = {};
+			return;
+		}
+	}
+
 
 	syntax.* = {};
 }

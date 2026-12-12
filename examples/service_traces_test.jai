@@ -68,6 +68,8 @@ main :: () {
 
 
 		trace_owned_startup_budget();
+		phase7_p2_reuse_trace(false);
+		phase7_p2_reuse_trace(true);
 	}
 
 	trace_t1();
@@ -286,6 +288,61 @@ overlay :: (trace: *Trace, relative: string, text: string) -> Service.Handle(.TI
 	assert(Service.set_overlay(*batch, relative, text));
 	ticket := submit(*batch);
 	return ticket;
+}
+
+phase7_p2_reuse_trace :: (force_fresh: bool) {
+	trace := start(ifx force_fresh then "P2-fresh" else "P2-reuse");
+	write(*trace, "main.jai", "before :: 1;");
+	write(*trace, "steady.jai", "steady :: 7;");
+	seed_ticket := disk(*trace, "main.jai", "steady.jai");
+	seed := world_of(*trace, seed_ticket);
+	steady := query(*trace, seed, "steady.jai", .SYNTAX_DECLARATION_INDEX);
+	assert(steady.kind == .AVAILABLE);
+	read_ok, old := Service.read_result(trace.host.service, steady.result);
+	assert(read_ok && old.index.entries.count == 1);
+	Service.with_lock(*trace.session.gate, #code {
+		trace.session.reuse_unchanged_members = true;
+		trace.session.faults.force_fresh_analysis = force_fresh;
+	});
+
+	Service.arm_pause(trace.session, .PUBLICATION);
+	batch := Service.begin_batch(trace.host);
+	assert(Service.set_overlay(*batch, "main.jai", "after :: 2;"));
+	edit_ticket, edited_frontier := submit(*batch);
+	assert(Service.await_pause(trace.session, .PUBLICATION));
+	documents := ([]u8).[Service.harness_document(trace.host, "main.jai"), Service.harness_document(trace.host, "steady.jai")];
+	accepted_ok, accepted := Service.request_analysis(
+		trace.host.service,
+		trace.host.session,
+		{
+			version = Service.INTERFACE_VERSION,
+			expected_frontier = edited_frontier,
+			documents = documents,
+		}
+	);
+	assert(accepted_ok);
+	free(accepted.frontier.data);
+	free(edited_frontier.data);
+	Service.resume_pause(trace.session, .PUBLICATION);
+	current := world_of(*trace, accepted.ticket);
+	changed := query(*trace, current, "main.jai", .SYNTAX_SNAPSHOT);
+	unchanged := query(*trace, current, "steady.jai", .SYNTAX_DECLARATION_INDEX);
+	assert(changed.kind == .AVAILABLE && unchanged.kind == .AVAILABLE);
+	expect_result(*trace, changed.result, "main.jai", "after :: 2;");
+	next_ok, next := Service.read_result(trace.host.service, unchanged.result);
+	assert(next_ok && (next.index == old.index) == !force_fresh);
+	assert(!Service.bytes_equal(next.world_identity.([]u8), old.world_identity.([]u8)) && Service.bytes_equal(next.source_revision, old.source_revision));
+	release(*trace, edit_ticket);
+	release(*trace, steady.result);
+	release(*trace, seed);
+	release(*trace, seed_ticket);
+	expect_result(*trace, unchanged.result, "steady.jai", "steady :: 7;");
+	release(*trace, changed.result);
+	release(*trace, unchanged.result);
+	release(*trace, current);
+	release(*trace, accepted.ticket);
+	finish(*trace);
+	assert(!trace.host.service.owned_allocations && !trace.host.service.owned_bytes);
 }
 
 phase7_p1_smoke :: (force_fresh: bool) {

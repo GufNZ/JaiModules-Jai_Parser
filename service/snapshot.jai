@@ -15,6 +15,9 @@ SYNTAX_SNAPSHOT_SCHEMA :: "jai-cache-syntax-snapshot/1";
 // Retaining this unit lets readers outlive the source submission without relying on another parse's pools, while leaving projection and indexing free to borrow the same bytes.
 Owned_Syntax :: struct {
 	backing: *Syntax_Backing;
+	#if TEST_HOOKS {
+		member_references: s64;
+	}
 	source: string;
 	filename: string;
 	parsed: Parser.Parsed_Source;
