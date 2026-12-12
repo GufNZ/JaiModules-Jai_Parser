@@ -21737,8 +21737,28 @@ test_retained_source_oversized_budget :: () {
 	assert(error.code == .ADMISSION_DENIED && error.admission.kind == .LIMIT && error.admission.limit == .RETAINED_SOURCE_BYTES);
 	free(error.path.data);
 
+	reset := Service.begin_batch(fixture.host);
+	assert(Service.reset_overlay(*reset, "a.jai"));
+	reset_ok, reset_accepted := Service.submit_batch(*reset);
+	assert(reset_ok && !reset_accepted.budget_pressure);
+	free(reset_accepted.frontier.data);
+	reset_world := world_of(fixture, reset_accepted.ticket);
+	release(fixture, reset_world);
+	release(fixture, reset_accepted.ticket);
+	assert(read_source_quota(fixture) == FIRST.count);
+
 	release(fixture, world);
 	release(fixture, accepted.ticket);
+	assert(!read_source_quota(fixture));
+
+	retry := Service.begin_batch(fixture.host);
+	assert(Service.set_overlay(*retry, "a.jai", SECOND));
+	retry_ok, retry_accepted := Service.submit_batch(*retry);
+	assert(retry_ok && retry_accepted.budget_pressure == .RETAINED_SOURCE_BYTES);
+	free(retry_accepted.frontier.data);
+	retry_world := world_of(fixture, retry_accepted.ticket);
+	release(fixture, retry_world);
+	release(fixture, retry_accepted.ticket);
 	close(fixture);
 	assert_no_owned_allocations();
 }
@@ -25715,6 +25735,16 @@ main :: () {
 	init(*allocation_ledger.gate);
 	allocation_ledger.delegate = context.default_allocator;
 	Service.service_test_allocator = {proc = spy_allocate, data = *allocation_ledger};
+	arguments := get_command_line_arguments();
+	if arguments.count == 2 && arguments[1] == "--retained-source-budget" {
+		test_retained_source_oversized_budget();
+		deinit(*allocation_ledger.sizes);
+		destroy(*allocation_ledger.gate);
+		print("Retained source budget PASS.\n");
+		return;
+	}
+
+
 	#if ANALYSIS_TICKET_ONLY {
 		test_analysis_ticket_checks();
 		test_analysis_receipt_interleaving_checks();
