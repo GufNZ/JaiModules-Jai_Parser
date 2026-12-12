@@ -1095,7 +1095,8 @@ The `.PRESSURE` cancellation reason remains reserved for a separately approved p
 
 #### Budget Eviction and Oversized Admission
 
-Proposed 2026-10-29 for every positive configured budget that charges evictable data; it adds no public operation or limit field.
+Proposed 2026-10-29 and approved 2026-12-12 for every positive configured budget that charges evictable data.
+It adds no public operation or limit field.
 
 - Each budgeted resource keeps its own recency order over its evictable entries: unprotected resident payloads charged to `owned_bytes`/`retained_source_bytes`, and optional/history store records charged to `disk_bytes`/`files`.
 An entry is evictable only while no registration, call/producer/read pin, task input, required disk root or recovery protection holds it; protected entries are skipped, never revoked.

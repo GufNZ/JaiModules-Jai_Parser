@@ -4303,7 +4303,10 @@ Exit: user decision recorded.
 		These are source selections, not completed workload executions.
 		- W3 owned-syntax check passed on Windows x64 (Jai beta 0.3.002, 2026-12-12).  `node examples/phase7_manifest.cjs --check-w3 examples/service_snapshot_test.exe` checked Codex View (11 files), Jai_Parser (93), and VR (12 authored files and two generated bindings checked separately).  Each group matched independent fresh parses and the runner rechecked source SHA-256 hashes after each group.
 		Manifest SHA-256: `357a6a34c3776294fff6e1c929689f6466fbf496a17fc0d7f83343911684db2f`.  This qualifies the exercised snapshot comparison, not the W3 edit, interleaving, restart or measurement matrix.
-		- A12 still needs a policy decision on the proposed [budget eviction and oversized admission rule](CACHE_CONTRACTS.md#budget-eviction-and-oversized-admission).  Do not count existing quota-denial and collection tests as evidence of per-budget LRU or a one-item oversized exception.
+		- [x] Approve the A12 [budget eviction and oversized admission rule](CACHE_CONTRACTS.md#budget-eviction-and-oversized-admission) (2026-12-12).
+		- [ ] Implement per-budget LRU and the single reported oversized-item exception for eligible byte budgets, preserving pins, leases and technical bounds.
+		- [ ] Qualify A12 with direct eviction-order, protected-entry, pressure-diagnostic and second-oversized rejection vectors.
+		Existing quota-denial and collection tests do not establish those behaviours.
 	- [ ] P1-P5 results packet.
 		- [x] Approve the qualification profile under [R7](CACHE_ARCHITECTURE.md#performance-comparisons) (2026-12-12): initial Windows service profile, Jai beta 0.3.002, frozen W2 and R13 W3 manifests, separate x64 and optimised LLVM results.
 		Record exact build, schemas, selected active files, host and storage conditions.
