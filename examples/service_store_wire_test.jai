@@ -1,3 +1,11 @@
+/*
+Persistence crosses a trust and restart boundary: bytes on disk can be wrong, and a failed write must not make a partly published generation authoritative.
+This suite tests more than whether a writer can read its own happy-path output.
+
+Wire cases check bounds and malformed records. Store cases exercise binding, staging, publication, and recovery against filesystem evidence,
+ establishing the storage guarantees that higher-level session tests depend on.
+*/
+
 #import "Basic";
 #import "File";
 #import "File_Utilities";

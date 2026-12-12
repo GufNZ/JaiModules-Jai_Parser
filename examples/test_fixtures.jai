@@ -1,12 +1,20 @@
+/*
+Shared fixtures keep focused tests and differential comparisons from quietly testing different versions of the same language cases.
+A case can carry both its source and the specific expectation a consumer should check.
+
+The records here describe authored inputs and outcomes; the suites that load them decide how to compile, parse, and compare them.
+Keep embedded source exact when changing the surrounding harness, since spelling can be part of the case.
+*/
+
 // Couples a typed numeric source expression with the expected comparison result.
 Typed_Numeric_Case :: struct {
 	parameter_type:		string;
-	setup:				string = "";
-	globals:			string = "";
-	argument:			string = "value";
+	setup				:= "";
+	globals			:= "";
+	argument			:= "value";
 	compiler_accepts:	bool;
 	parser_matches:		bool;
-	rival_type:			string = "string";
+	rival_type			:= "string";
 }
 
 TYPED_INTEGER_CASES :: Typed_Numeric_Case.[
@@ -163,11 +171,11 @@ FLOAT_CONSTANT_CASES :: Typed_Numeric_Case.[
 // Supplies source and expectations for an aggregate conversion, including cases the compiler should reject.
 Aggregate_Conversion_Case :: struct {
 	globals:					string;
-	parameter_type:				string = "Base";
-	rival_type:					string = "string";
-	compiler_accepts:			bool = true;
-	parser_matches:				bool = true;
-	requires_error_diagnostic:	bool = true;
+	parameter_type				:= "Base";
+	rival_type					:= "string";
+	compiler_accepts			:= true;
+	parser_matches				:= true;
+	requires_error_diagnostic	:= true;
 }
 
 AGGREGATE_CHAIN_CASES :: Aggregate_Conversion_Case.[
@@ -1880,9 +1888,9 @@ JAI;
 // Tests how converting either member of a two-member aggregate affects a match.
 Pair_Member_Case :: struct {
 	declaration_name:	string;
-	extra_declarations:	string = "";
-	parameters:			string = "";
-	setup:				string = "";
+	extra_declarations	:= "";
+	parameters			:= "";
+	setup				:= "";
 	receiver:			string;
 }
 
@@ -2015,10 +2023,10 @@ Numeric_Rank_Case :: struct {
 	second_parameters:		string;
 	arguments:				string;
 	selected_index:			s64;
-	third_parameters:		string = "";
-	setup:					string = "";
-	globals:				string = "";
-	parser_matches:			bool = true;
+	third_parameters		:= "";
+	setup					:= "";
+	globals				:= "";
+	parser_matches			:= true;
 	compiler_boundary_skip:	bool;
 }
 

@@ -1,3 +1,11 @@
+/*
+Small, authored cases make it possible to say exactly what malformed or unusual source should leave behind.
+Corpus runs can detect a regression, but often cannot say which span, recovery, or ownership decision was wrong.
+
+These tests assert tokens, trivia, tree shape, and recovery directly.
+Edit and lifetime cases compare with fresh parses and release old input independently so apparent correctness cannot depend on accidentally surviving storage.
+*/
+
 // Parse focused valid and malformed source snippets under default and trivia-enabled imports; assert token spans, parser-owned AST fields, round trips, and recovery.
 // Some tests copy string-literal sources so they can free an old input while checking that newer parse snapshots remain valid.
 
@@ -9167,7 +9175,7 @@ JAI;
 
 	// Selects a conditional field scenario for checking which aggregate members are visible to resolution.
 	Conditional_Fields_Case :: struct {
-		prefix:			string = "";
+		prefix			:= "";
 		condition:		string;
 		then_fields:	string;
 		else_fields:	string;
@@ -9301,9 +9309,9 @@ JAI;
 
 	// Supplies a mapped member case and its expected binding for using-filter resolution tests.
 	Mapped_Member_Case :: struct {
-		extra_declarations:	string = "";
-		parameters:			string = "";
-		setup:				string = "";
+		extra_declarations	:= "";
+		parameters			:= "";
+		setup				:= "";
 		receiver:			string;
 	}
 

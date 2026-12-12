@@ -1,3 +1,11 @@
+/*
+Incremental parsing is worth maintaining only if it agrees with a fresh parse and reduces work on realistic edits.
+Measuring reuse alone cannot establish either property: reused nodes can be wrong, and their upkeep has a cost.
+
+The benchmark applies the same edit sequences to fresh, token-reuse, and AST reuse paths.
+Snapshot checks establish parity, while repeated samples separate update cost from one-off setup and give context to the reuse counters.
+*/
+
 #import "Basic";
 #import "Compiler";
 #import "File";
@@ -6,6 +14,9 @@
 #import "Pool";
 #import "Sort";
 #import "String";
+
+Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true, TRACK_AST_REUSE = VERIFY_ONLY);
+#load "snapshot_oracle.jai";
 
 WARMUP_COUNT :: 2;
 TRIAL_COUNT :: 21;
@@ -23,9 +34,6 @@ VERIFY_ONLY :: #run -> bool {
 	assert(arguments.count == 0 || (arguments.count == 1 && arguments[0] == "verify-only"));
 	return arguments.count == 1;
 };
-
-Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true, TRACK_AST_REUSE = VERIFY_ONLY);
-#load "snapshot_oracle.jai";
 
 // Selects incremental reuse or a comparison path for applying the same source edits.
 Update_Mode :: enum {
@@ -612,7 +620,7 @@ root_anchor_byte :: (parsed: *Parser.Parsed_Source, node: *Parser.Parser_Node) -
 
 nearest_root_anchor :: (parsed: *Parser.Parsed_Source, target: s64, pair: bool = false) -> s64 {
 	statements := parsed.root.(*Parser.Parser_Block).statements;
-	best: s64 = -1;
+	best := -1;
 	distance := parsed.source.count + 1;
 	for statement, index: statements {
 		if pair && (index + 1 >= statements.count || !simple_candidate(parsed, statement) || !simple_candidate(parsed, statements[index + 1])) {

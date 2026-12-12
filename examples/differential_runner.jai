@@ -1,4 +1,12 @@
 /*
+Compile-time fixture checks are expensive enough that an unbounded run can hide failures behind resource pressure or make an interrupted run hard to diagnose.
+The runner makes those checks repeatable without weakening their oracle.
+
+It builds batches with bounded concurrency, retains per-job logs, and reports the outcomes of compilation and execution.
+The differential test owns fixture meaning and expected results; this file owns how those checks are scheduled.
+*/
+
+/*
 Live differential_test output checklist
 
 Goal: show every worker's current progress lines which differential_test outputs with a \r to not flood the scrollback, while keeping diagnostics readable and raw logs intact.
@@ -111,8 +119,8 @@ Runner_Display :: struct {
 	handle:				HANDLE;
 	original_mode:		u32;
 	restore_mode:		bool;
-	width:				s64 = 80;
-	height:				s64 = 25;
+	width				:= 80;
+	height				:= 25;
 	painted:			s64;
 	redraw_ms:			u64 = 100;
 	last_draw:			u64;
@@ -124,8 +132,8 @@ Runner_Display :: struct {
 	notice:				string;
 	summary_enabled:	bool;
 	summary_final:		bool;
-	summary_status:		string = "RUN";
-	category_index:		s64 = -1;
+	summary_status		:= "RUN";
+	category_index		:= -1;
 	category:			string;
 	category_completed:	s64;
 	category_total:		s64;
@@ -173,12 +181,12 @@ Runner_Options :: struct {
 	all:				bool;
 	list:				bool;
 	self_test:			bool;
-	workers:			s64 = 4;//TODO: s64 is the default type for integers in Jai so just do := defaultVal;
-	batch_size:			s64 = 16;
-	memory_mib:			s64 = 2048;
-	reserve_mib:		s64 = 2048;
-	timeout_seconds:	s64 = 30;
-	redraw_ms:			s64 = 100;
+	workers				:= 4;
+	batch_size			:= 16;
+	memory_mib			:= 2048;
+	reserve_mib			:= 2048;
+	timeout_seconds		:= 30;
+	redraw_ms			:= 100;
 	first:				s64;
 	last:				s64;
 }
@@ -232,7 +240,7 @@ Runner_Worker :: struct {
 	info:				PROCESS_INFORMATION;
 	job:				HANDLE;
 	log:				HANDLE;
-	job_index:			s64 = -1;
+	job_index			:= -1;
 	started:			u64;
 	runtime_phase:		bool;
 	reader:				HANDLE;

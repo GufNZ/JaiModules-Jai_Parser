@@ -1,3 +1,12 @@
+/*
+This is the syntax layer for tools that cannot assume source is complete, valid, or ready to compile.
+A useful partial tree lets callers inspect the surrounding code after an error instead of losing the entire file to one bad construct.
+
+The parser consumes lexer tokens and records spans, diagnostics, and recovery decisions alongside the tree.
+For edits it can restart from recorded boundaries and reuse eligible work; fresh parsing remains the reference for whether the result describes the new source correctly.
+Resolution and durable projections are separate consumers, not prerequisites for producing a tree.
+*/
+
 #import "Compiler";
 #import "Pool";
 
@@ -8,7 +17,8 @@ Code_Directive_Import_Flags_SOURCE_PATH :: 0x4;
 Code_Directive_Run_Flags_HOST :: 0x10;
 
 Token_Index :: #type,distinct s64;
-// Saves the cursor and recovery boundary so speculative parses can be rolled back together.
+// Saves both the input cursor and the recovery boundary during speculation.
+// Rewinding only the cursor would leave recovery entries from a discarded branch in the committed parse.
 Parser_Checkpoint :: struct {
 	cursor:			s64;
 	recovery_count:	s64;
@@ -167,7 +177,8 @@ Synthetic_Token :: struct {
 	insertion_index:	Token_Index;
 }
 
-// Records a recovery event and its owning node for diagnostics, rollback, and partial-tree consumers.
+// Ties a repair to its owning syntax so a usable partial tree does not conceal how it was produced.
+// Speculative or discarded branches must drop their records too; otherwise consumers could report a repair whose owner never made it into the published tree.
 Recovery_Record :: struct {
 	// Distinguishes inserted, skipped, and otherwise erroneous syntax.
 	kind: enum u8 {
@@ -179,7 +190,7 @@ Recovery_Record :: struct {
 
 	span:					Token_Span;	// Source token range affected by the event.
 	diagnostic_index:		s64;		// Index of the associated parse diagnostic.
-	synthetic_token_index:	s64 = -1;	// Index of the inserted token, or -1 when none was inserted.
+	synthetic_token_index	:= -1;	// Index of the inserted token, or -1 when none was inserted.
 
 	// Parser cursor when the event was recorded.
 	cursor: s64;
@@ -191,7 +202,9 @@ Recovery_Record :: struct {
 	discarded: bool;
 }
 
-// Marks a parsed region that can be used as a restart boundary rather than reparsing from the beginning.
+// Names a grammar boundary at which edit parsing can consider restarting or reusing work.
+// A token offset alone does not describe the production that owns the region.
+// These records carry that context, but a recorded boundary is not by itself proof that the old subtree is reusable.
 Restart_Point :: struct {
 	// Identifies which grammar production owns this restart boundary.
 	kind: enum u8 {
@@ -254,7 +267,8 @@ Rendered_Diagnostic_Line :: struct {
 	carets: string;
 }
 
-// Owns one parse's published tree and side tables while borrowing the original source bytes.
+// Keeps the tree and its token, diagnostic, and restart tables together so their indices stay meaningful.
+// The original bytes are borrowed, which avoids copying for short-lived callers but requires them to keep the input alive. The service's Owned_Syntax adds that ownership for retained snapshots.
 Parsed_Source :: struct {
 	source:					string;					// Source-backed token text is borrowed and must outlive this value.
 	fully_pathed_filename:	string;					// Source identity for diagnostics and source-relative resolution.
@@ -375,7 +389,9 @@ Parser_Comma_Separated_Argument :: struct {
 	}
 }
 
-// Holds transient grammar, recovery, and incremental-reuse state apart from the published parse result.
+// Keeps grammar decisions, speculative recovery, and edit candidates private to a parse invocation.
+// A fresh parse and an edit parse can produce the same kind of result without exposing their different execution state.
+// Only committed tree and side-table data belong in Parsed_Source.
 Parser :: struct {
 	parsed:								*Parsed_Source;				// Result being built by this invocation.
 	checked_backing:					*Materialisation_Backing;	// Optional backing that tracks allocation failure.
@@ -415,7 +431,7 @@ render_diagnostic_line :: (source_line: string, c0: s64, c1: s64, tab_size: s64 
 
 	result: Rendered_Diagnostic_Line;
 	source_builder: String_Builder;
-	visual_column: s64 = 1;
+	visual_column := 1;
 	visual_c0: s64;
 	visual_c1: s64;
 
@@ -2876,7 +2892,7 @@ parse_asm_statement :: (parser: *Parser, enclosing_scope: *Parser_Block) -> *Par
 
 	body_first := parser.cursor;
 	statement_first := parser.cursor;
-	brace_depth: s64 = 1;
+	brace_depth := 1;
 	// Nested braces belong to assembly statements; only the outer brace ends the block.
 	while brace_depth && (!backing || !backing.failed) && parser_peek(parser).type != .END_OF_INPUT {
 		token := parser_peek(parser);
@@ -5757,7 +5773,7 @@ parse_aggregate_block :: (parser: *Parser, enum_members: bool, check_node_alloca
 
 		guard := parser_progress_guard(parser);
 		member: *Parser_Node;
-		assignment_lookahead: s64 = 1;
+		assignment_lookahead := 1;
 
 		if !enum_members && token.type == .IDENT {
 			while parser_peek(parser, assignment_lookahead).type == #char "." && parser_peek(parser, assignment_lookahead + 1).type == .IDENT {

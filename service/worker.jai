@@ -1,7 +1,14 @@
+/*
+The service must remain responsive while jobs are running and remain safe while calls, jobs, and cleanup compete with shutdown.
+A directory lookup alone cannot guarantee the lifetime needed for any of that work.
+
+This layer pins calls, runs queued work, and reaps sessions once work and cleanup allow it.
+It supplies the execution and lifetime machinery for the coordinator, which owns the rules for deciding whether a result may be published.
+*/
+
 #scope_module
 
-// Pin the session across the caller's whole operation; a successful handle lookup alone does
-// not keep the session alive after the directory lock is released.
+// Pin the session across the caller's whole operation; a successful handle lookup alone does not keep the session alive after the directory lock is released.
 use_call :: (service: *Service, handle: Handle($K), caller_scope := #scope_caller) -> *Session #expand {
 	session := enter_call(service, handle);
 	defer,scope(caller_scope) leave_call(session);

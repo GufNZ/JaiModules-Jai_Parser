@@ -1,3 +1,11 @@
+/*
+Consumers need to distinguish source tokens from tokens invented for recovery.
+Treating both as authored would make byte locations and syntax comparisons unreliable precisely when an editor is working with incomplete text.
+
+This half of snapshot projection converts tokens and recovery data into checked records, preserving spans and borrowed spellings.
+Node topology is projected separately, and the owned syntax supplies the lifetime for both views.
+*/
+
 // Snapshot projection, part 1 (phase 3 step 2): source tokens (`jai-cache-source-tokens/1`), synthetic tokens, recovery records and raw diagnostics
 // of `jai-cache-syntax-snapshot/1`, per CACHE_CONTRACTS.md "Recovery and Raw Diagnostics" and the registry's token sections.
 // Records borrow bytes from their `Owned_Syntax`; a projection must be released before its owner.
@@ -141,7 +149,7 @@ Recovery_Observation :: struct {
 		NODE;
 		UNPUBLISHED;
 	};
-	owner_node_id: s64 = -1;
+	owner_node_id := -1;
 }
 
 // Translates parser diagnostic conditions into stable service-level codes.

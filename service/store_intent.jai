@@ -1,3 +1,11 @@
+/*
+Persisting an accepted update must not make slow I/O part of source admission.
+An intent captures the evidence for that update while it is coherent, so a later writer need not consult mutable provider state to reconstruct it.
+
+The capture owns copies of the source, context, and relevant document data.
+Encoding turns those copies into artifacts and a proposed successor; the store lane and platform backend decide when that successor can be installed.
+*/
+
 #if TEST_HOOKS {
 	test_capture_store_intent :: capture_store_intent;
 	test_free_store_intent :: free_store_intent;
@@ -53,7 +61,8 @@ Store_Slot_Changes :: enum_flags u8 {
 	RECOVERY;
 }
 
-// Describes planned store updates separately from the I/O that commits them.
+// Owns the evidence captured for a durable update so asynchronous I/O never borrows a mutable model.
+// Epoch and sequence identify the proposed progression; capturing it records intent, not proof that a successor was installed or that the live provider must roll back on a write failure.
 Store_Intent :: struct {
 	writer_epoch:	u64;
 	sequence:		u64;

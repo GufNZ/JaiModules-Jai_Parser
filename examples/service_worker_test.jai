@@ -1,3 +1,11 @@
+/*
+Correct final results are not enough evidence for concurrent service code.
+A session may look healthy after work completes even if an intermediate callback saw stale state, a pin was dropped too early, or failed preparation leaked.
+
+These tests use real workers with gates, delegate callbacks, and targeted allocation denial to force those intermediate states.
+They check progress and rollback as well as results, complementing the deterministic coordinator and end-to-end trace suites.
+*/
+
 #import "Basic";
 #import "String";
 #import "Pool";
@@ -7,6 +15,16 @@
 #import "Hash_Table";
 #import "Pool";
 #import "Thread"(LOAD_THREAD_GROUP = false);
+
+Service :: #import "Jai_Parser/service"(TEST_HOOKS = true, REAL_WORKER = true);
+
+#if OS == .WINDOWS {
+	Windows :: #import "Windows";
+	kernel32 :: #library,system "kernel32";
+	TryEnterCriticalSection :: (section: *Windows.CRITICAL_SECTION) -> Windows.BOOL #foreign kernel32;
+} else {
+	POSIX :: #import "POSIX";
+}
 
 FOREVER :: 0xFFFF_FFFF_FFFF_FFFF;
 
@@ -20,7 +38,8 @@ BATCH_POOL_ONLY :: WORKER_TEST_MODE == "batch-pool";
 ANALYSIS_TICKET_ONLY :: WORKER_TEST_MODE == "analysis-ticket";
 QUERY_OPERATION_ONLY :: WORKER_TEST_MODE == "query-operation";
 
-// Wraps the test allocator to inject failures at specific requests and detect leaks or incorrect frees after rollback.
+// Lets tests reject one allocation while checking which other allocations survive rollback.
+// Recording sizes and frees separately distinguishes a correct error return from an operation that returned the right status but leaked, freed the wrong backing, or disturbed its quota.
 Allocation_Ledger :: struct {
 	source_cleanup_order:			*Source_Cleanup_Order;
 	gate:							Mutex;
@@ -40,7 +59,7 @@ Allocation_Ledger :: struct {
 // Checks what a delegate free can observe during source rollback, including when quota and frontier state become usable for a retry.
 Source_Cleanup_Order :: struct {
 	quota_job:				*Output_Interleaving;
-	quota_limit:			s64 = -1;
+	quota_limit			:= -1;
 	quota:					Service.Limit_Name;
 	quota_restored:			bool;
 	expected_frontier:		[]u8;
@@ -70,7 +89,8 @@ Node_Block_Probe :: struct {
 	count:		s64;
 }
 
-// Pairs the harness host with its underlying session so tests can compare public behavior with internal state.
+// Keeps the public host and its session together so race tests can drive the real interface but
+// still inspect the gate, pins, or backing that prove why an interleaving was safe.
 Fixture :: struct {
 	host:		*Service.Harness_Host;
 	session:	*Service.Session;
@@ -316,7 +336,7 @@ Source_Candidate_Join_Race :: enum {
 // Targets a particular candidate-join allocation to stage capacity or publication races and track which prepared backing is discarded.
 Source_Candidate_Join_Probe :: struct {
 	probe:							*Registration_Probe;		// Supplies shared injection state and allocation counts.
-	join_at:						s64 = 1;					// Shared allocation ordinal of the first join backing allocation; earlier combined stages may precede it.
+	join_at						:= 1;					// Shared allocation ordinal of the first join backing allocation; earlier combined stages may precede it.
 	cleanup:						*Pool_Cleanup_Probe;		// Watches the exact backing discarded by the selected case.
 	task:							*Service.Task;				// Candidate task whose state the injected action may change.
 	target:							Service.Handle(.TICKET);	// Identifies the existing candidate through the public API.
@@ -353,7 +373,7 @@ Source_Join_Gate_Probe :: struct {
 	thread:			Thread;
 	completed:		Semaphore;
 	callbacks:		s64;
-	reject_at:		s64 = 1;
+	reject_at		:= 1;
 	capacity_race:	Source_Candidate_Capacity_Race;
 	progress:		bool;
 	check_call_pin:	bool;
@@ -554,7 +574,7 @@ Registration_Probe :: struct {
 	fail_at:					s64;						// Reject this allocation ordinal; zero disables denial.
 	denial_gate:				*Source_Join_Gate_Probe;	// Optional gate progress probe to run at denial.
 	hold_denial_gate:			bool;						// Enables the held-gate variant of the denial check.
-	job_at:						s64 = 1;					// Allocation ordinal that runs the competing action; zero disables it.
+	job_at						:= 1;					// Allocation ordinal that runs the competing action; zero disables it.
 	direct:						bool;						// Run the injected job on the allocating thread rather than a separate worker.
 	running:					bool;						// Exclude allocations made inside this callback or a guarded probe's callback.
 	guard:						*Registration_Probe;		// Excludes allocations from a second probe's active callback.
@@ -671,20 +691,10 @@ Materialisation_Probe :: struct {
 	pool:				*Pool;
 	attempts:			s64;
 	reject_size:		s64;
-	reject_old_size:	s64 = -1;
+	reject_old_size	:= -1;
 	skip_matches:		s64;
 	rejected:			bool;
 }
-
-#if OS == .WINDOWS {
-	Windows :: #import "Windows";
-	kernel32 :: #library,system "kernel32";
-	TryEnterCriticalSection :: (section: *Windows.CRITICAL_SECTION) -> Windows.BOOL #foreign kernel32;
-} else {
-	POSIX :: #import "POSIX";
-}
-
-Service :: #import "Jai_Parser/service"(TEST_HOOKS = true, REAL_WORKER = true);
 
 #add_context source_cleanup_order: *Source_Cleanup_Order;
 
@@ -2635,7 +2645,7 @@ test_drain_allocation_failures :: (owner_snapshot := false) {
 	drain := prepared_drain("X5-output-failures");
 	probe: Output_Probe;
 	allocator := open_output_probe(*probe);
-	fail_at: s64 = 1;
+	fail_at := 1;
 	while true {
 		probe.fail_at = ifx !owner_snapshot then fail_at;
 		probe.allocations = 0;
@@ -2765,7 +2775,7 @@ test_observer_output_failures :: () {
 			}
 		);
 
-		fail_at: s64 = 1;
+		fail_at := 1;
 		while true {
 			probe.fail_at = fail_at;
 			probe.allocations = 0;
@@ -3068,7 +3078,7 @@ test_acquisition_output_failures :: () {
 		completions := drain.fixture.session.ledger.live[Service.Limit_Name.COMPLETION_RECORDS];
 		probe: Output_Probe;
 		allocator := open_output_probe(*probe);
-		fail_at: s64 = 1;
+		fail_at := 1;
 		while true {
 			probe.fail_at = fail_at;
 			probe.allocations = 0;
@@ -3224,7 +3234,7 @@ test_cancellation_output_negative_control :: () {
 test_cancellation_retry_output_failures :: (direct := false) {
 	for Output_Read.[.QUERY_CANCELLATION, .UPDATE_CANCELLATION] {
 		kind := it;
-		fail_at: s64 = 1;
+		fail_at := 1;
 		while true {
 			drain := prepared_output_read(kind);
 			probe := Output_Probe.{
@@ -3341,7 +3351,7 @@ test_description_output_failures :: () {
 
 	probe: Output_Probe;
 	allocator := open_output_probe(*probe);
-	owner_fail_at: s64 = 1;
+	owner_fail_at := 1;
 	while true {
 		before_attempts: s64;
 		before_bytes: s64;
@@ -3381,7 +3391,7 @@ test_description_output_failures :: () {
 		assert(owner_fail_at < 100);
 	}
 
-	fail_at: s64 = 1;
+	fail_at := 1;
 	while true {
 		probe.fail_at = fail_at;
 		probe.allocations = 0;
@@ -12384,7 +12394,7 @@ test_source_receipt_failures :: () {
 
 		probe: Output_Probe;
 		allocator := open_output_probe(*probe);
-		fail_at: s64 = 1;
+		fail_at := 1;
 		while true {
 			probe.fail_at = fail_at;
 			probe.allocations = 0;
@@ -14041,7 +14051,7 @@ test_analysis_receipt_failures :: () {
 
 		probe: Output_Probe;
 		allocator := open_output_probe(*probe);
-		fail_at: s64 = 1;
+		fail_at := 1;
 		while true {
 			probe.fail_at = fail_at;
 			probe.allocations = 0;
@@ -14255,7 +14265,7 @@ test_analysis_argument_failures :: () {
 
 			probe: Output_Probe;
 			allocator := open_output_probe(*probe);
-			fail_at: s64 = 1;
+			fail_at := 1;
 			while true {
 				probe.allocations = 0;
 				probe.fail_at = fail_at;
@@ -14752,7 +14762,7 @@ test_terminal_query_owner_backing :: () {
 
 		probe: Output_Probe;
 		allocator := open_output_probe(*probe);
-		fail_at: s64 = 1;
+		fail_at := 1;
 		while true {
 			probe.allocations = 0;
 			probe.fail_at = fail_at;
@@ -15006,7 +15016,7 @@ test_result_argument_failures :: () {
 
 				probe: Output_Probe;
 				allocator := open_output_probe(*probe);
-				fail_at: s64 = 1;
+				fail_at := 1;
 				while true {
 					probe.allocations = 0;
 					probe.fail_at = fail_at;
@@ -15262,7 +15272,7 @@ test_coordinator_argument_failures :: () {
 
 			probe: Output_Probe;
 			allocator := open_output_probe(*probe);
-			fail_at: s64 = 1;
+			fail_at := 1;
 			while true {
 				probe.allocations = 0;
 				probe.fail_at = fail_at;
@@ -21312,7 +21322,7 @@ test_open_output_failures :: () {
 	}
 
 	service.fail_worker_init = .NONE;
-	fail_at: s64 = 1;
+	fail_at := 1;
 	while true {
 		probe.fail_at = fail_at;
 		probe.allocations = 0;
@@ -21487,7 +21497,7 @@ test_world_output_failures :: () {
 		completions := drain.fixture.session.ledger.live[Service.Limit_Name.COMPLETION_RECORDS];
 		probe: Output_Probe;
 		allocator := open_output_probe(*probe);
-		fail_at: s64 = 1;
+		fail_at := 1;
 		while true {
 			probe.fail_at = fail_at;
 			probe.allocations = 0;

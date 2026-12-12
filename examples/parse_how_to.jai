@@ -1,3 +1,11 @@
+/*
+The SDK tutorials are a broad, readable grammar corpus.
+A change in recovery there deserves inspection even when parsing still returns a tree or when an individual fixture has not been written for the affected construction.
+
+This runner checks roots and exact trivia round trips, then compares recoveries against a recorded baseline.
+That separates unexpected drift from existing coverage gaps without claiming that every tutorial parses without recovery.
+*/
+
 // Parse every how_to .jai file, assert nonfatal roots and exact trivia round trips, then compare recovery counts with the checked-in baseline and report differences.
 #import "Basic";
 #import "File";

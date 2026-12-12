@@ -1,5 +1,10 @@
-// Normalise parser and compiler ASTs from paired fixtures and compare their syntax; child workspaces cover contextual nodes, while invalid fixtures compare diagnostics.
-CHECK_DIFFERENTIAL_MEMORY :: true;
+/*
+The standalone parser should agree with the compiler where it claims the same behavior, but it cannot assume every compiler observation is a syntax rule.
+Keeping syntax and semantic comparisons separate makes disagreements actionable.
+
+Paired fixtures feed normalized parser and compiler observations into the same checks.
+Child workspaces isolate context-dependent and rejected inputs, while the differential runner partitions the cases so they remain practical to run.
+*/
 
 #import "Basic"()(MEMORY_DEBUGGER = CHECK_DIFFERENTIAL_MEMORY, VISUALIZE_MEMORY_DEBUGGER = false);
 
@@ -15,6 +20,9 @@ CHECK_DIFFERENTIAL_MEMORY :: true;
 
 // Beta 0.2.031 can split identifiers at a SIMD lane boundary during #run; native SIMD stays covered by layout_test.
 Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true, USE_SIMD = false);
+
+// Normalise parser and compiler ASTs from paired fixtures and compare their syntax; child workspaces cover contextual nodes, while invalid fixtures compare diagnostics.
+CHECK_DIFFERENTIAL_MEMORY :: true;
 
 // Identifies which observation layer produced a parser/compiler mismatch.
 Comparison_Layer :: enum u8 {
@@ -136,7 +144,7 @@ COMPILED_SECTION :: #run -> string {
 
 // Groups selected fixture work and results for a differential run.
 Differential_Batch :: struct {
-	first:	s64 = 1;
+	first	:= 1;
 	last:	s64;
 }
 
@@ -2557,7 +2565,7 @@ test_member_access_fixtures :: () {
 	// Supplies the declaration and expression needed to build one member-access comparison.
 	Member_Access_Case :: struct {
 		declaration_name:			string;
-		setup:						string = "";//TODO: defaults like this mean we can drop the type and just use :=
+		setup						:= "";
 		expression:					string;
 	}
 

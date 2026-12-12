@@ -1,3 +1,11 @@
+/*
+Comparing a snapshot with another view of itself cannot catch shared omissions.
+The tests need an independent traversal that can tell a correct fresh parse from a result that only appears correct because its projection shares a bug.
+
+This helper compares syntax and related observations without relying on pointer identity.
+Its own negative controls change specific observations to show that the comparison detects them before other suites use it as an oracle.
+*/
+
 #import "Hash_Table";
 
 // Holds a node visit that the independent snapshot traversal has yet to resolve.

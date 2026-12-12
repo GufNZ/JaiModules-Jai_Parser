@@ -1,3 +1,11 @@
+/*
+Cache identities must survive changes to compiler layout and process addresses.
+Canonical encodings provide the byte-level equality contract instead of letting padding, pointers, or serialization choices become part of an identity.
+
+Keys and values are encoded by kind and read through checked views.
+These bytes feed the digest and store layers; those layers do not get to redefine equality.
+*/
+
 // Canonical B/K/V encodings from CACHE_CONTRACTS.md ("Canonical Identity and Payload Refinement", milestone 2 "Canonical Values").
 // These bytes are equality and digest inputs; they never depend on Jai struct layout, padding or pointers.
 

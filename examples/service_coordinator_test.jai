@@ -1,3 +1,11 @@
+/*
+The coordinator must agree with the interface contract regardless of how work is scheduled.
+Direct operation tests make lifecycle or publication mistakes visible without depending on whether two native threads happen to overlap.
+
+A deterministic step executor exposes transitions while tests call the session operations and inspect results.
+Native race coverage lives in the worker suite; this is the reproducible reference for coordinator decisions.
+*/
+
 // Phase-4 coordinator tests: the fifteen operations over one session with the deterministic step executor.
 // Run from this directory: jai service_coordinator_test.jai -x64 -quiet && ./service_coordinator_test.exe
 #import "Basic";

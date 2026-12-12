@@ -1,3 +1,11 @@
+/*
+Diagnostics need to remain attributable after a parser result is projected into service records.
+Preserving order and origins lets clients compare observations without depending on parser pointers or reinterpreting recovery tokens.
+
+The adapter maps token spans through checked offsets on the owning snapshot and keeps related information with the original diagnostic.
+It reports the parser's observations; it does not decide whether source should be admitted or cached.
+*/
+
 // Diagnostics projection (phase 3 step 3): `jai-cache-syntax-diagnostics/1`, per CACHE_CONTRACTS.md "Diagnostic Origins and Declaration Index Records".
 // Records keep parser emission order; origins map token spans through the owner's checked token byte offsets.
 

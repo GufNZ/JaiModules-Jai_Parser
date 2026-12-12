@@ -1,5 +1,8 @@
 // Type-checks the service foundations test for Linux and macOS x64 targets without producing output, so POSIX-only branches compile on Windows.
 // Run from this directory: jai service_cross_check.jai -quiet   (prints `<OS> -> <error code>`; NONE means the target type-checks).
+#import "Basic";
+#import "Compiler";
+
 #run {
 	set_build_options_dc({do_output = false});
 	for os: Operating_System_Tag.[.LINUX, .MACOS] {
@@ -27,6 +30,3 @@
 		compiler_end_intercept(w);
 	}
 }
-
-#import "Basic";
-#import "Compiler";

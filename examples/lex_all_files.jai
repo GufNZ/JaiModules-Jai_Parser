@@ -1,3 +1,11 @@
+/*
+Focused lexer tests cannot anticipate every combination of formatting and token spelling in real modules.
+This sweep checks that the lexer accounts for all input bytes, including those a parser would normally ignore.
+
+It walks the module corpus and advances through token and trivia slices in order.
+Exact coverage catches gaps and overlaps without needing to maintain an expected token stream for every source file.
+*/
+
 // Walk .jai files under modules with the trivia-enabled lexer; advance through each token and trivia slice, asserting exact byte coverage and no lexer errors.
 #import "Basic";
 #import "File";

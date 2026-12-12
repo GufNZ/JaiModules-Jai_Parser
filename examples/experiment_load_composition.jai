@@ -1,3 +1,11 @@
+/*
+A load edge is not automatically an independent module boundary.
+Getting that distinction wrong would make cache keys or visibility rules disagree with the compiler even when the right source files were found.
+
+Isolated file graphs vary load order, aliases, private names, and module instances.
+Compiler outcomes and markers reveal which declarations are shared, repeated, or rejected, informing the distinction between syntax reuse and the environment needed to interpret loaded source.
+*/
+
 #import "Basic";
 #import "Compiler";
 #import "File";
@@ -18,8 +26,8 @@ Probe :: struct {
 	name:				string;
 	entry:				string;
 	files:				[]Source_File;
-	expected_accepted:	s64 = -1;
-	expected_shared:	s64 = -1;
+	expected_accepted	:= -1;
+	expected_shared	:= -1;
 }
 
 // Captures a load-composition case's expected acceptance, shared state, and diagnostics.

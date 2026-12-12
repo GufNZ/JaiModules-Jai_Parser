@@ -1,3 +1,11 @@
+/*
+Source bytes may stay the same when a file moves, but reported locations and relative lookups can change.
+A cache needs evidence about which path and context differences the compiler observes before it can treat such sources as equal.
+
+This experiment generates path and directory variants and records compiler results and observed locations.
+Separating accepted aliases from changes in meaning informs which evidence belongs in context and source identities.
+*/
+
 #import "Basic";
 #import "Compiler";
 #import "File";
@@ -11,20 +19,20 @@ TIMEOUT_MS :: 30_000;
 Probe :: struct {
 	name:				string;
 	source:				string;
-	accepted:			bool = true;
+	accepted			:= true;
 	pair:				bool;
 	load_report:		bool;
 	absolute:			bool;
 	from_branch:		bool;
 	link:				string;
-	same:				s64 = -1;
-	units:				s64 = -1;
+	same				:= -1;
+	units				:= -1;
 	error:				string;
-	directory:			string = "Original/";
-	filename:			string = "Original/module.jai";
-	right_directory:	string = "Original/";
-	right_filename:		string = "Original/module.jai";
-	line:				s64 = 6;
+	directory			:= "Original/";
+	filename			:= "Original/module.jai";
+	right_directory		:= "Original/";
+	right_filename		:= "Original/module.jai";
+	line				:= 6;
 	values:				string;
 }
 

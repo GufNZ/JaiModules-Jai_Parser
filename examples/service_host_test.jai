@@ -1,3 +1,11 @@
+/*
+The host supplies observations the service cannot derive itself.
+A mistake in project binding, disk confirmation, or callback ordering can therefore break a correct coordinator when the interface is exercised from outside.
+
+This suite drives the harness host with the default service and native workers.
+It verifies how disk and overlay events enter the service and how completions are dispatched, without using test hooks to bypass the integration boundary.
+*/
+
 // Phase-4 harness host tests: project root and epoch binding, disk and overlay events, host confirmations and serial completion dispatch.
 // Uses the default service import and native workers, with no test hooks.
 // Run from this directory: jai service_host_test.jai -x64 -quiet && ./service_host_test.exe

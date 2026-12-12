@@ -1,3 +1,11 @@
+/*
+Token representation is a compatibility boundary as well as an implementation detail.
+A lexer can classify common source correctly and still break consumers that depend on the default layout or on a particular import configuration.
+
+This suite compares the default layout with Jai_Lexer and exercises source spans, trivia, and raw strings under focused imports.
+It complements the grammar tests by checking the representation those tests consume.
+*/
+
 // Compare default token layout with Jai_Lexer, then assert token and trivia behaviour using focused inputs under default, trivia-enabled, and raw-string imports.
 #import "Basic";
 #import "String";

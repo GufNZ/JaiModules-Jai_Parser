@@ -1,3 +1,11 @@
+/*
+Identity and lifetime are different: recognizing an object is not permission to use a retired registration.
+Slots can be recycled without making an old handle name a new object.
+
+Typed handles and generation-checked registrations distinguish live objects; incarnation and session identities keep separate lifetimes from aliasing each other.
+Persisted content identity is handled by the canonical and store layers.
+*/
+
 // Live identity allocation (CACHE_CONTRACTS.md milestone 3) and generation-checked handle registrations (milestone 2).
 
 U64_MAX : u64 : 0xFFFF_FFFF_FFFF_FFFF;
@@ -28,7 +36,9 @@ Session_Identities :: struct {
 	operation_counter:	Identity_Counter;
 }
 
-// Carries an opaque registration identity with its resource kind encoded in the type.
+// Names a registration, not the address of its backing object.
+// The kind prevents accidental use by the wrong operation; the session and generation distinguish a live registration from a stale copy after slot reuse.
+// The service still has to validate and pin the lookup before use.
 Handle :: struct (KIND: Handle_Kind) {
 	session:		Session_ID;
 	slot:			u64;

@@ -1,3 +1,11 @@
+/*
+Context admission is what makes cached syntax comparable across requests.
+Accepting the wrong producer or schema can give a plausible result with the wrong meaning, so rejection behavior matters as much as the supported tuple.
+
+This suite checks descriptor layout and exercises admission with supported and unsupported evidence.
+It tests the registry boundary directly, without timing or cache state obscuring why a context was accepted or declined.
+*/
+
 // Phase-3 context registry tests: the implemented schema tuple, the `jai-cache-syntax-context/1` descriptor layout and admission controls.
 // Run from this directory: jai service_context_test.jai -x64 -quiet && ./service_context_test.exe
 #import "Basic";

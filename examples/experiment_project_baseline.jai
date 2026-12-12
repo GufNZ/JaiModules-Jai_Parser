@@ -1,3 +1,11 @@
+/*
+A persistent syntax cache needs a baseline that includes more than parse time.
+Avoiding a parse may still lose if reading, validating, or rebuilding the artifact costs more than the original work.
+
+This experiment runs the same bounded project through fresh, resident, and text-source reparse paths.
+It checks snapshots against fresh parsing and tracks timing and allocation separately, giving later cache experiments a comparison that does not assume persistence is already a win.
+*/
+
 #import "Basic";
 #import "Compiler";
 #import "File";
@@ -12,9 +20,11 @@
 Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
 #load "snapshot_oracle.jai";
 
-VERIFY_ONLY :: false;//TODO: document me, and all the other constants while we are at it...
+// The baseline uses a parser without TRACK_AST_REUSE. Keep the oracle's snapshot comparisons, but skip its exact-count check that a prefix edit reuses three declarations and matches a fresh parse.
+VERIFY_ONLY :: false;
 
-// Captures the project observations that later experiment runs compare with the baseline.
+// Keeps one parsed input and the storage it borrows together for repeated comparisons.
+// Holding the source and digest alongside the tree lets the resident path reuse the same observation while the fresh and text-source paths reconstruct theirs from the corresponding bytes.
 Snapshot :: struct {
 	parsed:		Parser.Parsed_Source;
 	storage:	Pool;
@@ -22,9 +32,16 @@ Snapshot :: struct {
 	digest:		u64;
 }
 
+// Caps a source file both before encoding and when reading it back from an artifact.
 MAX_SOURCE_BYTES :: 524288;
+
+// Bounds the input set and sizes the fixed array of snapshots owned by a run.
 MAX_FILES :: 64;
+
+// Number of measured samples per mode, excluding warm-up runs.
 TRIALS :: 21;
+
+// Alphabet used to encode source bytes in the text artifact.
 HEX :: "0123456789ABCDEF";
 
 // Selects the project-processing path measured against the baseline.

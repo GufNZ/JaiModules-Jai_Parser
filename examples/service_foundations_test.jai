@@ -1,3 +1,11 @@
+/*
+The service depends on small contracts for equality, identity, limits, and epochs.
+Testing them directly helps distinguish a broken invariant from a later failure in a worker, cache lookup, or client operation.
+
+This suite checks canonical encodings and digests, generation and reservation behavior, and the durable epoch issuer.
+Those checks establish the primitives the provider, coordinator, and store must agree on.
+*/
+
 // Phase-2 foundations tests: canonical encodings, content digest, identities/handles, limits/ledger and the epoch issuer.
 // Run from this directory: jai service_foundations_test.jai -x64 -quiet && ./service_foundations_test.exe
 #import "Basic";

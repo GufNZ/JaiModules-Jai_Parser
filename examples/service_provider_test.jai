@@ -1,3 +1,11 @@
+/*
+Source selection must stay correct before parsing begins.
+In particular, rejecting a batch must not change the chosen source, and a later event must not invalidate bytes already captured by a consumer.
+
+These tests drive the provider model directly with disk and overlay events and check admission, atomic rejection, and retained backing.
+They isolate selection policy from worker scheduling and snapshot publication.
+*/
+
 // Phase-4 source provider model tests: descriptor admission, overlay and disk events, atomic batch rejection and retained backings.
 // Run from this directory: jai service_provider_test.jai -x64 -quiet && ./service_provider_test.exe
 #import "Basic";

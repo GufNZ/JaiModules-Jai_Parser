@@ -1,3 +1,11 @@
+/*
+Matching source bytes or an import spelling is not enough to conclude that the compiler reused a module instance.
+Parameter binding and import form can change identity even when the source being loaded looks the same.
+
+Generated import graphs vary defaults, overrides, and paths in isolation.
+The compiler's acceptance and instance observations give the cache design evidence about when combining two module requests would be unsafe.
+*/
+
 #import "Basic";
 #import "Compiler";
 #import "File";
@@ -12,9 +20,9 @@ TIMEOUT_MS :: 30_000;
 Probe :: struct {
 	name:		string;
 	source:		string;
-	accepted:	bool = true;
+	accepted	:= true;
 	observe:	bool;
-	instances:	s64 = 1;
+	instances	:= 1;
 	error:		string;
 }
 

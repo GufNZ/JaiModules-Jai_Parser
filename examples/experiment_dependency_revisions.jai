@@ -1,3 +1,11 @@
+/*
+Reusing work after an edit requires knowing which dependencies changed, not just whether the edited file changed.
+Treating every revision as equivalent or invalidating everything would respectively risk stale results or waste work.
+
+This experiment varies source and context revisions in a controlled graph and checks which observations survive.
+It supplies evidence for dependency and invalidation rules without putting an experimental model in the live service.
+*/
+
 #import "Basic";
 #import "Compiler";
 #import "File";
@@ -40,9 +48,9 @@ Query_Value :: struct {
 
 // Identifies a query and its input dimensions for evaluating dependencies and revisions.
 Query_Input :: struct {
-	revision:			s64 = 1;
+	revision			:= 1;
 	identity:			s64;
-	context_key:		s64 = 1;
+	context_key		:= 1;
 	literal:			s64;
 	argument:			s64;
 	dependency_count:	s64;
@@ -52,7 +60,7 @@ Query_Input :: struct {
 // Groups the inputs of one simulated revision so old and new queries can be compared.
 World :: struct {
 	identity:			s64;
-	module_revision:	s64 = 1;
+	module_revision	:= 1;
 	inputs:				[QUERY_COUNT]Query_Input;
 }
 
@@ -95,7 +103,7 @@ Query_Result :: struct {
 Query_Cache :: struct {
 	policy:			Validation_Policy;
 	results:		[..]Query_Result;
-	next_revision:	s64 = 1;
+	next_revision	:= 1;
 	computations:	[QUERY_COUNT]s64;
 	reuses:			[QUERY_COUNT]s64;
 	comparisons:	s64;

@@ -1,3 +1,11 @@
+/*
+Persisted bodies need one interpretation for both the producer and the reader.
+Centralizing traversal here keeps field order, active arms, and value bounds from drifting across record types or across the two directions of the codec.
+
+The codec walks schema descriptions under wire limits to read or write values.
+It runs after envelope checks and before record-specific identity checks, so neither domain validation nor filesystem publication depends on parser layout.
+*/
+
 Wire_Text :: #import "Text_File_Handler";
 
 STORE_WIRE_DEPTH_MAX :: 64;

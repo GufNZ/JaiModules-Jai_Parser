@@ -1,3 +1,11 @@
+/*
+Text is useful for inspecting a persisted artifact, but human readability does not guarantee stable encoding or an exact round trip.
+This experiment checks those properties before text is relied on for cache interchange.
+
+It exercises artifact writing and reading across representative values and checks observable results.
+Measurements help distinguish the cost of the text representation from the value of the parser work it is meant to preserve.
+*/
+
 #import "Basic";
 #import "Compiler";
 #import "File";
@@ -793,7 +801,7 @@ compare_artifacts :: (actual: *Artifact, expected: *Artifact) -> s64 {
 	assert(actual.identity == expected.identity && actual.world == expected.world && actual.source == expected.source);
 	assert(actual.node_count == expected.node_count && actual.query_count == expected.query_count);
 	assert(actual.diagnostic_count == expected.diagnostic_count && actual.dependency_count == expected.dependency_count);
-	checks: s64 = 1;
+	checks := 1;
 	for 0..actual.node_count - 1 {
 		assert(actual.nodes[it] == expected.nodes[it]);
 		checks += 1;

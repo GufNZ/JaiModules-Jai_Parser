@@ -1,3 +1,11 @@
+/*
+The harness host exercises the service from the same side of the boundary as an editor integration.
+It supplies project and disk evidence that the coordinator cannot manufacture, without making any test depend on a particular editor.
+
+It translates disk observations and overlay events into revisioned submissions and dispatches completions serially.
+The service still owns admission and work; the host never writes the source it observes.
+*/
+
 // Harness host (phase 4 step 3): the host side of `jai-cache-interface/1` for tests, the acceptance runner and measurements.
 // It declares one project root, binds the service incarnation to an epoch reserved in that root, keys documents by their root-relative paths,
 //  issues provider revisions, observation tokens and host confirmations, reads disk for observations

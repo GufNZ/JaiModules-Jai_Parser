@@ -1,3 +1,11 @@
+/*
+A projected tree should describe authored syntax without leaking parser pointers or storage layout into the public contract.
+Registering node layouts makes a new or unsupported kind a visible compatibility decision instead of lost data.
+
+Owning edges establish deterministic preorder IDs.
+Registered field roles and active-form guards determine which payloads travel with each node or helper, so downstream records can refer to the tree without owning a second parser graph.
+*/
+
 // Snapshot projection, part 2 (phase 3 step 2): node and helper records under `jai-cache-authored-nodes/1`.
 // Field roles, child order and active-form guards follow CACHE_SYNTAX_REGISTRY.md's per-layout tables.
 // Kinds not registered here fail conversion.
@@ -80,7 +88,8 @@ Field_Observation :: struct {
 	value:	Field_Value;
 }
 
-// Publishes one syntax node using stable observation data rather than a parser address.
+// Names a node by ID within this snapshot, so consumers do not infer identity from allocation addresses.
+// Spans and registered fields preserve the authored observation; owning-edge order gives references a reproducible target without promising that an ID denotes the same node in another snapshot.
 Node_Record :: struct {
 	local_node_id:	u64;
 	kind:			string;

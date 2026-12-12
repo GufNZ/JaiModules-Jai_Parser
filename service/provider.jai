@@ -1,3 +1,11 @@
+/*
+An editor overlay and the last observed disk state answer different questions.
+Keeping both branches lets the service select exact source for work without discarding the disk evidence needed when an overlay goes away.
+
+The provider validates each batch before publishing its changes and retains byte backings for captures that outlive later edits.
+It stops at source selection; the coordinator decides when to parse, issue tickets, and publish worlds.
+*/
+
 // Source provider model (phase 4 step 1): milestone-2 provider admission, document and revision identities, and atomic source batches over separate overlay and disk branches,
 //  per CACHE_CONTRACTS.md "Source Event Payloads", "Milestone 2: Provider Admission and Bounded Values" and the source-capture contract.
 // It holds source selection only; parsing, worlds and tickets belong to the coordinator.
@@ -205,7 +213,8 @@ Source_Byte_Quota :: struct {
 	bytes:	s64;
 }
 
-// Owns or tracks source bytes separately from the document states that may share them.
+// Keeps exact revision bytes alive independently of the document's current selection.
+// Captures and live document branches can share backing; reference and quota accounting let a replaced branch retire without invalidating readers or treating retained bytes as already freed.
 Source_Backing :: struct {
 	quota:				*Source_Byte_Quota;
 	revision:			[]u8;
@@ -237,7 +246,8 @@ Overlay_State :: struct {
 	origin:					Overlay_Origin;
 }
 
-// Keeps the source alternatives and selection evidence for one admitted document.
+// Keeps disk and overlay evidence side by side so selecting an overlay does not erase disk history.
+// A later event can expose a different branch, but selection still has to follow the document's binding and revision evidence rather than whichever bytes most recently arrived.
 Document_State :: struct {
 	document:			[]u8;
 	provider_revision:	[]u8;
@@ -274,7 +284,8 @@ Selected_Document :: struct {
 	};
 }
 
-// Owns the admitted document and context model against which provider updates are staged.
+// Represents the committed source-selection model for the session, not its parse results.
+// Batch preparation works against this model and can fail before installation, which is why callers can retry without treating earlier events in a rejected batch as already accepted.
 Provider_Model :: struct {
 	descriptor:			Provider_Adapter_Descriptor;
 	provider_namespace:	[]u8;

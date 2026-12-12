@@ -1,3 +1,11 @@
+/*
+Evicting a logical record does not guarantee that backing memory is reusable or returned.
+Storage choices have to be judged under churn, not just by the size of the live set after an edit.
+
+The experiment exercises multiple storage modes under shared update and eviction scenarios.
+It records live payload, backing peaks, and slot and address reuse separately so later ownership decisions can account for retained capacity.
+*/
+
 #import "Basic";
 #import "Bucket_Array";
 #import "Compiler";
@@ -37,7 +45,7 @@ Record :: struct {
 Record_Pool :: Bucket_Array(Record, 8);
 
 // Selects the storage strategy tested under the same eviction workload.
-Mode :: enum {//FIXME: rename to Storage_Mode or similar to clarify its purpose.
+Storage_Mode :: enum {
 	ARENA;
 	TYPED;
 	HYBRID;
@@ -48,7 +56,7 @@ EDIT_COUNT :: 6;
 CHANGE_COUNT :: 8;
 RETAIN_COUNT :: 2;
 SLOT_LIMIT :: 128;
-MODE_COUNT :: #run enum_names(Mode).count;
+MODE_COUNT :: #run enum_names(Storage_Mode).count;
 WARMUP_COUNT :: 3;
 TRIAL_COUNT :: 21;
 BATCH_COUNT :: 64;
@@ -56,7 +64,7 @@ CREATED_PER_WORKLOAD :: RECORD_COUNT + CHANGE_COUNT * (EDIT_COUNT + 1);
 
 // Identifies an entry without letting a recycled slot revive an older reference.
 Handle :: struct {
-	slot:		s64 = -1;
+	slot		:= -1;
 	generation:	s64;
 }
 
@@ -82,7 +90,7 @@ Group :: struct {
 
 // Owns the experiment's live entries, allocation ledger, and eviction working state.
 Store :: struct {
-	mode:				Mode;
+	mode:				Storage_Mode;
 	allocator:			Allocator;
 	ledger:				Ledger;
 	records:			Record_Pool;
@@ -91,7 +99,7 @@ Store :: struct {
 	retired:			[SLOT_LIMIT]Handle;
 	freed_addresses:	[SLOT_LIMIT]*Record;
 	retired_count:		s64;
-	next_generation:	s64 = 1;
+	next_generation	:= 1;
 	live_records:		s64;
 	live_payload_bytes: s64;
 	created:			s64;
@@ -206,7 +214,7 @@ resolve :: (store: *Store, handle: Handle, ignore_generation: bool = false) -> *
 }
 
 create_record :: (store: *Store, group_index: s64) -> Handle {
-	index: s64 = -1;
+	index := -1;
 	for 0..SLOT_LIMIT - 1 {
 		if !store.slots[it].active {
 			index = it;
@@ -439,7 +447,7 @@ save_phase :: (store: *Store, phase: string, edit: s64, summary: *String_Builder
 }
 
 run_workload :: (
-	mode: Mode,
+	mode: Storage_Mode,
 	$VERIFY: bool,
 	summary: *String_Builder = null,
 	controls: *String_Builder = null
@@ -592,7 +600,7 @@ run_workload :: (
 run_timings :: (samples_output: *String_Builder, stats: *String_Builder) {
 	frequency :: 1000000000;
 	samples: [MODE_COUNT][TRIAL_COUNT]s64;
-	modes := enum_values_as_enum(Mode);
+	modes := enum_values_as_enum(Storage_Mode);
 	for trial: 0..WARMUP_COUNT + TRIAL_COUNT - 1 {
 		for 0..MODE_COUNT - 1 {
 			order := it;
@@ -672,7 +680,8 @@ main :: () {
 	defer reset(*samples);
 	defer reset(*stats);
 
-	print(*phases, "mode\tphase\tedit\tlive_records\tpayload_bytes\tuseful_bytes\tbacking_bytes\tpeak_bytes\tnonlive_overhead_bytes\tdead_arena_bytes\tslot_capacity\tfree_slots\tempty_buckets\tbacking_requests\tbacking_frees\tcleaned\tdeferred\tslot_reuses\taddress_reuses\tcreated\n");
+	print(*phases, "mode\tphase\tedit\tlive_records\tpayload_bytes\tuseful_bytes\tbacking_bytes\tpeak_bytes\tnonlive_overhead_bytes\tdead_arena_bytes\t");
+	print(*phases, "slot_capacity\tfree_slots\tempty_buckets\tbacking_requests\tbacking_frees\tcleaned\tdeferred\tslot_reuses\taddress_reuses\tcreated\n");
 	print(*profiles, "mode\tchecks\tcreated\tcleaned\tpeak_bytes\tbacking_requests\trequested_bytes\tslot_reuses\taddress_reuses\tnegative_controls\n");
 	print(*controls, "mode\tslot\tstale_generation\tobserved_generation\tguarded_rejected\tsame_address\n");
 	print(*samples, "mode\ttrial\torder\tbatch\tticks\tfrequency\tcleaned\n");
@@ -680,7 +689,7 @@ main :: () {
 	total_checks: s64;
 	total_cleaned: s64;
 	total_controls: s64;
-	for mode: enum_values_as_enum(Mode) {
+	for mode: enum_values_as_enum(Storage_Mode) {
 		measurement := run_workload(mode, true, *phases, *controls);
 		assert(measurement.created == CREATED_PER_WORKLOAD && measurement.cleaned == CREATED_PER_WORKLOAD);
 		total_checks += measurement.checks;
@@ -701,7 +710,15 @@ main :: () {
 			measurement.negative_controls
 		);
 
-		print("E9 %: % checks, % backing peak, % requests, % slot reuses, % address reuses.\n", mode, measurement.checks, measurement.peak, measurement.requests, measurement.slot_reuses, measurement.address_reuses);
+		print(
+			"E9 %: % checks, % backing peak, % requests, % slot reuses, % address reuses.\n",
+			mode,
+			measurement.checks,
+			measurement.peak,
+			measurement.requests,
+			measurement.slot_reuses,
+			measurement.address_reuses
+		);
 	}
 
 	run_timings(*samples, *stats);

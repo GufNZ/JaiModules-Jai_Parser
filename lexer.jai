@@ -1,3 +1,11 @@
+/*
+The lexer gives the parser and source tools a common account of what was written.
+Keeping source spans distinct from interpreted values matters when a tool needs both the exact spelling and the value, or needs to make sense of incomplete input.
+
+The scanner advances over source bytes with bounded lookahead, recording trivia when requested.
+Optional SIMD paths accelerate scanning, while the scalar paths remain available so scan strategy is not part of the parser's token contract.
+*/
+
 // @Cleanup: Explicitly check against end-of-input for all sub-lexers.
 // @Cleanup: We have all these no_checks in here because end-of-input is EOF.  We probably want to be cleaner about that in some way.
 
@@ -174,7 +182,9 @@ Value_Flags :: enum_flags u32 {
 	OVERFLOWED									:: 0x1000_0000;
 }
 
-// Carries the kind, location, and decoded payload that the parser needs without rescanning source bytes.
+// Lets the parser consume a classified value without rescanning, while retaining locations for source tools.
+// The kind selects the payload arm; decoded data can have different backing from the source spelling.
+// Keep those two views distinct when retaining a token beyond the scan that produced it.
 Token :: struct {
 	type: Token_Type = .ERROR;		// Selects the active payload arm; uninitialized tokens are not valid input.
 
@@ -209,16 +219,16 @@ Identifier_Storage :: struct {
 	materialised_names: bool;
 }
 
-// Holds one scan's input, lookahead, and callbacks so the parser can consume tokens incrementally.
+// Keeps cursor and lookahead state in one scan so parser lookahead need not restart the scanner.
+// The atom pool holds decoded data that cannot borrow source text. Identifier callbacks let consumers  choose a different storage lifetime without introducing a second tokenization path.
 Lexer :: struct {
 	current_line_number: s32;								// Line used for the current token position.
 	current_external_file_error_report_line_number: s32;	// Line used when reporting against the external source file.
 	current_character_index: s32;							// Column tracked as the scanner advances.
 
-	atom_pool: Pool;							// Backing for decoded token data that cannot borrow input bytes.
-	identifier_storage: *Identifier_Storage;	// Intern table consulted by the default identifier handler.
-	// Lets callers choose whether and where identifier spellings are copied or interned.
-	identifier_handler: (lexer: *Lexer, name: string, source_name: string) -> Table_String = copy_identifier_name;
+	atom_pool: Pool;																								// Backing for decoded token data that cannot borrow input bytes.
+	identifier_storage: *Identifier_Storage;																		// Intern table consulted by the default identifier handler.
+	identifier_handler: (lexer: *Lexer, name: string, source_name: string) -> Table_String = copy_identifier_name;	// Lets callers choose whether and where identifier spellings are copied or interned.
 
 	tokens: [MAX_CONCURRENT_TOKENS]Token;	// Ring that bounds the amount of buffered lookahead.
 	token_array_cursor: s32;				// Ring position used when consuming buffered tokens.
@@ -347,7 +357,7 @@ Hex_Digit_Type :: enum u8 {
 			} else if second == "*" {
 				trivia.kind = .BLOCK_COMMENT;
 				iterator.cursor += 2;
-				depth: s64 = 1;
+				depth := 1;
 				while iterator.cursor < iterator.source.count && depth {
 					if (iterator.cursor + 1 < iterator.source.count
 						&& iterator.source[iterator.cursor] == "/"
@@ -2144,7 +2154,7 @@ eat_until_newline :: (lexer: *Lexer) {
 	#if SIMD_AVAILABLE {
 		while lexer.input.count - lexer.input_cursor >= 64 && (lexer_simd_features(lexer) & .AVX512) != .NONE {
 			mask := line_comment_avx512_stop_mask(lexer.input.data + lexer.input_cursor);
-			advance: s64 = 64;
+			advance := 64;
 			if mask {
 				#asm {
 					bsf advance, mask;

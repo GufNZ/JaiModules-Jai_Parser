@@ -1,9 +1,18 @@
+/*
+A published parse must outlive the input buffer and unrelated parses.
+It also cannot depend on a later resolution pass mutating the tree while readers hold it.
+
+The service groups source, filename, tree, and backing into an owned syntax snapshot and parses without identifier resolution.
+Projections and indices can borrow from that owner, and the coordinator can retain it independently of the provider's current source selection.
+*/
+
 // Owned syntax snapshot (CACHE_MIGRATION_PLAN.md phase 3 step 1): one owner for source bytes, filename and every parse allocation.
 // Parsed with `resolve_identifiers = false` (E6), so nothing writes into the published tree after parsing.
 
 SYNTAX_SNAPSHOT_SCHEMA :: "jai-cache-syntax-snapshot/1";
 
-// Keeps the parser state and backing together so snapshot consumers can safely retain syntax.
+// Owns the bytes and parser backing as a unit because the tree and some token text borrow storage.
+// Retaining this unit lets readers outlive the source submission without relying on another parse's pools, while leaving projection and indexing free to borrow the same bytes.
 Owned_Syntax :: struct {
 	backing: *Syntax_Backing;
 	source: string;
@@ -15,7 +24,8 @@ Owned_Syntax :: struct {
 }
 
 // The `jai-cache-syntax-snapshot/1` envelope: one exact capture, or no envelope at all if any part fails conversion:
-// Publishes syntax and its observations as one immutable result for a source revision.
+// Couples the owner with projected observations so local IDs, spans, and borrowed text agree.
+// A recoverable parse can still supply useful evidence; a missing root is represented explicitly rather than turning a failure or partial result into a fabricated empty source file.
 Syntax_Snapshot :: struct {
 	allocator:			Allocator;
 	owner:				*Owned_Syntax;

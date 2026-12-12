@@ -1,3 +1,11 @@
+/*
+Local operation tests cannot show that a series of valid actions produces the right editor-visible history.
+These traces assert which selections and results should remain observable when updates, work, and lifecycle events compose.
+
+The harness drives authored sequences and compares published syntax against fresh parses of the expected inputs.
+Deterministic execution makes failures reproducible; the native-worker configuration checks the same contract there.
+*/
+
 // Phase-4 acceptance traces T1-T8 and V1-V8 through the harness host and the deterministic executor.
 // Each trace authors its expected selections and outcomes; published syntax is compared with an independent fresh parse of the authored bytes.
 // Store-dependent branches (T5 eviction and rehydration, T8 store denial) belong to phase 6, and the X traces to phase 5.
@@ -10,16 +18,17 @@
 #import "String";
 #import "Thread"(LOAD_THREAD_GROUP = false);
 
+Service :: #import "Jai_Parser/service"(TEST_HOOKS = true, REAL_WORKER = REAL_WORKER, CHECK_WORKER_SCRATCH = REAL_WORKER);
+#load "snapshot_oracle.jai";
+
 REAL_WORKER :: #run -> bool {
 	arguments := get_build_options().compile_time_command_line;
 	assert(!arguments.count || arguments.count == 1 && arguments[0] == "real-worker");
 	return !!arguments.count;
 };
 
-Service :: #import "Jai_Parser/service"(TEST_HOOKS = true, REAL_WORKER = REAL_WORKER, CHECK_WORKER_SCRATCH = REAL_WORKER);
 Parser :: Service.Parser;
 VERIFY_ONLY :: false;
-#load "snapshot_oracle.jai";
 
 FOREVER :: 0xFFFF_FFFF_FFFF_FFFF;
 

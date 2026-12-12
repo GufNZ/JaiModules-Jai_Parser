@@ -1,3 +1,11 @@
+/*
+Clients need declaration locations and names without learning every parser node layout.
+A syntax index can answer those questions while leaving binding and semantic resolution to a different layer.
+
+The adapter walks authored preorder and treats a compound declaration as one binding group.
+It records where coverage is incomplete rather than silently guessing, and borrows spelling bytes from the snapshot it indexes.
+*/
+
 // Declaration index adapter (phase 3 step 4): `jai-cache-syntax-declaration-index/1` over one `Syntax_Snapshot`, per CACHE_CONTRACTS.md and the registry's declaration-index sections.
 // Snapshot node IDs are authored preorder, so walking them in order yields the declaration-event order; a compound emits its whole binding group when it is reached.
 // The index borrows bytes from its snapshot and must be released first.
@@ -79,8 +87,8 @@ Container :: struct {
 // Snapshot node IDs; -1 means not set:
 // Records the syntax that justifies an index entry's scope classification.
 Scope_Basis :: struct {
-	statement_list_node_id:			s64 = -1;
-	preceding_directive_node_id:	s64 = -1;
+	statement_list_node_id			:= -1;
+	preceding_directive_node_id	:= -1;
 }
 
 // Preserves the visibility directives observed in source without claiming resolved visibility.

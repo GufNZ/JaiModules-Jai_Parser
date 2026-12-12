@@ -1,3 +1,11 @@
+/*
+A plausible recovery diagnostic can still point to a node the parser discarded.
+Handwritten error cases cannot cover every place a partially built subtree might be abandoned.
+
+The sweep deletes, duplicates, or truncates tokens in corpus inputs and checks recovery owners against the published tree.
+It probes discard paths that do not have a dedicated fixture in the focused recovery suite.
+*/
+
 // Mutation sweep over the W2 inventories: deletes, duplicates or truncates at single tokens and reports recovery events whose recorded owner is not in the published tree (a parser discard site without `release_recoveries`).
 // Run from this directory: jai recovery_owner_sweep.jai -x64 -quiet && ./recovery_owner_sweep.exe
 #import "Basic";

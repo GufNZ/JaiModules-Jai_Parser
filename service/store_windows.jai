@@ -1,3 +1,11 @@
+/*
+Interrupted writes and filesystem aliases must not let readers mistake an uncommitted object for the current store.
+This backend is where the abstract publication protocol meets Windows file identities and handle semantics.
+
+It opens and validates store objects, stages writes, and switches the durable head at the publication boundary.
+Wire validation and record binding decide whether bytes mean what the caller expects; this layer controls access to them.
+*/
+
 #if TEST_HOOKS {
 	// Identifies observable publication boundaries for Windows store interruption tests.
 	Store_Publication_Checkpoint :: enum { STAGED; INSTALLED; HEAD_REPLACED; QUARANTINED; }

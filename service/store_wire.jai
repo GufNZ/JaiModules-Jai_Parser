@@ -1,3 +1,11 @@
+/*
+Readers must reject a wrong kind or an oversized frame before making assumptions about its body.
+The envelope puts those cheap checks ahead of schema traversal and allocation from potentially stale or damaged files.
+
+This file defines store kinds and common wire limits, and preflights frames for the body codec.
+It establishes whether deeper decoding is admissible, not whether the resulting record is authorized for a particular store or session.
+*/
+
 // Tags persisted frames so readers can reject a record of the wrong kind before decoding its body.
 Store_Wire_Kind :: enum {
 	DESCRIPTOR;

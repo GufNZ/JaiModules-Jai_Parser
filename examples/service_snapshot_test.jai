@@ -1,15 +1,25 @@
+/*
+An owned snapshot is only useful if it remains correct after the caller's input and other parses disappear.
+This suite treats independence and completeness as separate properties that a snapshot must demonstrate.
+
+It poisons or releases storage, compares with an independent fresh parse, and checks projected tokens, nodes, diagnostics, and index records.
+Negative controls alter observations so an incomplete comparator cannot make the suite pass.
+*/
+
 // Phase-3 owned-snapshot tests (C1): an owned parse must equal an independent fresh parse after its input and siblings are poisoned and released.
 // Run from this directory: jai service_snapshot_test.jai -x64 -quiet && ./service_snapshot_test.exe
 #import "Basic";
 #import "Compiler";
 #import "File";
 #import "File_Utilities";
+#import "Hash_Table";
 #import "Pool";
+#import "Sort";
 #import "String";
 
-#load "snapshot_oracle.jai";//FIXME: make all root level import and loads be at the top.
-
 Service :: #import "Jai_Parser/service";
+#load "snapshot_oracle.jai";
+
 // Operators from a named import are not visible here, so alias the overloads the tests use.
 operator == :: Service.operator ==;
 Parser :: Service.Parser;
@@ -799,8 +809,6 @@ test_projection_negative_controls :: () {
 
 	print("Token projection tags, values and negative controls \e[92mPASS\e[0m\n");
 }
-
-#import "Sort";
 
 node_coverage: Node_Coverage;
 
@@ -2320,7 +2328,7 @@ declaration_index_invariants :: (index: *Service.Declaration_Index, snapshot: *S
 		}
 
 
-		previous: s64 = -1;
+		previous := -1;
 		for region.binding_entries {
 			binding := it.(s64);
 			if binding <= previous || binding >= entries.count || binding_region[binding] != -1 {
@@ -2826,8 +2834,6 @@ test_syntax_adapter_descriptor :: () {
 	assert(Service.bytes_equal(descriptor, Service.syntax_adapter_descriptor()), "\e[91mThe descriptor is deterministic.\e[0m");
 	print("Syntax adapter descriptor \e[92mPASS\e[0m\n");
 }
-
-#import "Hash_Table";
 
 // Route coverage across every projection checked by this run: node kinds, helper layouts, producer enum names, source flags and populated owning fields.
 // Keys are `kind:NAME`, `helper:LAYOUT`, `enum:DOMAIN=NAME`, `flag:DOMAIN.NAME` and `child:KIND.FIELD`.

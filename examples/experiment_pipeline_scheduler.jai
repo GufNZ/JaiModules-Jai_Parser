@@ -1,3 +1,11 @@
+/*
+A scheduler that computes the right answer can still publish work for the wrong revision or make important requests wait behind optional work.
+Those decisions need tests that can control the order of work and edits.
+
+The experiment drives a model with authored tasks and transitions, observing blocking, execution, and publication separately.
+It informs coordinator policy without requiring timing assumptions about native workers.
+*/
+
 #import "Basic";
 #import "Compiler";
 #import "File";
@@ -54,13 +62,13 @@ Task :: struct {
 	runs:				s64;
 	published_at:		s64;
 	cycle_group:		s64;
-	blocked_by:			s64 = -1;
+	blocked_by			:= -1;
 }
 
 // Represents demand for a pipeline result independently of tasks shared with other requests.
 Request :: struct {
 	world:				s64;
-	task:				s64 = -1;
+	task				:= -1;
 	outcome:			Outcome;
 	value:				s64;
 	pending_on_return:	bool;
@@ -74,7 +82,7 @@ Scheduler :: struct {
 	task_count:		s64;
 	requests:		[REQUEST_LIMIT]Request;
 	request_count:	s64;
-	current_world:	s64 = 1;
+	current_world	:= 1;
 	tick:			s64;
 	reverse:		bool;
 	closed:			bool;
@@ -767,7 +775,7 @@ run_negative_control :: (policy: Policy, controls: *String_Builder, audit: *Audi
 	scheduler := Scheduler.{policy = policy};
 	fixture := make_fixture(*scheduler);
 	waiter := request_task(*scheduler, 1, 1, .BODY);
-	other: s64 = -1;
+	other := -1;
 
 	if policy == {
 		case .NO_CYCLES; #through;

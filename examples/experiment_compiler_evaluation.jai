@@ -1,3 +1,11 @@
+/*
+Compile-time evaluation can depend on context or generate declarations that are absent from the original source.
+Before caching its outputs, we need to know which observations the compiler actually exposes and when they are trustworthy.
+
+Isolated generated programs exercise insertion, context, failure, and output freshness.
+The experiment checks acceptance and artifacts separately so an existing file cannot stand in for evidence that this invocation produced it.
+*/
+
 #import "Basic";
 #import "Compiler";
 #import "File";
@@ -70,8 +78,8 @@ Probe :: struct {
 	files:			[]Source_File;
 	directory:		string;
 	preserve:		bool;
-	emit:			bool = true;
-	accepted:		bool = true;//TODO: same for bools and strings - assign the default val without the type.
+	emit			:= true;
+	accepted		:= true;
 	required:		string;
 	forbidden:		string;
 	log_required:	string;

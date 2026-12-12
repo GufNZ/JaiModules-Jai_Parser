@@ -1,3 +1,11 @@
+/*
+Implicit enum values can depend on earlier explicit members, and flags have different sequencing rules.
+Compiler evidence keeps the parser's model from assuming a rule that holds only for simple declarations.
+
+The harness inspects Type_Info_Enum for authored cases and uses small standalone probes for declarations the compiler should reject.
+These observations inform parser parity tests; the probes themselves remain minimal compiler inputs.
+*/
+
 // E14 probe: unset/specified enum and enum_flags member values, as reported by Type_Info_Enum.
 #import "Basic";
 

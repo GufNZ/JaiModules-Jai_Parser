@@ -1,3 +1,11 @@
+/*
+An epoch distinguishes service incarnations across process restarts.
+Keeping the authority next to the project rather than in a session prevents a new process from accidentally inheriting the identity of an older one.
+
+Issuers serialize reservation through a sibling lock and replace persisted state only after staging and flushing its successor.
+This file owns that durability protocol; it does not manage source revisions or live handle generations.
+*/
+
 // R10 epoch issuer: a per-project `.jaiParserEpoch` file beside the store root, holding the authority namespace and the last reserved epoch.
 // Reservation holds an exclusive sibling lock file, writes the successor to a staging file, flushes it and replaces the epoch file.
 // Windows and POSIX (Linux, macOS) implementations exist (R11); only Windows has been run.

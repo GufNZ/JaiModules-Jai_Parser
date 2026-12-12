@@ -1,3 +1,11 @@
+/*
+Imports can expose the same declarations through different scopes and names.
+A resolver or cache that remembers only the target file can miss differences in what the requesting code is allowed to see.
+
+The experiment compiles isolated visibility cases and records the compiler's outcomes.
+It complements the module-identity and load-composition probes by asking what becomes visible, rather than only whether an instance is shared.
+*/
+
 #import "Basic";
 #import "Compiler";
 #import "File";

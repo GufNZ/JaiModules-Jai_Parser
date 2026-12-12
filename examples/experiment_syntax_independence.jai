@@ -1,3 +1,11 @@
+/*
+Syntax can be reused more broadly than semantics only if the syntax observation does not already contain environment-dependent answers.
+This experiment probes that boundary instead of treating compiler code nodes as inherently portable.
+
+It compares selected parser and compiler observations while changing context.
+Differences show where a reusable syntax snapshot must stop and where later resolution or compiler evidence has to begin.
+*/
+
 #import "Basic";
 #import "Compiler";
 #import "File";
@@ -30,7 +38,7 @@ Owned_Declaration :: struct {
 	text:				string;
 	number:				u64;
 	flags:				u32;
-	expression_kind:	s64 = -1;
+	expression_kind	:= -1;
 	expression_span:	Token_Span;
 }
 

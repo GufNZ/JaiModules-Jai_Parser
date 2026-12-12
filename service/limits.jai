@@ -1,3 +1,11 @@
+/*
+Limits are part of admission, not something to check only after publication.
+Keeping the resource categories separate lets a caller tell which commitment failed and lets the service account for work that has not yet committed.
+
+This file negotiates bounds and keeps reservation accounting independent of the operations that allocate or publish.
+Owners can return reservations on failure without treating unused capacity as a change to the session's logical state.
+*/
+
 // Limit negotiation and the reservation ledger (CACHE_CONTRACTS.md milestone 2 "Required Limit Negotiation", milestone 4 "Reservation Ledger").
 
 // Names independently governed resources for limit negotiation and failure reporting.
@@ -56,7 +64,8 @@ Limit_Failure :: enum u8 {
 }
 
 // Aggregate accounting: live + reserved + requested must stay within each effective limit:
-// Tracks charges against governed resources while work and its retained results are outstanding.
+// Tracks committed use separately from reservations for work that has not published yet.
+// Charging both prevents overlapping preparation from each claiming the same remaining capacity; releasing a reservation on failure need not disturb any resource already live.
 Resource_Ledger :: struct {
 	limits:		Limits;
 	live:		[LIMIT_COUNT]s64;

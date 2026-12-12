@@ -1,3 +1,10 @@
+/*
+Lookups need a compact candidate key, but a digest match cannot establish that two sources, descriptors, or artifacts are interchangeable.
+
+This file centralizes the named hash recipe and how inputs are fed to it.
+Its consumers still check authoritative bytes and descriptors before trusting a hit; the digest is not a security or identity proof.
+*/
+
 // R14 content digest: Meow Hash 0.5 (128-bit, default seed).
 // It indexes and detects accidental corruption only; exact bytes and descriptors remain the equality authority.
 

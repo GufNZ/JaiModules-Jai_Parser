@@ -1,4 +1,13 @@
-// Ties a stored record to the identity evidence used to validate it when loading.
+/*
+A well-formed record is not necessarily the record this store can use.
+Binding payloads to their namespace, workspace, and source evidence prevents structurally valid bytes from being mistaken for the result of a different project or revision.
+
+This layer defines the schemas and assembles the logical records used for commits and bootstrap.
+The wire layer checks representation; the platform backend owns the mechanics of opening, staging, and installing files.
+*/
+
+// Supplies the namespace and policy evidence that a valid wire record cannot establish by itself.
+// Checking this binding keeps callers from accepting a decodable artifact belonging to a different workspace or provider, even when its format and digest checks pass.
 Store_Record_Binding :: struct {
 	store_namespace:			[]u8;
 	workspace:					[]u8;

@@ -1,3 +1,11 @@
+/*
+Passing runnable tests is not the same as meeting every acceptance requirement.
+This ledger keeps blocked, deferred, and excluded cases visible instead of letting them disappear into a passing total.
+
+It records a verdict for each milestone case and reports the totals.
+The suites and experiments supply the evidence; this file summarizes its coverage rather than running those checks again.
+*/
+
 // Milestone-6 acceptance ledger: lists every acceptance case, records its verdict and tallies the results.
 #import "Basic";
 

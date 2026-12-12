@@ -1,3 +1,12 @@
+/*
+Persistence is a policy choice, not a condition for parsing.
+Keeping the choice and its limits explicit lets sessions distinguish a disabled or rejected store
+from an ordinary cache miss, without weakening the live service contract.
+
+The registry resolves selectors and bounds for admission and maintenance.
+Recovery records retain the evidence needed to assess continuity rather than assuming that an artifact found on disk belongs to the current session.
+*/
+
 // Defines the effective storage bounds used during admission, scanning, and cleanup.
 Store_Limits :: struct {
 	using wire:	Store_Wire_Limits;
@@ -7,18 +16,18 @@ Store_Limits :: struct {
 
 // Carries caller-selected bounds before policy resolves them into effective limits.
 Store_Limit_Request :: struct {
-	file_bytes:			s64 = -1;
-	manifest_bytes:		s64 = -1;
-	line_bytes:			s64 = -1;
-	value_bytes:		s64 = -1;
-	key_bytes:			s64 = -1;
-	records:			s64 = -1;
-	elements:			s64 = -1;
-	depth:				s64 = -1;
-	decoded_bytes:		s64 = -1;
-	transaction_bytes:	s64 = -1;
-	disk_bytes:			s64 = -1;
-	files:				s64 = -1;
+	file_bytes			:= -1;
+	manifest_bytes		:= -1;
+	line_bytes			:= -1;
+	value_bytes		:= -1;
+	key_bytes			:= -1;
+	records			:= -1;
+	elements			:= -1;
+	depth				:= -1;
+	decoded_bytes		:= -1;
+	transaction_bytes	:= -1;
+	disk_bytes			:= -1;
+	files				:= -1;
 }
 
 // States the failure model a caller expects publication to withstand.
@@ -47,7 +56,7 @@ Store_Policy :: struct {
 	workspace:			[]u8;
 	provider_namespace:	[]u8;
 	root:				Path_Value;
-	enabled:			bool = true;
+	enabled			:= true;
 	ownership:			Store_Ownership;
 	required_guarantee:	Store_Guarantee;
 	limits:				Store_Limit_Request;

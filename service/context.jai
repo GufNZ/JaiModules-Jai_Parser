@@ -1,3 +1,11 @@
+/*
+The same source bytes are not enough to justify reuse: parser options, producer identity, schemas, and source context can change what a snapshot means.
+Admission makes those assumptions explicit before any artifact is selected.
+
+This registry describes the tuple the build actually implements and validates requests against it.
+Unsupported combinations fail closed rather than silently using an approximation that could make an incompatible snapshot look valid.
+*/
+
 // Context registry (phase 3 step 5): the implemented schema tuple, the `jai-cache-syntax-context/1` descriptor and its admission, per CACHE_CONTRACTS.md "Syntax Context Registry and Adapter Bindings" and the milestone-2 `SchemaTuple` closure.
 // Only the one tuple and producer this build implements are admitted; anything else rejects without a fallback.
 
@@ -53,7 +61,8 @@ Context_Paths :: struct {
 	relative_base: Path_Value;
 }
 
-// Holds validated context settings and identity material used by subsequent service operations.
+// Keeps the validated descriptor, identity, and paths together after admission.
+// Consumers need the path context to interpret source and the identity evidence to decide reuse; keeping only one would either lose meaning or require reconstructing admission later.
 Admitted_Context :: struct {
 	identity:	[]u8;
 	descriptor:	[]u8;
@@ -567,6 +576,10 @@ try_path_spelling :: (path: Path_Value, allocator: Allocator = context.allocator
 
 #scope_file
 
+#import "Compiler";
+#import "File";
+#import "Sort";
+
 // Collects the supported values against which context admission validates inputs.
 Expected_Values :: struct {
 	producer:			[6][]u8;
@@ -813,7 +826,3 @@ parser_build_digest		:= PARSER_BUILD_DIGEST_BYTES;
 lexer_build_digest		:= LEXER_BUILD_DIGEST_BYTES;
 adapter_build_digest	:= ADAPTER_BUILD_DIGEST_BYTES;
 compiler_layout_digest	:= COMPILER_LAYOUT_DIGEST_BYTES;
-
-#import "Compiler";
-#import "File";
-#import "Sort";

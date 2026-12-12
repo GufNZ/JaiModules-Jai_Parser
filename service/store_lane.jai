@@ -1,3 +1,11 @@
+/*
+Disk work can lag behind a session.
+The store lane gives pending persistence work a separate order and lifetime so a slow store does not hold the session gate or get to redefine which source revision the provider accepted.
+
+It queues owned intents and coordinates access to the store, including reads, publication, and maintenance.
+The platform backend implements filesystem operations; the lane governs when those operations can be performed together.
+*/
+
 #if TEST_HOOKS {
 	// Identifies store-lane boundaries where tests can pause I/O and check interleavings.
 	Store_Lane_Checkpoint :: enum { READ_LOCKED; WRITE_WAITING; COLLECTING; RECONCILING; }
@@ -6,7 +14,8 @@
 
 #scope_module
 
-// Keeps a session's store policy, ownership, and pending work together outside the analysis pipeline.
+// Holds the authority, limits, and pending work for persistence independently of the analysis pipeline.
+// Keeping store ordering here means a queued write or concurrent maintenance operation cannot be mistaken for the provider committing a source event under the session gate.
 Session_Store :: struct {
 	root:				Store_Windows_Root;
 	binding:			Store_Record_Binding;

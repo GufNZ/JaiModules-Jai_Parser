@@ -1,3 +1,11 @@
+/*
+The coordinator gives clients a consistent answer while source revisions, work, and shutdown overlap.
+Its contract is about which observations were admitted or published, not the timing with which jobs happen to finish.
+
+Operations pin the session and serialize state changes through its gate.
+Work that can block or call back out is prepared independently and revalidated before publication, so a stale result or failed allocation cannot overwrite live state.
+*/
+
 // The fifteen `jai-cache-interface/1` operations share a pinned session gate; worker computation and recursive cleanup run outside it.
 
 // Describes the session phases that govern admission, drain, and shutdown.
@@ -321,7 +329,9 @@ Member_Syntax :: struct {
 	diagnostics:	*Diagnostics_Projection;
 }
 
-// Owns the coherent source and syntax view against which queries run.
+// Binds queries to one source frontier and its retained syntax instead of the provider's changing head.
+// Identity and capture evidence distinguish the view from a later world, even when some documents are unchanged.
+// Canonical document order keeps observations independent of job completion order.
 World :: struct {
 	identity:		World_ID;
 	frontier:		[]u8;
@@ -406,7 +416,8 @@ Operation :: struct {
 	waiters:		[..]Slot_Reference;
 }
 
-// Carries the worker-side execution state and payload for scheduled work.
+// Carries what a worker needs to compute without holding the session gate throughout the job.
+// Task completion supplies a candidate result; it does not, by itself, make that result publishable against the session state that exists when the worker returns.
 Task :: struct {
 	optional: bool;
 	kind: enum u8 {
@@ -476,7 +487,8 @@ Retired_Output :: struct {
 	next_retired:	*Retired_Output;
 }
 
-// Owns the provider model, worker coordination, and registrations for one admitted session.
+// Defines the lifetime and serialization boundary for one admitted provider and its operations.
+// The directory can stop admitting calls before in-flight calls, jobs, and cleanup are done, so registration validity and the pins protecting session storage are tracked separately.
 Session :: struct {
 	// Owning service and allocator state for session-owned storage:
 	service:					*Service;
@@ -562,7 +574,9 @@ Session :: struct {
 	}
 }
 
-// Owns the session directory and service-wide identity state used to admit and look up sessions.
+// Owns the directory and identity authority shared by sessions. Directory synchronization protects
+// lookup and retirement, not the session's work itself; a lookup transfers lifetime responsibility
+// to a call pin so unrelated sessions need not share a gate for normal operations.
 Service :: struct {
 	directory:	Mutex;
 	clock_base:	Apollo_Time;

@@ -1,3 +1,11 @@
+/*
+A stored snapshot should save reconstruction work without baking live pointer identity into the file.
+This experiment tests whether a codec can meet that bar before its format or performance is treated as a production contract.
+
+It checks round trips against fresh parse observations and accounts for the costs of reading, decoding, parsing, and ownership separately.
+That makes a correct but expensive codec distinguishable from a useful reuse path.
+*/
+
 #import "Basic";
 #import "Compiler";
 #import "File";
@@ -9,9 +17,9 @@
 #import "Text_File_Handler";
 
 Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
+#load "snapshot_oracle.jai";
 
 VERIFY_ONLY :: false;
-#load "snapshot_oracle.jai";
 
 HEX :: "0123456789ABCDEF";
 MAX_ARTIFACT_BYTES :: 67108864;
@@ -62,36 +70,36 @@ Mode :: enum {
 
 // Identifies a corpus snapshot input and the evidence required to verify its round trip.
 Entry :: struct {
-	filename: string;
-	artifact: string;
-	current: *Owned_Snapshot;
-	digest: u64;
+	filename:	string;
+	artifact:	string;
+	current:	*Owned_Snapshot;
+	digest:		u64;
 }
 
 // Tracks codec allocation behavior separately from timing measurements.
 Ledger :: struct {
-	delegate: Allocator;
-	allocations: Table(*void, s64);
-	live: s64;
-	peak: s64;
-	requests: s64;
+	delegate:		Allocator;
+	allocations:	Table(*void, s64);
+	live:			s64;
+	peak:			s64;
+	requests:		s64;
 }
 
 // Reports storage, timing, and allocation measurements for comparing snapshot codec runs.
 Measurement :: struct {
-	elapsed: s64;
-	read: s64;
-	hash: s64;
-	decode: s64;
-	parse: s64;
-	cleanup: s64;
-	source_bytes: s64;
-	artifact_bytes: s64;
-	parses: s64;
-	hits: s64;
-	loads: s64;
-	tokens: s64;
-	diagnostics: s64;
+	elapsed:		s64;
+	read:			s64;
+	hash:			s64;
+	decode:			s64;
+	parse:			s64;
+	cleanup:		s64;
+	source_bytes:	s64;
+	artifact_bytes:	s64;
+	parses:			s64;
+	hits:			s64;
+	loads:			s64;
+	tokens:			s64;
+	diagnostics:	s64;
 }
 
 write_bytes :: (writer: *Writer, tag: string, bytes: []u8) {
@@ -106,7 +114,7 @@ write_bytes :: (writer: *Writer, tag: string, bytes: []u8) {
 
 read_row :: (reader: *Reader, tag: string) -> string {
 	assert(!!reader.remaining.count && reader.remaining.count <= MAX_ARTIFACT_BYTES);
-	ending: s64 = -1;
+	ending := -1;
 	for byte: reader.remaining {
 		if byte == 10 {
 			ending = it_index;

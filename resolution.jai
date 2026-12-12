@@ -1,3 +1,12 @@
+/*
+Resolution adds source-level relationships that cannot be learned from a single syntax tree.
+It is separate from parsing so that callers can inspect a file without touching the filesystem or claiming compiler-level semantic knowledge.
+
+Callers choose which load and import edges to follow.
+This code keeps imported source with its parse, tracks work it could not resolve,
+ and records bindings and mapped names so a consumer can distinguish a declaration from the spelling by which it was exposed in the requesting file.
+*/
+
 #import "File";
 #import "String";
 
@@ -18,7 +27,8 @@ Parser_Imported_File :: struct {
 	parsed:		Parsed_Source;
 }
 
-// Collects an imported entry file, its resolved loads, and the work left unresolved within that module.
+// Keeps the entry parse and the files it loaded under one imported module boundary.
+// Unresolved loads and the limit flag let callers distinguish a partial graph from a module with no further edges.
 Parser_Imported_Module :: struct {
 	declaration:		*Parser_Declaration;
 	filename:			string;
@@ -52,7 +62,8 @@ Parser_Map_Collision :: struct {
 	second:				*Parser_Declaration;
 }
 
-// Returns resolved dependencies and bindings together with the unresolved or ambiguous portions of the same walk.
+// Returns evidence from a bounded dependency walk, rather than implying every reference was resolved.
+// Keep unresolved edges and name collisions with the successful bindings so callers can distinguish partial knowledge from a complete result and explain why an apparently missing name was not bound.
 Parser_File_Imports :: struct {
 	modules:					[..]Parser_Imported_Module;
 	loaded_files:				[..]Parser_Imported_File;

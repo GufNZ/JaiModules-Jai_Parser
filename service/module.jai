@@ -1,3 +1,11 @@
+/*
+This entry point assembles the cache service around trivia-preserving syntax.
+The service exists to keep source selection, reusable work, and client-visible results coherent across updates, rather than asking each client to build its own coordination and lifetime rules around the standalone parser.
+
+The load list brings together the interface, ownership, and persistence layers.
+Platform guards select native facilities, and module parameters let test builds control execution without creating a separate result or identity contract.
+*/
+
 // Cache service: the trivia-enabled parser plus the service foundations (CACHE_MIGRATION_PLAN.md phase 2 onwards).
 
 /*

@@ -1,7 +1,9 @@
 /*
-Session-owned storage and fallible preparation for coordinator operations live here.
-Prepare replacement storage before publishing state so allocation failure cannot leave live arrays partially updated.
-When preparation runs outside the session gate, the coordinator must revalidate what it planned to change before using that storage: another call may have advanced the session meanwhile.
+Allocation failure must leave the live session usable, including when a caller retries or an allocator delegate reenters the service.
+Ownership and charging are explicit so failure paths can unwind without relying on publication order.
+
+This file prepares replacement backing before commit and releases backing through the owning heap.
+Preparation outside the session gate can race a state change; the coordinator must revalidate before installing any prepared replacement.
 */
 
 // Records the backing and charge needed to free an owner allocation exactly once.
@@ -12,7 +14,9 @@ Owned_Allocation :: struct {
 	heap:		*Owned_Heap;
 }
 
-// Coordinates delegated allocations with quota accounting across concurrent owner operations.
+// Accounts for owner allocations even while allocator delegates run outside the heap gate.
+// Holding the gate across a delegate would obstruct reentry; forgetting the pending charge would let another operation spend the same quota.
+// The heap keeps those concerns separate.
 Owned_Heap :: struct {
 	gate:			Mutex;
 	service:		*Service;
@@ -825,7 +829,7 @@ prepare_source_provider_revisions :: (session: *Session, backing: *Source_Provid
 	}
 
 
-	index: s64 = -1;
+	index := -1;
 	count: s64;
 	for session.provider.documents {
 		if backing.documents[it_index].used_revisions.allocated < it.used_revisions.count {

@@ -1,3 +1,11 @@
+/*
+The store needs cleanup without treating a partial view of disk as proof that an artifact is dead.
+Maintenance separates finding candidates from applying or reconciling changes, so publication and cleanup do not invalidate each other.
+
+The Windows implementation keeps the root and other maintenance resources owned for the operation.
+It applies policy and bounds from the store layer while leaving live source selection and session transitions to their owners.
+*/
+
 #scope_module
 
 // Holds the Windows store resources that must remain owned throughout a maintenance operation.
@@ -285,7 +293,7 @@ store_damage_fingerprint :: (
 	present := failure == .NONE;
 	marker := ifx present then "PRESENT" else "MISSING";
 	fields: [3][]u8 = [xx OBSERVATION_SCHEMA, xx marker, {}];
-	field_count: s64 = 2;
+	field_count := 2;
 	if present {
 		field_count = 3;
 		fields[2].count = measure_key("bytes", [bytes]);
