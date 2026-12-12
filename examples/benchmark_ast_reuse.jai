@@ -451,7 +451,7 @@ profile_sequence :: (source: string, filename: string, edits: []Update_Edit, mod
 		table_reset(*snapshot_counts.backing.sizes);
 	}
 
-	print("      final release: all snapshot backing bytes=0; ledger checks PASS\n");
+	print("      final release: all snapshot backing bytes=0; ledger checks \e[92mPASS\e[0m\n");
 	return results;
 }
 
@@ -485,7 +485,7 @@ measure_sequence :: (source: string, filename: string, frequency: s64, edits: []
 	}
 
 	#if VERIFY_ONLY {
-		print("  Deep snapshot/lifetime checks PASS\n");
+		print("  Deep snapshot/lifetime checks \e[92mPASS\e[0m\n");
 		return;
 	}
 
@@ -515,7 +515,7 @@ measure_sequence :: (source: string, filename: string, frequency: s64, edits: []
 		}
 	}
 
-	print("  Workload: % [%]; preliminary checks PASS; individual edits, source ownership and old release included\n", name, category);
+	print("  Workload: % [%]; preliminary checks \e[92mPASS\e[0m; individual edits, source ownership and old release included\n", name, category);
 	lifecycle_medians: [MODE_COUNT]float64;
 	lifecycle_tails: [MODE_COUNT]float64;
 	construction_medians: [MODE_COUNT]float64;
@@ -848,7 +848,7 @@ main :: () {
 		assert(parsed.root != null);
 		reconstructed := Parser.reconstruct_source(*parsed);
 		assert(reconstructed == source);
-		print("%: bytes=% lines=% tokens=% status=% diagnostics=% round-trip=PASS\n", filename, source.count, line_count, parsed.tokens.count, parsed.status, parsed.diagnostics.count);
+		print("%: bytes=% lines=% tokens=% status=% diagnostics=% round-trip=\e[92mPASS\e[0m\n", filename, source.count, line_count, parsed.tokens.count, parsed.status, parsed.diagnostics.count);
 		bytes += source.count;
 		lines += line_count;
 		tokens += parsed.tokens.count;

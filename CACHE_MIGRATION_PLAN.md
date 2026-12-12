@@ -4263,7 +4263,8 @@ Exit: user decision recorded.
 		- [x] Reinitialise under explicit confirmation and an exact damage observation, preserve the old managed layout under a fresh quarantine epoch, and remove only explicitly confirmed quarantine epochs.
 		- [x] Qualify interruption and partial-failure handling during quarantine and reinitialisation.
 			- [x] Verify canonical present/missing damage vectors; deny a real descriptor move after relocating the head, retain the exact preserved bytes, reject stale commit authority, and reinitialise only with the new missing-head observation.
-			- [x] Kill a separate process after each native quarantine move and before and after the replacement bootstrap head. Verify the raw preserved head, inventory split, and failed or complete reopen as appropriate.
+			- [x] Kill a separate process after each native quarantine move and before and after the replacement bootstrap head
+			Verify the raw preserved head, inventory split, and failed or complete reopen as appropriate.
 	- [x] Service wiring.
 		- [x] Store policy admission (`SessionOptions.store_policy`) and store status in `DescribeSession`.
 			- [x] Require a versioned opaque selector, reject missing and unrecognised configuration, and admit an explicitly disabled store without filesystem access.
@@ -4276,10 +4277,14 @@ Exit: user decision recorded.
 		- [x] S3: Exact retries and stale or conflicting writer/sequence controls, a real second-process contender, and independent persisted disk and recovery stamps after a late save.
 		- [x] S4: A paused read excludes collection until detached transfer; physically removing the backing cannot invalidate returned bytes.
 		- [x] S5: Corrupt and missing references, bounded inventory and an unsafe hard link fail closed without deleting other entries or changing the out-of-root target; explicit repair preserves quarantine.
-		- [x] S6: A denied reset commit does not undo live source acceptance; a verified restart offers the prior candidate even without its original context registered, without selecting it. Missing candidate, source or context blobs reject the committed graph.
-		- [x] S7: Pinned recovery survives quota pressure; disabled sessions do not access the store. A valid age-expiry policy is rejected as unsupported in the initial retain-until-discard profile instead of being silently ignored.
-		- [x] S8: Reject escaping paths, broad ACLs, mismatched store bindings and unqualified durability. Store write denial or corrupt backing does not prevent fresh source syntax or schedule unsupported semantic/evaluator work.
-		- [x] Kill a Windows writer at eight first-initialisation and six source-successor staging/install/head boundaries; reopen under exclusive ownership and verify the interrupted bootstrap fault or complete old/new graph. Power-loss durability is not claimed.
+		- [x] S6: A denied reset commit does not undo live source acceptance; a verified restart offers the prior candidate even without its original context registered, without selecting it
+		Missing candidate, source or context blobs reject the committed graph.
+		- [x] S7: Pinned recovery survives quota pressure; disabled sessions do not access the store
+		A valid age-expiry policy is rejected as unsupported in the initial retain-until-discard profile instead of being silently ignored.
+		- [x] S8: Reject escaping paths, broad ACLs, mismatched store bindings and unqualified durability
+		Store write denial or corrupt backing does not prevent fresh source syntax or schedule unsupported semantic/evaluator work.
+		- [x] Kill a Windows writer at eight first-initialisation and six source-successor staging/install/head boundaries; reopen under exclusive ownership and verify the interrupted bootstrap fault or complete old/new graph
+		Power-loss durability is not claimed.
 		- [x] Deny reset head replacement using a Windows sharing conflict after staging; verify live reset acceptance, a write-failure diagnostic with no durable frontier, and a detached old recovery offer after restart.
 		- [x] Persist a late save of an older overlay without replacing the newer byte-identical recovery: the reopened disk slot bears the save's sequence and the recovery record retains the newer installation key and sequence.
 		- [x] Attain a pinned recovery read and a waiting writer; verify pressure collection cannot enter until the reader releases, and a copied offer stays exact after its backing is physically deleted.
@@ -4287,11 +4292,28 @@ Exit: user decision recorded.
 		- [x] Phase-4 T5 store branch: eviction and rehydration.
 			- [x] After collection removes the backing file, reject a mismatched recovery confirmation without advancing the frontier, then reparse the exact retained source on a confirmed restore with persistence disabled.
 			- [x] Keep the rebuilt syntax result exact across shutdown and session release, then reject its released handle.
-		- [x] C4 exit: static checks and all 30 Windows catalogue configurations passed (x64, optimised LLVM, real-worker and differential cases; 2026-12-11, run `4YxNTa`). The exit covers process-visible commits on the initial qualified binding, not power-loss durability, automatic expiry or an optional persistent revision archive.
+		- [x] C4 exit: static checks and all 30 Windows catalogue configurations passed (x64, optimised LLVM, real-worker and differential cases; 2026-12-11, run `4YxNTa`)
+		The exit covers process-visible commits on the initial qualified binding, not power-loss durability, automatic expiry or an optional persistent revision archive.
 - [ ] Phase 7: integration and acceptance.
+	- [ ] Strict acceptance gate: 33 PASS, 29 NOT_RUN, 8 DEFERRED on 2026-12-13.
+	`--require-complete` returned 1; the catalogue pass does not satisfy this gate.
 	- [ ] Coverage ledger expansion.
+		- S7 disabled-store control: a disabled session restores exact source while a separate root owner holds the lock; the committed head and measured file and byte counts stay unchanged (Windows x64 and optimised LLVM)
+		This does not qualify the full expiry, failed-delete and I/O monitoring matrix.
+		- [x] S5 corrupt roots: damaged or indeterminate roots fail closed under inventory bounds and unsafe links
+		Explicit repair rejects stale damage observations and preserves the quarantined bytes; fresh source syntax survives corrupt recovery backing on Windows x64 and optimised LLVM.
+		- [x] S4 reader versus collection: the paused read preserves its backing and denies a fresh process ownership; independently copied recovery bytes remain exact after session release and collection on Windows x64 and optimised LLVM.
+		- [x] S1 bounded decoding: Windows x64 and optimised LLVM passed authored 63/64/65-byte chunk checks, exact/one-over limits, allocation-free malformed-wire rejection, allocation rollback and invalid graph/fresh-source fallback.
 		- Initial A1-A15 evidence index and strict completeness check in [cache_acceptance.jai](examples/cache_acceptance.jai).
-		Candidate suites are not imported as verdicts; direct subcase records and evidence remain open.
+		Candidate suite passes are not imported as verdicts
+		The ledger records qualified cases and scoped passes separately; the remaining full cases still need explicit evidence.
+		- [x] X1 register versus complete: fresh real-worker runs on Windows x64 and optimised LLVM passed completion before pending return, registration and wait ordering, exact acquisition and the lost-wake control.
+		- [x] X4 reentrant host dispatch: Windows x64 and optimised LLVM passed nested-delivery deferral and guard bypass, callback failure with and without result transfer, exact acquired bytes after shutdown, and balanced teardown.
+		- [x] T8 cache and capability failures: denied head replacement and corrupt recovery backing leave source syntax usable with separate persistence diagnostics
+		Semantic and compiler-evaluation requests return terminal unsupported without handles, tasks or dispatch on Windows x64 and optimised LLVM.
+		- [x] S2 interrupted publication: fresh readers check a missing head or independently authored exact old/new required-root bytes at 8 bootstrap and 7 publication checkpoints, including receipt loss
+		Uncertain reconciliation preserves the exact published head and acknowledges no durable frontier
+		Both checks passed on Windows x64 and optimised LLVM; power-loss durability is excluded.
 	- [ ] A1-A15 over W1-W6.
 		- Windows x64/LLVM catalogue passed all 30 configurations on Jai beta 0.3.002 at parser revision `7e4cf17` (2026-12-12).
 		This is supporting evidence, not an A1-A15 verdict.
@@ -4299,19 +4321,40 @@ Exit: user decision recorded.
 		This audit covers kinds, helper layouts and enum names; it is not a complete field-by-field A1 verdict.
 		- [Read-only inventory generator](examples/phase7_manifest.cjs): `node examples/phase7_manifest.cjs`.
 		Initial output SHA-256: `e28020682f2d2f485a4c126c01e6c678f759acd0a3468907a672c174473f68b8`.
-		W2 counts: tutorials 56, Invaders 8, parser 4, Basic 18. W3 counts: Codex View 11, VR 14 (two generated bindings), parser 93.
+		W2 counts: tutorials 56, Invaders 8, parser 4, Basic 18
+		W3 counts: Codex View 11, VR 14 (two generated bindings), parser 93.
 		These are source selections, not completed workload executions.
 		- W2 owned-syntax check passed on Windows x64 and optimised LLVM (Jai beta 0.3.002, 2026-12-12).
 		`node examples/phase7_manifest.cjs --check-w2 SNAPSHOT_TEST_EXE` checked all 86 selected files in four groups against independent fresh parses and rechecked source SHA-256 after each group.
 		Both runs produced inventory SHA-256 `6a7669265436902a19ee7fb17a538b054b771c3d7a26d35b8eb8d014ea6c9b3d`.
 		This qualifies the owned-syntax comparison, not the W2 edit, interleaving or restart matrix.
 		- Follow-up Windows catalogue run `kRC0xZ`: static checks and all 30 configurations passed after the retained-source and budget classifier changes at parser revision `10c2729` (2026-12-12; local working tree).
-		- W3 owned-syntax check passed on Windows x64 (Jai beta 0.3.002, 2026-12-12).  `node examples/phase7_manifest.cjs --check-w3 examples/service_snapshot_test.exe` checked Codex View (11 files), Jai_Parser (93), and VR (12 authored files and two generated bindings checked separately).  Each group matched independent fresh parses and the runner rechecked source SHA-256 hashes after each group.
-		Manifest SHA-256: `357a6a34c3776294fff6e1c929689f6466fbf496a17fc0d7f83343911684db2f`.  This qualifies the exercised snapshot comparison, not the W3 edit, interleaving, restart or measurement matrix.
+		- Windows catalogue run `WsaGTg`: all 30 configurations passed under four-way parallel load after the worker gate probe was changed to tolerate brief unrelated lock contention without weakening the held-gate control
+		This run predates the new X4 transfer case, which passed in separate x64 and optimised LLVM worker runs (2026-12-13; local working tree).
+		- Windows catalogue run `kBMQBC`: all 30 configurations passed with the local Windows default-persistence rollout (2026-12-12), before the changed-CWD and explicit source exclusion checks.
+		The native store fixture checks project-relative placement from a different working directory and rejects explicit harness disk and overlay events naming the default cache, including the tested Windows case and trailing-dot/space spellings.
+		First creation requires `store_placement_confirmed = true`, supplied by the host only after arranging exclusion or obtaining the required acknowledgement
+		Without confirmation a missing cache remains absent; without persistence no cache is opened.
+		Independent fixtures check the project-root inventory and unchanged source/VCS sentinels, reject a broad ACL and leave a missing explicit override absent without falling back to the default root.
+		These are harness/native checks; they do not qualify an editor watcher or VCS integration.
+		- [ ] A13 host integration: the current workspace supplies placement confirmation only in fixtures
+		A host adapter must demonstrate watcher/source exclusion and VCS exclusion or explicit acknowledgement before authorising first creation.
+		- [ ] V6 out-of-order member completion: the current executor uses one parse task per candidate
+		The existing fault trace proves atomic failure and retry, but cannot attain a different member-completion order
+		This requires independent member execution or an approved change to the acceptance contract.
+		- W3 owned-syntax check passed on Windows x64 (Jai beta 0.3.002, 2026-12-12).
+		`node examples/phase7_manifest.cjs --check-w3 examples/service_snapshot_test.exe` checked Codex View (11 files), Jai_Parser (93), and VR (12 authored files and two generated bindings checked separately).
+		Each group matched independent fresh parses and the runner rechecked source SHA-256 hashes after each group.
+		Manifest SHA-256: `357a6a34c3776294fff6e1c929689f6466fbf496a17fc0d7f83343911684db2f`.
+		- [x] W3 owned-syntax comparison revalidated on Windows x64 and optimised LLVM (2026-12-13)
+		Both backends passed all four groups and emitted the same current inventory SHA-256: `73b03fde66b97d77b3adfe7cc4684fa40c7b466f322c4eabbd3a7e1b7f8f9f1e`.
+		This qualifies the exercised snapshot comparison, not the W3 edit, interleaving, restart or measurement matrix.
 		- [x] Approve the A12 [budget eviction and oversized admission rule](CACHE_CONTRACTS.md#budget-eviction-and-oversized-admission) (2026-12-12).
 		- [ ] Implement per-budget LRU and the single reported oversized-item exception for eligible byte budgets, preserving pins, leases and technical bounds.
 		- [ ] Qualify A12 with direct eviction-order, protected-entry, pressure-diagnostic and second-oversized rejection vectors.
 		Existing quota-denial and collection tests do not establish those behaviours.
+		- [ ] Complete the W4 authored edit matrix, W5 attained barrier and fault matrix, and W6 fresh-process restart and resource matrix
+		Scoped store interruption and earlier worker qualification are supporting evidence, not substitutes for the remaining cases.
 	- [x] P1-P5 results packet for the approved Windows profile; persisted AST reload (P3) remains deferred.
 		- [x] Approve the qualification profile under [R7](CACHE_ARCHITECTURE.md#performance-comparisons) (2026-12-12): initial Windows service profile, Jai beta 0.3.002, frozen W2 and R13 W3 manifests, separate x64 and optimised LLVM results.
 		Record exact build, schemas, selected active files, host and storage conditions.
@@ -4328,10 +4371,13 @@ Exit: user decision recorded.
 		- P1 unchanged-request latency: [frozen corpus manifest](examples/phase7_evidence/p1/manifest.json), SHA-256 `b36796c9bea4ede646d14cf615a10a581ffaf741f0d0ee7502066b8ea362e80e`.
 		Ordered samples, executable hashes and per-group median/nearest-rank p95 are under `examples/phase7_evidence/p1`: [x64 round 1](examples/phase7_evidence/p1/x64-1/summary.json), [x64 round 2](examples/phase7_evidence/p1/x64-2/summary.json), [LLVM round 1](examples/phase7_evidence/p1/llvm-1/summary.json), [LLVM round 2](examples/phase7_evidence/p1/llvm-2/summary.json).
 		Built `service_traces_test.jai` with Jai beta `0.3.002`, separately with `-x64` and `-o -llvm`, both with `- real-worker`; ran `node phase7_manifest.cjs --run-p1 TRACE_EXE NEW_OUTPUT_DIR 1|2` on 2026-12-12.
-		Host: Windows `10.0.19045` x64, Ryzen 5 7600X, 12 logical processors, 33,408,032,768 bytes RAM, fixed NTFS volume.  Sequential local runs, with no claim of an OS-cold cache or exclusive host.
+		Host: Windows `10.0.19045` x64, Ryzen 5 7600X, 12 logical processors, 33,408,032,768 bytes RAM, fixed NTFS volume.
+		Sequential local runs, with no claim of an OS-cold cache or exclusive host.
 		Each round has eight groups (VR generated bindings separate), two warmups and 21 measured trials per mode/group, with rotating pair order, 1,344 measured samples total and no trial failures.
 		The test-only control skips published capture hits but preserves pending joins; each timed request reads exact active-file syntax and index, followed by fresh-owned syntax and fresh-projection index checks outside timing.
-		Raw samples separate worker parse, snapshot, index and delivery from host latency and final teardown.  Resident hits did not dispatch a worker.  No speed threshold or cross-host conclusion follows.
+		Raw samples separate worker parse, snapshot, index and delivery from host latency and final teardown.
+		Resident hits did not dispatch a worker.
+		No speed threshold or cross-host conclusion follows.
 		P2/P4 groundwork: the opt-in test profile reuses immutable syntax and index backing for unchanged members of the predecessor world; production defaults are unchanged.
 		The authored coordinator and native worker traces verify changed-member rebuilds, exact revision tags, forced-fresh isolation and retained-world release.
 		- P2 corpus edit latency: [x64 round 1](examples/phase7_evidence/p2/x64-1/summary.json), [x64 round 2](examples/phase7_evidence/p2/x64-2/summary.json), [LLVM round 1](examples/phase7_evidence/p2/llvm-1/summary.json), [LLVM round 2](examples/phase7_evidence/p2/llvm-2/summary.json).
@@ -4346,10 +4392,14 @@ Exit: user decision recorded.
 		Do not count a timing of that read or two all-fresh runs as qualification.
 		- P4 matched memory stress: [x64 round 1](examples/phase7_evidence/p4/x64-1/summary.json), [x64 round 2](examples/phase7_evidence/p4/x64-2/summary.json), [LLVM round 1](examples/phase7_evidence/p4/llvm-1/summary.json), [LLVM round 2](examples/phase7_evidence/p4/llvm-2/summary.json).
 		Each child runs 64 edits to one of eight documents under the real Windows worker, with no explicit older lease or two explicit older leases, and compares exact revisions and syntax against fresh-owned oracles.
-		The seed and first edit remain independently readable after the last edit in the two-lease workload.  Every run ended with zero live owner allocations and zero delegated owner backing.
-		Two rotated rounds per backend, with two warmups and 21 measured trials per variant per round, gave 336 measured samples and zero failures.  The adjacent run files record the executable hashes and host, and the ordered samples include the full child outputs.
-		Owner backing includes allocation headers and resize overlap, but excludes caller allocations and allocator internals.  Median and nearest-rank p95 were both 8,773,013 / 9,730,284 bytes for reuse / fresh without older leases and 9,051,745 / 11,923,558 bytes with two older leases in every round.
-		Windows process peak working set and peak pagefile usage are reported separately and include fixture and oracle work.  These results apply to this authored workload and host only, with no performance threshold.
+		The seed and first edit remain independently readable after the last edit in the two-lease workload.
+		Every run ended with zero live owner allocations and zero delegated owner backing.
+		Two rotated rounds per backend, with two warmups and 21 measured trials per variant per round, gave 336 measured samples and zero failures.
+		The adjacent run files record the executable hashes and host, and the ordered samples include the full child outputs.
+		Owner backing includes allocation headers and resize overlap, but excludes caller allocations and allocator internals.
+		Median and nearest-rank p95 were both 8,773,013 / 9,730,284 bytes for reuse / fresh without older leases and 9,051,745 / 11,923,558 bytes with two older leases in every round.
+		Windows process peak working set and peak pagefile usage are reported separately and include fixture and oracle work.
+		These results apply to this authored workload and host only, with no performance threshold.
 		- P5 groundwork: native inventory now separates active staging and quarantine bytes from the total.
 		The native store fixture checks exact deltas on both Windows backends.
 		The validated committed graph can report unique represented source payload bytes across disk, recovery and history references.

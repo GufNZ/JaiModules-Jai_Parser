@@ -208,11 +208,11 @@ Operation_Error :: struct {
 
 // Accounts for source bytes while provider operations and retained observations overlap.
 Source_Byte_Quota :: struct {
-	gate:			Mutex;
-	limit:			s64;
-	budget:			s64 = NO_CONFIGURED_QUOTA;
-	bytes:			s64;
-	oversized:		bool;
+	gate:		Mutex;
+	limit:		s64;
+	budget:		s64 = NO_CONFIGURED_QUOTA;
+	bytes:		s64;
+	oversized:	bool;
 }
 
 // Keeps exact revision bytes alive independently of the document's current selection.

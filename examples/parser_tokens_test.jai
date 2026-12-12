@@ -84,7 +84,7 @@ main :: () {
 		test_macro_constant_return_recovery();
 		test_for_expansion_tutorial_source();
 		test_scope_expansion_forms();
-		print("Scope operands and scoped statements PASS.\n");
+		print("Scope operands and scoped statements \e[92mPASS\e[0m.\n");
 		return;
 	}
 

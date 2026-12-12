@@ -523,5 +523,5 @@ test_snapshot_oracle :: () {
 		check_snapshot(*updated, *fresh);
 	}
 
-	print("Snapshot oracle negative checks and exact simple/compound/nested reuse count PASS\n");
+	print("Snapshot oracle negative checks and exact simple/compound/nested reuse count \e[92mPASS\e[0m\n");
 }

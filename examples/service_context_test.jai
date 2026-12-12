@@ -134,7 +134,7 @@ test_canonical_backing_failures :: () {
 		}
 	}
 
-	print("Canonical backing allocation sweep PASS\n");
+	print("Canonical backing allocation sweep \e[92mPASS\e[0m\n");
 }
 
 reject_view_allocation :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {

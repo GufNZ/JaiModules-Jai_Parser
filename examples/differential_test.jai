@@ -257,7 +257,7 @@ previous_assertion_handler: (Source_Code_Location, string) -> bool;
 differential_assertion_failed :: (location: Source_Code_Location, message: string) -> bool {
 	differential_progress.failed = true;
 	print_differential_test();
-	print("FAIL\n");
+	print("\e[91mFAIL\e[0m\n");
 	if !retain_differential_fixture() {
 		print("Unable to save failed fixture.\n");
 	} else if differential_progress.fixture_path {

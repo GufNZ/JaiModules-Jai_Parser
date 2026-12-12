@@ -16,7 +16,7 @@ const selections = [
 	['W3-parser',		'modules/Jai_Parser',	true,	'parser.jai'],
 	['W3-vr',			'examples/VR',			true,	'jai_vr.jai'],
 ];
-
+//TODO: why is this in JS and not in Jai?
 function sources(root, recursive, relative = '') {
 	const entries = [];
 	for (const entry of fs.readdirSync(path.join(root, relative), { withFileTypes: true })) {

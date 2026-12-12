@@ -63,7 +63,8 @@ open_harness_host :: (
 	ceilings: Limits,
 	minima: Limits,
 	requested_limits := Limit_Request.{},
-	persistence := false
+	persistence := OS == .WINDOWS,
+	store_placement_confirmed := false
 ) -> Host_Failure, *Harness_Host, Operation_Error {
 	allocator := context.allocator;
 	exhausted := Operation_Error.{code = .ADMISSION_DENIED, admission = {kind = .RESOURCE_EXHAUSTED}};
@@ -180,7 +181,7 @@ open_harness_host :: (
 					provider_namespace = provider_namespace,
 				},
 				project_root = project,
-				authorise_initialisation = true,
+				authorise_initialisation = store_placement_confirmed,
 				reserve_writer_epoch = reserve_harness_writer_epoch,
 				epoch_data = *writer,
 			};
@@ -289,6 +290,18 @@ valid_relative :: (relative: string) -> bool {
 		segment := slice(relative, start, it - start);
 		if !segment.count || segment == "." || segment == ".." {
 			return false;
+		}
+
+
+		#if OS == .WINDOWS {
+			if start == 0 {
+				while segment.count && (segment[segment.count - 1] == "." || segment[segment.count - 1] == " ") {
+					segment.count -= 1;
+				}
+				if equal_nocase(segment, STORE_ROOT_NAME) {
+					return false;
+				}
+			}
 		}
 
 

@@ -1679,7 +1679,7 @@ runner_decoder_self_tests :: () {
 	}
 
 	assert(!capture.count && line.committed == 1);
-	runner_line_feed(line, " FAIL\ncompiler diagnostic\nfixture path");
+	runner_line_feed(line, " \e[91mFAIL\e[0m\ncompiler diagnostic\nfixture path");
 	runner_line_finish(line);
 	assert(line.committed == 4);
 	assert(find_index_from_left(string.{data = capture.data, count = capture.count}, "Checking fixture 1/2 FAIL\n") >= 0);
@@ -1812,7 +1812,7 @@ runner_renderer_self_tests :: () {
 	assert(runner_display.painted == 1);
 	assert(runner_clip("\xE7\x95\x8C!", 1).count == 0);
 	assert(runner_clip("\xE7\x95\x8C!", 2).count == 3);
-	runner_line_feed(second, " FAIL\n");
+	runner_line_feed(second, " \e[91mFAIL\e[0m\n");
 	assert(second.committed == 1);
 	runner_render_clear();
 	runner_display.vt = false;
@@ -1869,7 +1869,7 @@ runner_stop_output_self_tests :: (root: string, executable: string) {
 	}
 
 	assert(workers[0].read_offset && workers[1].read_offset && !capture.count);
-	runner_failure("FAIL stop-test\n");
+	runner_failure("\e[91mFAIL\e[0m stop-test\n");
 	assert(string.{data = capture.data, count = capture.count} == "[job 1/compile] unterminated diagnostic\n[job 2/compile] unterminated diagnostic\nFAIL stop-test\n");
 	for *worker: workers {
 		assert(WaitForSingleObject(worker.info.hProcess, 0) == WAIT_OBJECT_0);

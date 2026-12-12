@@ -329,7 +329,7 @@ benchmark_sources :: (name: string, sources: []string, isolate_allocations: bool
 	}
 
 	if clock_mode != "" {
-		print("Clock probe: %; % files, % bytes, % tokens; token parity PASS\n", clock_mode, sources.count, bytes, token_count);
+		print("Clock probe: %; % files, % bytes, % tokens; token parity \e[92mPASS\e[0m\n", clock_mode, sources.count, bytes, token_count);
 		if clock_mode == "simd" {
 			benchmark_clock_probe(sources, true, token_count, frequency);
 		} else {
@@ -398,7 +398,7 @@ benchmark_measure :: (sources: []string, bytes: s64, token_count: s64, frequency
 	print("  Scalar ms/scan median=% range=%..%\n", scalar_median, scalar_samples[0], scalar_samples[8]);
 	print("  SIMD   ms/scan median=% range=%..%\n", simd_median, simd_samples[0], simd_samples[8]);
 	print("  Scalar MiB/s=% Mtokens/s=%; SIMD MiB/s=% Mtokens/s=%\n", bytes.(float64) * 1000 / scalar_median / 1048576, token_count.(float64) / scalar_median / 1000, bytes.(float64) * 1000 / simd_median / 1048576, token_count.(float64) / simd_median / 1000);
-	print("  Speedup=% x, elapsed reduction=% percent; token parity PASS\n", scalar_median / simd_median, 100 * (1 - simd_median / scalar_median));
+	print("  Speedup=% x, elapsed reduction=% percent; token parity \e[92mPASS\e[0m\n", scalar_median / simd_median, 100 * (1 - simd_median / scalar_median));
 	if sources.count == 1 {
 		scalar_requests, scalar_bytes := benchmark_allocation_profile(sources[0], false, token_count, materialise, reuse);
 		simd_requests, simd_bytes := benchmark_allocation_profile(sources[0], true, token_count, materialise, reuse);

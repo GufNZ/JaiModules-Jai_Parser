@@ -39,6 +39,15 @@ operator == :: Service.operator ==;
 	FIXTURE_WAIT_MS					:u32: 10000;
 	EVENT_MODIFY_STATE				:u32: 2;
 
+	// Tracks observed storage peaks at publication and cleanup boundaries.
+	Store_Peak_Probe :: struct {
+		root:				*Service.Store_Windows_Root;
+		managed_peak:		u64;
+		staging_peak:		u64;
+		quarantine_peak:	u64;
+		staged_samples:		u64;
+	}
+
 	// Retains the Windows writer and epoch setup needed to exercise store publication across writer state changes.
 	Writer_Epoch_Fixture :: struct {
 		floor:	u64;
@@ -141,6 +150,17 @@ operator == :: Service.operator ==;
 		assert(disabled == .DISABLED && disabled_failure == .NONE && !admitted.count && !admitted.lock);
 		assert(GetFileAttributesA(lock_path.data) == INVALID_FILE_ATTRIBUTES);
 		policy.enabled = true;
+		missing_path := tprint("%/missing-override", root_name);
+		missing_ok, missing_root := Service.windows_path_value(missing_path);
+		assert(missing_ok);
+		defer free(missing_root.code_units.data);
+
+		missing_policy := policy;
+		missing_policy.root = missing_root;
+		missing_status, missing_failure, _ := Service.test_store_admit_windows_policy(missing_policy, project, 7, *admitted, create_default = true);
+		assert(missing_status == .READY && missing_failure != .NONE && !admitted.count && !admitted.lock);
+		assert(!file_exists(missing_path) && !file_exists(tprint("%/.jaiParserCache", root_name)));
+
 		status, failure, _ := Service.test_store_admit_windows_policy(policy, project, 7, *admitted);
 		assert(status == .READY);
 		defer Service.test_store_close_windows_root(*admitted);
@@ -170,20 +190,56 @@ operator == :: Service.operator ==;
 		}
 	}
 
-	test_harness_store_opt_in :: (root: string) {
+	test_harness_store_default :: (root: string) {
 		project := tprint("%/host-store", root);
 		make_directory_if_it_does_not_exist(project);
 		assert(file_exists(project));
 		defer assert(delete_directory(project));
 
+		other_directory := tprint("%/host-cwd", root);
+		make_directory_if_it_does_not_exist(other_directory);
+		defer assert(delete_directory(other_directory));
+
+		original_directory := get_working_directory();
+		assert(set_working_directory(other_directory));
+		defer assert(set_working_directory(original_directory));
+
+		wrong_cache := tprint("%/%", other_directory, Service.STORE_ROOT_NAME);
+		assert(!file_exists(wrong_cache));
+
 		cache := tprint("%/%", project, Service.STORE_ROOT_NAME);
-		create_store_acl_fixture(cache, false);
+		assert(!file_exists(cache));
+		ignore := tprint("%/.gitignore", project);
+		assert(write_entire_file(ignore, "fixture-only\n"));
 		ceilings: Service.Limits;
 		for * ceilings.values {
 			it.* = 1 << 20;
 		}
 
-		failure, host, error := Service.open_harness_host(project, ceilings, {}, persistence = true);
+		disabled_failure, disabled, disabled_error := Service.open_harness_host(project, ceilings, {}, persistence = false);
+		assert(disabled_failure == .NONE, "Disabled harness persistence open: %", disabled_error);
+		disabled_ok, disabled_status := Service.describe_session(disabled.service, disabled.session);
+		assert(disabled_ok && disabled_status.store_mode == .DISABLED);
+		assert(Service.close_harness_host(disabled) && !file_exists(cache));
+
+		unconfirmed_failure, unconfirmed, unconfirmed_error := Service.open_harness_host(project, ceilings, {});
+		assert(unconfirmed_failure == .NONE, "Unconfirmed cache placement must not reject the host: %", unconfirmed_error);
+		unconfirmed_ok, unconfirmed_status := Service.describe_session(unconfirmed.service, unconfirmed.session);
+		assert(unconfirmed_ok && unconfirmed_status.store_mode == .DEGRADED);
+		assert(Service.close_harness_host(unconfirmed) && !file_exists(cache));
+
+		assert(write_entire_file(cache, "not a cache directory"));
+		blocked_failure, blocked, blocked_error := Service.open_harness_host(project, ceilings, {}, store_placement_confirmed = true);
+		assert(blocked_failure == .NONE, "Blocked cache path must not reject the host: %", blocked_error);
+		blocked_ok, blocked_status := Service.describe_session(blocked.service, blocked.session);
+		assert(blocked_ok && blocked_status.store_mode == .DEGRADED);
+		assert(Service.close_harness_host(blocked));
+		unrelated, read_ok := read_entire_file(cache);
+		assert(read_ok && unrelated == "not a cache directory");
+		free(unrelated);
+		assert(!!DeleteFileA(tprint("%\0", cache).data));
+
+		failure, host, error := Service.open_harness_host(project, ceilings, {}, store_placement_confirmed = true);
 		assert(failure == .NONE, "Harness persistence open: %", error);
 		contender_failure, contender, contender_error := Service.open_harness_host(project, ceilings, {}, persistence = true);
 		assert(contender_failure == .NONE, "Contended harness must remain usable: %", contender_error);
@@ -193,6 +249,11 @@ operator == :: Service.operator ==;
 
 		assert(write_entire_file(tprint("%/source.jai", project), "value :: 42;"));
 		batch := Service.begin_batch(host);
+		for string.[".jaiParserCache/head.txt", ".JAIPARSERCACHE/head.txt", ".jaiParserCache. /head.txt"] {
+			assert(!Service.observe_disk(*batch, it));
+			assert(!Service.set_overlay(*batch, it, "value :: 0;"));
+		}
+		assert(!batch.events.count);
 		assert(Service.observe_disk(*batch, "source.jai"));
 		submitted, receipt := Service.submit_batch(*batch);
 		assert(submitted);
@@ -207,15 +268,33 @@ operator == :: Service.operator ==;
 		ok, status = Service.describe_session(reopened.service, reopened.session);
 		assert(ok && status.store_mode == .ENABLED);
 		assert(Service.close_harness_host(reopened));
-		print("Harness persistence opt-in, contention and reopen PASS\n");
-	}
+		assert(!file_exists(wrong_cache));
+		for string.["source.jai", ".gitignore"] {
+			contents, found := read_entire_file(tprint("%/%", project, it));
+			defer free(contents);
 
-	Store_Peak_Probe :: struct {
-		root:				*Service.Store_Windows_Root;
-		managed_peak:		u64;
-		staging_peak:		u64;
-		quarantine_peak:	u64;
-		staged_samples:		u64;
+			assert(found && contents == (ifx it == "source.jai" then "value :: 42;" else "fixture-only\n"));
+		}
+
+		assert(
+			visit_files(
+				project,
+				false,
+				0,
+				(info: *File_Visit_Info, unused: int) {
+					assert(!info.had_error && !info.is_symlink);
+					name := info.short_name;
+					assert(
+						ifx info.is_directory
+							then name == ".jaiParserCache"
+							else name == "source.jai" || name == ".gitignore" || name == ".jaiParserEpoch" || name == ".jaiParserEpoch.lock",
+						"Unexpected project path: %", name
+					);
+				},
+				visit_directories = true
+			)
+		);
+		print("Harness default persistence, opt-out, contention and reopen \e[92mPASS\e[0m\n");
 	}
 
 	phase7_store_peak_probe: *Store_Peak_Probe;
@@ -255,7 +334,8 @@ operator == :: Service.operator ==;
 		assert(probe.staged_samples && probe.staging_peak && !committed.staging_bytes);
 
 		STALE :: "stale staging payload";
-		stale := tprint("%/acl-false/staging/0000000000000008-0000000000000001-0000000000000001.tmp\0", root_name);
+		// The formatted path is passed directly to CreateFileA.
+		stale := tprint("%/acl-false/staging/0000000000000008-0000000000000001-0000000000000001.tmp", root_name);
 		write_store_fixture(stale, STALE, CREATE_NEW);
 		before := phase7_p5_sample_usage(*probe);
 		cleanup_bytes: u64;
@@ -430,18 +510,23 @@ operator == :: Service.operator ==;
 
 		assert(reconstructed == text);
 
+		tasks: s64;
+		last_dispatch := Service.last_mailbox(session);
 		Service.with_lock(*session.gate, #code {
 			assert(!session.ready.count);
+			tasks = session.tasks.count;
 		});
 		for kind: Service.Query_Kind.[.SEMANTIC_QUERY, .COMPILER_EVALUATION] {
 			queried, unsupported := Service.query(service, .{version = Service.INTERFACE_VERSION, world = world.world, document = document, kind = kind});
 			assert(queried && unsupported.kind == .TERMINAL && unsupported.observation.query.kind == .UNSUPPORTED);
 			assert(unsupported.observation.query.unsupported == kind);
+			assert(!unsupported.waiter.owner_token && !unsupported.result.owner_token);
 			Service.free_observation(*unsupported.observation);
+			Service.with_lock(*session.gate, #code {
+				assert(!session.ready.count && session.tasks.count == tasks);
+			});
+			assert(Service.last_mailbox(session) == last_dispatch);
 		}
-		Service.with_lock(*session.gate, #code {
-			assert(!session.ready.count);
-		});
 	}
 
 	test_store_session_lane :: (root_name: string, project: Service.Path_Value, policy: Service.Store_Policy, units: []u16) {
@@ -733,6 +818,7 @@ operator == :: Service.operator ==;
 		assert(observed && pending.kind == .PENDING);
 		Service.free_observation(*pending);
 		assert(Service.test_store_admit_windows_root(units, *contender) != .NONE && !contender.lock);
+		run_store_lock_child(tprint("%/acl-false", root_name), CHILD_LOCK_CONTENDED);
 		assert(!!SetEvent(store_read_resume));
 		assert(thread_is_done(*reader, 10000));
 		thread_deinit(*reader);
@@ -759,7 +845,22 @@ operator == :: Service.operator ==;
 		assert(GetFileAttributesA(protected_path.data) == INVALID_FILE_ATTRIBUTES);
 		assert(Service.bytes_equal(offer.source_bytes, xx "value :: 43;") && Service.bytes_equal(offer.context_descriptor, descriptor));
 		configuration.policy.enabled = false;
+		disabled_head_path := tprint("%/acl-false/head.txt", root_name);
+		before_head, before_found := read_entire_file(disabled_head_path);
+		assert(before_found);
+		defer free(before_head);
+
+		assert(Service.test_store_admit_windows_root(units, *contender) == .NONE);
+		before_measured, before_usage := Service.test_store_measure_usage(*contender, {});
+		assert(before_measured);
 		test_store_restore_retained_offer(root_name, service, options, *binding, context_registration.identity, *offer);
+		after_measured, after_usage := Service.test_store_measure_usage(*contender, {});
+		assert(after_measured && after_usage.files == before_usage.files && after_usage.bytes == before_usage.bytes);
+		assert(Service.test_store_close_windows_root(*contender));
+		after_head, after_found := read_entire_file(disabled_head_path);
+		defer free(after_head);
+
+		assert(after_found && after_head == before_head);
 		configuration.policy.enabled = true;
 		Service.free_recovery_offer(*offer);
 		issuer.next = 22;
@@ -834,7 +935,12 @@ operator == :: Service.operator ==;
 		Service.free_observation(*pending);
 		owner: Service.Store_Windows_Root;
 		assert(Service.test_store_admit_windows_root(units, *owner) == .CONTENDED && !owner.lock);
-		assert(uncertain_head_handle && !!CloseHandle(uncertain_head_handle));
+		assert(uncertain_head_handle != null && uncertain_head_handle != INVALID_HANDLE_VALUE);
+		head_read, proposed_head := Service.test_store_read_open_file(uncertain_head_handle, 65536, context.allocator);
+		assert(head_read == .NONE && proposed_head.count);
+
+		defer free(proposed_head.data);
+		assert(!!CloseHandle(uncertain_head_handle));
 		uncertain_head_handle = null;
 		stopped, terminal := Service.wait(service, shutdown, .{clock_identity = service.clock_identity, nanoseconds = 0xFFFFFFFFFFFFFFFF});
 		assert(stopped && terminal.observation.kind == .SHUTDOWN);
@@ -844,6 +950,10 @@ operator == :: Service.operator ==;
 		assert(persistence.mode == .DEGRADED && !persistence.acknowledged_frontier);
 		assert(persistence.diagnostics.count == 1 && persistence.diagnostics.codes[0] == .PUBLICATION_UNCERTAIN);
 		assert(Service.test_store_admit_windows_root(units, *owner) == .NONE);
+		reconciled_head, found := read_entire_file(fixture_slice(uncertain_head_path, uncertain_head_path.count - 1));
+		defer free(reconciled_head);
+
+		assert(found && reconciled_head == proposed_head.(string));
 		failure, manifest := Service.test_store_read_committed_manifest(*owner, binding, {});
 		assert(failure == .NONE && manifest.values[9].number == 25 && manifest.values[10].number == 1);
 		assert(Service.bytes_equal(manifest.values[11].bytes, receipt.frontier));
@@ -864,6 +974,7 @@ operator == :: Service.operator ==;
 	) {
 		opened_ok, opened := Service.open_session(service, options);
 		assert(opened_ok && opened.description.store_status.mode == .DISABLED);
+		run_store_lock_child(tprint("%/acl-false", root_name), CHILD_LOCK_CONTENDED);
 		session := Service.session_of(service, opened.session);
 		assert(!Service.find_document(session.provider, binding.document));
 		revision := Service.provider_revision_id(options.provider_namespace, session.identities.session, binding.document, xx "restore");
@@ -1528,6 +1639,9 @@ operator == :: Service.operator ==;
 		defer free(workspace.data);
 
 		binding := Service.Store_Record_Binding.{xx "store", workspace, xx "provider", 7};
+		if found {
+			check_raw_publication_generation(root_name, *binding, expected == "new");
+		}
 		failure, manifest := Service.test_store_read_committed_manifest(*root, *binding, {});
 		if expected == "missing" {
 			assert(failure != .NONE);
@@ -1540,6 +1654,112 @@ operator == :: Service.operator ==;
 
 		sequence := (ifx expected == "new" then 1 else 0).(u64);
 		assert(manifest.values[10].number == sequence && manifest.values[12].number == sequence);
+	}
+
+	check_raw_publication_generation :: (root_name: string, binding: *Service.Store_Record_Binding, successor: bool) {
+		epoch := u8.[9, 0, 0, 0, 0, 0, 0, 0];
+		nonce := u8.[1, 0, 0, 0, 0, 0, 0, 0];
+		commit_key := Service.make_key("store-commit", binding.store_namespace, epoch, nonce);
+		defer free(commit_key.data);
+
+		namespace := fixture_field_bytes("store_namespace", binding.store_namespace);
+		commit := fixture_field_bytes("commit", commit_key);
+		descriptor := record_fixture(
+			.DESCRIPTOR,
+			tprint(
+				"R 7\n%%%%F document_policy_version\nU 7\nF ownership\nE WORKSPACE_EXCLUSIVE\n%",
+				fixture_field_bytes("profile", xx Service.STORE_PROFILE),
+				namespace,
+				fixture_field_bytes("workspace", binding.workspace),
+				fixture_field_bytes("provider_namespace", binding.provider_namespace),
+				fixture_field_bytes("wire_schema", xx Service.STORE_TEXT_SCHEMA)
+			)
+		);
+		descriptor_key := Service.digest_128(xx descriptor);
+		manifest := record_fixture(
+			.MANIFEST,
+			tprint(
+				"R 9\n%%%F previous_commit\nN\nF writer_epoch\nU 9\nF source_sequence\nU 0\nF accepted_frontier\nN\nF documents\nA 0\nF history\nA 0\n",
+				namespace,
+				fixture_ref("descriptor", .DESCRIPTOR, descriptor.count, descriptor_key),
+				commit
+			)
+		);
+		generation := 1;
+		if successor {
+			generation = 2;
+			session: Service.Session_ID = xx Service.make_key("session", xx "incarnation", nonce);
+			operation := Service.make_key("operation", session.([]u8), nonce);
+			frontier := Service.provider_frontier_id(binding.provider_namespace, session, 1);
+			identity := Service.document_id(binding.provider_namespace, 7, xx "transaction");
+			path_ok, path := Service.posix_path_value("/transaction.jai");
+			assert(path_ok);
+			path_key := Service.path_key(path);
+			defer {
+				free(session.([]u8).data);
+				free(operation.data);
+				free(frontier.data);
+				free(identity.data);
+				free(path_key.data);
+			}
+
+			stamp := tprint(
+				"F stamp\nR 3\nF writer_epoch\nU 9\nF source_sequence\nU 1\nF origin\nV SOURCE 2\n%%",
+				fixture_field_bytes("session", session.([]u8)),
+				fixture_field_bytes("operation", operation)
+			);
+			document := record_fixture(
+				.DOCUMENT,
+				tprint(
+					"R 4\n%1F binding\nR 3\n%1%2F provider_policy_version\nU 7\nF disk\nR 2\n%3F state\nV UNKNOWN 0\nF recovery\nV EMPTY 1\n%3",
+					fixture_field_bytes("document", identity),
+					fixture_field_bytes("absolute_path", path_key),
+					stamp
+				)
+			);
+			document_key := Service.digest_128(xx document);
+			document_path, _ := store_fixture_blob_path(root_name, document_key);
+			actual, found := read_entire_file(fixture_slice(document_path, document_path.count - 1));
+			defer free(actual);
+
+			assert(found && actual == document, "Unexpected committed document: %", document_path);
+			document_ref := fixture_ref("", .DOCUMENT, document.count, document_key);
+			previous := fixture_field_bytes("previous_commit", commit_key);
+			nonce[0] = 2;
+			successor_key := Service.make_key("store-commit", binding.store_namespace, epoch, nonce);
+			defer free(successor_key.data);
+
+			commit = fixture_field_bytes("commit", successor_key);
+			manifest = record_fixture(
+				.MANIFEST,
+				tprint(
+					"R 9\n%%%%F writer_epoch\nU 9\nF source_sequence\nU 1\n%F documents\nA 1\n%F history\nA 0\n",
+					namespace,
+					fixture_ref("descriptor", .DESCRIPTOR, descriptor.count, descriptor_key),
+					commit,
+					previous,
+					fixture_field_bytes("accepted_frontier", frontier),
+					slice(document_ref, 3, document_ref.count - 3)
+				)
+			);
+		}
+		manifest_key := Service.digest_128(xx manifest);
+		head := record_fixture(.HEAD, tprint("R 4\n%%F generation\nU %\n%", namespace, commit, generation, fixture_ref("manifest", .MANIFEST, manifest.count, manifest_key)));
+		descriptor_file, _ := store_fixture_blob_path(root_name, descriptor_key);
+		manifest_file, _ := store_fixture_blob_path(root_name, manifest_key);
+		paths := string.[
+			tprint("%/acl-false/head.txt", root_name),
+			tprint("%/acl-false/descriptor.txt", root_name),
+			fixture_slice(descriptor_file, descriptor_file.count - 1),
+			fixture_slice(manifest_file, manifest_file.count - 1)
+		];
+		contents := string.[head, descriptor, descriptor, manifest];
+		for paths {
+			actual, found := read_entire_file(it);
+			defer free(actual);
+
+			assert(found && actual == contents[it_index], "Unexpected committed record: %", it);
+		}
 	}
 
 	test_store_interrupted_bootstrap :: (
@@ -1617,7 +1837,7 @@ operator == :: Service.operator ==;
 			measured, usage := Service.test_store_measure_usage(root, {});
 			assert(measured && usage.files == 4 && usage.bytes == initial_bytes);
 		}
-		print("S2 interrupted publication: % attained checkpoints, including receipt loss \e[9mPASS\e[0m\n", points.count);
+		print("S2 interrupted publication: % attained checkpoints, including receipt loss \e[92mPASS\e[0m\n", points.count);
 	}
 
 	test_store_interrupted_quarantine :: (root_name: string, units: []u16, root: *Service.Store_Windows_Root, binding: *Service.Store_Record_Binding, initial_head: string) {
@@ -1783,6 +2003,7 @@ operator == :: Service.operator ==;
 		candidate_ref := slice(candidate_named_ref, 3, candidate_named_ref.count - 3);
 		history_revision := Service.source_revision_of(xx "older");
 		defer free(history_revision.data);
+
 		history_source := record_fixture(.SOURCE, tprint("R 2\n%%", fixture_field_bytes("source_revision", history_revision), fixture_field_bytes("source_bytes", xx "older")));
 		history_key := Service.digest_128(xx history_source);
 		history_ref := fixture_ref("source", .SOURCE, history_source.count, history_key);
@@ -1869,6 +2090,7 @@ operator == :: Service.operator ==;
 				assert(represented == 42);
 				source_file, source_shard := make_store_fixture_blob(root_name, source_key, source_text);
 				defer delete_store_fixture_blob(source_file, source_shard);
+
 				history_file, history_shard := make_store_fixture_blob(root_name, history_key, history_source);
 				defer delete_store_fixture_blob(history_file, history_shard);
 
@@ -2233,7 +2455,7 @@ operator == :: Service.operator ==;
 
 
 		test_store_windows_acl(root_name, true);
-		test_harness_store_opt_in(root_name);
+		test_harness_store_default(root_name);
 
 		{
 			identity_ok, root_identity := Service.test_store_open_file_identity(root);
@@ -2492,6 +2714,7 @@ main :: () {
 			ExitProcess(CHILD_CHECKPOINT_NOT_REACHED);
 		}
 	}
+
 
 	input := seal_fixture(PREFIX);
 	ok, frame := Service.store_wire_preflight(input, .SOURCE);

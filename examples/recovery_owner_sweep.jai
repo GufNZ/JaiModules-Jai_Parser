@@ -115,5 +115,5 @@ main :: () {
 	}
 
 
-	print("Recovery owner sweep PASS.\n");
+	print("Recovery owner sweep \e[92mPASS\e[0m.\n");
 }

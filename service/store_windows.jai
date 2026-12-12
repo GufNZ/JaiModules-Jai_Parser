@@ -190,11 +190,13 @@ Store_Blob_Marks :: struct {
 	allocator:	Allocator;
 }
 
+// A reachable source blob and the exact wire length declared by its reference.
 Store_Source_Reference :: struct {
 	key:		Digest_128;
 	wire_bytes:	u64;
 }
 
+// Bounded scratch storage for collecting source references while marking roots.
 Store_Source_References :: struct {
 	entries:	[]Store_Source_Reference;
 	count:		s64;
@@ -260,7 +262,8 @@ store_admit_windows_policy :: (
 	project: Path_Value,
 	policy_version: u32,
 	root: *Store_Windows_Root,
-	allocator: Allocator = context.allocator
+	allocator: Allocator = context.allocator,
+	create_default := false
 ) -> (status: Store_Policy_Status, failure: Store_Lock_Failure, limits: Store_Limits) {
 	status, resolved, limits := resolve_store_policy(policy, project, policy_version, allocator);
 	if status != .READY {
@@ -282,7 +285,7 @@ store_admit_windows_policy :: (
 		units[it] = bytes[it * 2].(u16) | (bytes[it * 2 + 1].(u16) << 8);
 	}
 
-	return .READY, store_admit_windows_root({count, units.data}, root), limits;
+	return .READY, store_admit_windows_root({count, units.data}, root, create_default && !policy.root.code_units.count), limits;
 }
 
 store_close_windows_root :: (root: *Store_Windows_Root) -> bool {
@@ -304,7 +307,7 @@ store_close_windows_root :: (root: *Store_Windows_Root) -> bool {
 	return true;
 }
 
-store_admit_windows_root :: (path: []u16, root: *Store_Windows_Root) -> Store_Lock_Failure {
+store_admit_windows_root :: (path: []u16, root: *Store_Windows_Root, create_private_root := false) -> Store_Lock_Failure {
 	if root.count || root.lock || path.count < 4 || path.count > 32767 {
 		return .UNSAFE_FILE;
 	}
@@ -375,6 +378,19 @@ store_admit_windows_root :: (path: []u16, root: *Store_Windows_Root) -> Store_Lo
 
 		component := ([]u16).{it - start, path.data + start};
 		status, directory := store_open_relative_file(parent, component, desired_access, STORE_FILE_OPEN, sharing, STORE_FILE_DIRECTORY_FILE);
+		if create_private_root && it == end && status == STORE_STATUS_OBJECT_NAME_NOT_FOUND {
+			security := store_private_root_descriptor();
+			if !security {
+				return .UNSAFE_FILE;
+			}
+
+
+			defer LocalFree(security);
+
+			status, directory = store_open_relative_file(parent, component, desired_access, STORE_FILE_OPEN_IF, sharing, STORE_FILE_DIRECTORY_FILE, security);
+		}
+
+
 		if status < 0 {
 			return .IO_ERROR;
 		}
@@ -1145,6 +1161,36 @@ store_private_acl :: (directory: HANDLE, require_protected: bool = true) -> bool
 	return true;
 }
 
+store_private_root_descriptor :: () -> *void {
+	token_user: [16]u64;
+	user_sid := store_process_user(*token_user);
+	sid_text: *u8;
+	if !user_sid || !ConvertSidToStringSidA(user_sid, *sid_text) {
+		return null;
+	}
+
+
+	defer LocalFree(sid_text);
+
+	sid := to_string(sid_text);
+	sddl := tprint("O:%D:P(A;OICI;FA;;;%)\0", sid, sid);
+	descriptor: *void;
+	if !ConvertStringSecurityDescriptorToSecurityDescriptorA(sddl.data, 1, *descriptor, null) {
+		return null;
+	}
+
+
+	return descriptor;
+}
+
+ConvertSidToStringSidA :: (sid: *void, text: **u8) -> BOOL #foreign store_advapi32;
+ConvertStringSecurityDescriptorToSecurityDescriptorA :: (
+	text: *u8,
+	revision: u32,
+	descriptor: **void,
+	bytes: *u32
+) -> BOOL #foreign store_advapi32;
+
 OpenProcessToken :: (process: HANDLE, access: u32, token: *HANDLE) -> BOOL #foreign store_advapi32;
 GetTokenInformation :: (token: HANDLE, kind: u32, buffer: *void, size: u32, needed: *u32) -> BOOL #foreign store_advapi32;
 GetSecurityInfo :: (
@@ -1549,11 +1595,14 @@ store_mark_committed :: (
 			free(source_storage.entries.data,, allocator);
 		}
 	}
+
 	if represented_source_bytes {
 		source_capacity := 2 * documents + histories;
 		if !store_charge_intent_items(*available, source_capacity, size_of(Store_Source_Reference)) {
 			return .INVALID_SIZE, {}, {};
 		}
+
+
 		if source_capacity {
 			source_ok: bool;
 			source_ok, source_storage.entries = try_output_array(allocator, source_capacity, Store_Source_Reference);
@@ -1561,6 +1610,8 @@ store_mark_committed :: (
 				return .OUT_OF_MEMORY, {}, {};
 			}
 		}
+
+
 		sources = *source_storage;
 	}
 
@@ -1585,8 +1636,11 @@ store_mark_committed :: (
 		if failure != .NONE {
 			return failure, {}, {};
 		}
+
+
 		represented_source_bytes.* = source_bytes;
 	}
+
 
 	quick_sort(([]Digest_128).{marks.count, marks.keys.data}, store_compare_blob_keys);
 	complete = true;
@@ -1601,25 +1655,36 @@ store_measure_source_references :: (
 	allocator: Allocator
 ) -> (failure: Store_Read_Failure, bytes: u64) {
 	entries := ([]Store_Source_Reference).{sources.count, sources.entries.data};
-	quick_sort(entries, (left: Store_Source_Reference, right: Store_Source_Reference) -> s32 {
-		return store_compare_blob_keys(left.key, right.key);
-	});
+	quick_sort(
+		entries,
+		(left: Store_Source_Reference, right: Store_Source_Reference) -> s32 {
+			return store_compare_blob_keys(left.key, right.key);
+		}
+	);
 	total: u64;
 	for entries {
 		if it_index && !store_compare_blob_keys(it.key, entries[it_index - 1].key) {
 			continue;
 		}
+
+
 		failure, source := store_read_blob_record(root, it.key, .SOURCE, it.wire_bytes, limits, binding, allocator);
 		if failure != .NONE {
 			return failure, 0;
 		}
+
+
 		length := source.values[2].bytes.count.(u64);
 		free_store_wire_decoded(*source);
 		if length > U64_MAX - total {
 			return .INVALID_SIZE, 0;
 		}
+
+
 		total += length;
 	}
+
+
 	return .NONE, total;
 }
 
@@ -3662,7 +3727,8 @@ store_open_relative_file :: (
 	access: u32,
 	disposition: u32,
 	sharing: u32 = 0,
-	object_kind: u32 = STORE_FILE_NON_DIRECTORY_FILE
+	object_kind: u32 = STORE_FILE_NON_DIRECTORY_FILE,
+	security_descriptor: *void = null
 ) -> (status: s32, file: HANDLE) {
 	name_bytes := (filename.count * size_of(u16)).(u16);
 	name := Store_Native_Name.{length = name_bytes, maximum_length = name_bytes, buffer = filename.data};
@@ -3670,7 +3736,8 @@ store_open_relative_file :: (
 		length = size_of(Store_Native_Object_Attributes),
 		root = directory,
 		name = *name,
-		flags = STORE_OBJ_CASE_INSENSITIVE | STORE_OBJ_DONT_REPARSE
+		flags = STORE_OBJ_CASE_INSENSITIVE | STORE_OBJ_DONT_REPARSE,
+		security_descriptor = security_descriptor
 	};
 
 	file: HANDLE;

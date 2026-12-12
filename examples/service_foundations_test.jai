@@ -491,7 +491,7 @@ test_epoch_allocation_failures :: (directory: string, epoch_path: string, author
 	ok, epoch := Service.reserve_epoch(directory, authority,, allocator);
 	assert(ok && epoch == 14 && probe.attempts == POSITIONS && !probe.live);
 	assert(!file_exists(staging_path));
-	print("Epoch allocation rejection, unchanged files, unlocked callbacks and retry PASS\n");
+	print("Epoch allocation rejection, unchanged files, unlocked callbacks and retry \e[92mPASS\e[0m\n");
 }
 
 test_canonical_single_allocation :: () {

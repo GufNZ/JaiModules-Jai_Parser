@@ -584,13 +584,13 @@ Session :: struct {
 	#if TEST_HOOKS {
 		// == Per-session controls and deterministic barriers ==
 		// Behaviour switches and allocator callbacks; worker failure/interleaving controls and coordinator negative controls:
-		faults: Test_Faults;
-		measure_worker: bool;
-		worker_timing: Worker_Test_Timing;
-		reuse_unchanged_members: bool;
+		faults:							Test_Faults;
+		measure_worker:					bool;
+		worker_timing:					Worker_Test_Timing;
+		reuse_unchanged_members:		bool;
 		capture_all_batch_documents:	bool;
 		// One barrier per `Test_Boundary`; worker lifecycle/wait races and native service trace tests:
-		pauses: [#run enum_names(Test_Boundary).count]Test_Pause;
+		pauses:							[#run enum_names(Test_Boundary).count]Test_Pause;
 	}
 }
 
@@ -4238,10 +4238,10 @@ compute_task :: (session: *Session, mailbox: *Mailbox) {
 			syntax := *mailbox.syntax[it_index];
 			phase_start: Apollo_Time;
 			#if TEST_HOOKS {
-				if mailbox.measure_worker phase_start = current_time_monotonic();
+				if mailbox.measure_worker {
+					phase_start = current_time_monotonic();
+				}
 			}
-			syntax.owner = try_own_parse(xx it.source.bytes, it.filename);
-			#if TEST_HOOKS {
 			#if TEST_HOOKS {
 				if mailbox.reuse_world && try_reuse_member_syntax(mailbox.reuse_world, *world.members[it_index], syntax) {
 					continue;
@@ -4249,7 +4249,11 @@ compute_task :: (session: *Session, mailbox: *Mailbox) {
 			}
 
 
-				if mailbox.measure_worker mailbox.worker_timing.parse += current_time_monotonic() - phase_start;
+			syntax.owner = try_own_parse(xx it.source.bytes, it.filename);
+			#if TEST_HOOKS {
+				if mailbox.measure_worker {
+					mailbox.worker_timing.parse += current_time_monotonic() - phase_start;
+				}
 			}
 			if !syntax.owner {
 				mailbox.ok = false;
@@ -4259,22 +4263,26 @@ compute_task :: (session: *Session, mailbox: *Mailbox) {
 
 
 			#if TEST_HOOKS {
+				syntax.owner.member_references = 1;
 				worker_pause(session, .PARSED);
 			}
 
 			if stop_requested(session, task) {
-				syntax.owner.member_references = 1;
 				return;
 			}
 
 
 			fault: Projection_Fault;
 			#if TEST_HOOKS {
-				if mailbox.measure_worker phase_start = current_time_monotonic();
+				if mailbox.measure_worker {
+					phase_start = current_time_monotonic();
+				}
 			}
 			fault, syntax.snapshot = project_snapshot(syntax.owner);
 			#if TEST_HOOKS {
-				if mailbox.measure_worker mailbox.worker_timing.snapshot += current_time_monotonic() - phase_start;
+				if mailbox.measure_worker {
+					mailbox.worker_timing.snapshot += current_time_monotonic() - phase_start;
+				}
 			}
 			if stop_requested(session, task) {
 				return;
@@ -4283,11 +4291,15 @@ compute_task :: (session: *Session, mailbox: *Mailbox) {
 
 			if fault.failure == .NONE {
 				#if TEST_HOOKS {
-					if mailbox.measure_worker phase_start = current_time_monotonic();
+					if mailbox.measure_worker {
+						phase_start = current_time_monotonic();
+					}
 				}
 				fault, syntax.index = project_declaration_index(syntax.snapshot);
 				#if TEST_HOOKS {
-					if mailbox.measure_worker mailbox.worker_timing.index += current_time_monotonic() - phase_start;
+					if mailbox.measure_worker {
+						mailbox.worker_timing.index += current_time_monotonic() - phase_start;
+					}
 				}
 			}
 
@@ -4327,18 +4339,6 @@ compute_task :: (session: *Session, mailbox: *Mailbox) {
 
 }
 
-conversion_failure :: (failure: Projection_Failure) -> Failure {
-	if failure == {
-		case .INVALID_TEXT;
-			return {stage = .CONVERSION, code = .INVALID_TEXT};
-		case .RESOURCE_LIMIT;
-			return {stage = .CONVERSION, code = .RESOURCE_LIMIT};
-	}
-
-
-	return {stage = .CONVERSION, code = .INVALID_EVIDENCE};
-}
-
 #if TEST_HOOKS {
 	try_reuse_member_syntax :: (previous: *World, selected: *Selected_Member, output: *Member_Syntax) -> bool {
 		first: s64;
@@ -4372,6 +4372,18 @@ conversion_failure :: (failure: Projection_Failure) -> Failure {
 	}
 }
 
+conversion_failure :: (failure: Projection_Failure) -> Failure {
+	if failure == {
+		case .INVALID_TEXT;
+			return {stage = .CONVERSION, code = .INVALID_TEXT};
+		case .RESOURCE_LIMIT;
+			return {stage = .CONVERSION, code = .RESOURCE_LIMIT};
+	}
+
+
+	return {stage = .CONVERSION, code = .INVALID_EVIDENCE};
+}
+
 // Consumes a mailbox once; a duplicate or stale delivery is rejected without touching published state.
 deliver_mailbox :: (session: *Session, mailbox: *Mailbox) -> Delivery {
 	// Claim this delivery once and match it to the active task attempt.
@@ -4382,6 +4394,15 @@ deliver_mailbox :: (session: *Session, mailbox: *Mailbox) -> Delivery {
 
 
 	mailbox.consumed = true;
+	defer {
+		#if TEST_HOOKS {
+			if mailbox.reuse_world {
+				release_world(session, mailbox.reuse_world);
+				mailbox.reuse_world = null;
+			}
+		}
+	}
+
 	task := mailbox.task;
 	world := task.world;
 	if task.attempt != mailbox.attempt || (task.phase != .RUNNING && task.phase != .STOP_REQUESTED) {
@@ -4394,15 +4415,6 @@ deliver_mailbox :: (session: *Session, mailbox: *Mailbox) -> Delivery {
 	#if TEST_HOOKS {
 		if session.faults.skip_publication_frontier_check {
 			stopped = task.phase == .STOP_REQUESTED;
-	defer {
-		#if TEST_HOOKS {
-			if mailbox.reuse_world {
-				release_world(session, mailbox.reuse_world);
-				mailbox.reuse_world = null;
-			}
-		}
-	}
-
 		}
 	}
 
@@ -5466,6 +5478,13 @@ release_member_syntax :: (syntax: *Member_Syntax) {
 	if syntax.diagnostics {
 		release_diagnostics_projection(syntax.diagnostics);
 	}
+	#if TEST_HOOKS {
+		if syntax.owner && atomic_add(*syntax.owner.member_references, -1) > 1 {
+			syntax.* = {};
+			return;
+		}
+	}
+
 
 	if syntax.index {
 		release_declaration_index(syntax.index);
@@ -5478,13 +5497,6 @@ release_member_syntax :: (syntax: *Member_Syntax) {
 	if syntax.owner {
 		release_owned_syntax(syntax.owner);
 	}
-	#if TEST_HOOKS {
-		if syntax.owner && atomic_add(*syntax.owner.member_references, -1) > 1 {
-			syntax.* = {};
-			return;
-		}
-	}
-
 
 	syntax.* = {};
 }

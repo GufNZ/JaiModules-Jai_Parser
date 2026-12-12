@@ -498,7 +498,7 @@ test_initial_context_backing_failures :: () {
 		}
 	}
 
-	print("Provider initial context backing failure/cleanup/retry PASS\n");
+	print("Provider initial context backing failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_contexts_and_bindings :: () {

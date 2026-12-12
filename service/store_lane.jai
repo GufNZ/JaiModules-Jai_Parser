@@ -67,7 +67,14 @@ prepare_session_store :: (session: *Session, configuration: Store_Policy_Registr
 	}
 
 	version := session.provider.descriptor.document_policy_version;
-	policy_status, root_failure, limits := store_admit_windows_policy(configuration.policy, configuration.project_root, version, *store.root, allocator);
+    policy_status, root_failure, limits := store_admit_windows_policy(
+		configuration.policy,
+		configuration.project_root,
+		version,
+		*store.root,
+		allocator,
+		create_default = configuration.authorise_initialisation
+	);
 	if policy_status == .UNSUPPORTED {
 		return false, capability(STORE_LOCAL_BINDING);
 	}

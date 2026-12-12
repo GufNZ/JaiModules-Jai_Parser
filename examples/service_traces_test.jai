@@ -47,28 +47,30 @@ Startup_Allocation_Probe :: struct {
 	scratch_allocations:	s64;
 }
 
-Upstream_Peak_Probe :: struct {
-	delegate: Allocator;
-	gate: Mutex;
-	live: s64;
-	peak: s64;
+	// Measures live and peak bytes delegated upstream by the owner allocator.
+	Upstream_Peak_Probe :: struct {
+	delegate:	Allocator;
+	gate:		Mutex;
+	live:		s64;
+	peak:		s64;
 }
 
 #if OS == .WINDOWS {
 	#import "Windows";
 	#import "Windows_Utf8";
 	trace_kernel32 :: #system_library "kernel32";
+	// Windows process-wide counters, separate from the tracked owner backing.
 	Process_Memory_Counters :: struct {
-		size: u32;
-		page_faults: u32;
-		peak_working_set: u64;
-		working_set: u64;
-		quota_peak_paged_pool: u64;
-		quota_paged_pool: u64;
-		quota_peak_nonpaged_pool: u64;
-		quota_nonpaged_pool: u64;
-		pagefile_usage: u64;
-		peak_pagefile_usage: u64;
+		size:						u32;
+		page_faults:				u32;
+		peak_working_set:			u64;
+		working_set:				u64;
+		quota_peak_paged_pool:		u64;
+		quota_paged_pool:			u64;
+		quota_peak_nonpaged_pool:	u64;
+		quota_nonpaged_pool:		u64;
+		pagefile_usage:				u64;
+		peak_pagefile_usage:		u64;
 	}
 	K32GetProcessMemoryInfo :: (process: HANDLE, counters: *Process_Memory_Counters, size: u32) -> BOOL #foreign trace_kernel32;
 	SetFileTime :: (file: HANDLE, creation: *FILETIME, access: *FILETIME, write: *FILETIME) -> BOOL #foreign trace_kernel32;
@@ -177,7 +179,7 @@ open_trace_host :: (root: string, owned_bytes: s64, retained_bytes: s64 = 1 << 2
 	minima: Service.Limits;
 	minima.values[Service.Limit_Name.LIVE_HANDLES] = 2;
 	minima.values[Service.Limit_Name.IN_FLIGHT_OPERATIONS] = 1;
-	failure, host, error := Service.open_harness_host(root, ceilings, minima);
+	failure, host, error := Service.open_harness_host(root, ceilings, minima, persistence = false);
 	return failure, host, error;
 }
 
@@ -1262,12 +1264,14 @@ trace_t8 :: () {
 	ticket := overlay(*trace, "a.jai", "a :: #run 1 + 1;");
 	world := world_of(*trace, ticket);
 	tasks := trace.session.tasks.count;
+	last_dispatch := trace.session.last_dispatched_mailbox;
 	for Service.Query_Kind.[.SEMANTIC_QUERY, .COMPILER_EVALUATION] {
 		start := query(*trace, world, "a.jai", it);
 		assert(start.kind == .TERMINAL && start.observation.query.kind == .UNSUPPORTED && start.observation.query.unsupported == it);
+		assert(!start.waiter.owner_token && !start.result.owner_token);
+		assert(trace.session.tasks.count == tasks && !trace.session.ready.count);
+		assert(trace.session.last_dispatched_mailbox == last_dispatch);
 	}
-
-	assert(trace.session.tasks.count == tasks && !trace.session.ready.count, "\e[91mAn unsupported request created work.\e[0m");
 	expect_text(*trace, world, "a.jai", "a :: #run 1 + 1;");
 	release(*trace, world);
 	release(*trace, ticket);

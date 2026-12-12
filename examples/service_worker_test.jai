@@ -919,7 +919,7 @@ open :: (
 	minima: Service.Limits;
 	minima.values[Service.Limit_Name.LIVE_HANDLES] = 2;
 	minima.values[Service.Limit_Name.IN_FLIGHT_OPERATIONS] = 1;
-	failure, host, error := Service.open_harness_host(root, ceilings, minima, requested_limits);
+	failure, host, error := Service.open_harness_host(root, ceilings, minima, requested_limits, persistence = false);
 	assert(failure == .NONE, "Cannot open worker fixture %: % (%).", root, failure, error);
 	return {host = host, session = Service.session_of(host.service, host.session)};
 }
@@ -25770,7 +25770,7 @@ main :: () {
 		test_retained_source_oversized_budget();
 		deinit(*allocation_ledger.sizes);
 		destroy(*allocation_ledger.gate);
-		print("Retained source budget PASS.\n");
+		print("Retained source budget \e[92mPASS\e[0m.\n");
 		return;
 	}
 

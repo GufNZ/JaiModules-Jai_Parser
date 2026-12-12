@@ -107,7 +107,7 @@ test_open_backing_failures :: (root: string) {
 		probe := Host_Open_Probe.{allocator = context.allocator, reject_at = reject_at};
 		{
 			push_allocator(probe_host_open, *probe);
-			failure, host, error := Service.open_harness_host(project, ceilings, minima);
+			failure, host, error := Service.open_harness_host(project, ceilings, minima, persistence = false);
 			assert(failure == .SESSION_REJECTED && !host, "allocation % returned %", reject_at, failure);
 			assert(error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED);
 		}
@@ -131,7 +131,7 @@ test_open_backing_failures :: (root: string) {
 		probe := Host_Open_Probe.{allocator = context.allocator, reject_size = reject_size};
 		{
 			push_allocator(probe_host_open, *probe);
-			failure, host, error := Service.open_harness_host(project, ceilings, minima);
+			failure, host, error := Service.open_harness_host(project, ceilings, minima, persistence = false);
 			assert(failure == .SESSION_REJECTED && !host, "request % returned %", reject_size, failure);
 			assert(error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED);
 		}
@@ -142,7 +142,7 @@ test_open_backing_failures :: (root: string) {
 
 	host := open(project);
 	assert(host.epoch == 6 && Service.close_harness_host(host));
-	print("Host and service startup allocation failure/cleanup/retry PASS\n");
+	print("Host and service startup allocation failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_batch_capture_failure :: (root: string) {
@@ -200,7 +200,7 @@ test_host_event_allocation_sweep :: (root: string) {
 			array_free(batch.events);
 			array_free(batch.contexts);
 			assert(!probe.live);
-			print("Host event allocation sweep (% rejection positions) PASS\n", probe.attempts);
+			print("Host event allocation sweep (% rejection positions) \e[92mPASS\e[0m\n", probe.attempts);
 			allocation_count := probe.attempts;
 			probe = {allocator = probe.allocator, reject_at = allocation_count + 2};
 			batch = captured;
@@ -296,7 +296,7 @@ test_batch_backing_failures :: (root: string) {
 		assert(Service.bytes_equal(batch.events[events.count].source_context, batch.contexts[contexts.count].identity));
 	}
 
-	print("Host batch keys, context descriptor and list growth allocation failure/cleanup/retry PASS\n");
+	print("Host batch keys, context descriptor and list growth allocation failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_host_retained_backing_failures :: (root: string) {
@@ -371,7 +371,7 @@ test_host_retained_backing_failures :: (root: string) {
 	}
 	assert(!lookup_probe.rejected && !lookup_probe.live && !disk_only.events.count);
 	assert(Service.release(host.service, world) && Service.release(host.service, ticket));
-	print("Host registry, binding and observation backing failure/cleanup/retry PASS\n");
+	print("Host registry, binding and observation backing failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 limits :: () -> Service.Limits, Service.Limits {
@@ -389,7 +389,7 @@ limits :: () -> Service.Limits, Service.Limits {
 
 open :: (root: string) -> *Service.Harness_Host {
 	ceilings, minima := limits();
-	failure, host, error := Service.open_harness_host(root, ceilings, minima);
+	failure, host, error := Service.open_harness_host(root, ceilings, minima, persistence = false);
 	assert(failure == .NONE, "\e[91mHost failed to open: % %.\e[0m", failure, error);
 	return host;
 }

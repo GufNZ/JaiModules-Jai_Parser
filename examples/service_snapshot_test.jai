@@ -306,7 +306,7 @@ test_projection_allocator_ownership :: () {
 	}
 
 	assert(!probe.live);
-	print("Projection allocator ownership, node and index scratch denial and retry PASS\n");
+	print("Projection allocator ownership, node and index scratch denial and retry \e[92mPASS\e[0m\n");
 }
 
 verify_node_growth_rollback :: (owner: *Service.Owned_Syntax, probe: *Projection_Allocation_Probe, baseline: s64) {
@@ -338,9 +338,10 @@ main :: () {
 		assert(arguments.count > 2 && arguments[1] == "--corpus-files", "Expected --corpus-files followed by one or more source paths.");
 		files: []string = .{data = arguments.data + 2, count = arguments.count - 2};
 		check_corpus_files(files);
-		print("Corpus snapshot PASS.\n");
+		print("Corpus snapshot \e[92mPASS\e[0m.\n");
 		return;
 	}
+
 
 	test_snapshot_oracle();
 	test_borrowed_parse_negative_control();
@@ -366,7 +367,7 @@ main :: () {
 		check_owned_parse(it, tprint("w1_%.jai", it_index));
 	}
 
-	print("W1: % authored sources.\n", W1_SOURCES.count);
+	print("W1: % authored sources \e[92mPASS\e[0m.\n", W1_SOURCES.count);
 	report_node_coverage();
 
 	inventories := string.["how_to", "examples/invaders", "modules/Jai_Parser", "modules/Basic"];
@@ -378,7 +379,7 @@ main :: () {
 	}
 
 	report_route_coverage();
-	print("Service snapshot \e[92mPASS\e[0m.\n");
+	print("Service snapshot \e[92mPASS\e[0m\n");
 }
 
 check_corpus_files :: (files: []string) -> s64 {

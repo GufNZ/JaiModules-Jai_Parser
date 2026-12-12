@@ -678,7 +678,7 @@ test_unchanged_member_reuse :: (force_fresh: bool) {
 	release(*fixture, current);
 	release(*fixture, edited);
 	close(*fixture);
-	print("Unchanged member reuse (force fresh: %) PASS\n", force_fresh);
+	print("Unchanged member reuse (force fresh: %) \e[92mPASS\e[0m\n", force_fresh);
 }
 
 test_analysis_requests :: () {
