@@ -79,6 +79,7 @@ REQUIREMENT_COVERAGE :: Requirement_Coverage.[
 ];
 
 DIRECT_EVIDENCE :: Acceptance_Case.[
+	{id = "A12.retained-source",	scope = .INITIAL_FEATURE, verdict = .PASS, note = "Hard ceiling, reported oversized admission, allocation rollback and protected second-request rejection"},
 	{id = "A15.P1",					scope = .INITIAL_FEATURE, verdict = .PASS, note = "Eight frozen groups, two rounds per Windows backend; examples/phase7_evidence/p1"},
 	{id = "A15.P2",					scope = .INITIAL_FEATURE, verdict = .PASS, note = "Five edits across eight groups, two rounds per Windows backend; examples/phase7_evidence/p2"},
 	{id = "A15.P2.reuse-control",	scope = .INITIAL_FEATURE, verdict = .PASS, note = "Authored two-document native and deterministic reuse, forced-fresh and lease checks; not latency qualification"},
@@ -90,16 +91,25 @@ build_ledger :: () -> [..]Acceptance_Case {
 	cases: [..]Acceptance_Case;
 	for family: FAMILIES {
 		for 1..family.count {
+			id := sprint("%1%2", family.prefix, it);
+
 			verdict: Verdict = ifx family.scope == .DEFERRED_FEATURE
 				then .DEFERRED
 				else .NOT_RUN;
 
+			note: string;
+			if id == "A15" {
+				verdict = .PASS;
+				note = "P1, P2, P4 and P5 qualified on the approved Windows profile; P3 deferred";
+			}
+
 			array_add(
 				*cases,
 				{
-					id = sprint("%1%2", family.prefix, it),
+					id = id,
 					scope = family.scope,
-					verdict = verdict
+					verdict = verdict,
+					note = note
 				}
 			);
 		}
@@ -110,6 +120,13 @@ build_ledger :: () -> [..]Acceptance_Case {
 	}
 
 	return cases;
+}
+
+free_ledger :: (cases: *[..]Acceptance_Case) {
+	for 0..cases.count - DIRECT_EVIDENCE.count - 1 {
+		free(cases.*[it].id);
+	}
+	array_free(cases.*);
 }
 
 tally_ledger :: (cases: []Acceptance_Case) -> [VERDICT_COUNT]s64 {
@@ -136,7 +153,7 @@ qualification_incomplete :: (cases: []Acceptance_Case) -> bool {
 
 self_test :: () {
 	cases := build_ledger();
-	defer array_free(cases);
+	defer free_ledger(*cases);
 
 	assert(!ledger_failed(tally_ledger(cases)));
 	assert(qualification_incomplete(cases));
@@ -145,8 +162,9 @@ self_test :: () {
 		assert(it.id == cases[it_index].id && it.boundary.count && it.evidence.count);
 	}
 	cases[0].verdict = .FAIL;
-	assert(cases[14].id == "A15" && cases[14].verdict == .NOT_RUN);
-	assert(tally_ledger(cases)[Verdict.PASS] == DIRECT_EVIDENCE.count);
+	assert(cases[11].id == "A12" && cases[11].verdict == .NOT_RUN, "Expected A12 NOT_RUN, got % %", cases[11].id, cases[11].verdict);
+	assert(cases[14].id == "A15" && cases[14].verdict == .PASS);
+	assert(tally_ledger(cases)[Verdict.PASS] == DIRECT_EVIDENCE.count + 1);
 	assert(ledger_failed(tally_ledger(cases)));
 	cases[0].verdict = .BLOCKED;
 	assert(ledger_failed(tally_ledger(cases)));
@@ -176,7 +194,8 @@ main :: () {
 	}
 
 	cases := build_ledger();
-	defer array_free(cases);
+	defer free_ledger(*cases);
+
 	tally := tally_ledger(cases);
 	print("Requirement boundaries and candidate evidence (not verdicts):\n");
 	for REQUIREMENT_COVERAGE {
@@ -193,10 +212,12 @@ main :: () {
 		print("  %: %\n", it_index.(Verdict), it);
 	}
 
-	if ledger_failed(tally) || strict && qualification_incomplete(cases) {
-	for evidence: DIRECT_EVIDENCE {
-		print("  %: % (%).\n", evidence.id, evidence.verdict, evidence.note);
+	for cases {
+		if it.verdict == .PASS && it.note {
+			print("  %: % (%).\n", it.id, it.verdict, it.note);
+		}
 	}
+	if ledger_failed(tally) || strict && qualification_incomplete(cases) {
 		exit(1);
 	}
 }

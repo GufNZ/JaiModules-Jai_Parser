@@ -21704,12 +21704,25 @@ test_retained_source_byte_limit :: () {
 	print("X5 aggregate retained source byte limit exact/one-over/retry \e[92mPASS\e[0m\n");
 }
 
+reject_oversized_source_bytes :: (size: s64, data: *void) -> bool {
+	return false;
+}
+
 test_retained_source_oversized_budget :: () {
 	FIRST :: "first :: 1;";
 	SECOND :: "second :: 2;";
 	request: Service.Limit_Request;
 	request.values[Service.Limit_Name.RETAINED_SOURCE_BYTES] = FIRST.count - 1;
 	fixture := open("retained-source-oversized-budget", retained_source_bytes = FIRST.count + SECOND.count, requested_limits = request);
+	fixture.session.faults.source_batch_source_bytes_allocation_hook = reject_oversized_source_bytes;
+	failed_batch := Service.begin_batch(fixture.host);
+	assert(Service.set_overlay(*failed_batch, "a.jai", FIRST));
+	allocated, failed, allocation_error := Service.submit_batch(*failed_batch);
+	assert(!allocated && !failed.budget_pressure);
+	assert(allocation_error.code == .ADMISSION_DENIED && allocation_error.admission.kind == .RESOURCE_EXHAUSTED);
+	free(allocation_error.path.data);
+	fixture.session.faults.source_batch_source_bytes_allocation_hook = null;
+
 	batch := Service.begin_batch(fixture.host);
 	assert(Service.set_overlay(*batch, "a.jai", FIRST));
 	ok, accepted := Service.submit_batch(*batch);
