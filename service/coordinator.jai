@@ -852,6 +852,11 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 	session.* = {};
 	session.heap.service = service;
 	session.heap.delegate = service.allocator;
+	#if TEST_HOOKS {
+		if owner_heap_test_allocator.proc {
+			session.heap.delegate = owner_heap_test_allocator;
+		}
+	}
 	session.heap.byte_limit = owned_limit;
 	session.heap.charged_bytes = size_of(Session);
 	init(*session.heap.gate);

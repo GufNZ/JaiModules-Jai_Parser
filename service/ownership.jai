@@ -30,6 +30,7 @@ Owned_Heap :: struct {
 
 #if TEST_HOOKS {
 	service_test_allocator: Allocator;
+	owner_heap_test_allocator: Allocator;
 }
 
 free_description :: (description: *Session_Description) {

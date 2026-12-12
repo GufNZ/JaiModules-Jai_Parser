@@ -47,9 +47,43 @@ Startup_Allocation_Probe :: struct {
 	scratch_allocations:	s64;
 }
 
+Upstream_Peak_Probe :: struct {
+	delegate: Allocator;
+	gate: Mutex;
+	live: s64;
+	peak: s64;
+}
+
+#if OS == .WINDOWS {
+	#import "Windows";
+	trace_kernel32 :: #system_library "kernel32";
+	Process_Memory_Counters :: struct {
+		size: u32;
+		page_faults: u32;
+		peak_working_set: u64;
+		working_set: u64;
+		quota_peak_paged_pool: u64;
+		quota_paged_pool: u64;
+		quota_peak_nonpaged_pool: u64;
+		quota_nonpaged_pool: u64;
+		pagefile_usage: u64;
+		peak_pagefile_usage: u64;
+	}
+	K32GetProcessMemoryInfo :: (process: HANDLE, counters: *Process_Memory_Counters, size: u32) -> BOOL #foreign trace_kernel32;
+}
+
 main :: () {
 	#if REAL_WORKER {
 		arguments := get_command_line_arguments();
+		#if OS == .WINDOWS {
+			if arguments.count == 3 && arguments[1] == "--phase7-p4-smoke" {
+				assert(arguments[2] == "reuse" || arguments[2] == "fresh");
+				phase7_p4_smoke(arguments[2] == "fresh");
+				return;
+			}
+		}
+
+
 		if arguments.count == 2 && arguments[1] == "--phase7-p1-smoke" {
 			phase7_p1_smoke(false);
 			phase7_p1_smoke(true);
@@ -288,6 +322,61 @@ overlay :: (trace: *Trace, relative: string, text: string) -> Service.Handle(.TI
 	assert(Service.set_overlay(*batch, relative, text));
 	ticket := submit(*batch);
 	return ticket;
+}
+
+phase7_track_upstream :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {
+	probe := data.(*Upstream_Peak_Probe);
+	result: *void;
+	Service.with_lock(*probe.gate, #code {
+		result = probe.delegate.proc(mode, size, old_size, old_memory, probe.delegate.data);
+		if mode == .ALLOCATE && result {
+			probe.live += size;
+		} else if mode == .RESIZE && result {
+			probe.live += size - old_size;
+		} else if mode == .FREE && old_memory {
+			probe.live -= old_size;
+		}
+		assert(probe.live >= 0);
+		probe.peak = max(probe.peak, probe.live);
+	});
+	return result;
+}
+
+#if OS == .WINDOWS {
+	phase7_check_upstream_probe :: (probe: *Upstream_Peak_Probe) {
+		service: Service.Service;
+		heap: Service.Owned_Heap;
+		heap.service = *service;
+		heap.delegate = {proc = phase7_track_upstream, data = probe};
+		init(*heap.gate);
+		header :: size_of(Service.Owned_Allocation);
+		heap.byte_limit = 2 * header + 48;
+		memory := Service.owned_allocate(.ALLOCATE, 16, 0, null, *heap);
+		assert(memory && probe.live == header + 16);
+		rejected := Service.owned_allocate(.RESIZE, 33, 16, memory, *heap);
+		assert(!rejected && probe.peak == header + 16);
+		memory = Service.owned_allocate(.RESIZE, 32, 16, memory, *heap);
+		assert(memory && probe.peak == heap.byte_limit && probe.live == header + 32);
+		Service.release_owner_heap(*heap);
+		assert(!probe.live && !service.owned_allocations && !service.owned_bytes);
+		probe.peak = 0;
+	}
+
+	phase7_p4_smoke :: (force_fresh: bool) {
+		probe := Upstream_Peak_Probe.{delegate = context.default_allocator};
+		init(*probe.gate);
+		defer destroy(*probe.gate);
+		phase7_check_upstream_probe(*probe);
+		Service.owner_heap_test_allocator = {proc = phase7_track_upstream, data = *probe};
+		defer Service.owner_heap_test_allocator = {};
+		phase7_p2_reuse_trace(force_fresh);
+		assert(!probe.live && probe.peak > 0);
+		counters := Process_Memory_Counters.{size = size_of(Process_Memory_Counters)};
+		assert(!!K32GetProcessMemoryInfo(GetCurrentProcess(), *counters, counters.size));
+		assert(counters.peak_working_set >= counters.working_set && counters.peak_pagefile_usage >= counters.pagefile_usage);
+		print("P4 smoke mode=% upstream_peak_bytes=% process_peak_working_set_bytes=% process_peak_pagefile_bytes=% final_upstream_bytes=%\n",
+			ifx force_fresh then "fresh" else "reuse", probe.peak, counters.peak_working_set, counters.peak_pagefile_usage, probe.live);
+	}
 }
 
 phase7_p2_reuse_trace :: (force_fresh: bool) {
