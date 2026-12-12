@@ -2974,6 +2974,16 @@ test_body :: () {
 	assert(!Service.encode_store_wire(.SOURCE, *schema, decoded.values, limits, allocator));
 	assert(probe.attempts == 1 && !probe.live);
 	probe.attempts = 0;
+	bad_checksum := copy_string(input,, temp);
+	bad_checksum[bad_checksum.count - 2] = xx (ifx bad_checksum[bad_checksum.count - 2] == "0" then #char "1" else #char "0");
+	assert(!Service.decode_store_wire(bad_checksum, .SOURCE, *schema, allocator = allocator));
+	assert(!Service.decode_store_wire("", .SOURCE, *schema, allocator = allocator));
+	assert(!Service.decode_store_wire("not a cache record", .SOURCE, *schema, allocator = allocator));
+	assert(!Service.decode_store_wire(tprint("\xEF\xBB\xBF%", input), .SOURCE, *schema, allocator = allocator));
+	bad_version := seal_fixture(tprint("[1.0]\nJAI_CACHE_TEXT\nKIND SOURCE\nSCHEMA jai-cache-store-source/1\nBODY\n%END\n", BODY));
+	assert(!Service.decode_store_wire(bad_version, .SOURCE, *schema, allocator = allocator));
+	duplicate_field := source_fixture("R 2\nF source_revision\nB 1 1\nH 00\nF source_revision\nB 0 0\n");
+	assert(!Service.decode_store_wire(duplicate_field, .SOURCE, *schema, allocator = allocator));
 	for string.["R 02\n", "R 2\nF source_bytes\nB 0 0\n", "R 2\nF source_revision\nB 1 1\nH ff\n", "R 2\nF source_revision\nB 64 2\n"] {
 		assert(!Service.decode_store_wire(source_fixture(it), .SOURCE, *schema, allocator = allocator));
 	}
@@ -2983,6 +2993,20 @@ test_body :: () {
 
 test_nested_body :: () {
 	CHUNK :: "000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F202122232425262728292A2B2C2D2E2F303132333435363738393A3B3C3D3E3F";
+	chunk_schema := Service.Store_Wire_Schema.{type = .BYTES};
+	for length: 63..64 {
+		fixture := source_fixture(tprint("B % 1\nH %\n", length, fixture_slice(CHUNK, length * 2)));
+		ok, chunk := Service.decode_store_wire(fixture, .SOURCE, *chunk_schema, {value_bytes = xx length});
+		assert(ok && chunk.values.count == 1 && chunk.values[0].bytes.count == length);
+		for chunk.values[0].bytes {
+			assert(it == it_index.(u8));
+		}
+		encoded_ok, encoded := Service.encode_store_wire(.SOURCE, *chunk_schema, chunk.values);
+		assert(encoded_ok && encoded == fixture);
+		free(encoded.data);
+		Service.free_store_wire_decoded(*chunk);
+		assert(!Service.decode_store_wire(fixture, .SOURCE, *chunk_schema, {value_bytes = xx (length - 1)}));
+	}
 
 	unsigned := Service.Store_Wire_Schema.{type = .UNSIGNED};
 	signed := Service.Store_Wire_Schema.{type = .SIGNED};
