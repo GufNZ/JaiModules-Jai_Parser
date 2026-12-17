@@ -370,8 +370,7 @@ RETURN_FLAGS :: Flag_Name.[
 ];
 
 PUSH_CONTEXT_FLAGS :: Flag_Name.[
-	{"DEFER_POP",		0x2},
-	{"IS_BACKTICKED",	0x1}
+	{"DEFER_POP", 0x1}
 ];
 
 STRUCT_FLAGS :: Flag_Name.[
@@ -1419,7 +1418,6 @@ describe_node :: (p: *Node_Projector, pointer: *void) {
 		case .DEFER;
 			defer_node := node.(*Parser.Parser_Defer);
 			field(p, node_value(p, defer_node.block), "block");
-			field(p, bool_value(defer_node.is_backticked), "is_backticked");
 			if defer_node.scope_argument {
 				field(p, node_value(p, defer_node.scope_argument), "scope_argument");
 			}

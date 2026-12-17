@@ -120,15 +120,6 @@ main :: () {
 	print("Validated % tokens across % files.\n", total_tokens, filenames.count);
 }
 
-push_benchmark_allocator :: () #expand {
-	`storage: Pool;
-	set_allocators(*storage);
-	`defer release(*storage);
-	previous_allocator := context.allocator;
-	context.allocator = {proc = pool_allocator_proc, data = *storage};
-	`defer context.allocator = previous_allocator;
-}
-
 benchmark_ticks :: () -> Apollo_Time {
 	return current_time_monotonic();
 }
@@ -313,7 +304,14 @@ benchmark_sources :: (name: string, sources: []string, isolate_allocations: bool
 
 	for source: sources {
 		bytes += source.count;
-		push_benchmark_allocator();
+		storage: Pool;
+		set_allocators(*storage);
+		defer release(*storage);
+
+		previous_allocator := context.allocator;
+		context.allocator = {proc = pool_allocator_proc, data = *storage};
+		defer context.allocator = previous_allocator;
+
 		scalar := Parser_Lexer.materialise_tokens(source);
 		vectorised := Simd_Lexer.materialise_tokens(source);
 		assert(scalar.status == .COMPLETE && !scalar.diagnostics.count);

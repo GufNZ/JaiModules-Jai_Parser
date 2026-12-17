@@ -13,9 +13,14 @@ jai parser_tokens_test.jai -x64 && ./parser_tokens_test.exe
 | Area | Entrypoints |
 | --- | --- |
 | Focused lexer and parser checks | [layout_test.jai](layout_test.jai), [parser_tokens_test.jai](parser_tokens_test.jai) |
+| Authored syntax coverage | [grammar_coverage.jai](grammar_coverage.jai) |
 | Lexer and parser corpus checks | [lex_all_files.jai](lex_all_files.jai), [parse_how_to.jai](parse_how_to.jai) |
 | Service types, context, and snapshots | [service_foundations_test.jai](service_foundations_test.jai), [service_context_test.jai](service_context_test.jai), [service_snapshot_test.jai](service_snapshot_test.jai) |
 | Service operations and traces | [service_provider_test.jai](service_provider_test.jai), [service_coordinator_test.jai](service_coordinator_test.jai), [service_host_test.jai](service_host_test.jai), [service_worker_test.jai](service_worker_test.jai), [service_traces_test.jai](service_traces_test.jai) |
+
+[grammar_coverage.jai](grammar_coverage.jai) groups named syntax examples by grammar feature.
+It checks parse outcomes, exact source round-trips, every lexer keyword, and the AST names of all 39 overloadable operator spellings.
+Its snippets are parsed as data, not type-checked or executed; the differential suite separately checks agreement with the compiler.
 
 ## Differential Tests
 

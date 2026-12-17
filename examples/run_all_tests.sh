@@ -159,6 +159,7 @@ esac
 tests=(
 	layout_test
 	parser_tokens_test
+	grammar_coverage
 	lex_all_files
 	parse_how_to
 	service_foundations_test

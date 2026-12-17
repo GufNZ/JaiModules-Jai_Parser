@@ -701,9 +701,11 @@ test_structured_trivia :: (lexer: *Extended.Lexer) {
 	assert(token.type == .IDENT);
 
 	count: s64;
-	for trivia: Extended.make_trivia_iterator(token.preceding_trivia) {
+	for * trivia, offset: Extended.make_trivia_iterator(token.preceding_trivia) {
+		#assert type_of(trivia) == *Extended.Trivia;
 		assert(trivia.kind == .IGNORED);
 		assert(trivia.text == "\xC2\xA0");
+		assert(offset == 0);
 		count += 1;
 	}
 

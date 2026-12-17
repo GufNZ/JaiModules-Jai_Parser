@@ -248,6 +248,8 @@ Parse_Diagnostic :: struct {
 		UNEXPECTED_TOKEN;
 		UNNECESSARY_SEMICOLON;
 		LEXER_ERROR;
+		REMOVED_BACKTICK_STATEMENT;
+		DEPRECATED_BACKTICK_IDENTIFIER;
 	}
 
 	severity:				enum u8 { ERROR; WARNING; } = .ERROR;	// Distinguishes failures from advisory messages about otherwise usable syntax.
@@ -3627,7 +3629,7 @@ parse_for_statement :: (parser: *Parser, parent: *Parser_Block, check_node_alloc
 parse_defer_statement :: (parser: *Parser, parent: *Parser_Block, check_node_allocation := false) -> *Parser_Defer {
 	first := parser.cursor;
 
-	keyword := parser_eat(parser);
+	parser_eat(parser);
 
 	result := new_parser_node(parser, Parser_Defer, check_node_allocation);
 	if !result {
@@ -3636,7 +3638,6 @@ parse_defer_statement :: (parser: *Parser, parent: *Parser_Block, check_node_all
 
 
 	result.kind = .DEFER;
-	result.is_backticked = keyword.ident_is_backticked;
 
 	if parser_eat_if(parser, #char ",") {
 		modifier := parser_peek(parser);
@@ -3816,7 +3817,7 @@ parse_using_filter :: (parser: *Parser, result: *Parser_Using) {
 
 parse_push_context_statement :: (parser: *Parser, parent: *Parser_Block, check_node_allocation := false) -> *Parser_Push_Context {
 	first := parser.cursor;
-	keyword := parser_eat(parser);
+	parser_eat(parser);
 
 	result := new_parser_node(parser, Parser_Push_Context, check_node_allocation);
 	if !result {
@@ -3825,9 +3826,6 @@ parse_push_context_statement :: (parser: *Parser, parent: *Parser_Block, check_n
 
 
 	result.kind = .PUSH_CONTEXT;
-	if keyword.ident_is_backticked {
-		result.push_context_flags |= .IS_BACKTICKED;
-	}
 
 	if parser_eat_if(parser, #char ",") {
 		modifier := parser_peek(parser);
@@ -4562,10 +4560,6 @@ parse_declaration_metadata :: (parser: *Parser, properties: *Parser_Declaration,
 			case "no_reset";
 				parser_eat(parser, 2);
 				properties.flags |= .NO_RESET;
-
-			case "uninitialized";
-				parser_eat(parser, 2);
-				properties.flags |= .IS_UNINITIALIZED;
 
 			case "elsewhere";
 				parser_eat(parser, 2);
@@ -8591,6 +8585,44 @@ materialise_tokens :: (
 	result.status = ifx lexer.reported_error
 		then .RECOVERED
 		else .COMPLETE;
+
+	for result.tokens {
+		if !it.ident_is_backticked {
+			continue;
+		}
+
+
+		removed := it.type == .KEYWORD_RETURN || it.type == .KEYWORD_DEFER || it.type == .KEYWORD_PUSH_CONTEXT;
+		message := "Backticked identifiers and declarations are deprecated.";
+		if it.type == {
+			case .KEYWORD_RETURN;		message = "Backticked return has been removed. Use return,invoker instead.";
+			case .KEYWORD_DEFER;		message = "Backticked defer has been removed. Use defer,scope(...) instead.";
+			case .KEYWORD_PUSH_CONTEXT;	message = "Backticked push_context has been removed. Use push_context,defer_pop(...) instead.";
+		}
+		if backing && !try_reserve_materialised_item(backing, *result.diagnostics) {
+			return result;
+		}
+
+
+		array_add(
+			*result.diagnostics,
+			Parse_Diagnostic.{
+				kind = ifx removed
+					then .REMOVED_BACKTICK_STATEMENT
+					else .DEPRECATED_BACKTICK_IDENTIFIER,
+				severity = ifx removed
+					then .ERROR
+					else .WARNING,
+				span = make_token_span(it_index, it_index + 1),
+				message = message,
+				actual_token = it.type,
+			}
+		);
+		if removed {
+			result.status = .RECOVERED;
+		}
+	}
+
 
 	return result;
 }

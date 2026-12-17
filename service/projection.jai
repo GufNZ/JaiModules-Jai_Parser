@@ -159,6 +159,8 @@ Diagnostic_Code :: enum u8 {
 	UNEXPECTED_TOKEN;
 	UNNECESSARY_SEMICOLON;
 	LEXER_ERROR;
+	REMOVED_BACKTICK_STATEMENT;
+	DEPRECATED_BACKTICK_IDENTIFIER;
 }
 
 // Preserves the distinction between an error and an advisory diagnostic in projected output.
@@ -484,13 +486,15 @@ project_raw_diagnostic :: (record: *Raw_Diagnostic, diagnostic: *Parser.Parse_Di
 	};
 
 	if diagnostic.kind == {
-		case .EXPECTED_TOKEN;			record.code = .EXPECTED_TOKEN;
-		case .EXPECTED_EXPRESSION;		record.code = .EXPECTED_EXPRESSION;
-		case .UNEXPECTED_TOKEN;			record.code = .UNEXPECTED_TOKEN;
-		case .UNNECESSARY_SEMICOLON;	record.code = .UNNECESSARY_SEMICOLON;
-		case .LEXER_ERROR;				record.code = .LEXER_ERROR;
+		case .EXPECTED_TOKEN;					record.code = .EXPECTED_TOKEN;
+		case .EXPECTED_EXPRESSION;				record.code = .EXPECTED_EXPRESSION;
+		case .UNEXPECTED_TOKEN;					record.code = .UNEXPECTED_TOKEN;
+		case .UNNECESSARY_SEMICOLON;			record.code = .UNNECESSARY_SEMICOLON;
+		case .LEXER_ERROR;						record.code = .LEXER_ERROR;
+		case .REMOVED_BACKTICK_STATEMENT;		record.code = .REMOVED_BACKTICK_STATEMENT;
+		case .DEPRECATED_BACKTICK_IDENTIFIER;	record.code = .DEPRECATED_BACKTICK_IDENTIFIER;
 
-		case;							return .UNKNOWN_PRODUCER_ENUM;
+		case;									return .UNKNOWN_PRODUCER_ENUM;
 	}
 
 

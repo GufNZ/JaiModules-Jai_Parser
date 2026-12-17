@@ -1461,7 +1461,6 @@ normalise_parser_node :: (node: *Parser.Parser_Node, path: string, layer: Compar
 
 		case .DEFER;
 			defer_node := node.(*Parser.Parser_Defer);
-			add_normalised_field(result, path, "backticked", tprint("%", defer_node.is_backticked));
 			normalise_parser_node(defer_node.block, tprint("%.block", path), layer, result);
 
 		case .USING;
@@ -1902,7 +1901,6 @@ normalise_node :: (node: *Code_Node, path: string, layer: Comparison_Layer, resu
 
 		case .DEFER;
 			defer_node := node.(*Code_Defer);
-			add_normalised_field(result, path, "backticked", tprint("%", defer_node.is_backticked));
 			normalise_node(defer_node.block, tprint("%.block", path), layer, result);
 
 		case .USING;
@@ -4076,7 +4074,6 @@ JAI
 	assert_statement_matches_code("#program_export fixture_export: s64;", #code { #program_export fixture_export: s64; }, file_scope = true);
 	assert_statement_matches_code("#program_export \"renamed\" fixture_renamed: s64;", #code { #program_export "renamed" fixture_renamed: s64; }, file_scope = true);
 	assert_statement_fixture("{ value := 1; }");
-	assert_statement_fixture("`return 1;");
 	assert_statement_fixture("while ready { break; }");
 	assert_statement_fixture("while (pointer) { break; }");
 	assert_statement_fixture("while loop := ready { break loop; }");
@@ -4172,7 +4169,6 @@ JAI
 	assert_statement_fixture("#if true { inline memcpy_v3(dest, source, bytes); }");
 	assert_statement_fixture("Fixture_Static_Enum :: enum { BASE; #if true { BLORPLE; #if false { HIDDEN; } else VISIBLE; } else FALLBACK; AFTER; }");
 	assert_statement_fixture("defer cleanup();");
-	assert_statement_fixture("`defer cleanup();");
 	assert_statement_fixture("defer { cleanup(); }");
 	assert_statement_fixture("#run { compile_step(); }");
 	assert_statement_fixture("#run { compile_step(); };");
@@ -4201,7 +4197,6 @@ JAI
 	assert_statement_fixture("using,map(prefix_with_gl) procs: Procs;");
 	assert_statement_fixture("push_context new_context { return; }");
 	assert_statement_fixture("push_context { return; }");
-	assert_statement_fixture("`push_context,defer_pop remap_context();");
 }
 
 count_syntax_tests :: () -> s64 {

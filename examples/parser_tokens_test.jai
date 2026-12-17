@@ -32,11 +32,11 @@ SCOPED_INSERT_SOURCE :: #string JAI
 }
 JAI
 
-SCOPED_DEFER_SOURCE :: "{ defer,scope(#scope_ident(value)) work(); defer,scope(target) { work(); } defer work(); `defer work(); }";
+SCOPED_DEFER_SOURCE :: "{ defer,scope(#scope_ident(value)) work(); defer,scope(target) { work(); } defer work(); }";
 
-SCOPED_PUSH_SOURCE :: "{ push_context,defer_pop(#scope_current) context; push_context,defer_pop(#scope_parent()); push_context,defer_pop context; `push_context,defer_pop context; push_context context {} }";
+SCOPED_PUSH_SOURCE :: "{ push_context,defer_pop(#scope_current) context; push_context,defer_pop(#scope_parent()); push_context,defer_pop context; push_context context {} }";
 
-INVOKER_RETURN_SOURCE :: "{ return,invoker; return,invoker 1; return,invoker 1, 2; return 3; `return 4; }";
+INVOKER_RETURN_SOURCE :: "{ return,invoker; return,invoker 1; return,invoker 1, 2; return 3; }";
 
 // Pairs operator declaration syntax with the AST evidence the tests expect it to preserve.
 Operator_Declaration_Fixture :: struct {
@@ -301,7 +301,10 @@ JAI
 	parsed := Extended.parse_file(SOURCE);
 	defer Extended.release_parser_tree(*parsed);
 
-	assert(parsed.status == .COMPLETE && !parsed.diagnostics.count);
+	assert(parsed.status == .COMPLETE && parsed.diagnostics.count == 2);
+	for parsed.diagnostics {
+		assert(it.kind == .DEPRECATED_BACKTICK_IDENTIFIER && it.severity == .WARNING);
+	}
 	assert(Extended.reconstruct_source(*parsed) == SOURCE);
 	declarations := parsed.root.(*Extended.Parser_Block).statements;
 	assert(declarations.count == 3);
@@ -13260,12 +13263,11 @@ test_scoped_insert :: () {
 
 #run {
 	root := compiler_node_for_source(SCOPED_DEFER_SOURCE).(*Code_Block);
-	assert(root.statements.count == 4);
+	assert(root.statements.count == 3);
 	for root.statements {
 		assert(it.kind == .DEFER);
 		statement := it.(*Code_Defer);
 		assert(statement.block.statements.count == 1 && statement.block.statements[0].kind == .PROCEDURE_CALL);
-		assert(statement.is_backticked == (it_index == 3));
 		if it_index == {
 			case 0;
 				assert(statement.scope_argument.kind == .DIRECTIVE_GET_SCOPE);
@@ -13286,13 +13288,12 @@ test_scoped_defer :: () {
 	assert(parsed.status == .COMPLETE && !parsed.diagnostics.count);
 	assert(Extended.reconstruct_source(*parsed) == SCOPED_DEFER_SOURCE);
 	statements := parsed.root.(*Extended.Parser_Block).statements;
-	assert(statements.count == 4);
+	assert(statements.count == 3);
 	for statements {
 		assert(it.kind == .DEFER);
 		statement := it.(*Extended.Parser_Defer);
 		assert(statement.block.owning_statement == it);
 		assert(statement.block.statements.count == 1 && statement.block.statements[0].kind == .PROCEDURE_CALL);
-		assert(statement.is_backticked == (it_index == 3));
 		if it_index == {
 			case 0;
 				assert(statement.scope_argument.kind == .DIRECTIVE_GET_SCOPE);
@@ -13326,13 +13327,12 @@ test_scoped_defer :: () {
 
 #run {
 	root := compiler_node_for_source(SCOPED_PUSH_SOURCE).(*Code_Block);
-	assert(root.statements.count == 5);
+	assert(root.statements.count == 4);
 	for root.statements {
 		assert(it.kind == .PUSH_CONTEXT);
 		push := it.(*Code_Push_Context);
-		assert(!!(push.push_context_flags & .DEFER_POP) == (it_index < 4));
-		assert(!!(push.push_context_flags & .IS_BACKTICKED) == (it_index == 3));
-		assert(!!push.block == (it_index == 4) && !!push.to_push == (it_index != 1));
+		assert(!!(push.push_context_flags & .DEFER_POP) == (it_index < 3));
+		assert(!!push.block == (it_index == 3) && !!push.to_push == (it_index != 1));
 		assert(!!push.defer_pop_scope_argument == (it_index < 2));
 		if push.defer_pop_scope_argument {
 			assert(push.defer_pop_scope_argument.kind == .DIRECTIVE_GET_SCOPE);
@@ -13349,13 +13349,12 @@ test_scoped_context_push :: () {
 	assert(parsed.status == .COMPLETE && !parsed.diagnostics.count);
 	assert(Extended.reconstruct_source(*parsed) == SCOPED_PUSH_SOURCE);
 	statements := parsed.root.(*Extended.Parser_Block).statements;
-	assert(statements.count == 5);
+	assert(statements.count == 4);
 	for statements {
 		assert(it.kind == .PUSH_CONTEXT);
 		push := it.(*Extended.Parser_Push_Context);
-		assert(!!(push.push_context_flags & .DEFER_POP) == (it_index < 4));
-		assert(!!(push.push_context_flags & .IS_BACKTICKED) == (it_index == 3));
-		assert(!!push.block == (it_index == 4) && !!push.to_push == (it_index != 1));
+		assert(!!(push.push_context_flags & .DEFER_POP) == (it_index < 3));
+		assert(!!push.block == (it_index == 3) && !!push.to_push == (it_index != 1));
 		assert(!!push.defer_pop_scope_argument == (it_index < 2));
 		if push.defer_pop_scope_argument {
 			assert(push.defer_pop_scope_argument.kind == .DIRECTIVE_GET_SCOPE);
@@ -13382,12 +13381,11 @@ test_scoped_context_push :: () {
 
 #run {
 	root := compiler_node_for_source(INVOKER_RETURN_SOURCE).(*Code_Block);
-	assert(root.statements.count == 5);
+	assert(root.statements.count == 4);
 	for root.statements {
 		assert(it.kind == .RETURN);
 		statement := it.(*Code_Return);
 		assert(!!(statement.return_flags & .INVOKER) == (it_index < 3));
-		assert(!!(statement.return_flags & .IS_BACKTICKED) == (it_index == 4));
 		assert(statement.arguments_unsorted.count == (ifx it_index < 3 then it_index else 1));
 	}
 }
@@ -13399,12 +13397,11 @@ test_invoker_return :: () {
 	assert(parsed.status == .COMPLETE && !parsed.diagnostics.count);
 	assert(Extended.reconstruct_source(*parsed) == INVOKER_RETURN_SOURCE);
 	statements := parsed.root.(*Extended.Parser_Block).statements;
-	assert(statements.count == 5);
+	assert(statements.count == 4);
 	for statements {
 		assert(it.kind == .RETURN);
 		statement := it.(*Extended.Parser_Return);
 		assert(!!(statement.return_flags & .INVOKER) == (it_index < 3));
-		assert(!!(statement.return_flags & .IS_BACKTICKED) == (it_index == 4));
 		assert(statement.arguments_unsorted.count == (ifx it_index < 3 then it_index else 1));
 	}
 
@@ -13421,7 +13418,7 @@ test_invoker_return :: () {
 
 #run test_macro_constant_return_ast();
 test_macro_constant_return_ast :: () {
-	SOURCE :: "{ return,macro_constant 5; return,macro_constant #scope_make(#scope_parent()); return,macro_constant; `return,macro_constant 7; }";
+	SOURCE :: "{ return,macro_constant 5; return,macro_constant #scope_make(#scope_parent()); return,macro_constant; }";
 	compiler_root := compiler_node_for_source(SOURCE).(*Code_Block);
 	parsed := Extended.parse_block(SOURCE);
 	defer Extended.release_parser_tree(*parsed);
@@ -13431,16 +13428,12 @@ test_macro_constant_return_ast :: () {
 	assert(parsed.tokens[2].type == #char ",");
 	assert(parsed.tokens[3].type == .IDENT && parsed.tokens[3].ident_value.name == "macro_constant");
 	statements := parsed.root.(*Extended.Parser_Block).statements;
-	assert(compiler_root.statements.count == 4 && statements.count == 4);
+	assert(compiler_root.statements.count == 3 && statements.count == 3);
 	for compiler_root.statements {
 		assert(it.kind == .RETURN && statements[it_index].kind == .RETURN);
 		compiler_return := it.(*Code_Return);
 		parser_return := statements[it_index].(*Extended.Parser_Return);
 		expected_flags := Code_Return.Flags.MACRO_CONSTANT;
-		if it_index == 3 {
-			expected_flags |= .IS_BACKTICKED;
-		}
-
 		assert(compiler_return.return_flags == expected_flags && parser_return.return_flags == expected_flags);
 		expected_count := ifx it_index == 2 then 0 else 1;
 		assert(compiler_return.arguments_unsorted.count == expected_count && parser_return.arguments_unsorted.count == expected_count);
@@ -14467,7 +14460,7 @@ test_declaration_metadata :: () {
 	check_flagged_declaration_fallback("#program_export value: s64;", .PROGRAM_EXPORT);
 	check_flagged_declaration_fallback("#program_export #no_reset value: s64;", .PROGRAM_EXPORT | .NO_RESET);
 	check_flagged_declaration_fallback("value: s64 #elsewhere;", .ELSEWHERE);
-	check_flagged_declaration_fallback("value: s64 #uninitialized;", .IS_UNINITIALIZED);
+	check_flagged_declaration_fallback("value: s64 = ---;", .IS_UNINITIALIZED);
 	check_flagged_declaration_fallback("$value: Type;", .AUTO_VALUE_BAKE);
 	check_flagged_declaration_fallback("$$value: Type;", .AUTO_VALUE_BAKE);
 	aligned := Extended.parse_declaration("value: s64 #align 16;");
@@ -15086,13 +15079,21 @@ JAI);
 	assert(push.to_push.(*Extended.Parser_Ident).name == "new_context");
 	assert(push.block.parent == block);
 	assert(push.block.owning_statement == push);
-	deferred_push := Extended.parse_block("{ `push_context,defer_pop remap_context(); }").root.(*Extended.Parser_Block).statements[0].(*Extended.Parser_Push_Context);
-	assert((deferred_push.push_context_flags & .IS_BACKTICKED) != 0);
+	LEGACY :: "{ `push_context,defer_pop remap_context(); `defer cleanup(); `return 1; }";
+	legacy := Extended.parse_block(LEGACY);
+	defer Extended.release_parser_tree(*legacy);
+
+	assert(legacy.status == .RECOVERED && legacy.diagnostics.count == 3);
+	assert(Extended.reconstruct_source(*legacy) == LEGACY);
+	for legacy.diagnostics {
+		assert(it.kind == .REMOVED_BACKTICK_STATEMENT && it.severity == .ERROR);
+	}
+	backticked := legacy.root.(*Extended.Parser_Block);
+	deferred_push := backticked.statements[0].(*Extended.Parser_Push_Context);
 	assert((deferred_push.push_context_flags & .DEFER_POP) != 0);
 	assert(deferred_push.block == null);
-	backticked := Extended.parse_block("{ `defer cleanup(); `return 1; }").root.(*Extended.Parser_Block);
-	assert(backticked.statements[0].(*Extended.Parser_Defer).is_backticked);
-	assert((backticked.statements[1].(*Extended.Parser_Return).return_flags & .IS_BACKTICKED) != 0);
+	assert(backticked.statements[1].kind == .DEFER);
+	assert((backticked.statements[2].(*Extended.Parser_Return).return_flags & .IS_BACKTICKED) != 0);
 }
 
 test_for_body_forms :: () {

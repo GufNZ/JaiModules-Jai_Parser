@@ -173,7 +173,7 @@ precise :: 1.2345678;
 g :: () {
 	no_inline h();
 	push_context,defer_pop c;
-	`push_context c {
+	push_context c {
 	}
 }
 END
@@ -918,6 +918,24 @@ diagnostics_match :: (projection: *Service.Diagnostics_Projection, fresh: *Parse
 // Authored expectations for the envelope root and for inserted, zero-width and lexer origins.
 test_snapshot_and_diagnostics :: () {
 	{
+		SOURCE :: "macro :: () #expand { `value := 1; `defer cleanup(); }";
+		owned := Service.own_parse(SOURCE, "backticks.jai");
+		defer Service.release_owned_syntax(owned);
+
+		fault, diagnostics := Service.project_diagnostics(owned);
+		assert(fault.failure == .NONE && diagnostics.records.count == 2);
+		defer Service.release_diagnostics_projection(diagnostics);
+
+		assert(diagnostics.parse_status == .RECOVERED);
+		warning := diagnostics.records[0];
+		removed := diagnostics.records[1];
+		assert(warning.code == .DEPRECATED_BACKTICK_IDENTIFIER && warning.severity == .WARNING);
+		assert(removed.code == .REMOVED_BACKTICK_STATEMENT && removed.severity == .ERROR);
+		assert(warning.primary_origin.kind == .SOURCE && warning.primary_origin.span.start == 22);
+		assert(removed.primary_origin.kind == .SOURCE && removed.primary_origin.span.start == 35);
+	}
+
+	{
 		SOURCE :: "value :: (";
 		owned := Service.own_parse(SOURCE, "missing.jai");
 		defer Service.release_owned_syntax(owned);
@@ -1532,7 +1550,7 @@ test_node_negative_controls :: () {
 		body := header_of(parsed).body_or_null;
 		push := body.block.statements[0].(*Parser.Parser_Push_Context);
 		assert(push.kind == .PUSH_CONTEXT && !!push.block);
-		push.push_context_flags |= 0x2;
+		push.push_context_flags |= .DEFER_POP;
 	}
 
 	expect("f :: (using a: A, b: B) {}", unmatched_using, .UNQUALIFIED_ROUTE);

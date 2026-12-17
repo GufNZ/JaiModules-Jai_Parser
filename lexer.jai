@@ -293,7 +293,7 @@ Hex_Digit_Type :: enum u8 {
 		return {source = source};
 	}
 
-	for_expansion :: (iterator: Trivia_Iterator, body: Code, $flags: For_Flags) #expand {
+	for_expansion :: (iterator: Trivia_Iterator, body: Code, $flags: For_Flags, iterators: Scope, body_scope: Scope) #expand {
 		#assert(!(flags & .REVERSE));
 
 		while true {
@@ -301,12 +301,13 @@ Hex_Digit_Type :: enum u8 {
 			if !success		break;
 
 			#if flags & .POINTER {
-				`it := *trivia;
+				it := *trivia;
 			} else {
-				`it := trivia;
+				it := trivia;
 			}
-			`it_index := it.offset;
-			#insert body;
+			it_index := trivia.offset;
+			#scope_bind(iterators)(it, it_index);
+			#insert,scope(body_scope) body;
 		}
 	}
 
@@ -1077,11 +1078,11 @@ parse_here_string_body :: (lexer: *Lexer, terminator: string, want_cr := false, 
 	start_line := lexer.current_line_number;
 	start_character := lexer.current_character_index;
 	start_lines := lexer.total_lines_processed;
-	rewind :: () #expand {
-		`lexer.input_cursor = `start_cursor;
-		`lexer.current_line_number = `start_line;
-		`lexer.current_character_index = `start_character;
-		`lexer.total_lines_processed = `start_lines;
+	rewind :: (lexer: *Lexer, cursor: s64, line: s32, character: s32, lines: s64) {
+		lexer.input_cursor = cursor;
+		lexer.current_line_number = line;
+		lexer.current_character_index = character;
+		lexer.total_lines_processed = lines;
 	}
 
 	// Eat whitespace until newline.
@@ -1090,7 +1091,7 @@ parse_here_string_body :: (lexer: *Lexer, terminator: string, want_cr := false, 
 
 		if c == EOF {
 			report_parse_error(lexer, "Reached end-of-file in #string.\n");
-			rewind();
+			rewind(lexer, start_cursor, start_line, start_character, start_lines);
 			return null;
 		}
 
@@ -1102,7 +1103,7 @@ parse_here_string_body :: (lexer: *Lexer, terminator: string, want_cr := false, 
 
 		if !is_space(c.(u8)) {
 			report_parse_error(lexer, "Unexpected non-whitespace characters after #string identifier.\n");
-			rewind();
+			rewind(lexer, start_cursor, start_line, start_character, start_lines);
 			return null;
 		}
 
@@ -1145,7 +1146,7 @@ parse_here_string_body :: (lexer: *Lexer, terminator: string, want_cr := false, 
 
 		if cursor >= lexer.input.count {
 			report_parse_error(lexer, "Unexpected end of file inside #string.\n");
-			rewind();
+			rewind(lexer, start_cursor, start_line, start_character, start_lines);
 			return null;
 		}
 
@@ -1231,7 +1232,7 @@ parse_here_string_body :: (lexer: *Lexer, terminator: string, want_cr := false, 
 
 	storage_ok, result_string := try_allocate_here_string(lexer.materialisation_backing, capacity);
 	if !storage_ok {
-		rewind();
+		rewind(lexer, start_cursor, start_line, start_character, start_lines);
 		return null;
 	}
 
@@ -2305,7 +2306,7 @@ compose_new_token :: (lexer: *Lexer) -> *Token {
 			} else {
 				report_parse_error(
 					lexer,
-					"Expected an identifier after '`', but '%s' is a keyword.  ('defer', 'return', 'push_context' and overloaded operator functions are the only keywords that can be backticked.)\n",
+					"Expected an identifier after '`', but '%s' is a keyword.\n",
 					result.ident_value.name
 				);
 			}

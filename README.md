@@ -380,10 +380,12 @@ Explicit braces carry the compiler-compatible `IS_PARENTHESIZED` node flag; sing
 
 Supported statements include expressions, declarations, multi-value returns, `while`, collection and range `for`, `if`, expression-form `ifx`, switch-style `case` (including a terminal bare `case;`), `defer`, `using`, `push_context`, `break`, `continue`, and `remove`.
 Jai `0.3.001` forms include `return,invoker`, `defer,scope(target)`, and `push_context,defer_pop(target)`.
-The parser retains the invoker flag and authored scope operands without applying them, and still accepts legacy backticked statements.
+The parser retains the invoker flag and authored scope operands without applying them.
 Jai `0.3.002` adds `return,macro_constant` and allows scope expressions such as `using Macro();` and `using named_scope;`.
 The parser retains the `.MACRO_CONSTANT` flag and ordinary `using` expression child.
 Only the compiler enforces that the marked return is the macro's sole return, evaluates its constant expression, or applies the bindings a `using` introduces.
+Jai `0.3.003` removes backticked `return`, `defer` and `push_context`.  The parser reports `REMOVED_BACKTICK_STATEMENT` and recovers without dropping the original spelling or the statement body.
+Backticked identifiers and declarations still parse, with a `DEPRECATED_BACKTICK_IDENTIFIER` warning that does not change parse status.
 Bare struct literals can follow `==` in expression contexts, including parenthesised `if` conditions.
 A direct `if lhs == { ... }` uses switch syntax for non-empty braces; inline empty `{}` remains a literal, while multiline empty braces form a switch.
 Value-form `ifx` may omit its `else` branch; its parsed node retains a null `else_block`, so the compiler can supply the result type's default value.
@@ -395,7 +397,7 @@ Call-level `inline` and `no_inline` prefixes set `INLINE_YES` and `INLINE_NO` on
 Parenthesised `if` and `while` conditions remain expressions before a braced body, including comparisons, modulo and logical operations, and bare pointer truth tests; typed procedure headers retain their own syntax.
 Declarations initialised by `ifx` with braced `then` and `else` value branches can omit the trailing semicolon before the next statement.
 When present, the semicolon terminates that declaration; it does not create a separate empty statement in the compiler-shaped AST.
-This includes named loop conditions and iterators, named for-expansion selectors, independently combined literal reverse and pointer iteration flags, `#complete`, `#through`, backticked return/defer, and `push_context,defer_pop` forms.
+This includes named loop conditions and iterators, named for-expansion selectors, independently combined literal reverse and pointer iteration flags, `#complete`, `#through`, and `push_context,defer_pop` forms.
 Pass `warn_unnecessary_semicolons=true` to a parse entry point to report a `WARNING` diagnostic with kind `UNNECESSARY_SEMICOLON` for explicit trailing semicolons that can be omitted, including `#through;`.
 The default is `false`; required terminators are not warned. Warnings point to the semicolon token and do not change parse status or create recovery records.
 This option does not diagnose extra standalone semicolons.
