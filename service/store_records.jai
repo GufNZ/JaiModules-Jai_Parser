@@ -90,11 +90,11 @@ Store_Source_Commit :: struct {
 
 // Describes the ordering relationship used when comparing stored commits.
 Store_Commit_Order :: enum u8 {
-	READY;
-	ALREADY_COMMITTED;
-	STALE;
-	CONFLICT;
-	INVALID;
+	READY;				// The proposal satisfies the current ordering preconditions.
+	ALREADY_COMMITTED;	// The authoritative head already records the same commit.
+	STALE;				// The proposal predates the authoritative state.
+	CONFLICT;			// Competing commit evidence does not describe the same state.
+	INVALID;			// The inputs cannot represent a valid commit ordering.
 }
 
 // Groups the records needed to establish or inspect a store's initial state.

@@ -541,6 +541,15 @@ test_epoch_issuer :: (executable: string) {
 	assert(ok_after_mismatch && after_mismatch == 13, "\e[91mA rejected reservation must not consume or reset the epoch.\e[0m");
 	test_epoch_allocation_failures(directory, epoch_path, authority);
 
+	assert(write_entire_file(epoch_path, tprint("jai-cache-epoch/1\n%\n8\n", NAMESPACE_HEX)));
+	rollback_ok, after_rollback := Service.reserve_epoch(directory, authority, 14);
+	assert(rollback_ok && after_rollback == 15);
+	assert(write_entire_file(epoch_path, tprint("jai-cache-epoch/1\n%\n17\n", NAMESPACE_HEX)));
+	fork_ok, after_fork := Service.reserve_epoch(directory, authority, 15);
+	assert(fork_ok && after_fork == 18);
+	contents, fork_record_ok := read_entire_file(epoch_path,, temp);
+	assert(fork_record_ok && contents == tprint("jai-cache-epoch/1\n%\n18\n", NAMESPACE_HEX));
+
 	malformed_files := string.[
 		"",
 		"jai-cache-epoch/1\n",

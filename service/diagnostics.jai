@@ -14,9 +14,9 @@ SYNTAX_DIAGNOSTICS_SCHEMA :: "jai-cache-syntax-diagnostics/1";
 // Places an observation in its source and syntax context so a consumer can attribute it correctly.
 Origin :: struct {
 	using payload: union kind: enum u8 {
-		SOURCE;
-		INSERTED;
-		UNLOCATED;
+		SOURCE;		// A span of exact original source bytes.
+		INSERTED;	// A synthetic token described by its source anchor and expected tag.
+		UNLOCATED;	// No trustworthy span or insertion anchor is available.
 	} {
 		.SOURCE,,		span:Byte_Span;
 
@@ -26,8 +26,8 @@ Origin :: struct {
 		};
 
 		.UNLOCATED,,	reason: enum u8 {
-			NO_SOURCE_LOCATION;
-			RECOVERED_LOCATION_UNAVAILABLE;
+			NO_SOURCE_LOCATION;				// The producer did not supply a source location.
+			RECOVERED_LOCATION_UNAVAILABLE;	// Recovery evidence cannot supply a reliable location.
 		};
 	};
 }

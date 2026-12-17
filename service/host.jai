@@ -50,10 +50,10 @@ Host_Batch :: struct {
 
 // Classifies why a harness host operation could not be completed.
 Host_Failure :: enum u8 {
-	NONE;
-	INVALID_ROOT;
-	EPOCH_UNAVAILABLE;
-	SESSION_REJECTED;
+	NONE;				// The host opened successfully.
+	INVALID_ROOT;		// The supplied project root cannot be used.
+	EPOCH_UNAVAILABLE;	// The host could not establish epoch issuer state.
+	SESSION_REJECTED;	// The service rejected the host's session request.
 }
 
 Completion_Handler :: #type (host: *Harness_Host, record: Completion_Record) -> bool;
@@ -275,7 +275,13 @@ harness_document :: (host: *Harness_Host, relative: string) -> []u8 {
 
 // Relative paths stay inside the root: no absolute, drive or backslash spellings and no empty, `.` or `..` segments:
 valid_relative :: (relative: string) -> bool {
-	if !relative.count || relative[0] == "/" || find_index_from_left(relative, #char "\\") >= 0 || find_index_from_left(relative, #char ":") >= 0 {
+	if (
+		!relative.count
+		|| relative[0] == "/"
+		|| find_index_from_left(relative, 0) >= 0
+		|| find_index_from_left(relative, #char "\\") >= 0
+		|| find_index_from_left(relative, #char ":") >= 0
+	) {
 		return false;
 	}
 
@@ -294,13 +300,9 @@ valid_relative :: (relative: string) -> bool {
 
 
 		#if OS == .WINDOWS {
-			if start == 0 {
-				while segment.count && (segment[segment.count - 1] == "." || segment[segment.count - 1] == " ") {
-					segment.count -= 1;
-				}
-				if equal_nocase(segment, STORE_ROOT_NAME) {
-					return false;
-				}
+			last := segment[segment.count - 1];
+			if last == #char "." || last == #char " " || (start == 0 && equal_nocase(segment, STORE_ROOT_NAME)) {
+				return false;
 			}
 		}
 
@@ -588,6 +590,14 @@ try_host_path_value :: (spelling: string) -> (ok: bool, value: Path_Value) {
 
 #scope_module
 
+#if TEST_HOOKS && OS == .WINDOWS {
+	Host_File_Attempt :: enum {
+		ROOT_ATTRIBUTES;	// Probe the project root's native attributes.
+		SOURCE_OPEN;		// Open an admitted editor source path for reading.
+	}
+	test_host_file_attempt: (operation: Host_File_Attempt, path: string);
+}
+
 try_host_join :: (allocator: Allocator, prefix: string, separator: string, suffix: string) -> (ok: bool, text: string) {
 	if separator.count > S64_MAX - prefix.count || suffix.count > S64_MAX - prefix.count - separator.count {
 		return false, "";
@@ -616,6 +626,13 @@ Harness_Writer_Epoch :: struct {
 	initial_epoch: u64;
 }
 
+// Describes the host's root observation separately from errors returned by the service itself.
+Host_Root_Status :: enum {
+	DIRECTORY;	// The root denotes a usable directory.
+	INVALID;	// The root is not an admissible directory.
+	EXHAUSTED;	// The root could not be checked because resources were unavailable.
+}
+
 reserve_harness_writer_epoch :: (floor: u64, data: *void) -> u64 {
 	writer := data.(*Harness_Writer_Epoch);
 	if writer.initial_epoch > floor {
@@ -636,12 +653,6 @@ resolve_harness_store :: (key: []u8, data: *void) -> (found: bool, registration:
 	return true, data.(*Store_Policy_Registration).*;
 }
 
-// Describes the host's root observation separately from errors returned by the service itself.
-Host_Root_Status :: enum {
-	DIRECTORY;
-	INVALID;
-	EXHAUSTED;
-}
 
 host_root_status :: (path: string) -> Host_Root_Status {
 	#if EPOCH_ISSUER_SUPPORTED {
@@ -654,6 +665,12 @@ host_root_status :: (path: string) -> Host_Root_Status {
 		defer free(native);
 
 		#if OS == .WINDOWS {
+			#if TEST_HOOKS {
+				if test_host_file_attempt {
+					test_host_file_attempt(.ROOT_ATTRIBUTES, path);
+				}
+			}
+
 			attributes := GetFileAttributesW(native);
 			return ifx attributes != INVALID_FILE_ATTRIBUTES && attributes & FILE_ATTRIBUTE_DIRECTORY
 				then .DIRECTORY
@@ -1056,13 +1073,22 @@ open_host_disk_file :: (path: string) -> (path_ready: bool, file: File, opened: 
 		defer free(native);
 
 		#if OS == .WINDOWS {
+			#if TEST_HOOKS {
+				if test_host_file_attempt {
+					test_host_file_attempt(.SOURCE_OPEN, path);
+				}
+			}
+
 			handle := CreateFileW(native, FILE_GENERIC_READ, FILE_SHARE_READ, null, OPEN_EXISTING, 0, null);
 			if handle != INVALID_HANDLE_VALUE {
 				return true, {handle = handle}, true, true;
 			}
 
 
-			return true, {}, false, GetFileAttributesW(native) != INVALID_FILE_ATTRIBUTES;
+			ERROR_PATH_NOT_FOUND :: 3;
+			native_error := GetLastError();
+			missing := native_error == ERROR_FILE_NOT_FOUND || native_error == ERROR_PATH_NOT_FOUND;
+			return true, {}, false, !missing;
 		} else {
 			handle := fopen(native, "rb");
 			if handle {

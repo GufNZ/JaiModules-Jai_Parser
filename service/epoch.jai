@@ -24,14 +24,14 @@ EPOCH_LOCK_RETRY_MILLISECONDS :: 10;
 
 // Identifies why an epoch operation could not advance its state.
 Epoch_Failure :: enum u8 {
-	NONE;
-	UNSUPPORTED_PLATFORM;
-	LOCK_UNAVAILABLE;
-	IO_ERROR;
-	MALFORMED_FILE;
-	AUTHORITY_MISMATCH;
-	EXHAUSTED;
-	RESOURCE_EXHAUSTED;
+	NONE;					// The epoch operation succeeded.
+	UNSUPPORTED_PLATFORM;	// The platform has no supported epoch file implementation.
+	LOCK_UNAVAILABLE;		// The issuer could not acquire its native lock.
+	IO_ERROR;				// Opening, reading or publishing issuer state failed.
+	MALFORMED_FILE;			// The issuer state is not a valid epoch record.
+	AUTHORITY_MISMATCH;		// The persisted record names a different issuer authority.
+	EXHAUSTED;				// No larger epoch can be represented.
+	RESOURCE_EXHAUSTED;		// Working storage was unavailable.
 }
 
 encode_epoch_file :: (authority_namespace: []u8, epoch: u64) -> string {
@@ -312,10 +312,10 @@ reserve_epoch :: (directory: string, authority_namespace: []u8, floor: u64 = 0) 
 #if TEST_HOOKS && EPOCH_ISSUER_SUPPORTED {
 	// Selects the epoch transition where tests can inject a failure.
 	Epoch_Fault_Point :: enum u8 {
-		NONE;
-		READ;
-		STAGING_WRITE;
-		REPLACE;
+		NONE;			// Do not inject a failure.
+		READ;			// Fail while reading existing issuer state.
+		STAGING_WRITE;	// Fail while writing the next issuer record.
+		REPLACE;		// Fail before replacing the issuer file.
 	}
 
 	// `shared_lock` drops the exclusion the lock provides; `lock_attempts` shortens contention waits:
@@ -375,6 +375,22 @@ prepare_native_service_path :: (path: string) -> Native_Service_Path {
 
 #scope_file
 
+#if TEST_HOOKS && OS == .WINDOWS {
+	#scope_module
+	Epoch_File_Attempt :: enum {
+		LOCK_OPEN;		// Open the file used to serialise epoch issuers.
+		READ_OPEN;		// Open the existing issuer state for reading.
+		SIZE;			// Query the size before reading issuer bytes.
+		READ;			// Read the issuer record bytes.
+		STAGING_OPEN;	// Open the temporary issuer record for writing.
+		WRITE;			// Write the next issuer record to staging.
+		FLUSH;			// Flush the staged issuer record.
+		REPLACE;		// Replace the issuer state with the staged record.
+	}
+	test_epoch_file_attempt: (operation: Epoch_File_Attempt, path: *u16, replacement: *u16);
+	#scope_file
+}
+
 #if OS == .WINDOWS {
 	Epoch_Path :: *u16;
 
@@ -422,6 +438,12 @@ prepare_native_service_path :: (path: string) -> Native_Service_Path {
 		}
 
 		for 1..attempts {
+			#if TEST_HOOKS {
+				if test_epoch_file_attempt {
+					test_epoch_file_attempt(.LOCK_OPEN, path, null);
+				}
+			}
+
 			lock := CreateFileW(path, FILE_GENERIC_READ | FILE_GENERIC_WRITE, share, null, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, null);
 			if lock != INVALID_HANDLE_VALUE {
 				return .NONE, lock;
@@ -448,6 +470,12 @@ prepare_native_service_path :: (path: string) -> Native_Service_Path {
 	// Scanners such as antivirus briefly open the new file without delete sharing, so retry those transient denials while still holding the lock.
 	replace_epoch_file :: (staging_path: Epoch_Path, epoch_path: Epoch_Path, directory: Epoch_Path) -> bool {
 		for 1..EPOCH_LOCK_ATTEMPTS {
+			#if TEST_HOOKS {
+				if test_epoch_file_attempt {
+					test_epoch_file_attempt(.REPLACE, staging_path, epoch_path);
+				}
+			}
+
 			if MoveFileExW(staging_path, epoch_path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) {
 				return true;
 			}
@@ -468,6 +496,12 @@ prepare_native_service_path :: (path: string) -> Native_Service_Path {
 
 	// A missing file reads as empty; anything over the bound or unreadable is an error rather than a truncated read:
 	read_small_file :: (path: Epoch_Path, storage: []u8) -> (failure: Epoch_Failure, contents: string) {
+		#if TEST_HOOKS {
+			if test_epoch_file_attempt {
+				test_epoch_file_attempt(.READ_OPEN, path, null);
+			}
+		}
+
 		handle := CreateFileW(path, FILE_GENERIC_READ, FILE_SHARE_READ, null, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, null);
 		if handle == INVALID_HANDLE_VALUE {
 			return
@@ -479,6 +513,12 @@ prepare_native_service_path :: (path: string) -> Native_Service_Path {
 
 
 		defer CloseHandle(handle);
+
+		#if TEST_HOOKS {
+			if test_epoch_file_attempt {
+				test_epoch_file_attempt(.SIZE, path, null);
+			}
+		}
 
 		size: LARGE_INTEGER;
 		if !GetFileSizeEx(handle, *size) || size.QuadPart < 0 || size.QuadPart > EPOCH_FILE_MAXIMUM_BYTES {
@@ -493,6 +533,12 @@ prepare_native_service_path :: (path: string) -> Native_Service_Path {
 
 		buffer := string.{data = storage.data, count = size.QuadPart};
 		read: DWORD;
+		#if TEST_HOOKS {
+			if test_epoch_file_attempt {
+				test_epoch_file_attempt(.READ, path, null);
+			}
+		}
+
 		if !ReadFile(handle, buffer.data, xx buffer.count, *read) || read != xx buffer.count {
 			return .IO_ERROR, "";
 		}
@@ -502,6 +548,12 @@ prepare_native_service_path :: (path: string) -> Native_Service_Path {
 	}
 
 	write_flushed_file :: (path: Epoch_Path, text: string) -> bool {
+		#if TEST_HOOKS {
+			if test_epoch_file_attempt {
+				test_epoch_file_attempt(.STAGING_OPEN, path, null);
+			}
+		}
+
 		handle := CreateFileW(path, FILE_GENERIC_WRITE, 0, null, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, null);
 		if handle == INVALID_HANDLE_VALUE {
 			return false;
@@ -511,7 +563,24 @@ prepare_native_service_path :: (path: string) -> Native_Service_Path {
 		defer CloseHandle(handle);
 
 		written: DWORD;
-		return WriteFile(handle, text.data, xx text.count, *written, null) && written == xx text.count && FlushFileBuffers(handle);
+		#if TEST_HOOKS {
+			if test_epoch_file_attempt {
+				test_epoch_file_attempt(.WRITE, path, null);
+			}
+		}
+
+		if !WriteFile(handle, text.data, xx text.count, *written, null) || written != xx text.count {
+			return false;
+		}
+
+
+		#if TEST_HOOKS {
+			if test_epoch_file_attempt {
+				test_epoch_file_attempt(.FLUSH, path, null);
+			}
+		}
+
+		return !!FlushFileBuffers(handle);
 	}
 } else #if OS == .LINUX || OS == .MACOS {
 	Epoch_Path :: *u8;

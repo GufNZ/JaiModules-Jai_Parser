@@ -74,12 +74,12 @@ Handle_Registry :: struct {
 
 // Separates registration domains so a handle for one resource cannot be accepted for another.
 Handle_Kind :: enum u8 {
-	SESSION;
-	WORLD;
-	TICKET;
-	WAITER;
-	RESULT;
-	SHUTDOWN;
+	SESSION;	// Registration for an open coordinator session.
+	WORLD;		// Registration retaining a published world.
+	TICKET;		// Registration observing an accepted update.
+	WAITER;		// Registration observing or cancelling an individual wait.
+	RESULT;		// Registration retaining an available query result.
+	SHUTDOWN;	// Registration observing session shutdown.
 }
 
 issue_token :: (counter: *Identity_Counter) -> bool, u64 {

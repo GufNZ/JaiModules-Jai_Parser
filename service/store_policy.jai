@@ -19,9 +19,9 @@ Store_Limit_Request :: struct {
 	file_bytes			:= -1;
 	manifest_bytes		:= -1;
 	line_bytes			:= -1;
-	value_bytes		:= -1;
+	value_bytes			:= -1;
 	key_bytes			:= -1;
-	records			:= -1;
+	records				:= -1;
 	elements			:= -1;
 	depth				:= -1;
 	decoded_bytes		:= -1;
@@ -31,13 +31,20 @@ Store_Limit_Request :: struct {
 }
 
 // States the failure model a caller expects publication to withstand.
-Store_Guarantee :: enum { PROCESS_ATOMIC; POWER_LOSS_DURABLE; }
+Store_Guarantee :: enum {
+	PROCESS_ATOMIC;		// Process interruption leaves an old or new complete head.
+	POWER_LOSS_DURABLE;	// Requires durability across power loss.
+}
 
 // Identifies the ownership contract required before a process can modify the store.
-Store_Ownership :: enum { WORKSPACE_EXCLUSIVE; }
+Store_Ownership :: enum {
+	WORKSPACE_EXCLUSIVE; // The store root belongs to one workspace.
+}
 
 // States whether opening a store is allowed to repair it implicitly.
-Store_Repair :: enum { DISABLED; }
+Store_Repair :: enum {
+	DISABLED; // Do not repair existing state implicitly.
+}
 
 STORE_LOCAL_BINDING :: "jai-cache-store-local/1";
 STORE_ROOT_NAME :: ".jaiParserCache";
@@ -86,7 +93,12 @@ Store_Continuity_Proof :: struct {
 }
 
 // Separates the absence of recoverable data from contention, faults, and a usable offer.
-Store_Recovery_Outcome :: enum u8 { MISS; OFFERED; BUSY; FAULT; }
+Store_Recovery_Outcome :: enum u8 {
+	MISS;		// No eligible recovery offer is available.
+	OFFERED;	// An eligible recovery offer was returned.
+	BUSY;		// Store access is temporarily contended.
+	FAULT;		// A store or resource failure prevented recovery lookup.
+}
 
 // Keeps the data behind a recovery offer valid after the store read completes.
 Store_Owned_Recovery :: struct {
@@ -112,10 +124,22 @@ Recovery_Offer :: struct {
 STORE_MAINTENANCE_SCHEMA :: "jai-cache-store-admin/1";
 
 // Identifies the explicit operation a caller authorizes against existing store contents.
-Store_Maintenance_Action :: enum u8 { INSPECT; CLEAR_HISTORY; CLEAR_RECOVERY; CLEAR_ALL; REINITIALISE; DELETE_QUARANTINE; }
+Store_Maintenance_Action :: enum u8 {
+	INSPECT;			// Report store state without changing it.
+	CLEAR_HISTORY;		// Request removal of retained history.
+	CLEAR_RECOVERY;		// Request removal of recovery slots.
+	CLEAR_ALL;			// Request clearing all supported cache data.
+	REINITIALISE;		// Request a new store generation in place of the old one.
+	DELETE_QUARANTINE;	// Delete explicitly selected quarantine data.
+}
 
 // Tells a caller how far maintenance progressed and whether anything on disk changed.
-Store_Maintenance_State :: enum u8 { REJECTED; NO_CHANGE; COMMITTED; PARTIAL; }
+Store_Maintenance_State :: enum u8 {
+	REJECTED;	// The request did not meet its preconditions.
+	NO_CHANGE;	// The operation left the store unchanged.
+	COMMITTED;	// The requested state change was committed.
+	PARTIAL;	// Some effects occurred, but the operation did not complete as requested.
+}
 
 // Carries the action and authorization inputs needed to validate a maintenance request.
 Store_Maintenance_Request :: struct {
@@ -150,15 +174,18 @@ Store_Policy_Registry :: struct {
 
 // Distinguishes success from validation and registration failures when resolving store policy.
 Store_Policy_Status :: enum {
-	READY;
-	DISABLED;
-	INVALID;
-	LIMIT;
-	UNSUPPORTED;
-	EXHAUSTED;
+	READY;			// A usable enabled policy was resolved.
+	DISABLED;		// The policy or selector deliberately opts out of persistence.
+	INVALID;		// Policy fields, paths or placement are invalid.
+	LIMIT;			// A policy value violates a configured bound.
+	UNSUPPORTED;	// A requested policy option is not supported.
+	EXHAUSTED;		// Resources for resolving the policy were unavailable.
 }
 
-Store_Retention :: union kind: enum { UNTIL_HOST_DISCARD; EXPIRE; } {
+Store_Retention :: union kind: enum {
+	UNTIL_HOST_DISCARD;	// Keep eligible data until the host requests discard.
+	EXPIRE;				// Apply the expiry policy in this variant's payload.
+} {
 	.EXPIRE,, max_age_seconds: u64;
 }
 

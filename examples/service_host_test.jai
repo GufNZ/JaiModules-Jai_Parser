@@ -454,6 +454,14 @@ test_open :: (root: string) {
 
 	batch := Service.begin_batch(first);
 	assert(!Service.set_overlay(*batch, "../escape.jai", "x"), "\e[91mA path outside the root was accepted.\e[0m");
+	assert(!Service.set_overlay(*batch, "nested\x00/sentinel.jai", "x"));
+	assert(!Service.observe_disk(*batch, "nested\x00/sentinel.jai"));
+	#if OS == .WINDOWS {
+		for string.["nested./sentinel.jai", "nested/.. /sentinel.jai", "nested/sentinel.jai "] {
+			assert(!Service.set_overlay(*batch, it, "x"));
+			assert(!Service.observe_disk(*batch, it));
+		}
+	}
 	assert(!batch.events.count);
 
 	for (*Service.Harness_Host).[first, second] {
@@ -559,6 +567,10 @@ test_absence_and_unavailability :: (root: string) {
 	make_directory_if_it_does_not_exist(tprint("%/folder.jai", root));
 	batch = Service.begin_batch(host);
 	assert(!Service.observe_disk(*batch, "folder.jai"), "\e[91mAn unreadable path was reported.\e[0m");
+	#if OS == .WINDOWS {
+		assert(!Service.observe_disk(*batch, "invalid<name.jai"));
+	}
+
 	assert(!batch.events.count && !batch.contexts.count);
 
 	host.confirmations.next = EXHAUSTED;

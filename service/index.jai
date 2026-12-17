@@ -25,8 +25,8 @@ Adapter_Feature :: struct {
 // Identifies the portion of the index to which a coverage qualification applies.
 Coverage_Subject :: struct {
 	kind: enum u8 {
-		DOCUMENT;
-		NODE;
+		DOCUMENT;	// The qualification applies to the whole document.
+		NODE;		// The qualification applies to a particular snapshot node.
 	};
 	local_node_id: u64;
 }
@@ -47,18 +47,18 @@ Coverage_Reason :: struct {
 // Carries the spelling evidence used to name an index entry.
 Entry_Name :: struct {
 	using payload: union kind: enum u8 {
-		SPELLED;
-		ANONYMOUS;
-		MISSING;
-		UNMAPPED;
+		SPELLED;	// Source spelling was correlated with the producer name.
+		ANONYMOUS;	// The syntax does not declare a name.
+		MISSING;	// A name was expected but absent from the source.
+		UNMAPPED;	// The producer name cannot be reliably mapped to source spelling.
 	} {
 		.SPELLED,, spelled: struct {
 			origin:					Origin;
 			spelling_bytes:			[]u8;
 			producer_name_bytes:	[]u8;
 			form: enum u8 {
-				IDENTIFIER;
-				OPERATOR;
+				IDENTIFIER;	// The spelling is an identifier.
+				OPERATOR;	// The spelling denotes an operator.
 			};
 			recovery_origins:		[]Origin;
 		};
@@ -75,9 +75,9 @@ Entry_Name :: struct {
 // Identifies the enclosing syntax container without requiring a consumer to walk parser pointers.
 Container :: struct {
 	kind: enum u8 {
-		ROOT;
-		DECLARATION;
-		SHARED_REGION;
+		ROOT;			// The entry is contained by the document root.
+		DECLARATION;	// The entry is contained by another declaration entry.
+		SHARED_REGION;	// The entry is contained by a region shared by multiple bindings.
 	};
 
 	// Entry ID for `.DECLARATION`, region ID for `.SHARED_REGION`:
@@ -115,9 +115,9 @@ Program_Export_Occurrence :: struct {
 // Qualifies index evidence originating in a parse that needed recovery.
 Recovery_Status :: struct {
 	using payload: union kind: enum u8 {
-		PARSED;
-		RECOVERED;
-		UNCLASSIFIED;
+		PARSED;			// The entry is supported by ordinary parse evidence.
+		RECOVERED;		// Recovery evidence affected the entry.
+		UNCLASSIFIED;	// The supplied reason explains why recovery status could not be established.
 	} {
 		.UNCLASSIFIED,, reason: Coverage_Reason;
 	};
@@ -129,9 +129,9 @@ Index_Entry :: struct {
 	declaration_node_id:	u64;
 	name:					Entry_Name;
 	syntax_kind: enum u8 {
-		DECLARATION;
-		COMPOUND_BINDING;
-		ENUM_MEMBER;
+		DECLARATION;		// An ordinary declaration recognised by the syntax adapter.
+		COMPOUND_BINDING;	// One declared binding of a compound declaration.
+		ENUM_MEMBER;		// A declared member of an enum.
 	};
 	declaration_origin:		Origin;
 	container:				Container;
@@ -154,8 +154,8 @@ Shared_Region :: struct {
 // Summarizes the limitations a consumer must consider before relying on index entries.
 Index_Coverage :: struct {
 	kind: enum u8 {
-		COMPLETE_SYNTAX_TRAVERSAL;
-		PARTIAL_SYNTAX_TRAVERSAL;
+		COMPLETE_SYNTAX_TRAVERSAL;	// Traversal found no coverage limitation for the registered syntax.
+		PARTIAL_SYNTAX_TRAVERSAL;	// One or more reasons qualify what the traversal could establish.
 	};
 	reasons: []Coverage_Reason;
 }
@@ -180,39 +180,39 @@ SYNTAX_ADAPTER_FEATURES :: Adapter_Feature.[
 
 // Gives coverage limitations stable reason codes that do not depend on diagnostic wording.
 Coverage_Code :: enum u8 {
-	UNAVAILABLE_OBSERVATION;
-	UNMAPPED_NODE_KIND;
-	UNMAPPED_FIELD;
-	UNCLASSIFIED_ROUTE;
-	UNMAPPED_ORIGIN;
-	UNMAPPED_NAME;
-	UNCORRELATED_METADATA;
-	UNKNOWN_VISIBILITY;
-	UNPROVEN_CHILD_ORDER;
-	OPAQUE_SYNTAX;
-	UNREGISTERED_SHARING;
+	UNAVAILABLE_OBSERVATION;	// A required syntax observation was not available.
+	UNMAPPED_NODE_KIND;			// The adapter cannot interpret the projected node kind.
+	UNMAPPED_FIELD;				// The adapter cannot interpret a projected field.
+	UNCLASSIFIED_ROUTE;			// The adapter cannot classify a path through the syntax.
+	UNMAPPED_ORIGIN;			// The observation cannot be attributed to an exact source origin.
+	UNMAPPED_NAME;				// A name cannot be correlated with trustworthy source spelling.
+	UNCORRELATED_METADATA;		// Metadata cannot be associated with the expected syntax evidence.
+	UNKNOWN_VISIBILITY;			// The governing visibility syntax could not be established.
+	UNPROVEN_CHILD_ORDER;		// Available evidence does not establish child traversal order.
+	OPAQUE_SYNTAX;				// The syntax adapter deliberately does not traverse this form.
+	UNREGISTERED_SHARING;		// The observed sharing has no registered interpretation.
 }
 
 // A set whose bit order is the registry's impact order, so its members are nonduplicated and ordered by construction:
 // Marks which index guarantees a coverage limitation affects.
 Coverage_Impact :: enum_flags u8 {
-	DECLARATION_SET;
-	CONTAINMENT;
-	NAMES;
-	SOURCE_MAPPING;
-	VISIBILITY;
-	ORDER;
-	METADATA;
-	RECOVERY;
+	DECLARATION_SET;	// Which declarations are present may be incomplete.
+	CONTAINMENT;		// Which syntax encloses an entry may be uncertain.
+	NAMES;				// Name classification or spelling may be incomplete.
+	SOURCE_MAPPING;		// Mapping back to original source may be incomplete.
+	VISIBILITY;			// The scope or visibility basis may be unknown.
+	ORDER;				// Relative order may not be established.
+	METADATA;			// Attribution of declaration metadata may be incomplete.
+	RECOVERY;			// The effect of parser recovery may not be established.
 }
 
 // Classifies source directives that change the scope or visibility basis of later entries.
 Scope_Directive_Tag :: enum u8 {
-	UNSPECIFIED;
-	SCOPE_EXPORT;
-	SCOPE_MODULE;
-	SCOPE_FILE;
-	RECOVERED_UNKNOWN;
+	UNSPECIFIED;		// No applicable explicit scope directive was observed.
+	SCOPE_EXPORT;		// The applicable syntax is #scope_export.
+	SCOPE_MODULE;		// The applicable syntax is #scope_module.
+	SCOPE_FILE;			// The applicable syntax is #scope_file.
+	RECOVERED_UNKNOWN;	// Recovery prevents classifying the applicable directive.
 }
 
 // `K("syntax-adapter", [schema_id, registry_binding, K(feature_name, [method_tag, observation_schema])...])`:

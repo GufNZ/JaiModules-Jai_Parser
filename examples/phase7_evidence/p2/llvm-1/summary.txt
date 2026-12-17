@@ -1,0 +1,808 @@
+[1]
+phase7-evidence summary
+source-sha256 d705343b0ef382f56009d403517a4844ab7353d4e1a6bbeb7b54df183fb5508f
+record
+object	.
+number	/failures	0
+array	/summaries
+object	/summaries/0
+string	/summaries/0/group	"W2-tutorials"
+string	/summaries/0/active	"001_first.jai"
+number	/summaries/0/files	56
+string	/summaries/0/stage	"body"
+object	/summaries/0/reuse
+number	/summaries/0/reuse/count	21
+number	/summaries/0/reuse/medianNs	404600
+number	/summaries/0/reuse/p95Ns	644500
+object	/summaries/0/fresh
+number	/summaries/0/fresh/count	21
+number	/summaries/0/fresh/medianNs	28313900
+number	/summaries/0/fresh/p95Ns	34728700
+object	/summaries/0/freshMinusReuse
+object	/summaries/0/freshMinusReuse/median
+number	/summaries/0/freshMinusReuse/median/ns	27909300
+number	/summaries/0/freshMinusReuse/median/fractionOfFresh	0.985710198877583
+object	/summaries/0/freshMinusReuse/p95
+number	/summaries/0/freshMinusReuse/p95/ns	34084200
+number	/summaries/0/freshMinusReuse/p95/fractionOfFresh	0.9814418622061868
+object	/summaries/1
+string	/summaries/1/group	"W2-tutorials"
+string	/summaries/1/active	"001_first.jai"
+number	/summaries/1/files	56
+string	/summaries/1/stage	"interface"
+object	/summaries/1/reuse
+number	/summaries/1/reuse/count	21
+number	/summaries/1/reuse/medianNs	403500
+number	/summaries/1/reuse/p95Ns	640700
+object	/summaries/1/fresh
+number	/summaries/1/fresh/count	21
+number	/summaries/1/fresh/medianNs	24605600
+number	/summaries/1/fresh/p95Ns	29482000
+object	/summaries/1/freshMinusReuse
+object	/summaries/1/freshMinusReuse/median
+number	/summaries/1/freshMinusReuse/median/ns	24202100
+number	/summaries/1/freshMinusReuse/median/fractionOfFresh	0.9836012940143707
+object	/summaries/1/freshMinusReuse/p95
+number	/summaries/1/freshMinusReuse/p95/ns	28841300
+number	/summaries/1/freshMinusReuse/p95/fractionOfFresh	0.97826809578726
+object	/summaries/2
+string	/summaries/2/group	"W2-tutorials"
+string	/summaries/2/active	"001_first.jai"
+number	/summaries/2/files	56
+string	/summaries/2/stage	"layout"
+object	/summaries/2/reuse
+number	/summaries/2/reuse/count	21
+number	/summaries/2/reuse/medianNs	387700
+number	/summaries/2/reuse/p95Ns	560300
+object	/summaries/2/fresh
+number	/summaries/2/fresh/count	21
+number	/summaries/2/fresh/medianNs	25000100
+number	/summaries/2/fresh/p95Ns	31459000
+object	/summaries/2/freshMinusReuse
+object	/summaries/2/freshMinusReuse/median
+number	/summaries/2/freshMinusReuse/median/ns	24612400
+number	/summaries/2/freshMinusReuse/median/fractionOfFresh	0.9844920620317519
+object	/summaries/2/freshMinusReuse/p95
+number	/summaries/2/freshMinusReuse/p95/ns	30898700
+number	/summaries/2/freshMinusReuse/p95/fractionOfFresh	0.9821895165135573
+object	/summaries/3
+string	/summaries/3/group	"W2-tutorials"
+string	/summaries/3/active	"001_first.jai"
+number	/summaries/3/files	56
+string	/summaries/3/stage	"malformed"
+object	/summaries/3/reuse
+number	/summaries/3/reuse/count	21
+number	/summaries/3/reuse/medianNs	401000
+number	/summaries/3/reuse/p95Ns	574400
+object	/summaries/3/fresh
+number	/summaries/3/fresh/count	21
+number	/summaries/3/fresh/medianNs	24826400
+number	/summaries/3/fresh/p95Ns	27803800
+object	/summaries/3/freshMinusReuse
+object	/summaries/3/freshMinusReuse/median
+number	/summaries/3/freshMinusReuse/median/ns	24425400
+number	/summaries/3/freshMinusReuse/median/fractionOfFresh	0.9838478393967712
+object	/summaries/3/freshMinusReuse/p95
+number	/summaries/3/freshMinusReuse/p95/ns	27229400
+number	/summaries/3/freshMinusReuse/p95/fractionOfFresh	0.9793409533948597
+object	/summaries/4
+string	/summaries/4/group	"W2-tutorials"
+string	/summaries/4/active	"001_first.jai"
+number	/summaries/4/files	56
+string	/summaries/4/stage	"repair"
+object	/summaries/4/reuse
+number	/summaries/4/reuse/count	21
+number	/summaries/4/reuse/medianNs	374300
+number	/summaries/4/reuse/p95Ns	491400
+object	/summaries/4/fresh
+number	/summaries/4/fresh/count	21
+number	/summaries/4/fresh/medianNs	25109400
+number	/summaries/4/fresh/p95Ns	30587000
+object	/summaries/4/freshMinusReuse
+object	/summaries/4/freshMinusReuse/median
+number	/summaries/4/freshMinusReuse/median/ns	24735100
+number	/summaries/4/freshMinusReuse/median/fractionOfFresh	0.985093232016695
+object	/summaries/4/freshMinusReuse/p95
+number	/summaries/4/freshMinusReuse/p95/ns	30095600
+number	/summaries/4/freshMinusReuse/p95/fractionOfFresh	0.9839343511949521
+object	/summaries/5
+string	/summaries/5/group	"W2-invaders"
+string	/summaries/5/active	"first.jai"
+number	/summaries/5/files	8
+string	/summaries/5/stage	"body"
+object	/summaries/5/reuse
+number	/summaries/5/reuse/count	21
+number	/summaries/5/reuse/medianNs	719500
+number	/summaries/5/reuse/p95Ns	866200
+object	/summaries/5/fresh
+number	/summaries/5/fresh/count	21
+number	/summaries/5/fresh/medianNs	6911000
+number	/summaries/5/fresh/p95Ns	7794300
+object	/summaries/5/freshMinusReuse
+object	/summaries/5/freshMinusReuse/median
+number	/summaries/5/freshMinusReuse/median/ns	6191500
+number	/summaries/5/freshMinusReuse/median/fractionOfFresh	0.8958906091737809
+object	/summaries/5/freshMinusReuse/p95
+number	/summaries/5/freshMinusReuse/p95/ns	6928100
+number	/summaries/5/freshMinusReuse/p95/fractionOfFresh	0.8888675057413751
+object	/summaries/6
+string	/summaries/6/group	"W2-invaders"
+string	/summaries/6/active	"first.jai"
+number	/summaries/6/files	8
+string	/summaries/6/stage	"interface"
+object	/summaries/6/reuse
+number	/summaries/6/reuse/count	21
+number	/summaries/6/reuse/medianNs	691600
+number	/summaries/6/reuse/p95Ns	824800
+object	/summaries/6/fresh
+number	/summaries/6/fresh/count	21
+number	/summaries/6/fresh/medianNs	7072500
+number	/summaries/6/fresh/p95Ns	8465400
+object	/summaries/6/freshMinusReuse
+object	/summaries/6/freshMinusReuse/median
+number	/summaries/6/freshMinusReuse/median/ns	6380900
+number	/summaries/6/freshMinusReuse/median/fractionOfFresh	0.9022127960410039
+object	/summaries/6/freshMinusReuse/p95
+number	/summaries/6/freshMinusReuse/p95/ns	7640600
+number	/summaries/6/freshMinusReuse/p95/fractionOfFresh	0.9025681007394807
+object	/summaries/7
+string	/summaries/7/group	"W2-invaders"
+string	/summaries/7/active	"first.jai"
+number	/summaries/7/files	8
+string	/summaries/7/stage	"layout"
+object	/summaries/7/reuse
+number	/summaries/7/reuse/count	21
+number	/summaries/7/reuse/medianNs	681900
+number	/summaries/7/reuse/p95Ns	834900
+object	/summaries/7/fresh
+number	/summaries/7/fresh/count	21
+number	/summaries/7/fresh/medianNs	6793800
+number	/summaries/7/fresh/p95Ns	8294100
+object	/summaries/7/freshMinusReuse
+object	/summaries/7/freshMinusReuse/median
+number	/summaries/7/freshMinusReuse/median/ns	6111900
+number	/summaries/7/freshMinusReuse/median/fractionOfFresh	0.8996290735670759
+object	/summaries/7/freshMinusReuse/p95
+number	/summaries/7/freshMinusReuse/p95/ns	7459200
+number	/summaries/7/freshMinusReuse/p95/fractionOfFresh	0.8993380836980505
+object	/summaries/8
+string	/summaries/8/group	"W2-invaders"
+string	/summaries/8/active	"first.jai"
+number	/summaries/8/files	8
+string	/summaries/8/stage	"malformed"
+object	/summaries/8/reuse
+number	/summaries/8/reuse/count	21
+number	/summaries/8/reuse/medianNs	709800
+number	/summaries/8/reuse/p95Ns	851100
+object	/summaries/8/fresh
+number	/summaries/8/fresh/count	21
+number	/summaries/8/fresh/medianNs	7212100
+number	/summaries/8/fresh/p95Ns	8480600
+object	/summaries/8/freshMinusReuse
+object	/summaries/8/freshMinusReuse/median
+number	/summaries/8/freshMinusReuse/median/ns	6502300
+number	/summaries/8/freshMinusReuse/median/fractionOfFresh	0.9015820634766573
+object	/summaries/8/freshMinusReuse/p95
+number	/summaries/8/freshMinusReuse/p95/ns	7629500
+number	/summaries/8/freshMinusReuse/p95/fractionOfFresh	0.8996415347970662
+object	/summaries/9
+string	/summaries/9/group	"W2-invaders"
+string	/summaries/9/active	"first.jai"
+number	/summaries/9/files	8
+string	/summaries/9/stage	"repair"
+object	/summaries/9/reuse
+number	/summaries/9/reuse/count	21
+number	/summaries/9/reuse/medianNs	673600
+number	/summaries/9/reuse/p95Ns	857400
+object	/summaries/9/fresh
+number	/summaries/9/fresh/count	21
+number	/summaries/9/fresh/medianNs	6845900
+number	/summaries/9/fresh/p95Ns	7768000
+object	/summaries/9/freshMinusReuse
+object	/summaries/9/freshMinusReuse/median
+number	/summaries/9/freshMinusReuse/median/ns	6172300
+number	/summaries/9/freshMinusReuse/median/fractionOfFresh	0.9016053404227348
+object	/summaries/9/freshMinusReuse/p95
+number	/summaries/9/freshMinusReuse/p95/ns	6910600
+number	/summaries/9/freshMinusReuse/p95/fractionOfFresh	0.8896240988671472
+object	/summaries/10
+string	/summaries/10/group	"W2-parser"
+string	/summaries/10/active	"parser.jai"
+number	/summaries/10/files	4
+string	/summaries/10/stage	"body"
+object	/summaries/10/reuse
+number	/summaries/10/reuse/count	21
+number	/summaries/10/reuse/medianNs	28102300
+number	/summaries/10/reuse/p95Ns	31815300
+object	/summaries/10/fresh
+number	/summaries/10/fresh/count	21
+number	/summaries/10/fresh/medianNs	45223000
+number	/summaries/10/fresh/p95Ns	53983800
+object	/summaries/10/freshMinusReuse
+object	/summaries/10/freshMinusReuse/median
+number	/summaries/10/freshMinusReuse/median/ns	17120700
+number	/summaries/10/freshMinusReuse/median/fractionOfFresh	0.3785839064192999
+object	/summaries/10/freshMinusReuse/p95
+number	/summaries/10/freshMinusReuse/p95/ns	22168500
+number	/summaries/10/freshMinusReuse/p95/fractionOfFresh	0.41065097306969867
+object	/summaries/11
+string	/summaries/11/group	"W2-parser"
+string	/summaries/11/active	"parser.jai"
+number	/summaries/11/files	4
+string	/summaries/11/stage	"interface"
+object	/summaries/11/reuse
+number	/summaries/11/reuse/count	21
+number	/summaries/11/reuse/medianNs	27464100
+number	/summaries/11/reuse/p95Ns	30684200
+object	/summaries/11/fresh
+number	/summaries/11/fresh/count	21
+number	/summaries/11/fresh/medianNs	45844900
+number	/summaries/11/fresh/p95Ns	51935200
+object	/summaries/11/freshMinusReuse
+object	/summaries/11/freshMinusReuse/median
+number	/summaries/11/freshMinusReuse/median/ns	18380800
+number	/summaries/11/freshMinusReuse/median/fractionOfFresh	0.40093445508660724
+object	/summaries/11/freshMinusReuse/p95
+number	/summaries/11/freshMinusReuse/p95/ns	21251000
+number	/summaries/11/freshMinusReuse/p95/fractionOfFresh	0.4091829818697146
+object	/summaries/12
+string	/summaries/12/group	"W2-parser"
+string	/summaries/12/active	"parser.jai"
+number	/summaries/12/files	4
+string	/summaries/12/stage	"layout"
+object	/summaries/12/reuse
+number	/summaries/12/reuse/count	21
+number	/summaries/12/reuse/medianNs	29068400
+number	/summaries/12/reuse/p95Ns	34447200
+object	/summaries/12/fresh
+number	/summaries/12/fresh/count	21
+number	/summaries/12/fresh/medianNs	44188700
+number	/summaries/12/fresh/p95Ns	50870400
+object	/summaries/12/freshMinusReuse
+object	/summaries/12/freshMinusReuse/median
+number	/summaries/12/freshMinusReuse/median/ns	15120300
+number	/summaries/12/freshMinusReuse/median/fractionOfFresh	0.34217571460577023
+object	/summaries/12/freshMinusReuse/p95
+number	/summaries/12/freshMinusReuse/p95/ns	16423200
+number	/summaries/12/freshMinusReuse/p95/fractionOfFresh	0.3228439328175127
+object	/summaries/13
+string	/summaries/13/group	"W2-parser"
+string	/summaries/13/active	"parser.jai"
+number	/summaries/13/files	4
+string	/summaries/13/stage	"malformed"
+object	/summaries/13/reuse
+number	/summaries/13/reuse/count	21
+number	/summaries/13/reuse/medianNs	28841000
+number	/summaries/13/reuse/p95Ns	33337000
+object	/summaries/13/fresh
+number	/summaries/13/fresh/count	21
+number	/summaries/13/fresh/medianNs	43403100
+number	/summaries/13/fresh/p95Ns	46999000
+object	/summaries/13/freshMinusReuse
+object	/summaries/13/freshMinusReuse/median
+number	/summaries/13/freshMinusReuse/median/ns	14562100
+number	/summaries/13/freshMinusReuse/median/fractionOfFresh	0.3355082931864314
+object	/summaries/13/freshMinusReuse/p95
+number	/summaries/13/freshMinusReuse/p95/ns	13662000
+number	/summaries/13/freshMinusReuse/p95/fractionOfFresh	0.2906870358943807
+object	/summaries/14
+string	/summaries/14/group	"W2-parser"
+string	/summaries/14/active	"parser.jai"
+number	/summaries/14/files	4
+string	/summaries/14/stage	"repair"
+object	/summaries/14/reuse
+number	/summaries/14/reuse/count	21
+number	/summaries/14/reuse/medianNs	28264000
+number	/summaries/14/reuse/p95Ns	32518800
+object	/summaries/14/fresh
+number	/summaries/14/fresh/count	21
+number	/summaries/14/fresh/medianNs	43455600
+number	/summaries/14/fresh/p95Ns	50208400
+object	/summaries/14/freshMinusReuse
+object	/summaries/14/freshMinusReuse/median
+number	/summaries/14/freshMinusReuse/median/ns	15191600
+number	/summaries/14/freshMinusReuse/median/fractionOfFresh	0.34958900578981766
+object	/summaries/14/freshMinusReuse/p95
+number	/summaries/14/freshMinusReuse/p95/ns	17689600
+number	/summaries/14/freshMinusReuse/p95/fractionOfFresh	0.35232351558703323
+object	/summaries/15
+string	/summaries/15/group	"W2-basic"
+string	/summaries/15/active	"module.jai"
+number	/summaries/15/files	18
+string	/summaries/15/stage	"body"
+object	/summaries/15/reuse
+number	/summaries/15/reuse/count	21
+number	/summaries/15/reuse/medianNs	2180600
+number	/summaries/15/reuse/p95Ns	3001000
+object	/summaries/15/fresh
+number	/summaries/15/fresh/count	21
+number	/summaries/15/fresh/medianNs	27700100
+number	/summaries/15/fresh/p95Ns	32867800
+object	/summaries/15/freshMinusReuse
+object	/summaries/15/freshMinusReuse/median
+number	/summaries/15/freshMinusReuse/median/ns	25519500
+number	/summaries/15/freshMinusReuse/median/fractionOfFresh	0.9212782625333482
+object	/summaries/15/freshMinusReuse/p95
+number	/summaries/15/freshMinusReuse/p95/ns	29866800
+number	/summaries/15/freshMinusReuse/p95/fractionOfFresh	0.9086948320240479
+object	/summaries/16
+string	/summaries/16/group	"W2-basic"
+string	/summaries/16/active	"module.jai"
+number	/summaries/16/files	18
+string	/summaries/16/stage	"interface"
+object	/summaries/16/reuse
+number	/summaries/16/reuse/count	21
+number	/summaries/16/reuse/medianNs	2167800
+number	/summaries/16/reuse/p95Ns	2686100
+object	/summaries/16/fresh
+number	/summaries/16/fresh/count	21
+number	/summaries/16/fresh/medianNs	27641200
+number	/summaries/16/fresh/p95Ns	32418400
+object	/summaries/16/freshMinusReuse
+object	/summaries/16/freshMinusReuse/median
+number	/summaries/16/freshMinusReuse/median/ns	25473400
+number	/summaries/16/freshMinusReuse/median/fractionOfFresh	0.9215735930422703
+object	/summaries/16/freshMinusReuse/p95
+number	/summaries/16/freshMinusReuse/p95/ns	29732300
+number	/summaries/16/freshMinusReuse/p95/fractionOfFresh	0.9171427337561385
+object	/summaries/17
+string	/summaries/17/group	"W2-basic"
+string	/summaries/17/active	"module.jai"
+number	/summaries/17/files	18
+string	/summaries/17/stage	"layout"
+object	/summaries/17/reuse
+number	/summaries/17/reuse/count	21
+number	/summaries/17/reuse/medianNs	2090000
+number	/summaries/17/reuse/p95Ns	2861600
+object	/summaries/17/fresh
+number	/summaries/17/fresh/count	21
+number	/summaries/17/fresh/medianNs	27372300
+number	/summaries/17/fresh/p95Ns	28579400
+object	/summaries/17/freshMinusReuse
+object	/summaries/17/freshMinusReuse/median
+number	/summaries/17/freshMinusReuse/median/ns	25282300
+number	/summaries/17/freshMinusReuse/median/fractionOfFresh	0.9236454371755388
+object	/summaries/17/freshMinusReuse/p95
+number	/summaries/17/freshMinusReuse/p95/ns	25717800
+number	/summaries/17/freshMinusReuse/p95/fractionOfFresh	0.8998719357299313
+object	/summaries/18
+string	/summaries/18/group	"W2-basic"
+string	/summaries/18/active	"module.jai"
+number	/summaries/18/files	18
+string	/summaries/18/stage	"malformed"
+object	/summaries/18/reuse
+number	/summaries/18/reuse/count	21
+number	/summaries/18/reuse/medianNs	2074200
+number	/summaries/18/reuse/p95Ns	3114700
+object	/summaries/18/fresh
+number	/summaries/18/fresh/count	21
+number	/summaries/18/fresh/medianNs	27469000
+number	/summaries/18/fresh/p95Ns	34386800
+object	/summaries/18/freshMinusReuse
+object	/summaries/18/freshMinusReuse/median
+number	/summaries/18/freshMinusReuse/median/ns	25394800
+number	/summaries/18/freshMinusReuse/median/fractionOfFresh	0.9244894244420984
+object	/summaries/18/freshMinusReuse/p95
+number	/summaries/18/freshMinusReuse/p95/ns	31272100
+number	/summaries/18/freshMinusReuse/p95/fractionOfFresh	0.9094216385357172
+object	/summaries/19
+string	/summaries/19/group	"W2-basic"
+string	/summaries/19/active	"module.jai"
+number	/summaries/19/files	18
+string	/summaries/19/stage	"repair"
+object	/summaries/19/reuse
+number	/summaries/19/reuse/count	21
+number	/summaries/19/reuse/medianNs	2201700
+number	/summaries/19/reuse/p95Ns	3089500
+object	/summaries/19/fresh
+number	/summaries/19/fresh/count	21
+number	/summaries/19/fresh/medianNs	27420400
+number	/summaries/19/fresh/p95Ns	32061300
+object	/summaries/19/freshMinusReuse
+object	/summaries/19/freshMinusReuse/median
+number	/summaries/19/freshMinusReuse/median/ns	25218700
+number	/summaries/19/freshMinusReuse/median/fractionOfFresh	0.919705766509606
+object	/summaries/19/freshMinusReuse/p95
+number	/summaries/19/freshMinusReuse/p95/ns	28971800
+number	/summaries/19/freshMinusReuse/p95/fractionOfFresh	0.903637718994551
+object	/summaries/20
+string	/summaries/20/group	"W3-codex-view"
+string	/summaries/20/active	"src/main.jai"
+number	/summaries/20/files	11
+string	/summaries/20/stage	"body"
+object	/summaries/20/reuse
+number	/summaries/20/reuse/count	21
+number	/summaries/20/reuse/medianNs	1077500
+number	/summaries/20/reuse/p95Ns	1374100
+object	/summaries/20/fresh
+number	/summaries/20/fresh/count	21
+number	/summaries/20/fresh/medianNs	12244500
+number	/summaries/20/fresh/p95Ns	13852200
+object	/summaries/20/freshMinusReuse
+object	/summaries/20/freshMinusReuse/median
+number	/summaries/20/freshMinusReuse/median/ns	11167000
+number	/summaries/20/freshMinusReuse/median/fractionOfFresh	0.9120013067091347
+object	/summaries/20/freshMinusReuse/p95
+number	/summaries/20/freshMinusReuse/p95/ns	12478100
+number	/summaries/20/freshMinusReuse/p95/fractionOfFresh	0.9008027605723279
+object	/summaries/21
+string	/summaries/21/group	"W3-codex-view"
+string	/summaries/21/active	"src/main.jai"
+number	/summaries/21/files	11
+string	/summaries/21/stage	"interface"
+object	/summaries/21/reuse
+number	/summaries/21/reuse/count	21
+number	/summaries/21/reuse/medianNs	1020600
+number	/summaries/21/reuse/p95Ns	1291600
+object	/summaries/21/fresh
+number	/summaries/21/fresh/count	21
+number	/summaries/21/fresh/medianNs	12173600
+number	/summaries/21/fresh/p95Ns	13578600
+object	/summaries/21/freshMinusReuse
+object	/summaries/21/freshMinusReuse/median
+number	/summaries/21/freshMinusReuse/median/ns	11153000
+number	/summaries/21/freshMinusReuse/median/fractionOfFresh	0.916162844187422
+object	/summaries/21/freshMinusReuse/p95
+number	/summaries/21/freshMinusReuse/p95/ns	12287000
+number	/summaries/21/freshMinusReuse/p95/fractionOfFresh	0.9048797372335882
+object	/summaries/22
+string	/summaries/22/group	"W3-codex-view"
+string	/summaries/22/active	"src/main.jai"
+number	/summaries/22/files	11
+string	/summaries/22/stage	"layout"
+object	/summaries/22/reuse
+number	/summaries/22/reuse/count	21
+number	/summaries/22/reuse/medianNs	1090400
+number	/summaries/22/reuse/p95Ns	1387000
+object	/summaries/22/fresh
+number	/summaries/22/fresh/count	21
+number	/summaries/22/fresh/medianNs	12184000
+number	/summaries/22/fresh/p95Ns	14616500
+object	/summaries/22/freshMinusReuse
+object	/summaries/22/freshMinusReuse/median
+number	/summaries/22/freshMinusReuse/median/ns	11093600
+number	/summaries/22/freshMinusReuse/median/fractionOfFresh	0.910505581089954
+object	/summaries/22/freshMinusReuse/p95
+number	/summaries/22/freshMinusReuse/p95/ns	13229500
+number	/summaries/22/freshMinusReuse/p95/fractionOfFresh	0.9051072418157562
+object	/summaries/23
+string	/summaries/23/group	"W3-codex-view"
+string	/summaries/23/active	"src/main.jai"
+number	/summaries/23/files	11
+string	/summaries/23/stage	"malformed"
+object	/summaries/23/reuse
+number	/summaries/23/reuse/count	21
+number	/summaries/23/reuse/medianNs	1074100
+number	/summaries/23/reuse/p95Ns	1317300
+object	/summaries/23/fresh
+number	/summaries/23/fresh/count	21
+number	/summaries/23/fresh/medianNs	12155300
+number	/summaries/23/fresh/p95Ns	13934500
+object	/summaries/23/freshMinusReuse
+object	/summaries/23/freshMinusReuse/median
+number	/summaries/23/freshMinusReuse/median/ns	11081200
+number	/summaries/23/freshMinusReuse/median/fractionOfFresh	0.9116352537576201
+object	/summaries/23/freshMinusReuse/p95
+number	/summaries/23/freshMinusReuse/p95/ns	12617200
+number	/summaries/23/freshMinusReuse/p95/fractionOfFresh	0.9054648534213643
+object	/summaries/24
+string	/summaries/24/group	"W3-codex-view"
+string	/summaries/24/active	"src/main.jai"
+number	/summaries/24/files	11
+string	/summaries/24/stage	"repair"
+object	/summaries/24/reuse
+number	/summaries/24/reuse/count	21
+number	/summaries/24/reuse/medianNs	1069900
+number	/summaries/24/reuse/p95Ns	1346800
+object	/summaries/24/fresh
+number	/summaries/24/fresh/count	21
+number	/summaries/24/fresh/medianNs	12231700
+number	/summaries/24/fresh/p95Ns	16540100
+object	/summaries/24/freshMinusReuse
+object	/summaries/24/freshMinusReuse/median
+number	/summaries/24/freshMinusReuse/median/ns	11161800
+number	/summaries/24/freshMinusReuse/median/fractionOfFresh	0.9125305558507811
+object	/summaries/24/freshMinusReuse/p95
+number	/summaries/24/freshMinusReuse/p95/ns	15193300
+number	/summaries/24/freshMinusReuse/p95/fractionOfFresh	0.9185736482850769
+object	/summaries/25
+string	/summaries/25/group	"W3-parser"
+string	/summaries/25/active	"parser.jai"
+number	/summaries/25/files	93
+string	/summaries/25/stage	"body"
+object	/summaries/25/reuse
+number	/summaries/25/reuse/count	21
+number	/summaries/25/reuse/medianNs	29262800
+number	/summaries/25/reuse/p95Ns	34339500
+object	/summaries/25/fresh
+number	/summaries/25/fresh/count	21
+number	/summaries/25/fresh/medianNs	506613800
+number	/summaries/25/fresh/p95Ns	557529900
+object	/summaries/25/freshMinusReuse
+object	/summaries/25/freshMinusReuse/median
+number	/summaries/25/freshMinusReuse/median/ns	477351000
+number	/summaries/25/freshMinusReuse/median/fractionOfFresh	0.9422384467221382
+object	/summaries/25/freshMinusReuse/p95
+number	/summaries/25/freshMinusReuse/p95/ns	523190400
+number	/summaries/25/freshMinusReuse/p95/fractionOfFresh	0.938407787636143
+object	/summaries/26
+string	/summaries/26/group	"W3-parser"
+string	/summaries/26/active	"parser.jai"
+number	/summaries/26/files	93
+string	/summaries/26/stage	"interface"
+object	/summaries/26/reuse
+number	/summaries/26/reuse/count	21
+number	/summaries/26/reuse/medianNs	27429100
+number	/summaries/26/reuse/p95Ns	30840500
+object	/summaries/26/fresh
+number	/summaries/26/fresh/count	21
+number	/summaries/26/fresh/medianNs	518878800
+number	/summaries/26/fresh/p95Ns	556547400
+object	/summaries/26/freshMinusReuse
+object	/summaries/26/freshMinusReuse/median
+number	/summaries/26/freshMinusReuse/median/ns	491449700
+number	/summaries/26/freshMinusReuse/median/fractionOfFresh	0.9471377516290895
+object	/summaries/26/freshMinusReuse/p95
+number	/summaries/26/freshMinusReuse/p95/ns	525706900
+number	/summaries/26/freshMinusReuse/p95/fractionOfFresh	0.9445860316659461
+object	/summaries/27
+string	/summaries/27/group	"W3-parser"
+string	/summaries/27/active	"parser.jai"
+number	/summaries/27/files	93
+string	/summaries/27/stage	"layout"
+object	/summaries/27/reuse
+number	/summaries/27/reuse/count	21
+number	/summaries/27/reuse/medianNs	28083600
+number	/summaries/27/reuse/p95Ns	34584800
+object	/summaries/27/fresh
+number	/summaries/27/fresh/count	21
+number	/summaries/27/fresh/medianNs	512214800
+number	/summaries/27/fresh/p95Ns	595406700
+object	/summaries/27/freshMinusReuse
+object	/summaries/27/freshMinusReuse/median
+number	/summaries/27/freshMinusReuse/median/ns	484131200
+number	/summaries/27/freshMinusReuse/median/fractionOfFresh	0.9451722207167774
+object	/summaries/27/freshMinusReuse/p95
+number	/summaries/27/freshMinusReuse/p95/ns	560821900
+number	/summaries/27/freshMinusReuse/p95/fractionOfFresh	0.9419139892110721
+object	/summaries/28
+string	/summaries/28/group	"W3-parser"
+string	/summaries/28/active	"parser.jai"
+number	/summaries/28/files	93
+string	/summaries/28/stage	"malformed"
+object	/summaries/28/reuse
+number	/summaries/28/reuse/count	21
+number	/summaries/28/reuse/medianNs	28974800
+number	/summaries/28/reuse/p95Ns	33058000
+object	/summaries/28/fresh
+number	/summaries/28/fresh/count	21
+number	/summaries/28/fresh/medianNs	511681900
+number	/summaries/28/fresh/p95Ns	562883700
+object	/summaries/28/freshMinusReuse
+object	/summaries/28/freshMinusReuse/median
+number	/summaries/28/freshMinusReuse/median/ns	482707100
+number	/summaries/28/freshMinusReuse/median/fractionOfFresh	0.943373412270397
+object	/summaries/28/freshMinusReuse/p95
+number	/summaries/28/freshMinusReuse/p95/ns	529825700
+number	/summaries/28/freshMinusReuse/p95/fractionOfFresh	0.9412702837193545
+object	/summaries/29
+string	/summaries/29/group	"W3-parser"
+string	/summaries/29/active	"parser.jai"
+number	/summaries/29/files	93
+string	/summaries/29/stage	"repair"
+object	/summaries/29/reuse
+number	/summaries/29/reuse/count	21
+number	/summaries/29/reuse/medianNs	27831400
+number	/summaries/29/reuse/p95Ns	33680400
+object	/summaries/29/fresh
+number	/summaries/29/fresh/count	21
+number	/summaries/29/fresh/medianNs	508804100
+number	/summaries/29/fresh/p95Ns	548795600
+object	/summaries/29/freshMinusReuse
+object	/summaries/29/freshMinusReuse/median
+number	/summaries/29/freshMinusReuse/median/ns	480972700
+number	/summaries/29/freshMinusReuse/median/fractionOfFresh	0.9453003621629621
+object	/summaries/29/freshMinusReuse/p95
+number	/summaries/29/freshMinusReuse/p95/ns	515115200
+number	/summaries/29/freshMinusReuse/p95/fractionOfFresh	0.9386285167009356
+object	/summaries/30
+string	/summaries/30/group	"W3-vr"
+string	/summaries/30/active	"jai_vr.jai"
+number	/summaries/30/files	12
+string	/summaries/30/stage	"body"
+object	/summaries/30/reuse
+number	/summaries/30/reuse/count	21
+number	/summaries/30/reuse/medianNs	3748300
+number	/summaries/30/reuse/p95Ns	4576400
+object	/summaries/30/fresh
+number	/summaries/30/fresh/count	21
+number	/summaries/30/fresh/medianNs	12445800
+number	/summaries/30/fresh/p95Ns	16066400
+object	/summaries/30/freshMinusReuse
+object	/summaries/30/freshMinusReuse/median
+number	/summaries/30/freshMinusReuse/median/ns	8697500
+number	/summaries/30/freshMinusReuse/median/fractionOfFresh	0.6988301274325476
+object	/summaries/30/freshMinusReuse/p95
+number	/summaries/30/freshMinusReuse/p95/ns	11490000
+number	/summaries/30/freshMinusReuse/p95/fractionOfFresh	0.715157098043121
+object	/summaries/31
+string	/summaries/31/group	"W3-vr"
+string	/summaries/31/active	"jai_vr.jai"
+number	/summaries/31/files	12
+string	/summaries/31/stage	"interface"
+object	/summaries/31/reuse
+number	/summaries/31/reuse/count	21
+number	/summaries/31/reuse/medianNs	3896800
+number	/summaries/31/reuse/p95Ns	5687300
+object	/summaries/31/fresh
+number	/summaries/31/fresh/count	21
+number	/summaries/31/fresh/medianNs	13099500
+number	/summaries/31/fresh/p95Ns	16299900
+object	/summaries/31/freshMinusReuse
+object	/summaries/31/freshMinusReuse/median
+number	/summaries/31/freshMinusReuse/median/ns	9202700
+number	/summaries/31/freshMinusReuse/median/fractionOfFresh	0.7025229970609566
+object	/summaries/31/freshMinusReuse/p95
+number	/summaries/31/freshMinusReuse/p95/ns	10612600
+number	/summaries/31/freshMinusReuse/p95/fractionOfFresh	0.651083748980055
+object	/summaries/32
+string	/summaries/32/group	"W3-vr"
+string	/summaries/32/active	"jai_vr.jai"
+number	/summaries/32/files	12
+string	/summaries/32/stage	"layout"
+object	/summaries/32/reuse
+number	/summaries/32/reuse/count	21
+number	/summaries/32/reuse/medianNs	3748000
+number	/summaries/32/reuse/p95Ns	4411400
+object	/summaries/32/fresh
+number	/summaries/32/fresh/count	21
+number	/summaries/32/fresh/medianNs	12697700
+number	/summaries/32/fresh/p95Ns	13930300
+object	/summaries/32/freshMinusReuse
+object	/summaries/32/freshMinusReuse/median
+number	/summaries/32/freshMinusReuse/median/ns	8949700
+number	/summaries/32/freshMinusReuse/median/fractionOfFresh	0.7048284334958299
+object	/summaries/32/freshMinusReuse/p95
+number	/summaries/32/freshMinusReuse/p95/ns	9518900
+number	/summaries/32/freshMinusReuse/p95/fractionOfFresh	0.6833234029417887
+object	/summaries/33
+string	/summaries/33/group	"W3-vr"
+string	/summaries/33/active	"jai_vr.jai"
+number	/summaries/33/files	12
+string	/summaries/33/stage	"malformed"
+object	/summaries/33/reuse
+number	/summaries/33/reuse/count	21
+number	/summaries/33/reuse/medianNs	3659600
+number	/summaries/33/reuse/p95Ns	4834200
+object	/summaries/33/fresh
+number	/summaries/33/fresh/count	21
+number	/summaries/33/fresh/medianNs	12806600
+number	/summaries/33/fresh/p95Ns	15114000
+object	/summaries/33/freshMinusReuse
+object	/summaries/33/freshMinusReuse/median
+number	/summaries/33/freshMinusReuse/median/ns	9147000
+number	/summaries/33/freshMinusReuse/median/fractionOfFresh	0.7142410944356816
+object	/summaries/33/freshMinusReuse/p95
+number	/summaries/33/freshMinusReuse/p95/ns	10279800
+number	/summaries/33/freshMinusReuse/p95/fractionOfFresh	0.680150853513299
+object	/summaries/34
+string	/summaries/34/group	"W3-vr"
+string	/summaries/34/active	"jai_vr.jai"
+number	/summaries/34/files	12
+string	/summaries/34/stage	"repair"
+object	/summaries/34/reuse
+number	/summaries/34/reuse/count	21
+number	/summaries/34/reuse/medianNs	3828200
+number	/summaries/34/reuse/p95Ns	4837200
+object	/summaries/34/fresh
+number	/summaries/34/fresh/count	21
+number	/summaries/34/fresh/medianNs	12770200
+number	/summaries/34/fresh/p95Ns	14934900
+object	/summaries/34/freshMinusReuse
+object	/summaries/34/freshMinusReuse/median
+number	/summaries/34/freshMinusReuse/median/ns	8942000
+number	/summaries/34/freshMinusReuse/median/fractionOfFresh	0.7002239589043241
+object	/summaries/34/freshMinusReuse/p95
+number	/summaries/34/freshMinusReuse/p95/ns	10097700
+number	/summaries/34/freshMinusReuse/p95/fractionOfFresh	0.6761143362191913
+object	/summaries/35
+string	/summaries/35/group	"W3-vr-generated"
+string	/summaries/35/active	"modules/OpenXR/bindings.jai"
+number	/summaries/35/files	2
+string	/summaries/35/stage	"body"
+object	/summaries/35/reuse
+number	/summaries/35/reuse/count	21
+number	/summaries/35/reuse/medianNs	16923900
+number	/summaries/35/reuse/p95Ns	18284000
+object	/summaries/35/fresh
+number	/summaries/35/fresh/count	21
+number	/summaries/35/fresh/medianNs	19581400
+number	/summaries/35/fresh/p95Ns	25170400
+object	/summaries/35/freshMinusReuse
+object	/summaries/35/freshMinusReuse/median
+number	/summaries/35/freshMinusReuse/median/ns	2657500
+number	/summaries/35/freshMinusReuse/median/fractionOfFresh	0.13571552595830738
+object	/summaries/35/freshMinusReuse/p95
+number	/summaries/35/freshMinusReuse/p95/ns	6886400
+number	/summaries/35/freshMinusReuse/p95/fractionOfFresh	0.2735912023646823
+object	/summaries/36
+string	/summaries/36/group	"W3-vr-generated"
+string	/summaries/36/active	"modules/OpenXR/bindings.jai"
+number	/summaries/36/files	2
+string	/summaries/36/stage	"interface"
+object	/summaries/36/reuse
+number	/summaries/36/reuse/count	21
+number	/summaries/36/reuse/medianNs	17653500
+number	/summaries/36/reuse/p95Ns	23026500
+object	/summaries/36/fresh
+number	/summaries/36/fresh/count	21
+number	/summaries/36/fresh/medianNs	19652000
+number	/summaries/36/fresh/p95Ns	22642000
+object	/summaries/36/freshMinusReuse
+object	/summaries/36/freshMinusReuse/median
+number	/summaries/36/freshMinusReuse/median/ns	1998500
+number	/summaries/36/freshMinusReuse/median/fractionOfFresh	0.1016944840219825
+object	/summaries/36/freshMinusReuse/p95
+number	/summaries/36/freshMinusReuse/p95/ns	-384500
+number	/summaries/36/freshMinusReuse/p95/fractionOfFresh	-0.016981715396166417
+object	/summaries/37
+string	/summaries/37/group	"W3-vr-generated"
+string	/summaries/37/active	"modules/OpenXR/bindings.jai"
+number	/summaries/37/files	2
+string	/summaries/37/stage	"layout"
+object	/summaries/37/reuse
+number	/summaries/37/reuse/count	21
+number	/summaries/37/reuse/medianNs	17192800
+number	/summaries/37/reuse/p95Ns	23938700
+object	/summaries/37/fresh
+number	/summaries/37/fresh/count	21
+number	/summaries/37/fresh/medianNs	19725400
+number	/summaries/37/fresh/p95Ns	21962800
+object	/summaries/37/freshMinusReuse
+object	/summaries/37/freshMinusReuse/median
+number	/summaries/37/freshMinusReuse/median/ns	2532600
+number	/summaries/37/freshMinusReuse/median/fractionOfFresh	0.12839283360540218
+object	/summaries/37/freshMinusReuse/p95
+number	/summaries/37/freshMinusReuse/p95/ns	-1975900
+number	/summaries/37/freshMinusReuse/p95/fractionOfFresh	-0.08996576028557379
+object	/summaries/38
+string	/summaries/38/group	"W3-vr-generated"
+string	/summaries/38/active	"modules/OpenXR/bindings.jai"
+number	/summaries/38/files	2
+string	/summaries/38/stage	"malformed"
+object	/summaries/38/reuse
+number	/summaries/38/reuse/count	21
+number	/summaries/38/reuse/medianNs	16833700
+number	/summaries/38/reuse/p95Ns	19945200
+object	/summaries/38/fresh
+number	/summaries/38/fresh/count	21
+number	/summaries/38/fresh/medianNs	18999000
+number	/summaries/38/fresh/p95Ns	23868500
+object	/summaries/38/freshMinusReuse
+object	/summaries/38/freshMinusReuse/median
+number	/summaries/38/freshMinusReuse/median/ns	2165300
+number	/summaries/38/freshMinusReuse/median/fractionOfFresh	0.11396915627138271
+object	/summaries/38/freshMinusReuse/p95
+number	/summaries/38/freshMinusReuse/p95/ns	3923300
+number	/summaries/38/freshMinusReuse/p95/fractionOfFresh	0.16437145191361
+object	/summaries/39
+string	/summaries/39/group	"W3-vr-generated"
+string	/summaries/39/active	"modules/OpenXR/bindings.jai"
+number	/summaries/39/files	2
+string	/summaries/39/stage	"repair"
+object	/summaries/39/reuse
+number	/summaries/39/reuse/count	21
+number	/summaries/39/reuse/medianNs	17129500
+number	/summaries/39/reuse/p95Ns	19779500
+object	/summaries/39/fresh
+number	/summaries/39/fresh/count	21
+number	/summaries/39/fresh/medianNs	19529200
+number	/summaries/39/fresh/p95Ns	22047500
+object	/summaries/39/freshMinusReuse
+object	/summaries/39/freshMinusReuse/median
+number	/summaries/39/freshMinusReuse/median/ns	2399700
+number	/summaries/39/freshMinusReuse/median/fractionOfFresh	0.12287753722630727
+object	/summaries/39/freshMinusReuse/p95
+number	/summaries/39/freshMinusReuse/p95/ns	2268000
+number	/summaries/39/freshMinusReuse/p95/fractionOfFresh	0.10286880598707336
+end

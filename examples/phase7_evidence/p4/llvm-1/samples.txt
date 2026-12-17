@@ -1,0 +1,1659 @@
+[1]
+phase7-evidence samples
+source-sha256 786ba121eabfb3ac7c9d1d8e8bcc8f75a64027df73a191283bddf834051ad8af
+record
+object	.
+number	/trial	0
+number	/position	0
+bool	/warmup	true
+string	/mode	"reuse"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	8773013
+number	/peaks/processPeakWorkingSetBytes	43954176
+number	/peaks/processPeakPagefileBytes	37515264
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=0 upstream_peak_bytes=8773013 process_peak_working_set_bytes=43954176 process_peak_pagefile_bytes=37515264 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	0
+number	/position	1
+bool	/warmup	true
+string	/mode	"fresh"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9730284
+number	/peaks/processPeakWorkingSetBytes	48848896
+number	/peaks/processPeakPagefileBytes	42610688
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=0 upstream_peak_bytes=9730284 process_peak_working_set_bytes=48848896 process_peak_pagefile_bytes=42610688 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	0
+number	/position	2
+bool	/warmup	true
+string	/mode	"fresh"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	11923558
+number	/peaks/processPeakWorkingSetBytes	52895744
+number	/peaks/processPeakPagefileBytes	47177728
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=2 upstream_peak_bytes=11923558 process_peak_working_set_bytes=52895744 process_peak_pagefile_bytes=47177728 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	0
+number	/position	3
+bool	/warmup	true
+string	/mode	"reuse"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9051745
+number	/peaks/processPeakWorkingSetBytes	44023808
+number	/peaks/processPeakPagefileBytes	38391808
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=2 upstream_peak_bytes=9051745 process_peak_working_set_bytes=44023808 process_peak_pagefile_bytes=38391808 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	1
+number	/position	0
+bool	/warmup	true
+string	/mode	"fresh"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9730284
+number	/peaks/processPeakWorkingSetBytes	48807936
+number	/peaks/processPeakPagefileBytes	42291200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=0 upstream_peak_bytes=9730284 process_peak_working_set_bytes=48807936 process_peak_pagefile_bytes=42291200 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	1
+number	/position	1
+bool	/warmup	true
+string	/mode	"fresh"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	11923558
+number	/peaks/processPeakWorkingSetBytes	52264960
+number	/peaks/processPeakPagefileBytes	46575616
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=2 upstream_peak_bytes=11923558 process_peak_working_set_bytes=52264960 process_peak_pagefile_bytes=46575616 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	1
+number	/position	2
+bool	/warmup	true
+string	/mode	"reuse"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9051745
+number	/peaks/processPeakWorkingSetBytes	44527616
+number	/peaks/processPeakPagefileBytes	38498304
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=2 upstream_peak_bytes=9051745 process_peak_working_set_bytes=44527616 process_peak_pagefile_bytes=38498304 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	1
+number	/position	3
+bool	/warmup	true
+string	/mode	"reuse"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	8773013
+number	/peaks/processPeakWorkingSetBytes	44068864
+number	/peaks/processPeakPagefileBytes	37462016
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=0 upstream_peak_bytes=8773013 process_peak_working_set_bytes=44068864 process_peak_pagefile_bytes=37462016 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	2
+number	/position	0
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	11923558
+number	/peaks/processPeakWorkingSetBytes	52383744
+number	/peaks/processPeakPagefileBytes	46456832
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=2 upstream_peak_bytes=11923558 process_peak_working_set_bytes=52383744 process_peak_pagefile_bytes=46456832 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	2
+number	/position	1
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9051745
+number	/peaks/processPeakWorkingSetBytes	44441600
+number	/peaks/processPeakPagefileBytes	38481920
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=2 upstream_peak_bytes=9051745 process_peak_working_set_bytes=44441600 process_peak_pagefile_bytes=38481920 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	2
+number	/position	2
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	8773013
+number	/peaks/processPeakWorkingSetBytes	43892736
+number	/peaks/processPeakPagefileBytes	37511168
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=0 upstream_peak_bytes=8773013 process_peak_working_set_bytes=43892736 process_peak_pagefile_bytes=37511168 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	2
+number	/position	3
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9730284
+number	/peaks/processPeakWorkingSetBytes	48410624
+number	/peaks/processPeakPagefileBytes	42688512
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=0 upstream_peak_bytes=9730284 process_peak_working_set_bytes=48410624 process_peak_pagefile_bytes=42688512 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	3
+number	/position	0
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9051745
+number	/peaks/processPeakWorkingSetBytes	44150784
+number	/peaks/processPeakPagefileBytes	38412288
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=2 upstream_peak_bytes=9051745 process_peak_working_set_bytes=44150784 process_peak_pagefile_bytes=38412288 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	3
+number	/position	1
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	8773013
+number	/peaks/processPeakWorkingSetBytes	44244992
+number	/peaks/processPeakPagefileBytes	37515264
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=0 upstream_peak_bytes=8773013 process_peak_working_set_bytes=44244992 process_peak_pagefile_bytes=37515264 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	3
+number	/position	2
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9730284
+number	/peaks/processPeakWorkingSetBytes	48545792
+number	/peaks/processPeakPagefileBytes	42692608
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=0 upstream_peak_bytes=9730284 process_peak_working_set_bytes=48545792 process_peak_pagefile_bytes=42692608 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	3
+number	/position	3
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	11923558
+number	/peaks/processPeakWorkingSetBytes	52404224
+number	/peaks/processPeakPagefileBytes	46411776
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=2 upstream_peak_bytes=11923558 process_peak_working_set_bytes=52404224 process_peak_pagefile_bytes=46411776 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	4
+number	/position	0
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	8773013
+number	/peaks/processPeakWorkingSetBytes	44027904
+number	/peaks/processPeakPagefileBytes	37572608
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=0 upstream_peak_bytes=8773013 process_peak_working_set_bytes=44027904 process_peak_pagefile_bytes=37572608 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	4
+number	/position	1
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9730284
+number	/peaks/processPeakWorkingSetBytes	49315840
+number	/peaks/processPeakPagefileBytes	43368448
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=0 upstream_peak_bytes=9730284 process_peak_working_set_bytes=49315840 process_peak_pagefile_bytes=43368448 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	4
+number	/position	2
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	11923558
+number	/peaks/processPeakWorkingSetBytes	52555776
+number	/peaks/processPeakPagefileBytes	46448640
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=2 upstream_peak_bytes=11923558 process_peak_working_set_bytes=52555776 process_peak_pagefile_bytes=46448640 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	4
+number	/position	3
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9051745
+number	/peaks/processPeakWorkingSetBytes	44007424
+number	/peaks/processPeakPagefileBytes	38510592
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=2 upstream_peak_bytes=9051745 process_peak_working_set_bytes=44007424 process_peak_pagefile_bytes=38510592 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	5
+number	/position	0
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9730284
+number	/peaks/processPeakWorkingSetBytes	49139712
+number	/peaks/processPeakPagefileBytes	43331584
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=0 upstream_peak_bytes=9730284 process_peak_working_set_bytes=49139712 process_peak_pagefile_bytes=43331584 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	5
+number	/position	1
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	11923558
+number	/peaks/processPeakWorkingSetBytes	52498432
+number	/peaks/processPeakPagefileBytes	46432256
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=2 upstream_peak_bytes=11923558 process_peak_working_set_bytes=52498432 process_peak_pagefile_bytes=46432256 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	5
+number	/position	2
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9051745
+number	/peaks/processPeakWorkingSetBytes	44064768
+number	/peaks/processPeakPagefileBytes	38416384
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=2 upstream_peak_bytes=9051745 process_peak_working_set_bytes=44064768 process_peak_pagefile_bytes=38416384 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	5
+number	/position	3
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	8773013
+number	/peaks/processPeakWorkingSetBytes	43962368
+number	/peaks/processPeakPagefileBytes	37515264
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=0 upstream_peak_bytes=8773013 process_peak_working_set_bytes=43962368 process_peak_pagefile_bytes=37515264 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	6
+number	/position	0
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	11923558
+number	/peaks/processPeakWorkingSetBytes	52678656
+number	/peaks/processPeakPagefileBytes	46866432
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=2 upstream_peak_bytes=11923558 process_peak_working_set_bytes=52678656 process_peak_pagefile_bytes=46866432 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	6
+number	/position	1
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9051745
+number	/peaks/processPeakWorkingSetBytes	44388352
+number	/peaks/processPeakPagefileBytes	38391808
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=2 upstream_peak_bytes=9051745 process_peak_working_set_bytes=44388352 process_peak_pagefile_bytes=38391808 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	6
+number	/position	2
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	8773013
+number	/peaks/processPeakWorkingSetBytes	44154880
+number	/peaks/processPeakPagefileBytes	37478400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=0 upstream_peak_bytes=8773013 process_peak_working_set_bytes=44154880 process_peak_pagefile_bytes=37478400 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	6
+number	/position	3
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9730284
+number	/peaks/processPeakWorkingSetBytes	49287168
+number	/peaks/processPeakPagefileBytes	43319296
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=0 upstream_peak_bytes=9730284 process_peak_working_set_bytes=49287168 process_peak_pagefile_bytes=43319296 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	7
+number	/position	0
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9051745
+number	/peaks/processPeakWorkingSetBytes	44589056
+number	/peaks/processPeakPagefileBytes	38424576
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=2 upstream_peak_bytes=9051745 process_peak_working_set_bytes=44589056 process_peak_pagefile_bytes=38424576 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	7
+number	/position	1
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	8773013
+number	/peaks/processPeakWorkingSetBytes	44134400
+number	/peaks/processPeakPagefileBytes	37490688
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=0 upstream_peak_bytes=8773013 process_peak_working_set_bytes=44134400 process_peak_pagefile_bytes=37490688 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	7
+number	/position	2
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9730284
+number	/peaks/processPeakWorkingSetBytes	48865280
+number	/peaks/processPeakPagefileBytes	42332160
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=0 upstream_peak_bytes=9730284 process_peak_working_set_bytes=48865280 process_peak_pagefile_bytes=42332160 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	7
+number	/position	3
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	11923558
+number	/peaks/processPeakWorkingSetBytes	52441088
+number	/peaks/processPeakPagefileBytes	46432256
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=2 upstream_peak_bytes=11923558 process_peak_working_set_bytes=52441088 process_peak_pagefile_bytes=46432256 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	8
+number	/position	0
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	8773013
+number	/peaks/processPeakWorkingSetBytes	44093440
+number	/peaks/processPeakPagefileBytes	37568512
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=0 upstream_peak_bytes=8773013 process_peak_working_set_bytes=44093440 process_peak_pagefile_bytes=37568512 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	8
+number	/position	1
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9730284
+number	/peaks/processPeakWorkingSetBytes	49471488
+number	/peaks/processPeakPagefileBytes	43315200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=0 upstream_peak_bytes=9730284 process_peak_working_set_bytes=49471488 process_peak_pagefile_bytes=43315200 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	8
+number	/position	2
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	11923558
+number	/peaks/processPeakWorkingSetBytes	52654080
+number	/peaks/processPeakPagefileBytes	47185920
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=2 upstream_peak_bytes=11923558 process_peak_working_set_bytes=52654080 process_peak_pagefile_bytes=47185920 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	8
+number	/position	3
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9051745
+number	/peaks/processPeakWorkingSetBytes	44482560
+number	/peaks/processPeakPagefileBytes	38506496
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=2 upstream_peak_bytes=9051745 process_peak_working_set_bytes=44482560 process_peak_pagefile_bytes=38506496 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	9
+number	/position	0
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9730284
+number	/peaks/processPeakWorkingSetBytes	49405952
+number	/peaks/processPeakPagefileBytes	43425792
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=0 upstream_peak_bytes=9730284 process_peak_working_set_bytes=49405952 process_peak_pagefile_bytes=43425792 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	9
+number	/position	1
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	11923558
+number	/peaks/processPeakWorkingSetBytes	53166080
+number	/peaks/processPeakPagefileBytes	46227456
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=2 upstream_peak_bytes=11923558 process_peak_working_set_bytes=53166080 process_peak_pagefile_bytes=46227456 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	9
+number	/position	2
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9051745
+number	/peaks/processPeakWorkingSetBytes	44322816
+number	/peaks/processPeakPagefileBytes	38412288
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=2 upstream_peak_bytes=9051745 process_peak_working_set_bytes=44322816 process_peak_pagefile_bytes=38412288 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	9
+number	/position	3
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	8773013
+number	/peaks/processPeakWorkingSetBytes	43974656
+number	/peaks/processPeakPagefileBytes	37433344
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=0 upstream_peak_bytes=8773013 process_peak_working_set_bytes=43974656 process_peak_pagefile_bytes=37433344 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	10
+number	/position	0
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	11923558
+number	/peaks/processPeakWorkingSetBytes	52920320
+number	/peaks/processPeakPagefileBytes	46841856
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=2 upstream_peak_bytes=11923558 process_peak_working_set_bytes=52920320 process_peak_pagefile_bytes=46841856 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	10
+number	/position	1
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9051745
+number	/peaks/processPeakWorkingSetBytes	44462080
+number	/peaks/processPeakPagefileBytes	38502400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=2 upstream_peak_bytes=9051745 process_peak_working_set_bytes=44462080 process_peak_pagefile_bytes=38502400 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	10
+number	/position	2
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	8773013
+number	/peaks/processPeakWorkingSetBytes	44265472
+number	/peaks/processPeakPagefileBytes	37564416
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=0 upstream_peak_bytes=8773013 process_peak_working_set_bytes=44265472 process_peak_pagefile_bytes=37564416 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	10
+number	/position	3
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9730284
+number	/peaks/processPeakWorkingSetBytes	49164288
+number	/peaks/processPeakPagefileBytes	43335680
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=0 upstream_peak_bytes=9730284 process_peak_working_set_bytes=49164288 process_peak_pagefile_bytes=43335680 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	11
+number	/position	0
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9051745
+number	/peaks/processPeakWorkingSetBytes	44404736
+number	/peaks/processPeakPagefileBytes	38424576
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=2 upstream_peak_bytes=9051745 process_peak_working_set_bytes=44404736 process_peak_pagefile_bytes=38424576 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	11
+number	/position	1
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	8773013
+number	/peaks/processPeakWorkingSetBytes	44244992
+number	/peaks/processPeakPagefileBytes	37511168
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=0 upstream_peak_bytes=8773013 process_peak_working_set_bytes=44244992 process_peak_pagefile_bytes=37511168 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	11
+number	/position	2
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9730284
+number	/peaks/processPeakWorkingSetBytes	48656384
+number	/peaks/processPeakPagefileBytes	42307584
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=0 upstream_peak_bytes=9730284 process_peak_working_set_bytes=48656384 process_peak_pagefile_bytes=42307584 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	11
+number	/position	3
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	11923558
+number	/peaks/processPeakWorkingSetBytes	52731904
+number	/peaks/processPeakPagefileBytes	46403584
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=2 upstream_peak_bytes=11923558 process_peak_working_set_bytes=52731904 process_peak_pagefile_bytes=46403584 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	12
+number	/position	0
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	8773013
+number	/peaks/processPeakWorkingSetBytes	44044288
+number	/peaks/processPeakPagefileBytes	37511168
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=0 upstream_peak_bytes=8773013 process_peak_working_set_bytes=44044288 process_peak_pagefile_bytes=37511168 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	12
+number	/position	1
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9730284
+number	/peaks/processPeakWorkingSetBytes	49475584
+number	/peaks/processPeakPagefileBytes	43270144
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=0 upstream_peak_bytes=9730284 process_peak_working_set_bytes=49475584 process_peak_pagefile_bytes=43270144 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	12
+number	/position	2
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	11923558
+number	/peaks/processPeakWorkingSetBytes	50417664
+number	/peaks/processPeakPagefileBytes	46841856
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=2 upstream_peak_bytes=11923558 process_peak_working_set_bytes=50417664 process_peak_pagefile_bytes=46841856 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	12
+number	/position	3
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9051745
+number	/peaks/processPeakWorkingSetBytes	44425216
+number	/peaks/processPeakPagefileBytes	38432768
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=2 upstream_peak_bytes=9051745 process_peak_working_set_bytes=44425216 process_peak_pagefile_bytes=38432768 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	13
+number	/position	0
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9730284
+number	/peaks/processPeakWorkingSetBytes	48328704
+number	/peaks/processPeakPagefileBytes	42655744
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=0 upstream_peak_bytes=9730284 process_peak_working_set_bytes=48328704 process_peak_pagefile_bytes=42655744 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	13
+number	/position	1
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	11923558
+number	/peaks/processPeakWorkingSetBytes	52428800
+number	/peaks/processPeakPagefileBytes	46436352
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=2 upstream_peak_bytes=11923558 process_peak_working_set_bytes=52428800 process_peak_pagefile_bytes=46436352 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	13
+number	/position	2
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9051745
+number	/peaks/processPeakWorkingSetBytes	44318720
+number	/peaks/processPeakPagefileBytes	38400000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=2 upstream_peak_bytes=9051745 process_peak_working_set_bytes=44318720 process_peak_pagefile_bytes=38400000 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	13
+number	/position	3
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	8773013
+number	/peaks/processPeakWorkingSetBytes	44060672
+number	/peaks/processPeakPagefileBytes	37478400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=0 upstream_peak_bytes=8773013 process_peak_working_set_bytes=44060672 process_peak_pagefile_bytes=37478400 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	14
+number	/position	0
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	11923558
+number	/peaks/processPeakWorkingSetBytes	52760576
+number	/peaks/processPeakPagefileBytes	46977024
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=2 upstream_peak_bytes=11923558 process_peak_working_set_bytes=52760576 process_peak_pagefile_bytes=46977024 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	14
+number	/position	1
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9051745
+number	/peaks/processPeakWorkingSetBytes	44441600
+number	/peaks/processPeakPagefileBytes	38404096
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=2 upstream_peak_bytes=9051745 process_peak_working_set_bytes=44441600 process_peak_pagefile_bytes=38404096 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	14
+number	/position	2
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	8773013
+number	/peaks/processPeakWorkingSetBytes	44068864
+number	/peaks/processPeakPagefileBytes	37482496
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=0 upstream_peak_bytes=8773013 process_peak_working_set_bytes=44068864 process_peak_pagefile_bytes=37482496 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	14
+number	/position	3
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9730284
+number	/peaks/processPeakWorkingSetBytes	49217536
+number	/peaks/processPeakPagefileBytes	43429888
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=0 upstream_peak_bytes=9730284 process_peak_working_set_bytes=49217536 process_peak_pagefile_bytes=43429888 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	15
+number	/position	0
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9051745
+number	/peaks/processPeakWorkingSetBytes	44212224
+number	/peaks/processPeakPagefileBytes	38432768
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=2 upstream_peak_bytes=9051745 process_peak_working_set_bytes=44212224 process_peak_pagefile_bytes=38432768 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	15
+number	/position	1
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	8773013
+number	/peaks/processPeakWorkingSetBytes	44019712
+number	/peaks/processPeakPagefileBytes	37478400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=0 upstream_peak_bytes=8773013 process_peak_working_set_bytes=44019712 process_peak_pagefile_bytes=37478400 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	15
+number	/position	2
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9730284
+number	/peaks/processPeakWorkingSetBytes	49246208
+number	/peaks/processPeakPagefileBytes	43360256
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=0 upstream_peak_bytes=9730284 process_peak_working_set_bytes=49246208 process_peak_pagefile_bytes=43360256 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	15
+number	/position	3
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	11923558
+number	/peaks/processPeakWorkingSetBytes	52346880
+number	/peaks/processPeakPagefileBytes	46321664
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=2 upstream_peak_bytes=11923558 process_peak_working_set_bytes=52346880 process_peak_pagefile_bytes=46321664 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	16
+number	/position	0
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	8773013
+number	/peaks/processPeakWorkingSetBytes	44175360
+number	/peaks/processPeakPagefileBytes	37576704
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=0 upstream_peak_bytes=8773013 process_peak_working_set_bytes=44175360 process_peak_pagefile_bytes=37576704 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	16
+number	/position	1
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9730284
+number	/peaks/processPeakWorkingSetBytes	48537600
+number	/peaks/processPeakPagefileBytes	42622976
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=0 upstream_peak_bytes=9730284 process_peak_working_set_bytes=48537600 process_peak_pagefile_bytes=42622976 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	16
+number	/position	2
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	11923558
+number	/peaks/processPeakWorkingSetBytes	52883456
+number	/peaks/processPeakPagefileBytes	46927872
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=2 upstream_peak_bytes=11923558 process_peak_working_set_bytes=52883456 process_peak_pagefile_bytes=46927872 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	16
+number	/position	3
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9051745
+number	/peaks/processPeakWorkingSetBytes	44322816
+number	/peaks/processPeakPagefileBytes	38420480
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=2 upstream_peak_bytes=9051745 process_peak_working_set_bytes=44322816 process_peak_pagefile_bytes=38420480 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	17
+number	/position	0
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9730284
+number	/peaks/processPeakWorkingSetBytes	48648192
+number	/peaks/processPeakPagefileBytes	42258432
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=0 upstream_peak_bytes=9730284 process_peak_working_set_bytes=48648192 process_peak_pagefile_bytes=42258432 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	17
+number	/position	1
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	11923558
+number	/peaks/processPeakWorkingSetBytes	53055488
+number	/peaks/processPeakPagefileBytes	47230976
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=2 upstream_peak_bytes=11923558 process_peak_working_set_bytes=53055488 process_peak_pagefile_bytes=47230976 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	17
+number	/position	2
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9051745
+number	/peaks/processPeakWorkingSetBytes	44236800
+number	/peaks/processPeakPagefileBytes	38699008
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=2 upstream_peak_bytes=9051745 process_peak_working_set_bytes=44236800 process_peak_pagefile_bytes=38699008 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	17
+number	/position	3
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	8773013
+number	/peaks/processPeakWorkingSetBytes	44204032
+number	/peaks/processPeakPagefileBytes	37580800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=0 upstream_peak_bytes=8773013 process_peak_working_set_bytes=44204032 process_peak_pagefile_bytes=37580800 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	18
+number	/position	0
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	11923558
+number	/peaks/processPeakWorkingSetBytes	52482048
+number	/peaks/processPeakPagefileBytes	46333952
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=2 upstream_peak_bytes=11923558 process_peak_working_set_bytes=52482048 process_peak_pagefile_bytes=46333952 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	18
+number	/position	1
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9051745
+number	/peaks/processPeakWorkingSetBytes	44175360
+number	/peaks/processPeakPagefileBytes	38412288
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=2 upstream_peak_bytes=9051745 process_peak_working_set_bytes=44175360 process_peak_pagefile_bytes=38412288 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	18
+number	/position	2
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	8773013
+number	/peaks/processPeakWorkingSetBytes	44158976
+number	/peaks/processPeakPagefileBytes	37527552
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=0 upstream_peak_bytes=8773013 process_peak_working_set_bytes=44158976 process_peak_pagefile_bytes=37527552 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	18
+number	/position	3
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9730284
+number	/peaks/processPeakWorkingSetBytes	48599040
+number	/peaks/processPeakPagefileBytes	42577920
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=0 upstream_peak_bytes=9730284 process_peak_working_set_bytes=48599040 process_peak_pagefile_bytes=42577920 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	19
+number	/position	0
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9051745
+number	/peaks/processPeakWorkingSetBytes	44191744
+number	/peaks/processPeakPagefileBytes	38359040
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=2 upstream_peak_bytes=9051745 process_peak_working_set_bytes=44191744 process_peak_pagefile_bytes=38359040 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	19
+number	/position	1
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	8773013
+number	/peaks/processPeakWorkingSetBytes	43827200
+number	/peaks/processPeakPagefileBytes	37498880
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=0 upstream_peak_bytes=8773013 process_peak_working_set_bytes=43827200 process_peak_pagefile_bytes=37498880 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	19
+number	/position	2
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9730284
+number	/peaks/processPeakWorkingSetBytes	46161920
+number	/peaks/processPeakPagefileBytes	42319872
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=0 upstream_peak_bytes=9730284 process_peak_working_set_bytes=46161920 process_peak_pagefile_bytes=42319872 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	19
+number	/position	3
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	11923558
+number	/peaks/processPeakWorkingSetBytes	52588544
+number	/peaks/processPeakPagefileBytes	46759936
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=2 upstream_peak_bytes=11923558 process_peak_working_set_bytes=52588544 process_peak_pagefile_bytes=46759936 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	20
+number	/position	0
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	8773013
+number	/peaks/processPeakWorkingSetBytes	44273664
+number	/peaks/processPeakPagefileBytes	37482496
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=0 upstream_peak_bytes=8773013 process_peak_working_set_bytes=44273664 process_peak_pagefile_bytes=37482496 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	20
+number	/position	1
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9730284
+number	/peaks/processPeakWorkingSetBytes	48558080
+number	/peaks/processPeakPagefileBytes	42606592
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=0 upstream_peak_bytes=9730284 process_peak_working_set_bytes=48558080 process_peak_pagefile_bytes=42606592 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	20
+number	/position	2
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	11923558
+number	/peaks/processPeakWorkingSetBytes	52903936
+number	/peaks/processPeakPagefileBytes	46944256
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=2 upstream_peak_bytes=11923558 process_peak_working_set_bytes=52903936 process_peak_pagefile_bytes=46944256 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	20
+number	/position	3
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9051745
+number	/peaks/processPeakWorkingSetBytes	44539904
+number	/peaks/processPeakPagefileBytes	38518784
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=2 upstream_peak_bytes=9051745 process_peak_working_set_bytes=44539904 process_peak_pagefile_bytes=38518784 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	21
+number	/position	0
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9730284
+number	/peaks/processPeakWorkingSetBytes	48500736
+number	/peaks/processPeakPagefileBytes	42864640
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=0 upstream_peak_bytes=9730284 process_peak_working_set_bytes=48500736 process_peak_pagefile_bytes=42864640 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	21
+number	/position	1
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	11923558
+number	/peaks/processPeakWorkingSetBytes	52645888
+number	/peaks/processPeakPagefileBytes	46448640
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=2 upstream_peak_bytes=11923558 process_peak_working_set_bytes=52645888 process_peak_pagefile_bytes=46448640 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	21
+number	/position	2
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9051745
+number	/peaks/processPeakWorkingSetBytes	44601344
+number	/peaks/processPeakPagefileBytes	38445056
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=2 upstream_peak_bytes=9051745 process_peak_working_set_bytes=44601344 process_peak_pagefile_bytes=38445056 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	21
+number	/position	3
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	8773013
+number	/peaks/processPeakWorkingSetBytes	44392448
+number	/peaks/processPeakPagefileBytes	37470208
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=0 upstream_peak_bytes=8773013 process_peak_working_set_bytes=44392448 process_peak_pagefile_bytes=37470208 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	22
+number	/position	0
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	11923558
+number	/peaks/processPeakWorkingSetBytes	52269056
+number	/peaks/processPeakPagefileBytes	46313472
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=2 upstream_peak_bytes=11923558 process_peak_working_set_bytes=52269056 process_peak_pagefile_bytes=46313472 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	22
+number	/position	1
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"two-older"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9051745
+number	/peaks/processPeakWorkingSetBytes	44367872
+number	/peaks/processPeakPagefileBytes	38412288
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=2 upstream_peak_bytes=9051745 process_peak_working_set_bytes=44367872 process_peak_pagefile_bytes=38412288 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	22
+number	/position	2
+bool	/warmup	false
+string	/mode	"reuse"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	8773013
+number	/peaks/processPeakWorkingSetBytes	44085248
+number	/peaks/processPeakPagefileBytes	37511168
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=reuse cycles=64 older_leases=0 upstream_peak_bytes=8773013 process_peak_working_set_bytes=44085248 process_peak_pagefile_bytes=37511168 final_upstream_bytes=0\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	22
+number	/position	3
+bool	/warmup	false
+string	/mode	"fresh"
+string	/leases	"current"
+bool	/ok	true
+object	/peaks
+number	/peaks/upstreamPeakBytes	9730284
+number	/peaks/processPeakWorkingSetBytes	49348608
+number	/peaks/processPeakPagefileBytes	43634688
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P4-stress \u001b[92mPASS\u001b[0m\nP4 mode=fresh cycles=64 older_leases=0 upstream_peak_bytes=9730284 process_peak_working_set_bytes=49348608 process_peak_pagefile_bytes=43634688 final_upstream_bytes=0\n"
+string	/stderr	""
+end

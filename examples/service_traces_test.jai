@@ -40,6 +40,43 @@ Trace :: struct {
 	session:	*Service.Session;
 }
 
+// Records the exact frees of two payload allocations across worker and consumer threads.
+Payload_Free_Probe :: struct {
+	delegate:	Allocator;
+	gate:		Mutex;
+	blocks:		[2]*void;
+	sizes:		[2]s64;
+	frees:		[2]s64;
+}
+
+track_payload_free :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {
+	probe := data.(*Payload_Free_Probe);
+	tracked := false;
+	if mode == .FREE && old_memory {
+		Service.with_lock(*probe.gate, #code {
+			for probe.blocks {
+				if it == old_memory {
+					assert(old_size == probe.sizes[it_index]);
+					probe.frees[it_index] += 1;
+					tracked = true;
+				}
+			}
+		});
+	}
+
+	return ifx tracked
+		then null
+		else probe.delegate.proc(mode, size, old_size, old_memory, probe.delegate.data);
+}
+
+expect_payload_frees :: (probe: *Payload_Free_Probe, expected: s64) {
+	Service.with_lock(*probe.gate, #code {
+		for probe.frees {
+			assert(it == expected, "Unexpected release count for B payload block %: % (expected %).", it_index, it, expected);
+		}
+	});
+}
+
 // Injects startup allocation failure and tracks backing to verify partial startup cleanup.
 Startup_Allocation_Probe :: struct {
 	delegate:				Allocator;
@@ -76,9 +113,15 @@ Startup_Allocation_Probe :: struct {
 	SetFileTime :: (file: HANDLE, creation: *FILETIME, access: *FILETIME, write: *FILETIME) -> BOOL #foreign trace_kernel32;
 }
 
+phase7_w5_configured: bool;
+
 main :: () {
+	arguments := get_command_line_arguments();
+	phase7_w5_configured = arguments.count == 2 && arguments[1] == "--phase7-w5-configured";
+	if phase7_w5_configured {
+		print("W5 trace quotas: configured; real worker: %\n", REAL_WORKER);
+	}
 	#if REAL_WORKER {
-		arguments := get_command_line_arguments();
 		if arguments.count == 3 && arguments[1] == "--phase7-p2-batch-smoke" {
 			assert(arguments[2] == "reuse" || arguments[2] == "fresh");
 			phase7_p2_reuse_trace(arguments[2] == "fresh", pause_free = true);
@@ -129,10 +172,22 @@ main :: () {
 			return;
 		}
 
+		if arguments.count > 1 && arguments[1] == "--phase7-w4-trial" {
+			assert(arguments.count >= 8 && (arguments[2] == "reuse" || arguments[2] == "fresh"));
+			assert(arguments[3] == "current" || arguments[3] == "two-older");
+			trace := Trace.{name = "W4-trial", root = arguments[4]};
+			reopen(*trace, owned_bytes = 4 << 30, retained_bytes = 32 << 20);
+			files := ([]string).{arguments.count - 6, arguments.data + 6};
+			phase7_p2_trial(*trace, arguments[5], files, arguments[2] == "fresh", w4 = true, two_older = arguments[3] == "two-older");
+			return;
+		}
 
-		trace_owned_startup_budget();
-		phase7_p2_reuse_trace(false);
-		phase7_p2_reuse_trace(true);
+
+		if !phase7_w5_configured {
+			trace_owned_startup_budget();
+			phase7_p2_reuse_trace(false);
+			phase7_p2_reuse_trace(true);
+		}
 	}
 
 	trace_t1();
@@ -143,19 +198,28 @@ main :: () {
 	trace_t6();
 	trace_t7();
 	trace_t7(negative_control = true);
+	trace_t7(premature_release = true);
+	trace_t7(skip_stop = true);
+	trace_x2_completion_first();
 	trace_t8();
 	trace_v1();
 	trace_v2();
 	trace_v3();
 	trace_v4();
 	trace_v5();
-	trace_v6();
+	trace_v6(false);
+	trace_v6(true);
+	#if REAL_WORKER {
+		trace_v6_independent_members(false);
+		trace_v6_independent_members(true);
+		trace_v6_independent_members(false, supersede = true);
+	}
 	trace_v7();
 	trace_v8();
 	print("Service traces \e[92mPASS\e[0m.\n");
 }
 
-start :: (name: string) -> Trace {
+start :: (name: string, persistence := false) -> Trace {
 	trace: Trace;
 	trace.name = name;
 	trace.root = sprint("%.build/traces/%", #filepath, name);
@@ -164,11 +228,11 @@ start :: (name: string) -> Trace {
 	}
 
 	make_directory_if_it_does_not_exist(trace.root, recursive = true);
-	reopen(*trace);
+	reopen(*trace, persistence = persistence);
 	return trace;
 }
 
-open_trace_host :: (root: string, owned_bytes: s64, retained_bytes: s64 = 1 << 20) -> (failure: Service.Host_Failure, host: *Service.Harness_Host, error: Service.Operation_Error) {
+open_trace_host :: (root: string, owned_bytes: s64, retained_bytes: s64 = 1 << 20, persistence := false) -> (failure: Service.Host_Failure, host: *Service.Harness_Host, error: Service.Operation_Error) {
 	ceilings: Service.Limits;
 	for * ceilings.values {
 		it.* = 1 << 20;
@@ -179,12 +243,19 @@ open_trace_host :: (root: string, owned_bytes: s64, retained_bytes: s64 = 1 << 2
 	minima: Service.Limits;
 	minima.values[Service.Limit_Name.LIVE_HANDLES] = 2;
 	minima.values[Service.Limit_Name.IN_FLIGHT_OPERATIONS] = 1;
-	failure, host, error := Service.open_harness_host(root, ceilings, minima, persistence = false);
+	request: Service.Limit_Request;
+	if phase7_w5_configured {
+		request.values[Service.Limit_Name.LIVE_HANDLES] = 128;
+		request.values[Service.Limit_Name.IN_FLIGHT_OPERATIONS] = 32;
+		request.values[Service.Limit_Name.PENDING_REGISTRATIONS] = 32;
+		request.values[Service.Limit_Name.COMPLETION_RECORDS] = 32;
+	}
+	failure, host, error := Service.open_harness_host(root, ceilings, minima, request, persistence = persistence, store_placement_confirmed = persistence);
 	return failure, host, error;
 }
 
-reopen :: (trace: *Trace, owned_bytes: s64 = 64 << 20, retained_bytes: s64 = 1 << 20) {
-	failure, host, error := open_trace_host(trace.root, owned_bytes, retained_bytes);
+reopen :: (trace: *Trace, owned_bytes: s64 = 64 << 20, retained_bytes: s64 = 1 << 20, persistence := false) {
+	failure, host, error := open_trace_host(trace.root, owned_bytes, retained_bytes, persistence);
 	assert(failure == .NONE, "\e[91m%: host failed to open: % %.\e[0m", trace.name, failure, error);
 	trace.host = host;
 	trace.session = Service.session_of(host.service, host.session);
@@ -286,7 +357,11 @@ world_of :: (trace: *Trace, ticket: Service.Handle(.TICKET)) -> Service.Handle(.
 	observation := await(trace, ticket);
 	defer Service.free_observation(*observation);
 
-	assert(observation.update.kind == .PUBLISHED, "\e[91m%: update ended %.\e[0m", trace.name, observation.update.kind);
+	if observation.update.kind != .PUBLISHED {
+		Service.with_lock(*trace.session.gate, #code {
+			assert(false, "\e[91m%: update ended % (failure %, owner bytes %/%).\e[0m", trace.name, observation.update.kind, observation.update.failure, trace.session.heap.charged_bytes, trace.session.heap.byte_limit);
+		});
+	}
 	ok, acquisition := Service.acquire_world(trace.host.service, {kind = .PUBLISHED_UPDATE, update = {ticket = ticket}});
 	assert(ok && acquisition.kind == .ACQUIRED);
 	return acquisition.world;
@@ -572,7 +647,7 @@ phase7_publish_edit :: (trace: *Trace, relative: string, text: string, documents
 	return current, accepted.ticket;
 }
 
-phase7_p2_trial :: (trace: *Trace, active: string, files: []string, force_fresh: bool) {
+phase7_p2_trial :: (trace: *Trace, active: string, files: []string, force_fresh: bool, w4 := false, two_older := false) {
 	filename := tprint("%/%", trace.root, active);
 	base, read_ok := read_entire_file(filename);
 	assert(read_ok);
@@ -609,6 +684,7 @@ phase7_p2_trial :: (trace: *Trace, active: string, files: []string, force_fresh:
 	];
 	previous_world: Service.Handle(.WORLD);
 	previous_index: Service.Handle(.RESULT);
+	older: [2] Service.Handle(.WORLD);
 	layout_errors: u64;
 	for suffixes {
 		mark := get_temporary_storage_mark();
@@ -650,6 +726,21 @@ phase7_p2_trial :: (trace: *Trace, active: string, files: []string, force_fresh:
 				assert(errors == layout_errors);
 		}
 
+		if w4 {
+			print("W4 stage=% active=% revision=% suffix=%\n", stages[it_index], active, syntax_result.source_revision, it);
+			release(trace, syntax.result);
+			release(trace, index.result);
+			release(trace, ticket);
+			free(frontier.data);
+			if two_older && it_index < older.count {
+				older[it_index] = world;
+			} else {
+				release(trace, world);
+			}
+			continue;
+		}
+
+
 		steady_index := query(trace, world, steady, .SYNTAX_DECLARATION_INDEX);
 		assert(steady_index.kind == .AVAILABLE);
 		if it_index {
@@ -682,12 +773,99 @@ phase7_p2_trial :: (trace: *Trace, active: string, files: []string, force_fresh:
 		free(frontier.data);
 	}
 
+	if w4 {
+		phase7_w4_extra_edits(trace, active, steady, base, suffixes[suffixes.count - 1]);
+		if two_older {
+			for older {
+				expect_text(trace, it, active, tprint("%\n%\n", base, suffixes[it_index]));
+				release(trace, it);
+			}
+		}
+		finish(trace);
+		assert(!trace.host.service.owned_allocations && !trace.host.service.owned_bytes);
+		return;
+	}
+
+
 	teardown_started := current_time_monotonic();
 	release(trace, previous_index);
 	release(trace, previous_world);
 	finish(trace);
 	assert(!trace.host.service.owned_allocations && !trace.host.service.owned_bytes);
 	print("P2 teardown_ns=%\n", phase7_time_ns(current_time_monotonic() - teardown_started));
+}
+
+phase7_w4_extra_edits :: (trace: *Trace, active: string, steady: string, base: string, repaired_suffix: string) {
+	steady_path := tprint("%/%", trace.root, steady);
+	steady_base, read_ok := read_entire_file(steady_path);
+	assert(read_ok);
+	defer free(steady_base);
+
+	SAVED_TRIVIA :: "// phase7 saved trivia";
+	LIVE_TRIVIA :: "// phase7 newer trivia";
+	STEADY_TRIVIA :: "// phase7 batch trivia";
+	saved := tprint("%\n%\n%\n", base, repaired_suffix, SAVED_TRIVIA);
+	live := tprint("%\n%\n%\n", base, LIVE_TRIVIA, repaired_suffix);
+	steady_edit := tprint("%\n%\n", steady_base, STEADY_TRIVIA);
+
+	batch := Service.begin_batch(trace.host);
+	assert(Service.set_overlay(*batch, active, saved));
+	assert(Service.set_overlay(*batch, steady, steady_edit));
+	ticket, frontier := submit(*batch);
+	world := world_of(trace, ticket);
+	expect_text(trace, world, active, saved);
+	expect_text(trace, world, steady, steady_edit);
+	installation := selection(trace, active).overlay_installation_revision;
+	release(trace, world);
+	release(trace, ticket);
+	free(frontier.data);
+	print("W4 stage=trivia-batch active=% append-after-repair=% steady=% append-after-base=%\n", active, SAVED_TRIVIA, steady, STEADY_TRIVIA);
+
+	assert(write_entire_file(tprint("%/%", trace.root, active), saved));
+	defer assert(write_entire_file(tprint("%/%", trace.root, active), base));
+
+	batch = Service.begin_batch(trace.host);
+	assert(Service.set_overlay(*batch, active, live));
+	ticket, frontier = submit(*batch);
+	updated := await(trace, ticket);
+	assert(updated.update.kind == .PUBLISHED);
+	Service.free_observation(*updated);
+	live_installation := selection(trace, active).overlay_installation_revision;
+	assert(!Service.bytes_equal(installation, live_installation));
+	release(trace, ticket);
+	free(frontier.data);
+
+	batch = Service.begin_batch(trace.host);
+	assert(Service.ack_save(*batch, active, installation));
+	ticket, frontier = submit(*batch);
+	world = world_of(trace, ticket);
+	state := selection(trace, active);
+	disk_revision := Service.source_revision_of(xx saved);
+	defer free(disk_revision.data);
+
+	assert(state.selection == .OVERLAY && Service.bytes_equal(state.disk_source_revision, disk_revision));
+	assert(Service.bytes_equal(state.overlay_installation_revision, live_installation));
+	for 1..3 {
+		expect_text(trace, world, active, live);
+		expect_text(trace, world, steady, steady_edit);
+	}
+	release(trace, world);
+	release(trace, ticket);
+	free(frontier.data);
+	print("W4 stage=save-race-and-unchanged active=% insert-before-repair=% ack=prior-installation repeat=3\n", active, LIVE_TRIVIA);
+
+	batch = Service.begin_batch(trace.host);
+	assert(Service.reset_overlay(*batch, active));
+	assert(Service.reset_overlay(*batch, steady));
+	ticket, frontier = submit(*batch);
+	world = world_of(trace, ticket);
+	expect_text(trace, world, active, saved);
+	expect_text(trace, world, steady, steady_base);
+	assert(selection(trace, active).selection == .DISK && selection(trace, steady).selection == .DISK);
+	release(trace, world);
+	release(trace, ticket);
+	free(frontier.data);
+	print("W4 stage=reset active=% steady=%\n", active, steady);
 }
 
 phase7_p2_check_edit :: (text: string, filename: string, syntax: *Service.Result_Description, index: *Service.Result_Description) {
@@ -928,14 +1106,40 @@ trace_t1 :: () {
 	expect_text(*trace, world_b, "a.jai", "b :: (x: int) -> int { return x; }");
 	semantic := query(*trace, world_b, "a.jai", .SEMANTIC_QUERY);
 	assert(semantic.kind == .TERMINAL && semantic.observation.query.kind == .UNSUPPORTED);
+	reusable_task: *Service.Task;
+	retired_mailbox: *Service.Mailbox;
+	Service.with_lock(*trace.session.gate, #code {
+		for < trace.session.tasks {
+			if it.phase != .TERMINAL {
+				continue;
+			}
+
+
+			if !reusable_task && it.reusable {
+				reusable_task = it;
+				retired_mailbox = it.mailbox;
+			}
+
+			it.world = null;
+		}
+
+		assert(reusable_task && retired_mailbox && retired_mailbox.consumed);
+	});
+	ticket_c := overlay(*trace, "a.jai", "c :: 3;");
+	world_c := world_of(*trace, ticket_c);
+	Service.with_lock(*trace.session.gate, #code {
+		assert(reusable_task.world && reusable_task.kind == .PARSE_INDEX);
+		assert(reusable_task.mailbox && reusable_task.mailbox != retired_mailbox);
+	});
+	expect_text(*trace, world_c, "a.jai", "c :: 3;");
 	expect_result(*trace, leased_a.result, "a.jai", "a :: 1;");
 
 	release(*trace, leased_a.result);
-	for Service.Handle(.WORLD).[world_a, world_b] {
+	for Service.Handle(.WORLD).[world_a, world_b, world_c] {
 		release(*trace, it);
 	}
 
-	for Service.Handle(.TICKET).[ticket_a, ticket_b] {
+	for Service.Handle(.TICKET).[ticket_a, ticket_b, ticket_c] {
 		release(*trace, it);
 	}
 
@@ -1013,7 +1217,8 @@ trace_t3 :: () {
 
 // T4: confirmed reset selects disk A; after a restart B is not selected merely because it existed, and restoring it is a new confirmed event.
 trace_t4 :: () {
-	trace := start("T4 before restart");
+	PERSISTENCE :: OS == .WINDOWS && REAL_WORKER;
+	trace := start("T4 before restart", persistence = PERSISTENCE);
 	write(*trace, "a.jai", "a :: 1;");
 	ticket_a := disk(*trace, "a.jai");
 	await(*trace, ticket_a);
@@ -1022,7 +1227,9 @@ trace_t4 :: () {
 
 	batch := Service.begin_batch(trace.host);
 	assert(Service.reset_overlay(*batch, "a.jai"));
-	ticket_reset := submit(*batch);
+	ticket_reset, reset_frontier := submit(*batch);
+	defer free(reset_frontier.data);
+
 	world_reset := world_of(*trace, ticket_reset);
 	expect_text(*trace, world_reset, "a.jai", "a :: 1;");
 	assert(selection(*trace, "a.jai").selection == .DISK);
@@ -1031,10 +1238,46 @@ trace_t4 :: () {
 		release(*trace, it);
 	}
 
+	#if PERSISTENCE {
+		requested, shutdown := Service.request_shutdown(trace.host.service, trace.host.session);
+		assert(requested);
+		stopped, terminal := Service.wait(trace.host.service, shutdown, .{clock_identity = trace.host.service.clock_identity, nanoseconds = FOREVER});
+		assert(stopped && terminal.observation.kind == .SHUTDOWN && terminal.observation.persistence_status.mode == .ENABLED);
+		assert(!terminal.observation.persistence_status.diagnostics.count && !terminal.observation.persistence_status.acknowledged_frontier);
+		Service.free_observation(*terminal.observation);
+		release(*trace, shutdown);
+		root_ok, root_path := Service.windows_path_value(tprint("%/.jaiParserCache", trace.root));
+		assert(root_ok);
+		defer free(root_path.code_units.data);
+
+		root: Service.Store_Windows_Root;
+		assert(Service.test_store_admit_windows_root({root_path.code_units.count / 2, xx root_path.code_units.data}, *root) == .NONE);
+		store_binding := trace.session.store.binding;
+		failure, manifest := Service.test_store_read_committed_manifest(*root, *store_binding, {});
+		assert(failure == .NONE && manifest.values[10].number == 3 && manifest.values[12].number == 1);
+		assert(Service.bytes_equal(manifest.values[11].bytes, reset_frontier));
+		Service.free_store_wire_decoded(*manifest);
+		document := Service.document_id(store_binding.provider_namespace, store_binding.document_policy_version, xx "a.jai");
+		defer free(document.data);
+
+		path_ok, path := Service.windows_path_value(tprint("%/a.jai", trace.root));
+		assert(path_ok);
+		defer free(path.code_units.data);
+
+		binding := Service.Document_Binding.{
+			document = document,
+			absolute_path = path,
+			provider_policy_version = store_binding.document_policy_version,
+		};
+		assert(Service.test_store_read_recovery(*root, *store_binding, *binding, {}) == .NOT_FOUND);
+		assert(Service.test_store_close_windows_root(*root));
+	}
+
 	finish(*trace);
 
 	trace.name = "T4 after restart";
-	reopen(*trace);
+	reopen(*trace, persistence = PERSISTENCE);
+	assert(trace.session.store_mode == ifx PERSISTENCE then .ENABLED else .DISABLED);
 	ticket_restart := disk(*trace, "a.jai");
 	world_restart := world_of(*trace, ticket_restart);
 	expect_text(*trace, world_restart, "a.jai", "a :: 1;");
@@ -1146,11 +1389,129 @@ trace_t6 :: () {
 	finish(*trace);
 }
 
+expect_x2_completions :: (trace: *Trace, waiters: []Service.Handle(.WAITER), expected: []Service.Observation) {
+	assert(waiters.count == expected.count && waiters.count <= 5);
+	ok, records := Service.drain_completions(trace.host.service, trace.host.session, 16);
+	assert(ok && records.count == waiters.count);
+	defer array_free(records);
+
+	seen: [5]bool;
+	for * records {
+		record := it;
+		matched := false;
+		for waiters {
+			if record.registration.slot != it.slot || record.registration.generation != it.generation {
+				continue;
+			}
+
+
+			assert(record.registration.owner_token == it.owner_token && !seen[it_index]);
+			seen[it_index] = true;
+			matched = true;
+			prior := *expected[it_index];
+			observation := *record.observation;
+			assert(observation.kind == prior.kind);
+			assert(Service.bytes_equal(observation.operation_identity.([]u8), prior.operation_identity.([]u8)));
+			if prior.kind == .QUERY {
+				assert(observation.query.kind == prior.query.kind);
+				assert(observation.query.cancellation == prior.query.cancellation);
+				assert(Service.bytes_equal(observation.query.result_identity.([]u8), prior.query.result_identity.([]u8)));
+			} else {
+				assert(prior.kind == .UPDATE && observation.update.kind == prior.update.kind);
+			}
+
+			break;
+		}
+
+		assert(matched);
+		Service.free_observation(*record.observation);
+	}
+}
+
+trace_x2_completion_first :: () {
+	TEXT_B :: "b :: ;";
+	trace := start("X2 completion before supersession");
+	ticket_b := overlay(*trace, "a.jai", TEXT_B);
+	world_b := world_of(*trace, ticket_b);
+	#if REAL_WORKER {
+		Service.arm_pause(trace.session, .PUBLICATION);
+	}
+	first := query(*trace, world_b, "a.jai", .SYNTAX_DIAGNOSTICS);
+	#if REAL_WORKER {
+		assert(Service.await_pause(trace.session, .PUBLICATION));
+	}
+	second := query(*trace, world_b, "a.jai", .SYNTAX_DIAGNOSTICS);
+	assert(first.kind == .PENDING && second.kind == .PENDING);
+	#if REAL_WORKER {
+		Service.resume_pause(trace.session, .PUBLICATION);
+	} else {
+		mailbox := Service.executor_dispatch(trace.session);
+		assert(mailbox && !Service.executor_dispatch(trace.session));
+		assert(Service.executor_deliver(trace.session, mailbox) == .PUBLISHED);
+	}
+
+	waiters := Service.Handle(.WAITER).[first.waiter, second.waiter];
+	completed: [2]Service.Observation;
+	for waiters {
+		ok, waited := Service.wait(trace.host.service, it, {clock_identity = trace.host.service.clock_identity, nanoseconds = FOREVER});
+		assert(ok && !waited.timed_out && waited.observation.query.kind == .AVAILABLE);
+		completed[it_index] = waited.observation;
+	}
+
+	ticket_c := overlay(*trace, "a.jai", "c :: 3;");
+	world_c := world_of(*trace, ticket_c);
+	expect_x2_completions(*trace, waiters, completed);
+	expect_x2_completions(*trace, {}, {});
+	for waiters {
+		prior := *completed[it_index];
+		ok, cancelled := Service.cancel_waiter(trace.host.service, it);
+		assert(ok && cancelled.already_terminal && cancelled.observation.query.kind == .AVAILABLE);
+		assert(Service.bytes_equal(cancelled.observation.operation_identity.([]u8), prior.operation_identity.([]u8)));
+		assert(Service.bytes_equal(cancelled.observation.query.result_identity.([]u8), prior.query.result_identity.([]u8)));
+		Service.free_observation(*cancelled.observation);
+		Service.free_observation(prior);
+		acquired_ok, acquired := Service.acquire_result(trace.host.service, it);
+		assert(acquired_ok && acquired.kind == .ACQUIRED);
+		expect_result(*trace, acquired.result, "a.jai", TEXT_B);
+		release(*trace, acquired.result);
+		release(*trace, it);
+	}
+	expect_text(*trace, world_c, "a.jai", "c :: 3;");
+	release(*trace, world_c);
+	release(*trace, ticket_c);
+	release(*trace, world_b);
+	release(*trace, ticket_b);
+	finish(*trace);
+}
+
 // T7: newer source C supersedes B's pending update and its waiters and cancels B's running query work; nothing late publishes and nothing is reissued.
-trace_t7 :: (negative_control := false) {
-	trace := start(ifx negative_control then "T7 published join control" else "T7");
+trace_t7 :: (negative_control := false, premature_release := false, skip_stop := false) {
+	probe := Payload_Free_Probe.{delegate = context.default_allocator};
+	init(*probe.gate);
+	defer destroy(*probe.gate);
+
+	Service.service_test_allocator = {proc = track_payload_free, data = *probe};
+	defer {
+		Service.service_test_allocator = {};
+		for probe.blocks {
+			if it {
+				probe.delegate.proc(.FREE, 0, probe.sizes[it_index], it, probe.delegate.data);
+			}
+		}
+	}
+
+	name :=
+		ifx premature_release
+			then "X2 premature release control"
+			else ifx negative_control
+				then "T7 published join control"
+				else "T7"
+	;
+	trace := start(ifx skip_stop then "X2 skipped stop control" else name);
 	ticket_b := overlay(*trace, "a.jai", "b :: 1;");
 	world_b := world_of(*trace, ticket_b);
+	retained_b := query(*trace, world_b, "a.jai", .SYNTAX_SNAPSHOT);
+	assert(retained_b.kind == .AVAILABLE);
 	#if REAL_WORKER {
 		Service.arm_pause(trace.session, .PUBLICATION);
 	}
@@ -1158,6 +1519,7 @@ trace_t7 :: (negative_control := false) {
 	queries: [2]Service.Query_Start;
 	for * queries {
 		it.* = query(*trace, world_b, "a.jai", .SYNTAX_DIAGNOSTICS);
+		assert(it.kind == .PENDING);
 	}
 
 	running: *Service.Mailbox;
@@ -1167,11 +1529,31 @@ trace_t7 :: (negative_control := false) {
 	} else {
 		running = Service.executor_dispatch(trace.session);
 	}
+	projection := running.diagnostics;
+	assert(projection && projection.tokens);
+	payloads: [2]*void = .[projection, projection.tokens];
+	Service.with_lock(*probe.gate, #code {
+		for payloads {
+			header := (it.(*u8) - size_of(Service.Owned_Allocation)).(*Service.Owned_Allocation);
+			assert(header.heap == *trace.session.heap);
+			probe.blocks[it_index] = header;
+			probe.sizes[it_index] = header.size + size_of(Service.Owned_Allocation);
+		}
+		assert(probe.blocks[0] != probe.blocks[1]);
+	});
+	expect_payload_frees(*probe, 0);
 	caller_query := query(*trace, world_b, "a.jai", .SYNTAX_DIAGNOSTICS);
 	assert(caller_query.kind == .PENDING);
 	cancelled_ok, cancelled := Service.cancel_waiter(trace.host.service, caller_query.waiter);
 	assert(cancelled_ok && !cancelled.already_terminal && cancelled.observation.query.cancellation == .CALLER);
+	Service.with_lock(*trace.session.gate, #code {
+		trace.session.faults.retire_stopped_payload_early = premature_release;
+		trace.session.faults.skip_running_stop = skip_stop;
+	});
 	ticket_pending := overlay(*trace, "a.jai", "b :: 2;");
+	Service.with_lock(*trace.session.gate, #code {
+		trace.session.faults.retire_stopped_payload_early = false;
+	});
 	update_waiters: [2]Service.Handle(.WAITER);
 	for * update_waiters {
 		_, observed := Service.observe_ticket(trace.host.service, ticket_pending);
@@ -1179,15 +1561,37 @@ trace_t7 :: (negative_control := false) {
 	}
 
 	ticket_c := overlay(*trace, "a.jai", "c :: 3;");
+	Service.with_lock(*trace.session.gate, #code {
+		trace.session.faults.skip_running_stop = false;
+		assert(!running.consumed && running.task.phase == ifx skip_stop then .RUNNING else .STOP_REQUESTED);
+		assert(Service.bytes_equal(running.task.world.members[0].source.bytes, xx "b :: 1;"));
+		assert(trace.session.ready.count == 1 && trace.session.ready[0].kind == .PARSE_INDEX);
+	});
+	obsolete_while_held := query(*trace, world_b, "a.jai", .SYNTAX_DIAGNOSTICS);
+	assert(obsolete_while_held.kind == .TERMINAL && obsolete_while_held.observation.query.kind == .CANCELLED);
+	assert(obsolete_while_held.observation.query.cancellation == .WORLD_SUPERSEDED && !obsolete_while_held.waiter.owner_token);
+	Service.free_observation(*obsolete_while_held.observation);
+	completed_waiters := Service.Handle(.WAITER).[caller_query.waiter, queries[0].waiter, queries[1].waiter, update_waiters[0], update_waiters[1]];
+	completed: [5]Service.Observation;
+	completed[0] = cancelled.observation;
 	for queries {
-		_, observation := Service.poll(trace.host.service, it.waiter);
-		assert(observation.query.cancellation == .WORLD_SUPERSEDED, "\e[91mA pending B query waiter survived.\e[0m");
+		ok, observation := Service.poll(trace.host.service, it.waiter);
+		assert(ok && observation.kind == .QUERY && observation.query.kind == .CANCELLED);
+		assert(observation.query.cancellation == .WORLD_SUPERSEDED && !observation.query.result_identity.([]u8).count);
+		completed[1 + it_index] = observation;
 	}
 
 	for update_waiters {
 		_, observation := Service.poll(trace.host.service, it);
 		assert(observation.kind == .UPDATE && observation.update.kind == .SUPERSEDED);
+		completed[3 + it_index] = observation;
 	}
+	expect_x2_completions(*trace, completed_waiters, completed);
+	expect_x2_completions(*trace, {}, {});
+	for 1..completed.count - 1 {
+		Service.free_observation(*completed[it]);
+	}
+	expect_payload_frees(*probe, ifx premature_release then 1 else 0);
 
 	#if REAL_WORKER {
 		Service.resume_pause(trace.session, .PUBLICATION);
@@ -1195,18 +1599,76 @@ trace_t7 :: (negative_control := false) {
 		assert(Service.executor_deliver(trace.session, running) == .DISCARDED, "\e[91mB published a late result.\e[0m");
 		assert(trace.session.ready.count == 1, "\e[91mSuperseded work was reissued.\e[0m");
 	}
-	expect_text(*trace, world_b, "a.jai", "b :: 1;");
 	world_c := world_of(*trace, ticket_c);
-	#if REAL_WORKER {
-		assert(Service.executor_deliver(trace.session, running) == .REJECTED);
+	expect_result(*trace, retained_b.result, "a.jai", "b :: 1;");
+	release(*trace, retained_b.result);
+	Service.with_lock(*trace.session.gate, #code {
+		assert(!trace.session.head.syntax[0].diagnostics && !trace.session.ready.count);
+	});
+	expect_payload_frees(*probe, 1);
+	assert(Service.executor_deliver(trace.session, running) == .REJECTED);
+	expect_payload_frees(*probe, 1);
+	expect_x2_completions(*trace, {}, {});
+	obsolete_after_return := query(*trace, world_b, "a.jai", .SYNTAX_DIAGNOSTICS);
+	assert(obsolete_after_return.kind == .TERMINAL && obsolete_after_return.observation.query.kind == .CANCELLED);
+	assert(obsolete_after_return.observation.query.cancellation == .WORLD_SUPERSEDED && !obsolete_after_return.waiter.owner_token);
+	Service.free_observation(*obsolete_after_return.observation);
+	for queries {
+		poll_ok, late_outcome := Service.poll(trace.host.service, it.waiter);
+		assert(poll_ok && late_outcome.query.kind == .CANCELLED && late_outcome.query.cancellation == .WORLD_SUPERSEDED);
+		Service.free_observation(*late_outcome);
+		acquire_ok, late_payload := Service.acquire_result(trace.host.service, it.waiter);
+		assert(acquire_ok && late_payload.kind == .TERMINAL && !late_payload.result.owner_token);
+		assert(late_payload.observation.query.cancellation == .WORLD_SUPERSEDED);
+		Service.free_observation(*late_payload.observation);
 	}
 	caller_ok, caller_outcome := Service.poll(trace.host.service, caller_query.waiter);
 	assert(caller_ok && caller_outcome.query.kind == .CANCELLED && caller_outcome.query.cancellation == .CALLER);
 	assert(Service.bytes_equal(caller_outcome.operation_identity.([]u8), cancelled.observation.operation_identity.([]u8)));
 	Service.free_observation(*caller_outcome);
 	Service.free_observation(*cancelled.observation);
+	caller_acquire_ok, caller_payload := Service.acquire_result(trace.host.service, caller_query.waiter);
+	assert(caller_acquire_ok && caller_payload.kind == .TERMINAL && !caller_payload.result.owner_token);
+	assert(caller_payload.observation.query.cancellation == .CALLER);
+	Service.free_observation(*caller_payload.observation);
+	recancel_ok, recancelled := Service.cancel_waiter(trace.host.service, caller_query.waiter);
+	assert(recancel_ok && recancelled.already_terminal && recancelled.observation.query.cancellation == .CALLER);
+	Service.free_observation(*recancelled.observation);
 	release(*trace, caller_query.waiter);
 	expect_text(*trace, world_c, "a.jai", "c :: 3;");
+	#if REAL_WORKER {
+		Service.arm_pause(trace.session, .PUBLICATION);
+	}
+	first_c := query(*trace, world_c, "a.jai", .SYNTAX_DIAGNOSTICS);
+	assert(first_c.kind == .PENDING);
+	#if REAL_WORKER {
+		assert(Service.await_pause(trace.session, .PUBLICATION));
+	}
+	second_c := query(*trace, world_c, "a.jai", .SYNTAX_DIAGNOSTICS);
+	assert(second_c.kind == .PENDING);
+	Service.with_lock(*trace.session.gate, #code {
+		active_tasks: s64;
+		for trace.session.tasks {
+			if it.phase != .TERMINAL {
+				active_tasks += 1;
+				assert(it.kind == .QUERY_PAYLOAD && it.operations.count == 2 && it.world == trace.session.head);
+			}
+		}
+		assert(active_tasks == 1);
+	});
+	#if REAL_WORKER {
+		Service.resume_pause(trace.session, .PUBLICATION);
+	}
+	for Service.Handle(.WAITER).[first_c.waiter, second_c.waiter] {
+		waited_ok, waited := Service.wait(trace.host.service, it, {clock_identity = trace.host.service.clock_identity, nanoseconds = FOREVER});
+		assert(waited_ok && !waited.timed_out && waited.observation.query.kind == .AVAILABLE);
+		Service.free_observation(*waited.observation);
+		acquired_ok, acquired := Service.acquire_result(trace.host.service, it);
+		assert(acquired_ok && acquired.kind == .ACQUIRED);
+		expect_result(*trace, acquired.result, "a.jai", "c :: 3;");
+		release(*trace, acquired.result);
+		release(*trace, it);
+	}
 
 	_, published := Service.poll(trace.host.service, ticket_c);
 	mailbox_before_join := Service.last_mailbox(trace.session);
@@ -1334,6 +1796,20 @@ trace_v2 :: () {
 	absent := query(*trace, world, "missing.jai", .SYNTAX_DECLARATION_INDEX);
 	assert(uncaptured.kind == .TERMINAL && uncaptured.observation.query.unavailable == .NOT_CAPTURED);
 	assert(absent.kind == .TERMINAL && absent.observation.query.unavailable == .SOURCE_ABSENT);
+	tasks := trace.session.tasks.count;
+	last_dispatch := trace.session.last_dispatched_mailbox;
+	for relative: string.["elsewhere.jai", "missing.jai"] {
+		for kind: Service.Query_Kind.[.SEMANTIC_QUERY, .COMPILER_EVALUATION] {
+			unsupported := query(*trace, world, relative, kind);
+			defer Service.free_observation(*unsupported.observation);
+
+			assert(unsupported.kind == .TERMINAL && unsupported.observation.query.kind == .UNSUPPORTED);
+			assert(unsupported.observation.query.unsupported == kind);
+			assert(!unsupported.waiter.owner_token && !unsupported.result.owner_token);
+		}
+	}
+
+	assert(trace.session.tasks.count == tasks && trace.session.last_dispatched_mailbox == last_dispatch);
 	assert(!trace.session.ready.count);
 	release(*trace, world);
 	release(*trace, ticket);
@@ -1426,16 +1902,33 @@ trace_v4 :: () {
 trace_v5 :: () {
 	trace := start("V5");
 	ticket_a := overlay(*trace, "a.jai", "a :: 1;");
-	await(*trace, ticket_a);
+	old_world := world_of(*trace, ticket_a);
 	before := frontier(*trace);
+	old_revision := Service.source_revision_of(xx "a :: 1;");
+	defer free(old_revision.data);
+
+	stale_revision := Service.source_revision_of(xx "stale");
+	defer free(stale_revision.data);
+
+	for stale_member: 0..2 {
+		batch := Service.begin_batch(trace.host);
+		for member: 0..2 {
+			if member == stale_member {
+				assert(Service.edit_overlay(*batch, "a.jai", [{start_byte = 0, end_byte = 1, replacement = xx "z"}]));
+				batch.events[member].edit_overlay.base_source_revision = stale_revision;
+			} else {
+				assert(Service.set_overlay(*batch, tprint("new-%.jai", member), "n :: 1;"));
+			}
+		}
+		reject(*batch, .BASE_MISMATCH);
+		described, description := Service.describe_session(trace.host.service, trace.host.session);
+		assert(described && description.tracked_document_states.count == 1);
+		assert(Service.bytes_equal(description.accepted_frontier, before));
+		assert(Service.bytes_equal(description.tracked_document_states[0].overlay_source_revision, old_revision));
+	}
+	expect_text(*trace, old_world, "a.jai", "a :: 1;");
 
 	batch := Service.begin_batch(trace.host);
-	assert(Service.set_overlay(*batch, "new.jai", "n :: 1;"));
-	assert(Service.edit_overlay(*batch, "a.jai", [{start_byte = 0, end_byte = 1, replacement = xx "z"}]));
-	batch.events[1].edit_overlay.base_source_revision = Service.source_revision_of(xx "stale");
-	reject(*batch, .BASE_MISMATCH);
-
-	batch = Service.begin_batch(trace.host);
 	assert(Service.set_overlay(*batch, "new.jai", "n :: 1;"));
 	assert(Service.set_overlay(*batch, "a.jai", "a :: 2;"));
 	batch.events[1].kind = .RENAME;
@@ -1445,14 +1938,17 @@ trace_v5 :: () {
 	assert(Service.bytes_equal(description.accepted_frontier, before) && description.tracked_document_states.count == 1, "\e[91mA rejected batch committed a member.\e[0m");
 
 	batch = Service.begin_batch(trace.host);
-	assert(Service.set_overlay(*batch, "new.jai", "n :: 1;"));
+	assert(Service.set_overlay(*batch, "new-0.jai", "n :: 1;"));
 	assert(Service.set_overlay(*batch, "a.jai", "a :: 2;"));
+	assert(Service.set_overlay(*batch, "new-2.jai", "m :: 2;"));
 	ticket, accepted_frontier := submit(*batch);
 	world := world_of(*trace, ticket);
-	expect_text(*trace, world, "new.jai", "n :: 1;");
+	expect_text(*trace, world, "new-0.jai", "n :: 1;");
 	expect_text(*trace, world, "a.jai", "a :: 2;");
+	expect_text(*trace, world, "new-2.jai", "m :: 2;");
 	assert(!Service.bytes_equal(accepted_frontier, before));
 
+	release(*trace, old_world);
 	release(*trace, world);
 	release(*trace, ticket_a);
 	release(*trace, ticket);
@@ -1460,21 +1956,28 @@ trace_v5 :: () {
 }
 
 // V6: one failed member fails the whole milestone; no mixed world is published, the accepted source stays, and the old head stays labelled old.
-trace_v6 :: () {
+trace_v6 :: (reverse_order: bool) {
 	trace := start("V6");
 	ticket_old := overlay(*trace, "a.jai", "a :: 1;");
-	await(*trace, ticket_old);
+	old_world := world_of(*trace, ticket_old);
 	old_head := trace.session.head;
 
-	trace.session.faults.fail_parse_document = Service.harness_document(trace.host, "b.jai");
+	trace.session.faults.reverse_parse_members = reverse_order;
+	trace.session.faults.fail_parse_document = Service.harness_document(trace.host, "a.jai");
 	batch := Service.begin_batch(trace.host);
 	assert(Service.set_overlay(*batch, "a.jai", "a :: 2;"));
 	assert(Service.set_overlay(*batch, "b.jai", "b :: 2;"));
 	ticket, accepted_frontier := submit(*batch);
 	observation := await(*trace, ticket);
+	defer Service.free_observation(*observation);
+
 	assert(observation.update.kind == .FAILED && observation.update.failure.stage == .CONVERSION);
+	assert(trace.session.faults.completed_before_parse_fault == (ifx reverse_order || REAL_WORKER then 1 else 0));
 	assert(trace.session.head == old_head && !Service.bytes_equal(old_head.frontier, accepted_frontier), "\e[91mA mixed or failed world became the head.\e[0m");
+	assert(Service.bytes_equal(frontier(*trace), accepted_frontier));
+	assert(Service.bytes_equal(selection(*trace, "a.jai").overlay_source_revision, Service.source_revision_of(xx "a :: 2;")));
 	assert(Service.bytes_equal(selection(*trace, "b.jai").overlay_source_revision, Service.source_revision_of(xx "b :: 2;")), "\e[91mFailed analysis rolled back accepted source.\e[0m");
+	expect_text(*trace, old_world, "a.jai", "a :: 1;");
 
 	// Retrying analysis needs no replayed edit.
 	trace.session.faults.fail_parse_document = [];
@@ -1484,13 +1987,96 @@ trace_v6 :: () {
 	world := world_of(*trace, retry.ticket);
 	expect_text(*trace, world, "a.jai", "a :: 2;");
 	expect_text(*trace, world, "b.jai", "b :: 2;");
+	expect_text(*trace, old_world, "a.jai", "a :: 1;");
 
+	release(*trace, old_world);
 	release(*trace, world);
 	for Service.Handle(.TICKET).[ticket_old, ticket, retry.ticket] {
 		release(*trace, it);
 	}
 
 	finish(*trace);
+}
+
+#if REAL_WORKER {
+	trace_v6_independent_members :: (fail_first: bool, supersede := false) {
+		trace := start("V6 independently acknowledged members");
+		old_ticket := overlay(*trace, "a.jai", "a :: 1;");
+		old_world := world_of(*trace, old_ticket);
+		old_head := trace.session.head;
+		if fail_first {
+			trace.session.faults.fail_parse_document = Service.harness_document(trace.host, "a.jai");
+		}
+		Service.arm_pause(trace.session, .PARSE_TAIL_DONE);
+
+		batch := Service.begin_batch(trace.host);
+		assert(Service.set_overlay(*batch, "a.jai", "a :: 2;"));
+		assert(Service.set_overlay(*batch, "b.jai", "b :: 2;"));
+		ticket, accepted_frontier := submit(*batch);
+		assert(Service.await_pause(trace.session, .PARSE_TAIL_DONE));
+		mailbox := Service.last_mailbox(trace.session);
+		assert(Service.executor_deliver(trace.session, mailbox) == .REJECTED);
+		Service.with_lock(*trace.session.gate, #code {
+			world := mailbox.task.world;
+			assert(!mailbox.consumed && !mailbox.producer_returned);
+			assert(mailbox.parse_members_selected == 1 && mailbox.parse_members_acknowledged == 1);
+			assert(world.state == .PENDING && !world.syntax.count && trace.session.head == old_head);
+			assert(!mailbox.syntax[0].owner && mailbox.syntax[1].owner && mailbox.syntax[1].index && mailbox.ok);
+		});
+		found, pending := Service.poll(trace.host.service, ticket);
+		assert(found && pending.kind == .PENDING);
+		Service.free_observation(*pending);
+		expected_a := "a :: 2;";
+		if supersede {
+			expected_a = "a :: 3;";
+			batch = Service.begin_batch(trace.host);
+			assert(Service.set_overlay(*batch, "a.jai", expected_a));
+			assert(Service.set_overlay(*batch, "b.jai", "b :: 2;"));
+			new_ticket, _ := submit(*batch);
+			observation := await(*trace, ticket);
+			assert(observation.update.kind == .SUPERSEDED && trace.session.head == old_head);
+			Service.free_observation(*observation);
+			release(*trace, ticket);
+			ticket = new_ticket;
+		}
+		if !fail_first && !supersede {
+			Service.arm_pause(trace.session, .PUBLICATION);
+		}
+		Service.resume_pause(trace.session, .PARSE_TAIL_DONE);
+
+		if !fail_first && !supersede {
+			assert(Service.await_pause(trace.session, .PUBLICATION));
+			Service.with_lock(*trace.session.gate, #code {
+				assert(mailbox.producer_returned && !mailbox.consumed);
+				assert(mailbox.parse_members_selected == 2 && mailbox.parse_members_acknowledged == 2);
+				assert(mailbox.task.world.state == .PENDING && trace.session.head == old_head);
+			});
+			Service.resume_pause(trace.session, .PUBLICATION);
+		}
+
+		if fail_first {
+			observation := await(*trace, ticket);
+			assert(observation.update.kind == .FAILED && observation.update.failure.stage == .CONVERSION);
+			assert(trace.session.head == old_head);
+			Service.free_observation(*observation);
+			trace.session.faults.fail_parse_document = [];
+			members := ([]u8).[Service.harness_document(trace.host, "a.jai"), Service.harness_document(trace.host, "b.jai")];
+			ok, retry := Service.request_analysis(trace.host.service, trace.host.session, {version = Service.INTERFACE_VERSION, expected_frontier = accepted_frontier, documents = members});
+			assert(ok);
+			release(*trace, ticket);
+			ticket = retry.ticket;
+		}
+
+		world := world_of(*trace, ticket);
+		expect_text(*trace, world, "a.jai", expected_a);
+		expect_text(*trace, world, "b.jai", "b :: 2;");
+		expect_text(*trace, old_world, "a.jai", "a :: 1;");
+		release(*trace, world);
+		release(*trace, old_world);
+		release(*trace, ticket);
+		release(*trace, old_ticket);
+		finish(*trace);
+	}
 }
 
 // V7: accepted bytes are copied, so releasing the caller's buffers and resetting the buffer leave a leased world exact.
@@ -1521,6 +2107,9 @@ trace_v8 :: () {
 	batch := Service.begin_batch(trace.host);
 	assert(!Service.observe_disk(*batch, "folder.jai"));
 
+	write(*trace, "a.jai", "a :: 0;");
+	delayed_disk := Service.begin_batch(trace.host);
+	assert(Service.observe_disk(*delayed_disk, "a.jai"));
 	write(*trace, "a.jai", "a :: 1;");
 	#if REAL_WORKER {
 		Service.arm_pause(trace.session, .PARSED);
@@ -1537,43 +2126,62 @@ trace_v8 :: () {
 	} else {
 		running = Service.executor_dispatch(trace.session);
 	}
+	assert(!Service.bytes_equal(delayed_disk.description.accepted_frontier, accepted_frontier));
+	late_ok, late_update, late_error := Service.submit_batch(*delayed_disk);
+	assert(!late_ok && !late_update.ticket.owner_token);
+	assert(late_error.code == .BASE_MISMATCH && late_error.scope == .FRONTIER);
+	assert(Service.bytes_equal(frontier(*trace), accepted_frontier));
+	print("V8 delayed disk capture rejected at the accepted frontier PASS\n");
+	#if OS == .WINDOWS {
+		filename := tprint("%/a.jai", trace.root);
+		locked_file := CreateFileW(xx utf8_to_wide(filename,, temp), FILE_GENERIC_READ, 0, null, OPEN_EXISTING, 0, null);
+		assert(locked_file != INVALID_HANDLE_VALUE);
+		denied_batch := Service.begin_batch(trace.host);
+		assert(!Service.observe_disk(*denied_batch, "a.jai"));
+		assert(!!CloseHandle(locked_file));
+		assert(Service.bytes_equal(frontier(*trace), accepted_frontier));
+	}
 	ok, shutdown := Service.request_shutdown(trace.host.service, trace.host.session);
 	assert(ok);
-	_, draining := Service.poll(trace.host.service, shutdown);
-	assert(draining.kind == .PENDING && draining.phase == .DRAINING, "\e[91mShutdown stopped before its producer returned.\e[0m");
+	draining_ok, draining := Service.poll(trace.host.service, shutdown);
+	assert(draining_ok && draining.kind == .PENDING && draining.phase == .DRAINING, "\e[91mShutdown stopped before its producer returned.\e[0m");
+	Service.with_lock(*trace.session.gate, #code {
+		assert(!running.consumed && running.task.phase == .STOP_REQUESTED);
+		assert(Service.bytes_equal(running.task.world.members[0].source.bytes, xx "a :: 1;"));
+	});
 	repeated_ok, repeated_shutdown := Service.request_shutdown(trace.host.service, trace.host.session);
 	assert(repeated_ok);
-	_, repeated_draining := Service.poll(trace.host.service, repeated_shutdown);
-	assert(repeated_draining.kind == .PENDING && repeated_draining.phase == .DRAINING);
+	repeated_draining_ok, repeated_draining := Service.poll(trace.host.service, repeated_shutdown);
+	assert(repeated_draining_ok && repeated_draining.kind == .PENDING && repeated_draining.phase == .DRAINING);
 	assert(draining.operation_identity.count > 0);
 	assert(Service.bytes_equal(repeated_draining.operation_identity.([]u8), draining.operation_identity.([]u8)));
 	accepted_while_draining, draining_update, draining_error := Service.submit_batch(*deferred_batch);
 	assert(!accepted_while_draining && draining_error.code == .SERVICE_CLOSED && !draining_update.ticket.owner_token);
 	#if REAL_WORKER {
 		Service.resume_pause(trace.session, .PARSED);
-		_, waited := Service.wait(trace.host.service, shutdown, {clock_identity = trace.host.service.clock_identity, nanoseconds = FOREVER});
-		assert(!waited.timed_out && waited.observation.kind == .SHUTDOWN);
+		waited_ok, waited := Service.wait(trace.host.service, shutdown, {clock_identity = trace.host.service.clock_identity, nanoseconds = FOREVER});
+		assert(waited_ok && !waited.timed_out && waited.observation.kind == .SHUTDOWN);
 		Service.free_observation(*waited.observation);
 	} else {
 		assert(Service.executor_deliver(trace.session, running) == .DISCARDED);
 	}
 	assert(Service.executor_deliver(trace.session, running) == .REJECTED);
-	_, stopped := Service.poll(trace.host.service, shutdown);
-	assert(stopped.kind == .SHUTDOWN);
+	stopped_poll_ok, stopped := Service.poll(trace.host.service, shutdown);
+	assert(stopped_poll_ok && stopped.kind == .SHUTDOWN);
 	assert(Service.bytes_equal(stopped.operation_identity.([]u8), draining.operation_identity.([]u8)));
-	_, repeated_stopped := Service.poll(trace.host.service, repeated_shutdown);
-	assert(repeated_stopped.kind == .SHUTDOWN);
+	repeated_stopped_ok, repeated_stopped := Service.poll(trace.host.service, repeated_shutdown);
+	assert(repeated_stopped_ok && repeated_stopped.kind == .SHUTDOWN);
 	assert(Service.bytes_equal(repeated_stopped.operation_identity.([]u8), draining.operation_identity.([]u8)));
 	stopped_ok, stopped_shutdown := Service.request_shutdown(trace.host.service, trace.host.session);
 	assert(stopped_ok);
-	_, stopped_again := Service.poll(trace.host.service, stopped_shutdown);
-	assert(stopped_again.kind == .SHUTDOWN);
+	stopped_again_ok, stopped_again := Service.poll(trace.host.service, stopped_shutdown);
+	assert(stopped_again_ok && stopped_again.kind == .SHUTDOWN);
 	assert(Service.bytes_equal(stopped_again.operation_identity.([]u8), draining.operation_identity.([]u8)));
 	accepted_after_stop, stopped_update, stopped_error := Service.submit_batch(*deferred_batch);
 	assert(!accepted_after_stop && stopped_error.code == .SERVICE_CLOSED && !stopped_update.ticket.owner_token);
 	assert(Service.bytes_equal(frontier(*trace), accepted_frontier));
-	_, observation := Service.poll(trace.host.service, ticket);
-	assert(observation.update.kind == .CANCELLED && observation.update.cancellation == .SHUTDOWN);
+	observed_ok, observation := Service.poll(trace.host.service, ticket);
+	assert(observed_ok && observation.kind == .UPDATE && observation.update.kind == .CANCELLED && observation.update.cancellation == .SHUTDOWN);
 	contents := read_entire_file(tprint("%/a.jai", trace.root));
 	assert(contents == "a :: 1;", "\e[91mSource was written.\e[0m");
 

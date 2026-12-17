@@ -63,8 +63,8 @@ KNOWN_VALUE_FLAGS :u32: 0x1070_001F;
 // Identifies an observed token without exposing the parser's internal token numbering.
 Token_Tag :: struct {
 	kind: enum u8 {
-		BYTE_CHAR;
-		NAMED;
+		BYTE_CHAR;	// A single-byte character token identified by its byte value.
+		NAMED;		// A registered token identified by its stable name.
 	};
 	byte: u8;
 
@@ -97,11 +97,11 @@ Token_Span_Observation :: struct {
 // Carries the decoded token payload separately from exact source spelling.
 Token_Value :: struct {
 	kind: enum u8 {
-		NAME;
-		UNSIGNED_INTEGER;
-		FLOAT64_BITS;
-		STRING_BYTES;
-		NO_VALUE;
+		NAME;				// Decoded identifier bytes.
+		UNSIGNED_INTEGER;	// Unsigned numeric value in the bits field.
+		FLOAT64_BITS;		// Exact binary64 representation in the bits field.
+		STRING_BYTES;		// Decoded string bytes, not its source spelling.
+		NO_VALUE;			// The token carries no decoded value.
 	};
 	bytes:	[]u8;
 	bits:	u64;
@@ -132,10 +132,10 @@ Synthetic_Token_Record :: struct {
 // Connects a projected syntax repair to the affected source and related observations.
 Recovery_Observation :: struct {
 	kind: enum u8 {
-		MISSING_TOKEN;
-		EXPECTED_EXPRESSION;
-		SKIPPED_TOKENS;
-		ERROR_SPAN;
+		MISSING_TOKEN;			// A missing token was inferred at an insertion point.
+		EXPECTED_EXPRESSION;	// The parser needed an expression at this point.
+		SKIPPED_TOKENS;			// The parser bypassed source tokens to resume parsing.
+		ERROR_SPAN;				// The parser marked a source span as erroneous.
 	};
 	token_span:				Token_Span_Observation;
 	diagnostic_index:		s64;
@@ -145,35 +145,35 @@ Recovery_Observation :: struct {
 
 	// `.UNPUBLISHED` until the snapshot envelope maps the owner to a node ID; token projections alone never resolve it:
 	owner: enum u8 {
-		NONE;
-		NODE;
-		UNPUBLISHED;
+		NONE;			// The producer did not attribute the recovery to a node.
+		NODE;			// The owner resolved to a published snapshot node ID.
+		UNPUBLISHED;	// The owner has not been resolved to a published node ID.
 	};
 	owner_node_id := -1;
 }
 
 // Translates parser diagnostic conditions into stable service-level codes.
 Diagnostic_Code :: enum u8 {
-	EXPECTED_TOKEN;
-	EXPECTED_EXPRESSION;
-	UNEXPECTED_TOKEN;
-	UNNECESSARY_SEMICOLON;
-	LEXER_ERROR;
-	REMOVED_BACKTICK_STATEMENT;
-	DEPRECATED_BACKTICK_IDENTIFIER;
+	EXPECTED_TOKEN;					// The parser did not find a required token.
+	EXPECTED_EXPRESSION;			// The current grammar position requires an expression.
+	UNEXPECTED_TOKEN;				// The encountered token is not accepted at this position.
+	UNNECESSARY_SEMICOLON;			// A semicolon is redundant at this position.
+	LEXER_ERROR;					// Lexing reported invalid input before or during parsing.
+	REMOVED_BACKTICK_STATEMENT;		// The input uses the removed backtick statement syntax.
+	DEPRECATED_BACKTICK_IDENTIFIER;	// The input uses deprecated backtick identifier syntax.
 }
 
 // Preserves the distinction between an error and an advisory diagnostic in projected output.
 Diagnostic_Severity :: enum u8 {
-	ERROR;
-	WARNING;
+	ERROR;		// The producer classified the condition as an error.
+	WARNING;	// The producer reported an advisory condition.
 }
 
 // Exposes the repair associated with a diagnostic without leaking parser enum values.
 Diagnostic_Recovery_Action :: enum u8 {
-	NONE;
-	INSERT_MISSING_TOKEN;
-	SKIP_TOKENS;
+	NONE;					// No repair is associated with this diagnostic.
+	INSERT_MISSING_TOKEN;	// Recovery inserted a synthetic token.
+	SKIP_TOKENS;			// Recovery skipped part of the original token stream.
 }
 
 // Carries a related diagnostic slice before the service attaches broader source provenance.
@@ -198,28 +198,28 @@ Raw_Diagnostic :: struct {
 
 // Exposes how complete a parse is independently of the parser's internal status representation.
 Parse_Status_Observation :: enum u8 {
-	COMPLETE;
-	INCOMPLETE;
-	RECOVERED;
-	FATAL;
+	COMPLETE;	// Parsing completed normally.
+	INCOMPLETE;	// Parsing did not finish the available input.
+	RECOVERED;	// Parsing continued using syntax recovery.
+	FATAL;		// A fatal producer condition prevented a normal parse result.
 }
 
 // Classifies failures to publish a well-formed observation of parser state.
 Projection_Failure :: enum u8 {
-	NONE;
-	UNREGISTERED_TOKEN_TYPE;
-	UNKNOWN_VALUE_FLAGS;
-	UNMAPPED_SOURCE_SLICE;
-	UNKNOWN_PRODUCER_ENUM;
-	UNREGISTERED_NODE_KIND;
-	UNKNOWN_SOURCE_FLAGS;
-	UNEXPECTED_ACTIVE_FIELD;
-	UNREGISTERED_SHARING;
-	UNQUALIFIED_ROUTE;
-	INVALID_REFERENCE;
-	INVALID_TEXT;
-	CONFLICTING_EVIDENCE;
-	RESOURCE_LIMIT;
+	NONE;						// A valid projection was produced.
+	UNREGISTERED_TOKEN_TYPE;	// The token registry does not recognise the producer type.
+	UNKNOWN_VALUE_FLAGS;		// A token carries value flag bits outside the supported mask.
+	UNMAPPED_SOURCE_SLICE;		// A producer slice cannot be located in the owned source.
+	UNKNOWN_PRODUCER_ENUM;		// A producer enum value has no supported projection.
+	UNREGISTERED_NODE_KIND;		// The node layout is absent from the projection registry.
+	UNKNOWN_SOURCE_FLAGS;		// Source syntax flags contain unregistered bits.
+	UNEXPECTED_ACTIVE_FIELD;	// An active producer field contradicts its registered layout.
+	UNREGISTERED_SHARING;		// The projection cannot justify a shared reference.
+	UNQUALIFIED_ROUTE;			// The producer shape does not establish a registered syntax route.
+	INVALID_REFERENCE;			// A reference does not resolve in the expected backing.
+	INVALID_TEXT;				// Text does not satisfy its required representation.
+	CONFLICTING_EVIDENCE;		// Producer observations disagree about the same syntax.
+	RESOURCE_LIMIT;				// A configured bound or allocation prevented projection.
 }
 
 // Which record failed conversion; `index` is its position in the producer array:

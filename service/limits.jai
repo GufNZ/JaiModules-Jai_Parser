@@ -10,25 +10,25 @@ Owners can return reservations on failure without treating unused capacity as a 
 
 // Names independently governed resources for limit negotiation and failure reporting.
 Limit_Name :: enum u8 {
-	VALUE_BYTES;
-	SOURCE_BYTES;
-	PATH_BYTES;
-	KEY_BYTES;
-	MESSAGE_BYTES;
-	REQUEST_BYTES;
-	BATCH_EVENTS;
-	EDITS_PER_EVENT;
-	CAPTURE_DOCUMENTS;
-	RECORDS_PER_PAYLOAD;
-	ELEMENTS_PER_LIST;
-	NESTING_DEPTH;
-	LIVE_HANDLES;
-	PENDING_REGISTRATIONS;
-	COMPLETION_RECORDS;
-	RETAINED_SOURCE_BYTES;
-	OWNED_BYTES;
-	CONCURRENT_ACQUISITIONS;
-	IN_FLIGHT_OPERATIONS;
+	VALUE_BYTES;				// Size of an individual value.
+	SOURCE_BYTES;				// Size of an individual source payload.
+	PATH_BYTES;					// Encoded size of an individual path.
+	KEY_BYTES;					// Encoded size of an individual key.
+	MESSAGE_BYTES;				// Size of an individual message.
+	REQUEST_BYTES;				// Aggregate input bytes admitted for a request.
+	BATCH_EVENTS;				// Number of events in one submitted batch.
+	EDITS_PER_EVENT;			// Number of edits in a single event.
+	CAPTURE_DOCUMENTS;			// Number of documents in one capture.
+	RECORDS_PER_PAYLOAD;		// Number of records in one projected payload.
+	ELEMENTS_PER_LIST;			// Number of elements in one list.
+	NESTING_DEPTH;				// Depth of nested values or layouts.
+	LIVE_HANDLES;				// Number of live handle registrations.
+	PENDING_REGISTRATIONS;		// Number of registrations awaiting completion.
+	COMPLETION_RECORDS;			// Number of queued completion records.
+	RETAINED_SOURCE_BYTES;		// Bytes charged to retained source backing.
+	OWNED_BYTES;				// Bytes charged to service-owned allocations.
+	CONCURRENT_ACQUISITIONS;	// Acquisitions allowed to be active simultaneously.
+	IN_FLIGHT_OPERATIONS;		// Operations admitted but not yet terminal.
 }
 
 LIMIT_COUNT :: #run enum_names(Limit_Name).count;
@@ -58,9 +58,9 @@ no_quota_values :: () -> [LIMIT_COUNT]s64 {
 
 // Distinguishes reasons a requested limit or resource charge cannot be accepted.
 Limit_Failure :: enum u8 {
-	NONE;
-	INVALID_ARGUMENT;
-	LIMIT;
+	NONE;				// The limit validation succeeded.
+	INVALID_ARGUMENT;	// The request does not name a valid limit or value.
+	LIMIT;				// The requested value does not fit the applicable bounds.
 }
 
 // Aggregate accounting: live + reserved + requested must stay within each effective limit:
@@ -111,14 +111,15 @@ within_limit :: (limits: Limits, name: Limit_Name, value: s64) -> bool {
 }
 
 Budget_Admission :: enum u8 {
-	FITS;
-	EVICT;
-	OVERSIZED;
-	REJECTED;
+	FITS;		// The charge fits without eviction.
+	EVICT;		// The charge would fit after reclaiming eligible resources.
+	OVERSIZED;	// The individual charge exceeds the budget.
+	REJECTED;	// The charge cannot fit with the resources currently reclaimable.
 }
 
 Budget_Pressure :: enum_flags u8 {
-	RETAINED_SOURCE_BYTES;
+	NONE					:: 0;	// No budget pressure.
+	RETAINED_SOURCE_BYTES	:: 1;	// Retained source backing is under budget pressure.
 }
 
 budget_admission :: (

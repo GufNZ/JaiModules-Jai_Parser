@@ -8,7 +8,12 @@ The platform backend implements filesystem operations; the lane governs when tho
 
 #if TEST_HOOKS {
 	// Identifies store-lane boundaries where tests can pause I/O and check interleavings.
-	Store_Lane_Checkpoint :: enum { READ_LOCKED; WRITE_WAITING; COLLECTING; RECONCILING; }
+	Store_Lane_Checkpoint :: enum {
+		READ_LOCKED;	// A recovery reader holds the store read lock.
+		WRITE_WAITING;	// A writer is waiting for exclusive store access.
+		COLLECTING;		// The store lane has entered its collection path.
+		RECONCILING;	// The store lane is resolving an uncertain publication result.
+	}
 	test_store_lane_checkpoint: #type (checkpoint: Store_Lane_Checkpoint);
 }
 
@@ -75,7 +80,7 @@ prepare_session_store :: (session: *Session, configuration: Store_Policy_Registr
 		allocator,
 		create_default = configuration.authorise_initialisation
 	);
-	if policy_status == .UNSUPPORTED {
+	if policy_status == .UNSUPPORTED && configuration.policy.required_guarantee != .POWER_LOSS_DURABLE {
 		return false, capability(STORE_LOCAL_BINDING);
 	}
 
@@ -495,7 +500,16 @@ session_store_job :: (thread: *Thread) -> s64 {
 								test_store_lane_checkpoint(.COLLECTING);
 							}
 						}
-						collected, removed := store_collect_windows(*store.root, *store.binding, work_limits, store.writer_epoch);
+						collection_limits := work_limits;
+						technical_limits: Store_Limits;
+						collection_limits.disk_bytes = technical_limits.disk_bytes;
+						collection_limits.files = technical_limits.files;
+						collected, removed := store_collect_windows(
+							*store.root,
+							*store.binding,
+							collection_limits,
+							store.writer_epoch
+						);
 						cleanup_incomplete = !collected;
 						if collected && removed {
 							outcome = store_commit_intent(*store.root, *node.intent, store.nonce, *store.binding, work_limits, true);
@@ -520,7 +534,7 @@ session_store_job :: (thread: *Thread) -> s64 {
 					session.store_mode = .DEGRADED;
 					session.store_diagnostic = ifx store.root.pending.proposal.count
 						then .PUBLICATION_UNCERTAIN
-						else ifx outcome == .PRESSURE
+						else ifx outcome == .PRESSURE || outcome == .TECHNICAL_PRESSURE
 							then .PRESSURE
 							else .WRITE_FAILED;
 				}

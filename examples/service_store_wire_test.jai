@@ -10,7 +10,12 @@ Wire cases check bounds and malformed records. Store cases exercise binding, sta
 #import "File";
 #import "File_Utilities";
 #import "String";
+#import "Text_File_Handler";
 #import "Thread"(LOAD_THREAD_GROUP = false);
+
+#load "phase7_text_output.jai";
+#load "phase7_process_observer.jai";
+
 Service :: #import "Jai_Parser/service"(TEST_HOOKS = true, REAL_WORKER = true);
 Parser :: Service.Parser;
 
@@ -25,7 +30,9 @@ Wire_Allocation_Probe :: struct {
 operator == :: Service.operator ==;
 
 #if OS == .WINDOWS {
+	phase7_w5_configured: bool;
 	#import "Windows";
+	#import "Windows_Utf8";
 
 	fixture_kernel32 :: #system_library "kernel32";
 	fixture_advapi32 :: #system_library "advapi32";
@@ -73,6 +80,7 @@ operator == :: Service.operator ==;
 
 	OpenEventA :: (access: DWORD, inherit: BOOL, name: *u8) -> HANDLE #foreign fixture_kernel32;
 	SetEvent :: (event: HANDLE) -> BOOL #foreign fixture_kernel32;
+	SetFileTime :: (file: HANDLE, creation: *FILETIME, access: *FILETIME, write: *FILETIME) -> BOOL #foreign fixture_kernel32;
 
 	ConvertSidToStringSidA :: (sid: *void, text: **u8) -> BOOL #foreign fixture_advapi32;
 	ConvertStringSecurityDescriptorToSecurityDescriptorA :: (
@@ -150,6 +158,12 @@ operator == :: Service.operator ==;
 		assert(disabled == .DISABLED && disabled_failure == .NONE && !admitted.count && !admitted.lock);
 		assert(GetFileAttributesA(lock_path.data) == INVALID_FILE_ATTRIBUTES);
 		policy.enabled = true;
+		durable_policy := policy;
+		durable_policy.required_guarantee = .POWER_LOSS_DURABLE;
+		durable_status, _, _ := Service.test_store_admit_windows_policy(durable_policy, project, 7, *admitted, create_default = true);
+		assert(durable_status == .UNSUPPORTED && !admitted.count && !admitted.directory && !admitted.lock);
+		assert(GetFileAttributesA(lock_path.data) == INVALID_FILE_ATTRIBUTES);
+		assert(!file_exists(tprint("%/.jaiParserCache", root_name)));
 		missing_path := tprint("%/missing-override", root_name);
 		missing_ok, missing_root := Service.windows_path_value(missing_path);
 		assert(missing_ok);
@@ -190,6 +204,80 @@ operator == :: Service.operator ==;
 		}
 	}
 
+	harness_epoch_path: *u16;
+	harness_epoch_lock_path: *u16;
+	harness_epoch_staging_path: *u16;
+	harness_epoch_attempts: [128]Service.Epoch_File_Attempt;
+	harness_epoch_attempt_count: s64;
+	harness_host_root: string;
+	harness_host_source: string;
+	harness_host_missing: string;
+	harness_host_probes: s64;
+	harness_host_source_opens: s64;
+	harness_host_missing_opens: s64;
+
+	observe_harness_host_file :: (operation: Service.Host_File_Attempt, path: string) {
+		if operation == .ROOT_ATTRIBUTES {
+			assert(path == harness_host_root);
+			harness_host_probes += 1;
+		} else if path == harness_host_source {
+			harness_host_source_opens += 1;
+		} else {
+			assert(path == harness_host_missing, "Unexpected harness source open: %", path);
+			harness_host_missing_opens += 1;
+		}
+	}
+
+	harness_epoch_path_matches :: (actual: *u16, expected: *u16) -> bool {
+		index := 0;
+		while expected[index] && expected[index] == actual[index] {
+			index += 1;
+		}
+
+		return expected[index] == actual[index];
+	}
+
+	observe_harness_epoch :: (operation: Service.Epoch_File_Attempt, path: *u16, replacement: *u16) {
+		expected := harness_epoch_staging_path;
+		if operation == {
+			case .LOCK_OPEN;
+				expected = harness_epoch_lock_path;
+
+			case .READ_OPEN;	#through;
+			case .SIZE;			#through;
+			case .READ;
+				expected = harness_epoch_path;
+		}
+		assert(path && harness_epoch_path_matches(path, expected));
+		if operation == .REPLACE {
+			assert(replacement && harness_epoch_path_matches(replacement, harness_epoch_path));
+		} else {
+			assert(!replacement);
+		}
+		assert(harness_epoch_attempt_count < harness_epoch_attempts.count);
+		harness_epoch_attempts[harness_epoch_attempt_count] = operation;
+		harness_epoch_attempt_count += 1;
+	}
+
+	check_harness_epoch :: (reservations: s64, first_absent := false) {
+		cursor := 0;
+		for reservation: 0..reservations - 1 {
+			prefix := Service.Epoch_File_Attempt.[.LOCK_OPEN, .READ_OPEN, .SIZE, .READ, .STAGING_OPEN, .WRITE, .FLUSH, .REPLACE];
+			for operation: prefix {
+				if !(first_absent && reservation == 0 && (operation == .SIZE || operation == .READ)) {
+					assert(cursor < harness_epoch_attempt_count && harness_epoch_attempts[cursor] == operation);
+					cursor += 1;
+				}
+			}
+			while cursor < harness_epoch_attempt_count && harness_epoch_attempts[cursor] == .REPLACE {
+				cursor += 1;
+			}
+		}
+
+		assert(cursor == harness_epoch_attempt_count);
+		harness_epoch_attempt_count = 0;
+	}
+
 	test_harness_store_default :: (root: string) {
 		project := tprint("%/host-store", root);
 		make_directory_if_it_does_not_exist(project);
@@ -216,17 +304,44 @@ operator == :: Service.operator ==;
 			it.* = 1 << 20;
 		}
 
+		epoch_path := sprint("%/.jaiParserEpoch", project);
+		defer free(epoch_path.data);
+
+		for 0..epoch_path.count - 1 {
+			if epoch_path[it] == "\\" {
+				epoch_path[it] = "/";
+			}
+		}
+		harness_epoch_path = xx utf8_to_wide(epoch_path,, temp);
+		harness_epoch_lock_path = xx utf8_to_wide(tprint("%.lock", epoch_path),, temp);
+		harness_epoch_staging_path = xx utf8_to_wide(tprint("%.staging", epoch_path),, temp);
+		assert(!Service.test_epoch_file_attempt && !harness_epoch_attempt_count);
+		Service.test_epoch_file_attempt = observe_harness_epoch;
+		defer Service.test_epoch_file_attempt = null;
+
+		harness_host_root = slice(epoch_path, 0, project.count);
+		harness_host_source = tprint("%/source.jai", harness_host_root);
+		harness_host_missing = tprint("%/missing.jai", harness_host_root);
+		harness_host_probes = 0;
+		harness_host_source_opens = 0;
+		harness_host_missing_opens = 0;
+		assert(!Service.test_host_file_attempt);
+		Service.test_host_file_attempt = observe_harness_host_file;
+		defer Service.test_host_file_attempt = null;
+
 		disabled_failure, disabled, disabled_error := Service.open_harness_host(project, ceilings, {}, persistence = false);
 		assert(disabled_failure == .NONE, "Disabled harness persistence open: %", disabled_error);
 		disabled_ok, disabled_status := Service.describe_session(disabled.service, disabled.session);
 		assert(disabled_ok && disabled_status.store_mode == .DISABLED);
 		assert(Service.close_harness_host(disabled) && !file_exists(cache));
+		check_harness_epoch(1, first_absent = true);
 
 		unconfirmed_failure, unconfirmed, unconfirmed_error := Service.open_harness_host(project, ceilings, {});
 		assert(unconfirmed_failure == .NONE, "Unconfirmed cache placement must not reject the host: %", unconfirmed_error);
 		unconfirmed_ok, unconfirmed_status := Service.describe_session(unconfirmed.service, unconfirmed.session);
 		assert(unconfirmed_ok && unconfirmed_status.store_mode == .DEGRADED);
 		assert(Service.close_harness_host(unconfirmed) && !file_exists(cache));
+		check_harness_epoch(1);
 
 		assert(write_entire_file(cache, "not a cache directory"));
 		blocked_failure, blocked, blocked_error := Service.open_harness_host(project, ceilings, {}, store_placement_confirmed = true);
@@ -234,6 +349,7 @@ operator == :: Service.operator ==;
 		blocked_ok, blocked_status := Service.describe_session(blocked.service, blocked.session);
 		assert(blocked_ok && blocked_status.store_mode == .DEGRADED);
 		assert(Service.close_harness_host(blocked));
+		check_harness_epoch(1);
 		unrelated, read_ok := read_entire_file(cache);
 		assert(read_ok && unrelated == "not a cache directory");
 		free(unrelated);
@@ -241,11 +357,15 @@ operator == :: Service.operator ==;
 
 		failure, host, error := Service.open_harness_host(project, ceilings, {}, store_placement_confirmed = true);
 		assert(failure == .NONE, "Harness persistence open: %", error);
+		initial_session := Service.session_of(host.service, host.session);
+		assert(initial_session.store && initial_session.store.writer_epoch == host.epoch);
+		check_harness_epoch(1);
 		contender_failure, contender, contender_error := Service.open_harness_host(project, ceilings, {}, persistence = true);
 		assert(contender_failure == .NONE, "Contended harness must remain usable: %", contender_error);
 		ok, status := Service.describe_session(contender.service, contender.session);
 		assert(ok && status.store_mode == .DEGRADED && !status.store_status.acknowledged_frontier);
 		assert(Service.close_harness_host(contender));
+		check_harness_epoch(1);
 
 		assert(write_entire_file(tprint("%/source.jai", project), "value :: 42;"));
 		batch := Service.begin_batch(host);
@@ -254,20 +374,32 @@ operator == :: Service.operator ==;
 			assert(!Service.set_overlay(*batch, it, "value :: 0;"));
 		}
 		assert(!batch.events.count);
+		assert(!harness_host_source_opens && !harness_host_missing_opens);
+		missing_batch := Service.begin_batch(host);
+		assert(Service.observe_disk(*missing_batch, "missing.jai"));
+		assert(harness_host_missing_opens == 1 && !harness_host_source_opens);
 		assert(Service.observe_disk(*batch, "source.jai"));
+		assert(harness_host_source_opens == 1 && harness_host_missing_opens == 1);
 		submitted, receipt := Service.submit_batch(*batch);
 		assert(submitted);
 		defer free(receipt.frontier.data);
 
 		assert(Service.release(host.service, receipt.ticket));
 		assert(Service.close_harness_host(host));
+		check_harness_epoch(0);
 		assert(file_exists(tprint("%/head.txt", cache)));
 
 		reopen_failure, reopened, reopen_error := Service.open_harness_host(project, ceilings, {}, persistence = true);
 		assert(reopen_failure == .NONE, "Harness store reopen: %", reopen_error);
 		ok, status = Service.describe_session(reopened.service, reopened.session);
 		assert(ok && status.store_mode == .ENABLED);
+		reopened_session := Service.session_of(reopened.service, reopened.session);
+		assert(reopened_session.store && reopened_session.store.writer_epoch == reopened.epoch);
 		assert(Service.close_harness_host(reopened));
+		check_harness_epoch(1);
+		print("S7/S8 harness epoch file attempts and writer epoch reuse PASS\n");
+		assert(harness_host_probes == 6 && harness_host_source_opens == 1 && harness_host_missing_opens == 1);
+		print("S8/A13 harness root and source opens; no managed source opens PASS\n");
 		assert(!file_exists(wrong_cache));
 		for string.["source.jai", ".gitignore"] {
 			contents, found := read_entire_file(tprint("%/%", project, it));
@@ -334,11 +466,10 @@ operator == :: Service.operator ==;
 		assert(probe.staged_samples && probe.staging_peak && !committed.staging_bytes);
 
 		STALE :: "stale staging payload";
-		// The formatted path is passed directly to CreateFileA.
-		stale := tprint("%/acl-false/staging/0000000000000008-0000000000000001-0000000000000001.tmp\0", root_name);
+		stale := tprint("%/acl-false/staging/0000000000000008-0000000000000001-0000000000000001.tmp", root_name);
 		write_store_fixture(stale, STALE, CREATE_NEW);
 		before := phase7_p5_sample_usage(*probe);
-		denial := CreateFileA(stale.data, FILE_GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE);
+		denial := CreateFileA(tprint("%\0", stale).data, FILE_GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE);
 		assert(denial != INVALID_HANDLE_VALUE);
 		denied_bytes := Service.U64_MAX;
 		denied, denied_removed := Service.test_store_collect_windows(root, *binding, {}, 9, cleanup_bytes = *denied_bytes);
@@ -346,7 +477,7 @@ operator == :: Service.operator ==;
 		blocked := phase7_p5_sample_usage(*probe);
 		assert(blocked.files == before.files && blocked.bytes == before.bytes && blocked.staging_bytes == STALE.count.(u64));
 		assert(!!CloseHandle(denial));
-		staged_payload, payload_present := read_entire_file(slice(stale, 0, stale.count - 1));
+		staged_payload, payload_present := read_entire_file(stale);
 		assert(payload_present && staged_payload == STALE);
 		free(staged_payload.data);
 
@@ -567,6 +698,9 @@ operator == :: Service.operator ==;
 			verify_continuity = verify_fixture_continuity,
 			continuity_data = *attested,
 		};
+		if phase7_w5_configured {
+			configuration.policy.limits.disk_bytes = 1 << 20;
+		}
 		ceilings: Service.Limits;
 		for * ceilings.values it.* = 1 << 20;
 		service := Service.open_service(xx "store-lane-test", 1, ceilings, {}, {resolve_fixture_store, *configuration});
@@ -797,6 +931,33 @@ operator == :: Service.operator ==;
 		Service.test_store_free_marks(*marks);
 		assert(Service.test_store_close_windows_root(*contender));
 
+		live_path := tprint("%/lane.jai\0", root_name);
+		write_store_fixture(live_path, "value :: 43;", CREATE_NEW);
+		original_stamp: FILETIME;
+		{
+			file := CreateFileA(live_path.data, FILE_READ_ATTRIBUTES);
+			assert(file != INVALID_HANDLE_VALUE);
+			assert(!!GetFileTime(file, null, null, *original_stamp));
+			assert(!!CloseHandle(file));
+		}
+		write_store_fixture(live_path, "value :: 44;", TRUNCATE_EXISTING);
+		{
+			file := CreateFileA(live_path.data, FILE_GENERIC_WRITE | FILE_READ_ATTRIBUTES);
+			assert(file != INVALID_HANDLE_VALUE);
+			assert(!!SetFileTime(file, null, null, *original_stamp));
+			assert(!!CloseHandle(file));
+		}
+		{
+			file := CreateFileA(live_path.data, FILE_READ_ATTRIBUTES);
+			assert(file != INVALID_HANDLE_VALUE);
+			observed_stamp: FILETIME;
+			assert(!!GetFileTime(file, null, null, *observed_stamp));
+			assert(!!CloseHandle(file));
+			assert(observed_stamp.dwLowDateTime == original_stamp.dwLowDateTime && observed_stamp.dwHighDateTime == original_stamp.dwHighDateTime);
+		}
+		run_phase7_restart_children(root_name);
+		assert(!!DeleteFileA(live_path.data));
+
 		issuer.next = 20;
 		configuration.policy.limits.files = 4;
 		Service.test_set_alternate_parser_producer(true);
@@ -824,6 +985,14 @@ operator == :: Service.operator ==;
 		assert(Service.bytes_equal(previous_offer.source_bytes, xx "value :: 43;"));
 		protected_path, _ := store_fixture_blob_path(root_name, previous_offer.candidate_key);
 		Service.free_recovery_offer(*previous_offer);
+		pressure_head_path := tprint("%/acl-false/head.txt", root_name);
+		committed_head, committed_head_found := read_entire_file(pressure_head_path);
+		assert(committed_head_found && committed_head.count);
+		defer free(committed_head.data);
+
+		stale_staging := tprint("%/acl-false/staging/0000000000000008-0000000000000001-0000000000000001.tmp", root_name);
+		assert(write_entire_file(stale_staging, "unreachable staging above the configured file quota"));
+
 		for * store_read_checkpoint_events {
 			it.* = CreateEventA(null, 1, 0, null);
 			assert(!!it.*);
@@ -885,9 +1054,27 @@ operator == :: Service.operator ==;
 		assert(stopped && terminal.observation.kind == .SHUTDOWN);
 		Service.test_store_lane_checkpoint = null;
 		assert(WaitForSingleObject(collecting, 0) == WAIT_OBJECT_0 && GetFileAttributesA(protected_path.data) != INVALID_FILE_ATTRIBUTES);
+		assert(GetFileAttributesA(stale_staging.data) == INVALID_FILE_ATTRIBUTES, "Pressure cleanup left eligible staging above the configured file quota.");
 		pressure := terminal.observation.persistence_status;
 		assert(pressure.mode == .DEGRADED && !pressure.acknowledged_frontier);
 		assert(pressure.diagnostics.count == 1 && pressure.diagnostics.codes[0] == .PRESSURE);
+		retained_head, retained_head_found := read_entire_file(pressure_head_path);
+		assert(retained_head_found && retained_head == committed_head);
+		free(retained_head.data);
+		{
+			assert(!Service.test_store_open_attempt);
+			Service.test_store_open_attempt = reject_store_open_attempt;
+			set_reject_store_reads(true);
+			set_reject_store_mutations(true);
+			defer {
+				Service.test_store_open_attempt = null;
+				set_reject_store_reads(false);
+				set_reject_store_mutations(false);
+			}
+
+			stopped_offer, _ := Service.find_recovery_offer(service, reopened.session, *proof, document);
+			assert(stopped_offer == .MISS && Service.bytes_equal(offer.source_bytes, xx "value :: 43;"));
+		}
 		assert(Service.release(service, advanced.ticket));
 		assert(Service.release(service, close_handle));
 		assert(Service.release(service, reopened.session));
@@ -918,9 +1105,119 @@ operator == :: Service.operator ==;
 			assert(!!restored, "Restoring recovery record failed: %", GetLastError());
 		}
 
+		for bool.[false, true] {
+			enabled := it;
+			configuration.policy.enabled = enabled;
+			cycled_ok, cycled := Service.open_session(service, restarted_options);
+			assert(cycled_ok && cycled.description.store_status.mode == ifx enabled then .ENABLED else .DISABLED);
+			assert(!cycled.description.store_status.acknowledged_frontier);
+			cycled_outcome, cycled_offer := Service.find_recovery_offer(service, cycled.session, *proof, document);
+			assert(cycled_outcome == ifx enabled then .OFFERED else .MISS);
+			if enabled {
+				assert(Service.bytes_equal(cycled_offer.candidate_key.bytes.([]u8), offer.candidate_key.bytes.([]u8)));
+				assert(Service.bytes_equal(cycled_offer.source_bytes, xx "value :: 43;"));
+				assert(Service.bytes_equal(cycled_offer.context_descriptor, descriptor));
+				Service.free_recovery_offer(*cycled_offer);
+			}
+			cycled_session := Service.session_of(service, cycled.session);
+			assert(!Service.find_document(cycled_session.provider, document));
+			closing_cycle, cycle_shutdown := Service.request_shutdown(service, cycled.session);
+			assert(closing_cycle);
+			stopped_cycle, cycle_terminal := Service.wait(service, cycle_shutdown, .{clock_identity = service.clock_identity, nanoseconds = FOREVER});
+			assert(stopped_cycle && cycle_terminal.observation.kind == .SHUTDOWN);
+			Service.free_observation(*cycle_terminal.observation);
+			assert(Service.release(service, cycle_shutdown));
+			assert(Service.release(service, cycled.session));
+		}
+
 		Service.test_set_alternate_parser_producer(false);
 		overlay.source_context = context_registration.identity;
-		test_store_corrupt_candidate(root_name, service, options, *proof, overlay, offer.candidate_key);
+		{
+			head_path := tprint("%/acl-false/head.txt", root_name);
+			head_before, head_found := read_entire_file(head_path);
+			assert(head_found && head_before.count);
+			defer free(head_before.data);
+
+			recovery_path, _ := store_fixture_blob_path(root_name, offer.candidate_key);
+			recovery_before, found_before := read_entire_file(recovery_path);
+			assert(found_before && recovery_before.count);
+			defer free(recovery_before.data);
+
+			epoch_calls := issuer.calls;
+			configuration.policy.recovery_retention = .{kind = .EXPIRE, max_age_seconds = 10};
+			defer configuration.policy.recovery_retention = policy.recovery_retention;
+
+			assert(!Service.test_store_open_attempt);
+			Service.test_store_open_attempt = reject_store_open_attempt;
+			opened_ok, opened, open_error := Service.open_session(service, options);
+			Service.test_store_open_attempt = null;
+			assert(!opened_ok && !opened.session.owner_token);
+			assert(open_error.code == .ADMISSION_DENIED && open_error.admission.kind == .CAPABILITY);
+			assert(open_error.admission.schema == Service.STORE_LOCAL_BINDING);
+			assert(issuer.calls == epoch_calls);
+			head_after, head_still_found := read_entire_file(head_path);
+			defer free(head_after.data);
+
+			assert(head_still_found && head_after == head_before);
+			recovery_after, found_after := read_entire_file(recovery_path);
+			defer free(recovery_after.data);
+
+			assert(found_after && recovery_after == recovery_before);
+			print("S7/A10 expiry rejected before store opens; head and recovery unchanged PASS\n");
+		}
+		test_store_degraded_fallback(root_name, service, options, *proof, overlay, offer.candidate_key);
+		configuration.policy.required_guarantee = .POWER_LOSS_DURABLE;
+		test_store_degraded_fallback(root_name, service, options, *proof, overlay, offer.candidate_key, check_unchanged_head = true, reject_before_open = true);
+		test_store_degraded_fallback(root_name, service, options, *proof, overlay, offer.candidate_key, check_unchanged_head = true, source_present = false, reject_before_open = true);
+		configuration.policy.required_guarantee = .PROCESS_ATOMIC;
+		assert(Service.test_store_admit_windows_root(units, *contender) == .NONE);
+		test_store_degraded_fallback(root_name, service, options, *proof, overlay, offer.candidate_key, check_unchanged_head = true, startup_stop = .OWNER_LOCK);
+		assert(Service.test_store_close_windows_root(*contender));
+		configuration.policy.store_namespace = xx "foreign-store";
+		test_store_degraded_fallback(root_name, service, options, *proof, overlay, offer.candidate_key, check_unchanged_head = true, startup_stop = .HEAD);
+		configuration.policy.store_namespace = policy.store_namespace;
+		{
+			descriptor_path := tprint("%/acl-false/descriptor.txt\0", root_name);
+			original, found := read_entire_file(descriptor_path);
+			assert(found && original.count);
+			defer free(original.data);
+
+			foreign_descriptor := record_fixture(
+				.DESCRIPTOR,
+				tprint(
+					"R 7\n%%%%F document_policy_version\nU 7\nF ownership\nE WORKSPACE_EXCLUSIVE\n%",
+					fixture_field_bytes("profile", xx "unsupported-store-profile"),
+					fixture_field_bytes("store_namespace", policy.store_namespace),
+					fixture_field_bytes("workspace", policy.workspace),
+					fixture_field_bytes("provider_namespace", policy.provider_namespace),
+					fixture_field_bytes("wire_schema", xx Service.STORE_TEXT_SCHEMA)
+				)
+			);
+			write_store_fixture(descriptor_path, foreign_descriptor, TRUNCATE_EXISTING);
+			defer write_store_fixture(descriptor_path, original, TRUNCATE_EXISTING);
+
+			test_store_degraded_fallback(root_name, service, options, *proof, overlay, offer.candidate_key, check_unchanged_head = true, startup_stop = .DESCRIPTOR);
+			remaining, still_present := read_entire_file(descriptor_path);
+			assert(still_present && remaining == foreign_descriptor);
+			free(remaining.data);
+		}
+		{
+			broad_root := tprint("%/fallback-broad-acl", root_name);
+			create_store_acl_fixture(broad_root, true);
+			defer assert(!!RemoveDirectoryA(tprint("%\0", broad_root).data));
+
+			root_ok, root_value := Service.windows_path_value(broad_root);
+			assert(root_ok);
+			defer free(root_value.code_units.data);
+
+			configuration.policy.root = root_value;
+			defer configuration.policy.root = policy.root;
+
+			test_store_degraded_fallback(root_name, service, options, *proof, overlay, offer.candidate_key, check_unchanged_head = true, store_leaf = "fallback-broad-acl", startup_stop = .ROOT);
+			test_store_degraded_fallback(root_name, service, options, *proof, overlay, offer.candidate_key, check_unchanged_head = true, source_present = false, store_leaf = "fallback-broad-acl", startup_stop = .ROOT);
+			assert(GetFileAttributesA(tprint("%/owner.lock\0", broad_root).data) == INVALID_FILE_ATTRIBUTES);
+		}
+		print("S8 fallback: contained startup opens and no store opens or reads after recovery lookup \e[92mPASS\e[0m\n");
 		test_store_collection(root_name, units, *store_binding, *binding, offer.candidate_key);
 		configuration.policy.limits.files = -1;
 		issuer.next = 21;
@@ -933,7 +1230,11 @@ operator == :: Service.operator ==;
 		assert(before_found);
 		defer free(before_head);
 
+		store_open_control_attempts = 0;
+		Service.test_store_open_attempt = count_store_open_control;
 		assert(Service.test_store_admit_windows_root(units, *contender) == .NONE);
+		Service.test_store_open_attempt = null;
+		assert(store_open_control_attempts >= 3);
 		before_measured, before_usage := Service.test_store_measure_usage(*contender, {});
 		assert(before_measured);
 		Service.test_set_alternate_parser_producer(true);
@@ -944,7 +1245,17 @@ operator == :: Service.operator ==;
 		restore_context := Service.Context_Registration.{Service.context_id(restore_descriptor), restore_descriptor};
 		restore_options := options;
 		restore_options.contexts = [restore_context];
+		issuer_calls := issuer.calls;
+		mark_disabled_process_window(root_name, "policy", "begin");
 		test_store_restore_retained_offer(root_name, service, restore_options, *proof, *binding, restore_context.identity, *offer);
+		mark_disabled_process_window(root_name, "policy", "end");
+		assert(issuer.calls == issuer_calls);
+		configuration.policy.enabled = true;
+		restore_options.store_policy = Service.disabled_store_policy();
+		mark_disabled_process_window(root_name, "selector", "begin");
+		test_store_restore_retained_offer(root_name, service, restore_options, *proof, *binding, restore_context.identity, *offer);
+		mark_disabled_process_window(root_name, "selector", "end");
+		assert(issuer.calls == issuer_calls);
 		Service.test_set_alternate_parser_producer(false);
 		after_measured, after_usage := Service.test_store_measure_usage(*contender, {});
 		assert(after_measured && after_usage.files == before_usage.files && after_usage.bytes == before_usage.bytes);
@@ -953,7 +1264,8 @@ operator == :: Service.operator ==;
 		defer free(after_head);
 
 		assert(after_found && after_head == before_head);
-		configuration.policy.enabled = true;
+		print("S7 disabled selectors: retained restore, no writer epoch, unchanged head and inventory PASS\n");
+		print("S7 disabled selectors: zero native store open attempts \e[92mPASS\e[0m\n");
 		Service.free_recovery_offer(*offer);
 		issuer.next = 22;
 		test_store_reinitialise(root_name, configuration, *issuer, units, *store_binding);
@@ -1025,6 +1337,16 @@ operator == :: Service.operator ==;
 		polled, pending := Service.poll(service, shutdown);
 		assert(polled && pending.kind == .PENDING);
 		Service.free_observation(*pending);
+		Service.with_lock(*session.gate, #code {
+			session.faults.step_wait_clock = true;
+		});
+		waited, expired := Service.wait(service, shutdown, .{clock_identity = service.clock_identity, nanoseconds = 1});
+		Service.with_lock(*session.gate, #code {
+			assert(session.faults.wait_clock_ns == 2);
+			session.faults.step_wait_clock = false;
+		});
+		assert(waited && expired.timed_out && expired.observation.kind == .PENDING && expired.observation.phase == .DRAINING);
+		Service.free_observation(*expired.observation);
 		owner: Service.Store_Windows_Root;
 		assert(Service.test_store_admit_windows_root(units, *owner) == .CONTENDED && !owner.lock);
 		assert(uncertain_head_handle != null && uncertain_head_handle != INVALID_HANDLE_VALUE);
@@ -1034,6 +1356,7 @@ operator == :: Service.operator ==;
 		defer free(proposed_head.data);
 		assert(!!CloseHandle(uncertain_head_handle));
 		uncertain_head_handle = null;
+		assert(thread_is_done(*session.reaper, FIXTURE_WAIT_MS.(s32)));
 		stopped, terminal := Service.wait(service, shutdown, .{clock_identity = service.clock_identity, nanoseconds = 0xFFFFFFFFFFFFFFFF});
 		assert(stopped && terminal.observation.kind == .SHUTDOWN);
 		Service.test_store_report_uncertain_after_replace = null;
@@ -1056,6 +1379,186 @@ operator == :: Service.operator ==;
 		assert(Service.release(service, opened.session));
 	}
 
+	store_open_control_attempts: s64;
+
+	count_store_open_control :: (parent: HANDLE, name: []u16, access: u32, disposition: u32, directory: bool) {
+		assert(name.count > 0);
+		store_open_control_attempts += 1;
+	}
+
+	reject_store_open_attempt :: (parent: HANDLE, name: []u16, access: u32, disposition: u32, directory: bool) {
+		assert(false, "Unexpected native store file open (parent %, disposition %)", parent, disposition);
+	}
+
+	set_reject_store_mutations :: (enabled: bool) {
+		if !enabled {
+			Service.test_store_collection_delete_attempt = null;
+			Service.test_store_staging_attempt = null;
+			Service.test_store_rename_attempt = null;
+			return;
+		}
+
+
+		assert(!Service.test_store_collection_delete_attempt && !Service.test_store_staging_attempt && !Service.test_store_rename_attempt);
+		Service.test_store_collection_delete_attempt = (parent: HANDLE, file: HANDLE, name: []u16) {
+			assert(false, "Unexpected native collection delete attempt");
+		};
+		Service.test_store_staging_attempt = (operation: Service.Store_Staging_Attempt, parent: HANDLE, name: []u16, bytes: u32) {
+			assert(false, "Unexpected native staging attempt: %", operation);
+		};
+		Service.test_store_rename_attempt = (source_parent: HANDLE, source: []u16, target_parent: HANDLE, target: []u16, replace: bool) {
+			assert(false, "Unexpected native store rename attempt");
+		};
+	}
+
+	set_reject_store_reads :: (enabled: bool) {
+		if !enabled {
+			Service.test_store_file_information_attempt = null;
+			Service.test_store_file_rewind_attempt = null;
+			Service.test_store_file_read_attempt = null;
+			return;
+		}
+
+
+		assert(!Service.test_store_file_information_attempt && !Service.test_store_file_rewind_attempt && !Service.test_store_file_read_attempt);
+		Service.test_store_file_information_attempt = (handle: HANDLE, class: FILE_INFO_BY_HANDLE_CLASS, capacity: u32) {
+			assert(false, "Unexpected native store file information attempt: %", class);
+		};
+		Service.test_store_file_rewind_attempt = (handle: HANDLE) {
+			assert(false, "Unexpected native store file rewind attempt");
+		};
+		Service.test_store_file_read_attempt = (handle: HANDLE, requested: u32) {
+			assert(false, "Unexpected native store file data read attempt");
+		};
+	}
+
+	s8_expected_root: [512]u16;
+	s8_expected_root_count: s64;
+	s8_startup_opens: s64;
+	S8_Startup_Stop :: enum { RECOVERY; ROOT; OWNER_LOCK; HEAD; DESCRIPTOR; }
+	s8_startup_stop: S8_Startup_Stop;
+	s8_object_opens: s64;
+
+	s8_path_prefix :: (prefix: []u16, path: []u16) -> bool {
+		if prefix.count > path.count {
+			return false;
+		}
+
+
+		for prefix {
+			actual := path[it_index];
+			expected := it;
+			if actual >= #char "A" && actual <= #char "Z" {
+				actual |= 0x20;
+			}
+			if expected >= #char "A" && expected <= #char "Z" {
+				expected |= 0x20;
+			}
+			if actual != expected {
+				return false;
+			}
+		}
+
+
+		return true;
+	}
+
+	s8_open_name_is :: (name: []u16, expected: string) -> bool {
+		if name.count != expected.count {
+			return false;
+		}
+
+
+		for name {
+			if it != expected[it_index] {
+				return false;
+			}
+		}
+
+
+		return true;
+	}
+
+	check_s8_startup_open :: (parent: HANDLE, name: []u16, access: u32, disposition: u32, directory: bool) {
+		FILE_OPEN :: 1;
+		FILE_OPEN_IF :: 3;
+		FILE_NAME_OPENED :: 8;
+		SYNCHRONIZE_ACCESS :: 0x00100000;
+		s8_startup_opens += 1;
+		if !parent {
+			assert(s8_startup_opens == 1 && disposition == OPEN_EXISTING && directory);
+			assert(name.count == 49 && name[0] == #char "\\" && name[1] == #char "\\" && name[2] == #char "?" && name[3] == #char "\\" && name[48] == #char "\\");
+			return;
+		}
+
+
+		assert(name.count && name.count < 256);
+		assert(!(name.count == 1 && name[0] == #char ".") && !(name.count == 2 && name[0] == #char "." && name[1] == #char "."));
+		for name {
+			assert(it && it != #char "/" && it != #char "\\" && it != #char ":");
+		}
+		parent_path: [512]u16;
+		count := GetFinalPathNameByHandleW(parent, parent_path.data, parent_path.count, FILE_NAME_OPENED).(s64);
+		assert(count >= 7 && count < parent_path.count);
+		parent_units := ([]u16).{count - 4, parent_path.data + 4};
+		root_units := ([]u16).{s8_expected_root_count, s8_expected_root.data};
+		if parent_units.count < root_units.count && s8_path_prefix(parent_units, root_units) {
+			offset := parent_units.count;
+			if parent_units[offset - 1] != #char "\\" {
+				assert(root_units[offset] == #char "\\");
+				offset += 1;
+			}
+			remaining := ([]u16).{root_units.count - offset, root_units.data + offset};
+			assert(disposition == FILE_OPEN && directory && s8_path_prefix(name, remaining));
+			assert(name.count == remaining.count || remaining[name.count] == #char "\\");
+			return;
+		}
+
+
+		assert(s8_path_prefix(root_units, parent_units));
+		assert(parent_units.count == root_units.count || parent_units[root_units.count] == #char "\\");
+		s8_object_opens += 1;
+		at_root := parent_units.count == root_units.count;
+		is_lock := at_root && !directory && disposition == FILE_OPEN_IF && s8_open_name_is(name, "owner.lock");
+		if s8_startup_stop == .ROOT {
+			assert(false, "Broad ACL admitted a store object open");
+		}
+		if !is_lock && !directory {
+			read_access := (FILE_GENERIC_READ | FILE_GENERIC_EXECUTE | SYNCHRONIZE_ACCESS).(u32);
+			assert((access & ~read_access) == 0, "Unexpected access mask % on rejected-store probe", access);
+		}
+		if s8_startup_stop != .RECOVERY {
+			if s8_object_opens == 1 {
+				assert(is_lock);
+				return;
+			}
+
+
+			assert(s8_startup_stop != .OWNER_LOCK && disposition == FILE_OPEN);
+			layout := string.["staging", "blobs", "head.txt"];
+			if s8_object_opens <= 4 {
+				assert(at_root && directory == (s8_object_opens < 4) && s8_open_name_is(name, layout[s8_object_opens - 2]));
+				return;
+			}
+
+
+			assert(s8_startup_stop == .DESCRIPTOR && s8_object_opens <= 8);
+			if s8_object_opens == {
+				case 5;	assert(at_root && directory && s8_open_name_is(name, "blobs"));
+
+				case 6; #through;
+				case 7; assert(!at_root && directory == (s8_object_opens == 6));
+
+				case 8; assert(at_root && !directory && s8_open_name_is(name, "descriptor.txt"));
+			}
+
+			return;
+		}
+
+
+		assert(disposition == FILE_OPEN || is_lock);
+	}
+
 	test_store_restore_retained_offer :: (
 		root_name: string,
 		service: *Service.Service,
@@ -1065,10 +1568,21 @@ operator == :: Service.operator ==;
 		context_identity: []u8,
 		offer: *Service.Recovery_Offer
 	) {
+		assert(!Service.test_store_open_attempt);
+		Service.test_store_open_attempt = reject_store_open_attempt;
+		defer Service.test_store_open_attempt = null;
+
+		set_reject_store_mutations(true);
+		defer set_reject_store_mutations(false);
+
+		set_reject_store_reads(true);
+		defer set_reject_store_reads(false);
+
 		opened_ok, opened := Service.open_session(service, options);
 		assert(opened_ok && opened.description.store_status.mode == .DISABLED);
 		run_store_lock_child(tprint("%/acl-false", root_name), CHILD_LOCK_CONTENDED);
 		session := Service.session_of(service, opened.session);
+		assert(!session.store && !opened.description.store_status.acknowledged_frontier);
 		frontier := session.provider.accepted_frontier;
 		assert(Service.find_recovery_offer(service, opened.session, proof, binding.document) == .MISS);
 		assert(Service.bytes_equal(session.provider.accepted_frontier, frontier));
@@ -1121,6 +1635,8 @@ operator == :: Service.operator ==;
 		assert(closing);
 		stopped, terminal := Service.wait(service, shutdown, .{clock_identity = service.clock_identity, nanoseconds = 0xFFFFFFFFFFFFFFFF});
 		assert(stopped && terminal.observation.kind == .SHUTDOWN && terminal.observation.persistence_status.mode == .DISABLED);
+		assert(!terminal.observation.persistence_status.acknowledged_frontier);
+		Service.free_observation(*terminal.observation);
 		assert(Service.release(service, receipt.ticket));
 		assert(Service.release(service, shutdown));
 		assert(Service.release(service, opened.session));
@@ -1135,30 +1651,98 @@ operator == :: Service.operator ==;
 		assert(!valid && invalid.code == .INVALID_HANDLE);
 	}
 
-	test_store_corrupt_candidate :: (
+	s8_trace_window: s64;
+
+	test_store_degraded_fallback :: (
 		root_name: string,
 		service: *Service.Service,
 		options: Service.Session_Options,
 		proof: *Service.Store_Continuity_Proof,
 		overlay_template: Service.Document_Event,
-		candidate_key: Service.Digest_128
+		candidate_key: Service.Digest_128,
+		check_unchanged_head := false,
+		source_present := true,
+		reject_before_open := false,
+		store_leaf := "acl-false",
+		startup_stop: S8_Startup_Stop = .RECOVERY
 	) {
 		CORRUPT_BYTES :: "corrupt recovery artifact";
 		LIVE_BYTES :: "value :: #run 6 * 7;";
+		DISK_BYTES :: "value :: -1;";
+		source_path := tprint("%/lane.jai", root_name);
+		native_source_path := tprint("%\0", source_path);
+		assert(GetFileAttributesA(native_source_path.data) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND);
+		if source_present {
+			write_store_fixture(native_source_path, DISK_BYTES, CREATE_NEW);
+		}
 
 		path, _ := store_fixture_blob_path(root_name, candidate_key);
-		original, present := read_entire_file(path);
+		observed_path := ifx check_unchanged_head
+			then tprint("%/acl-false/head.txt", root_name)
+			else path;
+		original, present := read_entire_file(observed_path);
 		assert(present && original.count);
 		defer free(original.data);
 
-		write_store_fixture(path, CORRUPT_BYTES, TRUNCATE_EXISTING);
+		if !check_unchanged_head {
+			write_store_fixture(path, CORRUPT_BYTES, TRUNCATE_EXISTING);
+		}
 		overlay := overlay_template;
+
+		s8_trace_window += 1;
+		begin_marker := tprint("%/s8-begin-%\0", root_name, s8_trace_window);
+		end_marker := tprint("%/s8-end-%\0", root_name, s8_trace_window);
+		assert(GetFileAttributesA(begin_marker.data) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND);
+		if phase7_process_observed {
+			mark_process_window(tprint("S8-%", s8_trace_window), true);
+		}
+		assert(!Service.test_store_open_attempt);
+		defer Service.test_store_open_attempt = null;
+
+		set_reject_store_mutations(true);
+		defer set_reject_store_mutations(false);
+
+		expected_path := tprint("%/%", root_name, store_leaf);
+		path_ok, wide_path := Service.windows_path_value(expected_path);
+		assert(path_ok);
+		defer free(wide_path.code_units.data);
+
+		terminated: [512]u16;
+		assert(wide_path.code_units.count < size_of(type_of(terminated)));
+		memcpy(terminated.data, wide_path.code_units.data, wide_path.code_units.count);
+		s8_expected_root_count = GetFullPathNameW(terminated.data, s8_expected_root.count, s8_expected_root.data, null).(s64);
+		assert(s8_expected_root_count > 0 && s8_expected_root_count < s8_expected_root.count);
+		s8_startup_opens = 0;
+		s8_object_opens = 0;
+		s8_startup_stop = startup_stop;
+		Service.test_store_open_attempt = ifx reject_before_open
+			then reject_store_open_attempt
+			else check_s8_startup_open;
+		if reject_before_open {
+			set_reject_store_reads(true);
+		}
+		defer set_reject_store_reads(false);
 
 		opened_ok, opened := Service.open_session(service, options);
 		assert(opened_ok && opened.description.store_status.mode == .DEGRADED);
 		assert(!opened.description.store_status.acknowledged_frontier);
-		assert(Service.find_recovery_offer(service, opened.session, proof, overlay.document) != .OFFERED);
 		session := Service.session_of(service, opened.session);
+		if check_unchanged_head {
+			diagnostics := opened.description.store_status.diagnostics;
+			assert(!session.store && diagnostics.count == 1 && diagnostics.codes[0] == .UNAVAILABLE);
+		}
+		assert(Service.find_recovery_offer(service, opened.session, proof, overlay.document) != .OFFERED);
+		assert(reject_before_open || s8_startup_opens > 1);
+		if startup_stop == {
+			case .OWNER_LOCK;	assert(s8_object_opens == 1);
+			case .HEAD;			assert(s8_object_opens == 4);
+			case .DESCRIPTOR;	assert(s8_object_opens == 8);
+		}
+		Service.test_store_open_attempt = reject_store_open_attempt;
+		if !reject_before_open {
+			set_reject_store_reads(true);
+		}
+
 		assert(!Service.find_document(session.provider, overlay.document));
 		overlay.source.bytes = xx LIVE_BYTES;
 		overlay.resulting_provider_revision = Service.provider_revision_id(options.provider_namespace, session.identities.session, overlay.document, xx "fresh");
@@ -1173,7 +1757,7 @@ operator == :: Service.operator ==;
 			}
 		);
 		assert(accepted);
-		test_store_syntax_fallback(service, session, receipt.ticket, overlay.document, tprint("%/lane.jai", root_name), LIVE_BYTES);
+		test_store_syntax_fallback(service, session, receipt.ticket, overlay.document, source_path, LIVE_BYTES);
 		closing, shutdown := Service.request_shutdown(service, opened.session);
 		assert(closing);
 		stopped, terminal := Service.wait(service, shutdown, .{clock_identity = service.clock_identity, nanoseconds = 0xFFFFFFFFFFFFFFFF});
@@ -1184,10 +1768,29 @@ operator == :: Service.operator ==;
 		assert(Service.release(service, receipt.ticket));
 		assert(Service.release(service, shutdown));
 		assert(Service.release(service, opened.session));
-		remaining, still_present := read_entire_file(path);
-		assert(still_present && remaining == CORRUPT_BYTES);
+		Service.test_store_open_attempt = null;
+		assert(GetFileAttributesA(end_marker.data) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND);
+		if phase7_process_observed {
+			mark_process_window(tprint("S8-%", s8_trace_window), false);
+		}
+		print("S8 trace window % pid=% root=%\n", s8_trace_window, GetCurrentProcessId(), root_name);
+		if source_present {
+			disk_source, disk_found := read_entire_file(source_path);
+			assert(disk_found && disk_source == DISK_BYTES);
+			free(disk_source.data);
+			assert(!!DeleteFileA(native_source_path.data));
+		} else {
+			assert(GetFileAttributesA(native_source_path.data) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND);
+		}
+		remaining, still_present := read_entire_file(observed_path);
+		expected := ifx check_unchanged_head
+			then original
+			else CORRUPT_BYTES;
+		assert(still_present && remaining == expected);
 		free(remaining.data);
-		write_store_fixture(path, original, TRUNCATE_EXISTING);
+		if !check_unchanged_head {
+			write_store_fixture(path, original, TRUNCATE_EXISTING);
+		}
 	}
 
 	verify_fixture_reinitialise :: (request: *Service.Store_Maintenance_Request, data: *void) -> bool {
@@ -1358,9 +1961,13 @@ operator == :: Service.operator ==;
 		assert(usage.quarantine_bytes >= DAMAGE.count.(u64));
 		preserved_staging := tprint("%/acl-false/quarantine/0000000000000016/staging/orphan.tmp\0", root_name);
 		write_store_fixture(preserved_staging, "orphan", CREATE_NEW);
-		measured_with_staging, usage_with_staging := Service.test_store_measure_usage(*root, {});
-		assert(measured_with_staging && usage_with_staging.bytes == usage.bytes + 6);
+		quarantine_limits := Service.Store_Limits.{files = usage.files + 1, disk_bytes = usage.bytes + 6};
+		measured_with_staging, usage_with_staging := Service.test_store_measure_usage(*root, quarantine_limits);
+		assert(measured_with_staging && usage_with_staging.files == quarantine_limits.files);
+		assert(usage_with_staging.bytes == quarantine_limits.disk_bytes);
 		assert(usage_with_staging.quarantine_bytes == usage.quarantine_bytes + 6 && usage_with_staging.staging_bytes == usage.staging_bytes);
+		assert(!Service.test_store_measure_usage(*root, {files = usage.files, disk_bytes = quarantine_limits.disk_bytes}));
+		assert(!Service.test_store_measure_usage(*root, {files = quarantine_limits.files, disk_bytes = quarantine_limits.disk_bytes - 1}));
 		assert(!!DeleteFileA(preserved_staging.data));
 		assert(Service.test_store_close_windows_root(*root));
 		unselected := tprint("%/acl-false/quarantine/0000000000000015\0", root_name);
@@ -1401,14 +2008,33 @@ operator == :: Service.operator ==;
 		assert(observed.state == .NO_CHANGE && observed.commit.count);
 		defer assert(Service.free_store_maintenance(*observed));
 
+		head_path := tprint("%/acl-false/head.txt", root_name);
+		original_head, original_found := read_entire_file(head_path);
+		assert(original_found && original_head.count);
+		defer free(original_head.data);
+
 		calls := issuer.calls;
 		allowed := true;
 		request.action = .CLEAR_RECOVERY;
-		request.expected_commit = xx "stale";
-		request.host_confirmation = xx "clear exact recovery";
-		stale := Service.maintain_store(configuration, 7, *request, verify_fixture_maintenance, *allowed);
-		assert(stale.state == .REJECTED && issuer.calls == calls);
 		request.expected_commit = observed.commit;
+		request.host_confirmation = xx "clear exact recovery";
+		invalid_requests: [4]Service.Store_Maintenance_Request;
+		for * invalid_requests {
+			it.* = request;
+		}
+		invalid_requests[0].expected_commit = xx "stale";
+		invalid_requests[1].host_confirmation = xx "forged confirmation";
+		invalid_requests[2].store_namespace = xx "foreign-store";
+		invalid_requests[3].quarantine_epochs = u64.[21];
+		for * invalid_requests {
+			rejected := Service.maintain_store(configuration, 7, it, verify_fixture_maintenance, *allowed);
+			assert(rejected.state == .REJECTED && issuer.calls == calls);
+			assert(Service.free_store_maintenance(*rejected));
+			retained_head, retained_found := read_entire_file(head_path);
+			assert(retained_found && retained_head == original_head);
+			free(retained_head.data);
+		}
+
 		allowed = false;
 		denied := Service.maintain_store(configuration, 7, *request, verify_fixture_maintenance, *allowed);
 		assert(denied.state == .REJECTED && issuer.calls == calls);
@@ -1433,7 +2059,6 @@ operator == :: Service.operator ==;
 		assert(read_failure == .NONE && stored.values[8].number == 19 && stored.values[9].number == 4);
 		Service.free_store_wire_decoded(*stored);
 
-		head_path := tprint("%/acl-false/head.txt", root_name);
 		before, before_found := read_entire_file(head_path);
 		assert(before_found);
 		defer free(before.data);
@@ -1443,10 +2068,12 @@ operator == :: Service.operator ==;
 		operation := Service.make_key("operation", session.([]u8), token);
 		frontier := Service.provider_frontier_id(binding.provider_namespace, session, 3);
 		installation := Service.provider_revision_id(binding.provider_namespace, session, document.document, xx "old overlay");
-		defer free(session.([]u8).data);
-		defer free(operation.data);
-		defer free(frontier.data);
-		defer free(installation.data);
+		defer {
+			free(session.([]u8).data);
+			free(operation.data);
+			free(frontier.data);
+			free(installation.data);
+		}
 
 		documents := Service.Store_Intent_Document.[{
 			identity = document.document,
@@ -1473,6 +2100,72 @@ operator == :: Service.operator ==;
 		assert(Service.test_store_read_recovery(*root, binding, document, {}) == .NOT_FOUND);
 	}
 
+	collection_delete_attempts: u64;
+	collection_former_attempts: u64;
+	collection_expected_root: [512]u16;
+	collection_expected_count: s64;
+	staging_attempt_parent: HANDLE;
+	staging_attempt_bytes: u32;
+	staging_attempt_count: s64;
+	store_rename_parent: HANDLE;
+	store_rename_count: s64;
+
+	observe_store_rename :: (source_parent: HANDLE, source: []u16, target_parent: HANDLE, target: []u16, replace: bool) {
+		SOURCE_NAMES :: string.[
+			"000000000000000A-0000000000000000-000000000000000F.tmp",
+			"000000000000000A-0000000000000000-0000000000000010.tmp",
+			"000000000000000A-0000000000000000-0000000000000011.tmp",
+			"000000000000000A-0000000000000000-0000000000000011.tmp",
+			"000000000000000A-0000000000000000-0000000000000012.tmp",
+			"000000000000000A-0000000000000000-0000000000000012.tmp",
+		];
+		assert(store_rename_count < SOURCE_NAMES.count);
+		assert(source_parent == store_rename_parent && target_parent == store_rename_parent);
+		assert(s8_open_name_is(source, SOURCE_NAMES[store_rename_count]));
+		expected_target := ifx store_rename_count < 3
+			then "00000000000000000000000000000000.txt"
+			else "head.txt";
+		assert(s8_open_name_is(target, expected_target) && replace == (store_rename_count == 5));
+		store_rename_count += 1;
+	}
+
+	observe_staging_attempt :: (operation: Service.Store_Staging_Attempt, parent: HANDLE, name: []u16, bytes: u32) {
+		assert(parent == staging_attempt_parent);
+		assert(s8_open_name_is(name, "000000000000000A-0000000000000000-000000000000000F.tmp"));
+		if staging_attempt_count == 0 {
+			assert(operation == .WRITE && bytes == staging_attempt_bytes);
+		} else {
+			assert(staging_attempt_count == 1 && operation == .FLUSH && !bytes);
+		}
+		staging_attempt_count += 1;
+	}
+
+	observe_collection_delete :: (parent: HANDLE, file: HANDLE, name: []u16) {
+		FILE_NAME_OPENED :: 8;
+		parent_path: [512]u16;
+		parent_count := GetFinalPathNameByHandleW(parent, parent_path.data, parent_path.count, FILE_NAME_OPENED).(s64);
+		assert(parent_count >= 7 && parent_count < parent_path.count);
+		parent_units := ([]u16).{parent_count - 4, parent_path.data + 4};
+		expected_root := ([]u16).{collection_expected_count, collection_expected_root.data};
+		assert(parent_units.count > expected_root.count && s8_path_prefix(expected_root, parent_units));
+		assert(parent_units[expected_root.count] == #char "\\");
+
+		file_path: [512]u16;
+		file_count := GetFinalPathNameByHandleW(file, file_path.data, file_path.count, FILE_NAME_OPENED).(s64);
+		assert(file_count == parent_count + 1 + name.count && file_count < file_path.count);
+		assert(memcmp(parent_path.data, file_path.data, parent_count * size_of(u16)) == 0);
+		assert(file_path[parent_count] == #char "\\");
+		assert(memcmp(name.data, file_path.data + parent_count + 1, name.count * size_of(u16)) == 0);
+
+		if s8_open_name_is(name, "0000000000000013-0000000000000001-0000000000000001.tmp") {
+			suffix := ([]u16).{count = parent_units.count - expected_root.count - 1, data = parent_units.data + expected_root.count + 1};
+			assert(s8_open_name_is(suffix, "staging"));
+			collection_former_attempts += 1;
+		}
+		assert(!s8_open_name_is(name, "0000000000000014-0000000000000001-0000000000000001.tmp"));
+		collection_delete_attempts += 1;
+	}
+
 	test_store_collection :: (
 		root_name: string,
 		units: []u16,
@@ -1496,6 +2189,15 @@ operator == :: Service.operator ==;
 			write_store_fixture(it, "staged fixture", CREATE_NEW);
 		}
 
+		cache_path := xx utf8_to_wide(tprint("%/acl-false", root_name),, temp);
+		collection_expected_count = GetFullPathNameW(cache_path, collection_expected_root.count, collection_expected_root.data, null).(s64);
+		assert(collection_expected_count > 0 && collection_expected_count < collection_expected_root.count);
+		collection_delete_attempts = 0;
+		collection_former_attempts = 0;
+		assert(!Service.test_store_collection_delete_attempt);
+		Service.test_store_collection_delete_attempt = observe_collection_delete;
+		defer Service.test_store_collection_delete_attempt = null;
+
 		cleanup_bytes: u64 = Service.U64_MAX;
 		rejected, rejected_removed := Service.test_store_collect_windows(*root, binding, {}, 20, cleanup_bytes = *cleanup_bytes);
 		assert(!rejected && !rejected_removed && cleanup_bytes == Service.U64_MAX);
@@ -1514,6 +2216,7 @@ operator == :: Service.operator ==;
 		assert(!!CreateHardLinkA(alias.data, sentinel.data, null));
 		linked, linked_removed := Service.test_store_collect_windows(*root, binding, {}, 20);
 		assert(!linked && !linked_removed);
+		assert(!collection_delete_attempts);
 		assert(GetFileAttributesA(orphan.data) != INVALID_FILE_ATTRIBUTES && GetFileAttributesA(former.data) != INVALID_FILE_ATTRIBUTES);
 		assert(!!DeleteFileA(alias.data));
 		outside, present := read_entire_file(slice(sentinel, 0, sentinel.count - 1));
@@ -1525,6 +2228,7 @@ operator == :: Service.operator ==;
 		collected, removed := Service.test_store_collect_windows(*root, binding, {}, 20, cleanup_bytes = *cleanup_bytes);
 		after_ok, after := Service.test_store_measure_usage(*root, {});
 		assert(collected && removed >= 2 && after_ok);
+		assert(collection_delete_attempts == removed && collection_former_attempts == 1);
 		assert(before.bytes >= after.bytes && cleanup_bytes == before.bytes - after.bytes);
 		assert(cleanup_bytes >= (ORPHAN_TEXT.count + "staged fixture".count).(u64));
 		assert(GetFileAttributesA(orphan.data) == INVALID_FILE_ATTRIBUTES && GetFileAttributesA(former.data) == INVALID_FILE_ATTRIBUTES);
@@ -1532,6 +2236,7 @@ operator == :: Service.operator ==;
 		failure, copied := Service.test_store_read_recovery(*root, binding, document, {});
 		assert(failure == .NONE && copied.candidate.blob_key == candidate_key);
 		Service.test_store_free_recovery(*copied);
+		print("S7/A10 collection delete attempts match contained files and skip rejected inventories \e[92mPASS\e[0m\n");
 	}
 
 	test_store_windows_bootstrap :: (root_name: string, units: []u16, root: *Service.Store_Windows_Root) {
@@ -1569,8 +2274,9 @@ operator == :: Service.operator ==;
 		assert(!Service.test_store_measure_usage(root, {disk_bytes = expected_bytes - 1}));
 		orphan := tprint("%/acl-false/staging/orphan.tmp\0", root_name);
 		write_store_fixture(orphan, "orphan", CREATE_NEW);
-		assert(!Service.test_store_measure_usage(root, {files = 4}));
-		measured, usage = Service.test_store_measure_usage(root, {});
+		assert(!Service.test_store_measure_usage(root, {files = 4, disk_bytes = expected_bytes + 6}));
+		assert(!Service.test_store_measure_usage(root, {files = 5, disk_bytes = expected_bytes + 5}));
+		measured, usage = Service.test_store_measure_usage(root, {files = 5, disk_bytes = expected_bytes + 6});
 		assert(measured && usage.files == 5 && usage.bytes == expected_bytes + 6);
 		assert(usage.staging_bytes == 6 && !usage.quarantine_bytes);
 		assert(!!DeleteFileA(orphan.data));
@@ -1662,6 +2368,7 @@ operator == :: Service.operator ==;
 			ExitProcess(CHILD_CHECKPOINT_NOT_REACHED);
 		}
 
+		assert(Service.test_store_commit_intent(root, *intent, 2, binding, {wire = {transaction_bytes = 0}}, false) == .TECHNICAL_PRESSURE);
 		assert(Service.test_store_commit_intent(root, *intent, 2, binding, {files = 4}, false) == .PRESSURE);
 		assert(Service.test_store_reconcile_head(root, xx initial_head, {}, binding, {}) == .PROPOSAL);
 		measured, usage := Service.test_store_measure_usage(root, {});
@@ -1745,6 +2452,7 @@ operator == :: Service.operator ==;
 		startup: STARTUPINFOA;
 		startup.cb = size_of(STARTUPINFOA);
 		child: PROCESS_INFORMATION;
+		declare_fixture_process(string.{length, application.data}, to_string(command.data));
 		assert(!!CreateProcessA(application.data, command.data, null, null, 0, 0, null, null, *startup, *child));
 		defer CloseHandle(child.hProcess);
 		defer CloseHandle(child.hThread);
@@ -1755,8 +2463,284 @@ operator == :: Service.operator ==;
 		assert(attained == WAIT_OBJECT_0, "Publication checkpoint % was not reached.", point);
 	}
 
+	test_process_attempt_observer :: (output: string) {
+		application: [4096]u8;
+		length := GetModuleFileNameA(null, application.data, application.count);
+		assert(length > 0 && length < application.count);
+		filename := string.{length, application.data};
+		missing := tprint("%.phase7-missing.exe\0", filename);
+		assert(GetFileAttributesA(missing.data) == INVALID_FILE_ATTRIBUTES);
+
+		startup: STARTUPINFOA;
+		startup.cb = size_of(STARTUPINFOA);
+		child: PROCESS_INFORMATION;
+		install_process_observer();
+		defer uninstall_process_observer();
+
+		assert(!CreateProcessA(missing.data, null, null, null, 0, 0, null, null, *startup, *child));
+		assert(GetLastError() == ERROR_FILE_NOT_FOUND);
+
+		command := tprint("\"%\" --phase7-process-control-child\0", filename);
+		assert(!!CreateProcessA(application.data, command.data, null, null, 0, 0, null, null, *startup, *child));
+		defer CloseHandle(child.hProcess);
+		defer CloseHandle(child.hThread);
+
+		assert(WaitForSingleObject(child.hProcess, FIXTURE_WAIT_MS) == WAIT_OBJECT_0);
+		status: u32;
+		assert(!!GetExitCodeProcess(child.hProcess, *status) && !status);
+		check_process_controls(filename, to_string(missing.data), tprint("\"%\" --phase7-process-control-child", filename), output);
+		print("Phase 7 process observer control \e[92mPASS\e[0m\n");
+	}
+
+	phase7_w6_round: s64;
+	phase7_process_observed: bool;
+	phase7_process_output: string;
+
+	mark_disabled_process_window :: (root_name: string, selector: string, boundary: string) {
+		if phase7_process_observed {
+			marker := tprint("%/s7-%-%\0", root_name, boundary, selector);
+			assert(GetFileAttributesA(marker.data) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND);
+			assert(boundary == "begin" || boundary == "end");
+			mark_process_window(tprint("S7-%", selector), boundary == "begin", expected_fixture_launches = 1);
+		}
+	}
+
+	declare_fixture_process :: (application: string, command: string) {
+		if phase7_process_observed {
+			expect_fixture_launch(application, command);
+		}
+	}
+
+	run_phase7_restart_children :: (root_name: string) {
+		modes := string.["default", "configured"];
+		last_trial := ifx phase7_w6_round then 21 else 0;
+		for trial: 0..last_trial {
+			for order: 0..1 {
+				mode := modes[(phase7_w6_round + trial + order) % modes.count];
+				print("W6 start round=% trial=% order=% quotas=% warmup=%\n", phase7_w6_round, trial, order, mode, !trial && !!phase7_w6_round);
+				wall_ns: s64;
+				run_store_check_child(tprint("--phase7-restart-reader \"%\" %", root_name, mode), CHILD_OK, *wall_ns);
+				print("W6 process quotas=% wall_ns=%\n", mode, wall_ns);
+			}
+		}
+	}
+
+	phase7_restart_reader :: (root_name: string, quota_mode: string) {
+		assert(quota_mode == "default" || quota_mode == "configured");
+		path := tprint("%/acl-false\0", root_name);
+		wide: [4096]u16;
+		count := MultiByteToWideChar(0, 0, path.data, -1, wide.data, wide.count);
+		assert(count > 1);
+		root: Service.Store_Windows_Root;
+		assert(Service.test_store_admit_windows_root({count - 1, wide.data}, *root) == .NONE);
+
+		workspace := Service.make_key("workspace", xx "host", xx "project");
+		defer free(workspace.data);
+
+		store_binding := Service.Store_Record_Binding.{xx "store", workspace, xx "provider", 7};
+		store_limits: Service.Store_Limit_Request;
+		if quota_mode == "configured" {
+			store_limits.disk_bytes = 1 << 20;
+			store_limits.files = 256;
+		}
+		limits_ok, collection_limits := Service.resolve_store_limits(store_limits);
+		assert(limits_ok);
+		live_path := tprint("%/lane.jai", root_name);
+		live, found := read_entire_file(live_path);
+		assert(found && live == "value :: 44;");
+		defer free(live);
+
+		filename_ok, filename := Service.windows_path_value(live_path);
+		assert(filename_ok);
+		defer free(filename.code_units.data);
+
+		document := Service.document_id(store_binding.provider_namespace, 7, xx "lane");
+		defer free(document.data);
+
+		binding := Service.Document_Binding.{document = document, provider_policy_version = 7, absolute_path = filename};
+
+		metadata_start := current_time_monotonic();
+		failure, manifest := Service.test_store_read_committed_manifest(*root, *store_binding, {});
+		assert(failure == .NONE && manifest.values[9].number == 19 && manifest.values[10].number == 4);
+		assert(manifest.values[12].number == 1);
+		defer Service.free_store_wire_decoded(*manifest);
+
+		document_key: Service.Digest_128;
+		memcpy(document_key.bytes.data, manifest.values[16].bytes.data, document_key.bytes.count);
+		document_failure, committed := Service.test_store_read_blob_record(*root, document_key, .DOCUMENT, manifest.values[17].number, {}, *store_binding);
+		assert(document_failure == .NONE);
+		defer Service.free_store_wire_decoded(*committed);
+
+		disk_key: Service.Digest_128;
+		memcpy(disk_key.bytes.data, committed.values[17].bytes.data, disk_key.bytes.count);
+		disk_failure, disk := Service.test_store_read_blob_record(*root, disk_key, .SOURCE, committed.values[18].number, {});
+		assert(disk_failure == .NONE && Service.bytes_equal(disk.values[2].bytes, xx "value :: 43;"));
+		defer Service.free_store_wire_decoded(*disk);
+
+		recovery_failure, recovery := Service.test_store_read_recovery(*root, *store_binding, *binding, {});
+		assert(recovery_failure == .NONE && recovery.candidate.values[16].number == 3);
+		assert(Service.bytes_equal(recovery.source.values[2].bytes, xx "value :: 43;"));
+		Service.test_store_free_recovery(*recovery);
+		metadata_ns := phase7_restart_ns(current_time_monotonic() - metadata_start);
+
+		STAGED :: "restart staging payload";
+		head_path := tprint("%/acl-false/head.txt", root_name);
+		head_before, head_found := read_entire_file(head_path);
+		assert(head_found);
+		defer free(head_before);
+
+		staged_path := sprint("%/acl-false/staging/0000000000000012-0000000000000001-0000000000000001.tmp", root_name);//NOTE: Jai string literals already include a null terminator - stop adding another!!!
+		defer free(staged_path);
+
+		writer := CreateFileA(staged_path.data, FILE_GENERIC_WRITE, 0, null, CREATE_NEW);
+		assert(writer != INVALID_HANDLE_VALUE, "Cannot stage restart fixture: Win32 %", GetLastError());
+		written: DWORD;
+		assert(WriteFile(writer, STAGED.data, STAGED.count.(u32), *written, null) && written == STAGED.count);
+		assert(!!CloseHandle(writer));
+		probe := Store_Peak_Probe.{root = *root};
+		staged := phase7_p5_sample_usage(*probe);
+		assert(staged.staging_bytes == STAGED.count.(u64));
+		assert(staged.bytes <= collection_limits.disk_bytes);
+		boundary_limits := collection_limits;
+		boundary_limits.disk_bytes = staged.bytes - 1;
+		under_budget, removed := Service.test_store_collect_windows(*root, *store_binding, boundary_limits, 20);
+		assert(!under_budget && !removed && phase7_p5_sample_usage(*probe).bytes == staged.bytes);
+		if quota_mode == "configured" {
+			collection_limits.disk_bytes = staged.bytes;
+		}
+		denial := CreateFileA(staged_path.data, FILE_GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE);
+		assert(denial != INVALID_HANDLE_VALUE, "Cannot hold restart fixture: Win32 %", GetLastError());
+		collected, _ := Service.test_store_collect_windows(*root, *store_binding, collection_limits, 20);
+		assert(!collected && phase7_p5_sample_usage(*probe).staging_bytes == staged.staging_bytes);
+		assert(!!CloseHandle(denial));
+		collected, _ = Service.test_store_collect_windows(*root, *store_binding, collection_limits, 20);
+		assert(collected && !phase7_p5_sample_usage(*probe).staging_bytes);
+		assert(GetFileAttributesA(staged_path.data) == INVALID_FILE_ATTRIBUTES);
+		head_after, head_still_found := read_entire_file(head_path);
+		assert(head_still_found && head_after == head_before);
+		free(head_after);
+		assert(Service.test_store_close_windows_root(*root));
+
+		project_ok, project := Service.windows_path_value(root_name);
+		assert(project_ok);
+		defer free(project.code_units.data);
+
+		context_ok, old_context := Service.syntax_context_descriptor(.{filename, project, project});
+		assert(context_ok);
+		defer free(old_context.data);
+
+		old_context_id := Service.context_id(old_context);
+		defer free(old_context_id.data);
+
+		Service.test_set_alternate_parser_producer(true);
+		assert(Service.admit_context(old_context_id, old_context) == .UNSUPPORTED_PRODUCER);
+		defer Service.test_set_alternate_parser_producer(false);
+
+		ceilings: Service.Limits;
+		for * ceilings.values {
+			it.* = 1 << 20;
+		}
+		store_path_ok, store_path := Service.windows_path_value(tprint("%/acl-false", root_name));
+		assert(store_path_ok);
+		defer free(store_path.code_units.data);
+
+		issuer := Writer_Epoch_Fixture.{next = 20};
+		attested := true;
+		policy := Service.Store_Policy.{
+			store_namespace = store_binding.store_namespace,
+			workspace = workspace,
+			provider_namespace = store_binding.provider_namespace,
+			root = store_path,
+			limits = store_limits,
+		};
+		limits: Service.Limit_Request;
+		if quota_mode == "configured" {
+			limits.values[Service.Limit_Name.RETAINED_SOURCE_BYTES] = 4 << 10;
+		}
+		configuration := Service.Store_Policy_Registration.{
+			policy = policy,
+			project_root = project,
+			reserve_writer_epoch = reserve_fixture_writer_epoch,
+			epoch_data = *issuer,
+			verify_continuity = verify_fixture_continuity,
+			continuity_data = *attested,
+		};
+		capabilities := Service.Provider_Adapter_Descriptor.{
+			adapter_schema = Service.SOURCE_PROVIDER_SCHEMA,
+			authority_identity = store_binding.provider_namespace,
+			document_policy_version = 7,
+			path_platform = .WINDOWS_UTF16LE,
+			consistency_capabilities = .IMMUTABLE_CAPTURE,
+		};
+		service := Service.open_service(xx "store-lane-restart", 1, ceilings, {}, {resolve_fixture_store, *configuration});
+		reopened_ok, reopened := Service.open_session(service, .{
+			version = Service.INTERFACE_VERSION,
+			workspace = workspace,
+			provider_namespace = store_binding.provider_namespace,
+			host_authority = xx "test-host",
+			provider_capabilities = capabilities,
+			supported_tuples = [Service.IMPLEMENTED_SCHEMA_TUPLE],
+			requested_limits = limits,
+			store_policy = {Service.STORE_POLICY_SCHEMA, xx "native"},
+		});
+		assert(reopened_ok && reopened.description.store_status.mode == .ENABLED);
+		assert(!reopened.description.store_status.acknowledged_frontier && issuer.floor == 19);
+		proof := Service.Store_Continuity_Proof.{workspace, store_binding.provider_namespace, 7, capabilities, [binding]};
+		recovery_start := current_time_monotonic();
+		outcome, offer := Service.find_recovery_offer(service, reopened.session, *proof, document);
+		recovery_ns := phase7_restart_ns(current_time_monotonic() - recovery_start);
+		assert(outcome == .OFFERED && Service.bytes_equal(offer.source_bytes, xx "value :: 43;"));
+		assert(Service.bytes_equal(offer.document, document) && Service.bytes_equal(offer.context_descriptor, old_context));
+		assert(!Service.find_document(Service.session_of(service, reopened.session).provider, document));
+		Service.free_recovery_offer(*offer);
+		requested, shutdown := Service.request_shutdown(service, reopened.session);
+		assert(requested);
+		stopped, terminal := Service.wait(service, shutdown, .{clock_identity = service.clock_identity, nanoseconds = 0xFFFFFFFFFFFFFFFF});
+		assert(stopped && !terminal.timed_out && terminal.observation.kind == .SHUTDOWN);
+		Service.free_observation(*terminal.observation);
+		assert(Service.release(service, shutdown));
+		assert(Service.release(service, reopened.session));
+
+		opened, host, open_error := Service.open_harness_host(root_name, ceilings, {}, limits, persistence = false);
+		assert(opened == .NONE, "Fresh restart parse service: %", open_error);
+		defer assert(Service.close_harness_host(host));
+
+		session := Service.session_of(host.service, host.session);
+		Service.with_lock(*session.gate, #code { session.measure_worker = true; });
+
+		batch := Service.begin_batch(host);
+		read_start := current_time_monotonic();
+		assert(Service.observe_disk(*batch, "lane.jai"));
+		read_ns := phase7_restart_ns(current_time_monotonic() - read_start);
+		submitted, receipt := Service.submit_batch(*batch);
+		assert(submitted);
+		defer free(receipt.frontier.data);
+		defer assert(Service.release(host.service, receipt.ticket));
+
+		test_store_syntax_fallback(host.service, session, receipt.ticket, batch.events[0].document, live_path, live);
+		timing: Service.Worker_Test_Timing;
+		Service.with_lock(*session.gate, #code { timing = session.worker_timing; });
+		assert(timing.deliveries == 1);
+		print(
+			"W6 phases quotas=% metadata_ns=% recovery_ns=% source_capture_ns=% parse_ns=% snapshot_ns=%\n",
+			quota_mode,
+			metadata_ns,
+			recovery_ns,
+			read_ns,
+			phase7_restart_ns(timing.parse),
+			phase7_restart_ns(timing.snapshot)
+		);
+		print("W6 fresh-process authoritative reparse and detached recovery offer (quotas: %) PASS\n", quota_mode);
+	}
+
+	phase7_restart_ns :: (duration: Apollo_Time) -> s64 {
+		nanoseconds, ok := to_nanoseconds(duration);
+		assert(ok && nanoseconds >= 0);
+		return nanoseconds;
+	}
+
 	store_publication_reader :: (root_name: string, expected: string) {
-		assert(expected == "missing" || expected == "old" || expected == "new");
+		assert(expected == "missing" || expected == "old" || expected == "new" || expected == "quarantined" || expected == "reinitialised");
 		path := tprint("%/acl-false\0", root_name);
 		wide: [4096]u16;
 		count := MultiByteToWideChar(0, 0, path.data, -1, wide.data, wide.count);
@@ -1764,6 +2748,25 @@ operator == :: Service.operator ==;
 		root: Service.Store_Windows_Root;
 		assert(Service.test_store_admit_windows_root({count - 1, wide.data}, *root) == .NONE);
 		defer assert(Service.test_store_close_windows_root(*root));
+
+		if expected == "quarantined" || expected == "reinitialised" {
+			published := expected == "reinitialised";
+			preserved, found := read_entire_file(tprint("%/acl-false/quarantine/0000000000000014/head.txt", root_name));
+			assert(found && Service.store_wire_preflight(preserved, .HEAD));
+			defer free(preserved);
+
+			assert(file_exists(tprint("%/acl-false/head.txt", root_name)) == published);
+			default_ok, usage := Service.test_store_measure_usage(*root, {}, allow_incomplete = !published);
+			assert(default_ok && usage.quarantine_bytes > preserved.count.(u64) && !usage.staging_bytes);
+			assert((usage.bytes > usage.quarantine_bytes) == published);
+			exact_ok, exact := Service.test_store_measure_usage(*root, {disk_bytes = usage.bytes, files = usage.files}, allow_incomplete = !published);
+			assert(exact_ok && exact.bytes == usage.bytes && exact.quarantine_bytes == usage.quarantine_bytes);
+			assert(!Service.test_store_measure_usage(*root, {disk_bytes = usage.bytes - 1}, allow_incomplete = !published));
+			assert(!Service.test_store_measure_usage(*root, {files = usage.files - 1}, allow_incomplete = !published));
+			print("W6 fresh-process % inventory (bytes %, files %, quarantined %) PASS\n", expected, usage.bytes, usage.files, usage.quarantine_bytes);
+			return;
+		}
+
 
 		head_path := tprint("%/acl-false/head.txt", root_name);
 		found := file_exists(head_path);
@@ -1993,6 +2996,9 @@ operator == :: Service.operator ==;
 			published := it_index == 5;
 			assert(Service.test_store_close_windows_root(root));
 			kill_store_publication_child(root_name, point);
+			if it_index == 3 || published {
+				run_store_check_child(tprint("--store-publication-reader \"%\" %", root_name, ifx published then "reinitialised" else "quarantined"), CHILD_OK);
+			}
 			assert(Service.test_store_admit_windows_root(units, root) == .NONE);
 			layout := Service.test_store_prepare_windows_layout(root, binding, 21, {}, true);
 			assert(layout == (ifx published then .READY else .UNAVAILABLE));
@@ -2545,7 +3551,7 @@ operator == :: Service.operator ==;
 		run_store_check_child(tprint("--store-lock-child \"%\"", root_name), expected);
 	}
 
-	run_store_check_child :: (arguments: string, expected: DWORD) {
+	run_store_check_child :: (arguments: string, expected: DWORD, wall_ns: *s64 = null) {
 		application: [4096]u8;
 		length := GetModuleFileNameA(null, application.data, application.count);
 		assert(length > 0 && length < application.count);
@@ -2553,6 +3559,8 @@ operator == :: Service.operator ==;
 		startup: STARTUPINFOA;
 		startup.cb = size_of(STARTUPINFOA);
 		child: PROCESS_INFORMATION;
+		started := current_time_monotonic();
+		declare_fixture_process(string.{length, application.data}, to_string(command.data));
 		assert(!!CreateProcessA(application.data, command.data, null, null, 0, 0, null, null, *startup, *child));
 		defer CloseHandle(child.hProcess);
 		defer CloseHandle(child.hThread);
@@ -2560,6 +3568,9 @@ operator == :: Service.operator ==;
 		if WaitForSingleObject(child.hProcess, FIXTURE_WAIT_MS) != WAIT_OBJECT_0 {
 			TerminateProcess(child.hProcess, CHILD_LOCK_FAILED);
 			assert(false, "Store check child did not finish within the wait bound: %.", arguments);
+		}
+		if wall_ns {
+			wall_ns.* = phase7_restart_ns(current_time_monotonic() - started);
 		}
 
 		code: DWORD;
@@ -2631,11 +3642,22 @@ operator == :: Service.operator ==;
 		staged_path := tprint("%/000000000000000A-0000000000000000-000000000000000F.tmp\0", root_name);
 		defer DeleteFileA(staged_path.data);
 
+		staging_attempt_parent = root;
+		staging_attempt_bytes = PAYLOAD.count.(u32);
+		staging_attempt_count = 0;
+		assert(!Service.test_store_staging_attempt);
+		Service.test_store_staging_attempt = observe_staging_attempt;
+		defer Service.test_store_staging_attempt = null;
+
 		assert(Service.test_store_write_staging(root, 10, 0, 15, xx PAYLOAD, (PAYLOAD.count - 1).(u64)) == .INVALID);
 		assert(Service.test_store_write_staging(root, 10, 0, 0, xx PAYLOAD, PAYLOAD.count.(u64)) == .INVALID);
+		assert(!staging_attempt_count);
 		stage_failure, staged_identity := Service.test_store_write_staging(root, 10, 0, 15, xx PAYLOAD, PAYLOAD.count.(u64));
-		assert(stage_failure == .NONE);
+		assert(stage_failure == .NONE && staging_attempt_count == 2);
 		assert(Service.test_store_write_staging(root, 10, 0, 15, xx "different bytes", PAYLOAD.count.(u64)) == .COLLISION);
+		assert(staging_attempt_count == 2);
+		Service.test_store_staging_attempt = null;
+		print("S7/S8 staging write and flush attempts match the authored target \e[92mPASS\e[0m\n");
 		{
 			staged := CreateFileA(staged_path.data, FILE_GENERIC_READ, 0);
 			assert(staged != INVALID_HANDLE_VALUE);
@@ -2659,7 +3681,14 @@ operator == :: Service.operator ==;
 
 		wrong_identity := staged_identity;
 		wrong_identity.file_id[0] ^= 1;
+		store_rename_parent = root;
+		store_rename_count = 0;
+		assert(!Service.test_store_rename_attempt);
+		Service.test_store_rename_attempt = observe_store_rename;
+		defer Service.test_store_rename_attempt = null;
+
 		assert(Service.test_store_install_blob(root, root, 10, 0, 15, wrong_identity, {}) == .IO_ERROR);
+		assert(!store_rename_count);
 		assert(Service.test_store_install_blob(root, root, 10, 0, 15, staged_identity, {}) == .NONE);
 		second_failure, second_identity := Service.test_store_write_staging(root, 10, 0, 16, xx "staged store byte!", PAYLOAD.count.(u64));
 		assert(second_failure == .NONE);
@@ -2690,11 +3719,15 @@ operator == :: Service.operator ==;
 		assert(head_failure == .NONE);
 		assert(Service.test_store_publish_head(root, root, 10, 0, 18, head_identity, null) == .STALE);
 		assert(Service.test_store_publish_head(root, root, 10, 0, 18, head_identity, *wrong_identity) == .STALE);
+		assert(store_rename_count == 5);
 		old_head := CreateFileA(head_path.data, FILE_GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE);
 		assert(old_head != INVALID_HANDLE_VALUE);
 		defer CloseHandle(old_head);
 
 		assert(Service.test_store_publish_head(root, root, 10, 0, 18, head_identity, *third_identity) == .NONE);
+		assert(store_rename_count == 6);
+		Service.test_store_rename_attempt = null;
+		print("S7/S8 native blob and head rename attempts match authored targets \e[92mPASS\e[0m\n");
 		old_bytes: [PAYLOAD.count]u8;
 		old_read: DWORD;
 		assert(ReadFile(old_head, old_bytes.data, old_bytes.count, *old_read) && old_read == old_bytes.count);
@@ -2749,8 +3782,34 @@ operator == :: Service.operator ==;
 		assert(linked_failure == .UNSAFE_FILE && linked == INVALID_HANDLE_VALUE);
 	}
 
+	STORE_READ_PAYLOAD :: "store read fixture";
+	store_read_observed_handle: HANDLE;
+	store_read_information_attempts: int;
+	store_read_rewind_attempts: int;
+	store_read_data_attempts: int;
+
+	observe_store_read_information :: (handle: HANDLE, class: FILE_INFO_BY_HANDLE_CLASS, capacity: u32) {
+		assert(handle == store_read_observed_handle);
+		if store_read_information_attempts % 2 == 0 {
+			assert(class == .FileStandardInfo && capacity == size_of(FILE_STANDARD_INFO));
+		} else {
+			assert(class == .FileAttributeTagInfo && capacity == 2 * size_of(DWORD));
+		}
+		store_read_information_attempts += 1;
+	}
+
+	observe_store_read_rewind :: (handle: HANDLE) {
+		assert(handle == store_read_observed_handle);
+		store_read_rewind_attempts += 1;
+	}
+
+	observe_store_read_data :: (handle: HANDLE, requested: u32) {
+		assert(handle == store_read_observed_handle && requested == xx STORE_READ_PAYLOAD.count);
+		store_read_data_attempts += 1;
+	}
+
 	test_store_windows_read :: () {
-		PAYLOAD :: "store read fixture";
+		PAYLOAD :: STORE_READ_PAYLOAD;
 
 		name := tprint(".build/store-wire-read-%.tmp\0", GetCurrentProcessId());
 		handle := CreateFileA(name.data, FILE_GENERIC_READ | FILE_GENERIC_WRITE, 0, null, CREATE_NEW, FILE_ATTRIBUTE_NORMAL);
@@ -2762,21 +3821,41 @@ operator == :: Service.operator ==;
 
 		probe := Wire_Allocation_Probe.{delegate = context.allocator, reject_at = 1};
 		allocator := Allocator.{proc = wire_probe, data = *probe};
-		failure, empty := Service.test_store_read_open_file(handle, PAYLOAD.count.(u64), allocator);
-		assert(failure == .INVALID_SIZE && !empty.count && !empty.data && !probe.attempts);
+		{
+			store_read_observed_handle = handle;
+			store_read_information_attempts = 0;
+			store_read_rewind_attempts = 0;
+			store_read_data_attempts = 0;
+			Service.test_store_file_information_attempt = observe_store_read_information;
+			Service.test_store_file_rewind_attempt = observe_store_read_rewind;
+			Service.test_store_file_read_attempt = observe_store_read_data;
+			defer {
+				Service.test_store_file_information_attempt = null;
+				Service.test_store_file_rewind_attempt = null;
+				Service.test_store_file_read_attempt = null;
+			}
 
-		written: DWORD;
-		assert(WriteFile(handle, PAYLOAD.data, xx PAYLOAD.count, *written, null) && written == xx PAYLOAD.count);
-		oversize_failure, oversized := Service.test_store_read_open_file(handle, (PAYLOAD.count - 1).(u64), allocator);
-		assert(oversize_failure == .INVALID_SIZE && !oversized.count && !oversized.data && !probe.attempts);
+			failure, empty := Service.test_store_read_open_file(handle, PAYLOAD.count.(u64), allocator);
+			assert(failure == .INVALID_SIZE && !empty.count && !empty.data && !probe.attempts);
+			assert(store_read_information_attempts == 2 && !store_read_rewind_attempts && !store_read_data_attempts);
 
-		denied_failure, denied := Service.test_store_read_open_file(handle, PAYLOAD.count.(u64), allocator);
-		assert(denied_failure == .OUT_OF_MEMORY && !denied.count && !denied.data && probe.attempts == 1 && !probe.live);
+			written: DWORD;
+			assert(WriteFile(handle, PAYLOAD.data, xx PAYLOAD.count, *written, null) && written == xx PAYLOAD.count);
+			oversize_failure, oversized := Service.test_store_read_open_file(handle, (PAYLOAD.count - 1).(u64), allocator);
+			assert(oversize_failure == .INVALID_SIZE && !oversized.count && !oversized.data && !probe.attempts);
+			assert(store_read_information_attempts == 4 && !store_read_rewind_attempts && !store_read_data_attempts);
 
-		read_failure, contents := Service.test_store_read_open_file(handle, PAYLOAD.count.(u64), allocator);
-		assert(read_failure == .NONE && contents.(string) == PAYLOAD);
-		free(contents.data,, allocator);
-		assert(probe.attempts == 2 && !probe.live);
+			denied_failure, denied := Service.test_store_read_open_file(handle, PAYLOAD.count.(u64), allocator);
+			assert(denied_failure == .OUT_OF_MEMORY && !denied.count && !denied.data && probe.attempts == 1 && !probe.live);
+			assert(store_read_information_attempts == 6 && store_read_rewind_attempts == 1 && !store_read_data_attempts);
+
+			read_failure, contents := Service.test_store_read_open_file(handle, PAYLOAD.count.(u64), allocator);
+			assert(read_failure == .NONE && contents.(string) == PAYLOAD);
+			free(contents.data,, allocator);
+			assert(probe.attempts == 2 && !probe.live);
+			assert(store_read_information_attempts == 10 && store_read_rewind_attempts == 2 && store_read_data_attempts == 1);
+		}
+		print("S7/S8 native file read attempts respect size and allocation checks \e[92mPASS\e[0m\n");
 
 		directory := CreateFileA(".\0".data, FILE_GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, null, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS);
 		assert(directory != INVALID_HANDLE_VALUE);
@@ -2836,8 +3915,40 @@ main :: () {
 
 	#if OS == .WINDOWS {
 		args := get_command_line_arguments();
+		if args.count == 3 && args[1] == "--phase7-process-control" {
+			test_process_attempt_observer(args[2]);
+			return;
+		}
+
+
+		if args.count == 2 && args[1] == "--phase7-process-control-child" {
+			return;
+		}
+
+
+		phase7_process_observed = args.count >= 2 && args[1] == "--phase7-process-observed";
+		if phase7_process_observed {
+			assert(args.count == 3 || (args.count == 4 && args[3] == "--phase7-w5-configured"));
+			phase7_process_output = args[2];
+			install_process_observer();
+		}
+		phase7_w5_configured = (
+			args.count == 2 && args[1] == "--phase7-w5-configured"
+			|| phase7_process_observed && args.count == 4
+		);
+		if phase7_w5_configured {
+			print("W5 store quotas: configured session disk bytes\n");
+		}
 		if args.count == 2 && args[1] == "--phase7-p5-pilot" {
 			test_store_windows_owner_lock(phase7_peaks = true);
+			return;
+		}
+
+
+		if args.count == 3 && args[1] == "--phase7-w6-round" {
+			assert(args[2] == "1" || args[2] == "2");
+			phase7_w6_round = ifx args[2] == "1" then 1 else 2;
+			test_store_windows_owner_lock();
 			return;
 		}
 
@@ -2845,6 +3956,12 @@ main :: () {
 		if args.count == 3 && args[1] == "--store-lock-child" {
 			store_lock_child(args[2]);
 		}
+		if args.count == 4 && args[1] == "--phase7-restart-reader" {
+			phase7_restart_reader(args[2], args[3]);
+			return;
+		}
+
+
 		if args.count == 4 && args[1] == "--store-publication-reader" {
 			store_publication_reader(args[2], args[3]);
 			return;
@@ -2888,6 +4005,10 @@ main :: () {
 	#if OS == .WINDOWS {
 		test_store_windows_read();
 		test_store_windows_owner_lock();
+		if phase7_process_observed {
+			finish_process_observation(phase7_process_output);
+			uninstall_process_observer();
+		}
 	}
 	print("Service store wire \e[92mPASS.\e[0m\n");
 }
@@ -2938,15 +4059,33 @@ fixture_ref :: (field: string, kind: Service.Store_Wire_Kind, wire_bytes: s64, d
 fixture_record_roundtrip :: (kind: Service.Store_Wire_Kind, body: string, binding: *Service.Store_Record_Binding, expected := true) {
 	text := record_fixture(kind, body);
 	assert(Service.store_wire_preflight(text, kind));
-	ok, decoded := Service.decode_store_record(text, kind, binding = binding);
+	probe := Wire_Allocation_Probe.{delegate = context.default_allocator};
+	allocator := Allocator.{proc = wire_probe, data = *probe};
+	limits := Service.Store_Wire_Limits.{file_bytes = text.count.(u64)};
+	ok, decoded := Service.decode_store_record(text, kind, limits, allocator, binding);
 	assert(ok == expected);
 	if ok {
-		defer Service.free_store_wire_decoded(*decoded);
-
+		assert(probe.live > 0);
 		encoded, output, key := Service.encode_store_record(kind, decoded.values, binding = binding);
-		assert(encoded && output == text && key == decoded.blob_key);
+		assert(encoded && output == text && key == decoded.blob_key && key == Service.digest_128(xx text));
 		free(output.data);
+		Service.free_store_wire_decoded(*decoded);
 	}
+	assert(!probe.live, "Typed wire record % leaked decoded backing.", kind);
+	attempts := probe.attempts;
+	if expected {
+		for rejection: 1..attempts {
+			probe.attempts = 0;
+			probe.reject_at = rejection;
+			assert(!Service.decode_store_record(text, kind, limits, allocator, binding));
+			assert(probe.attempts == rejection && !probe.live, "Typed wire record % failed rollback at allocation %.", kind, rejection);
+		}
+	}
+	probe.attempts = 0;
+	probe.reject_at = 0;
+	limits.file_bytes -= 1;
+	assert(!Service.decode_store_record(text, kind, limits, allocator, binding));
+	assert(!probe.attempts && !probe.live);
 }
 
 test_store_records :: () {
@@ -2984,11 +4123,27 @@ test_store_records :: () {
 
 	empty_revision := Service.source_revision_of([]);
 	source_body := tprint("R 2\n%%", fixture_field_bytes("source_revision", empty_revision), fixture_field_bytes("source_bytes", []));
+	fixture_record_roundtrip(.SOURCE, source_body, null);
 	encoded_source, source_artifact := Service.test_encode_store_intent_source({empty_revision, []}, {});
 	assert(encoded_source && source_artifact.text == record_fixture(.SOURCE, source_body));
 	assert(!Service.test_encode_store_intent_source({empty_revision, xx "different"}, {}));
 	free(source_artifact.text.data);
 	free(empty_revision.data);
+	PAYLOAD :: "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+/-";
+	for length: 63..65 {
+		bytes := fixture_slice(PAYLOAD, length).([]u8);
+		revision := Service.source_revision_of(bytes);
+		revision_field := fixture_field_bytes("source_revision", revision);
+		bytes_field := fixture_field_bytes("source_bytes", bytes);
+		fixture_record_roundtrip(.SOURCE, tprint("R 2\n%%", revision_field, bytes_field), null);
+		wrong_order := record_fixture(.SOURCE, tprint("R 2\n%%", bytes_field, revision_field));
+		assert(Service.store_wire_preflight(wrong_order, .SOURCE));
+		probe := Wire_Allocation_Probe.{delegate = context.default_allocator};
+		allocator := Allocator.{proc = wire_probe, data = *probe};
+		assert(!Service.decode_store_record(wrong_order, .SOURCE, allocator = allocator));
+		assert(!probe.attempts && !probe.live);
+		free(revision.data);
+	}
 
 	document := Service.document_id(binding.provider_namespace, 7, xx "doc");
 	document_field := fixture_field_bytes("document", document);
@@ -3151,8 +4306,57 @@ test_store_source_commit_order :: () {
 	assert(Service.test_store_source_commit_order(current, modified, 2, true) == .STALE);
 }
 
+store_limit_request_vectors :: () -> string {
+	fields := string.[
+		"file_bytes",
+		"manifest_bytes",
+		"line_bytes",
+		"value_bytes",
+		"key_bytes",
+		"records",
+		"elements",
+		"depth",
+		"decoded_bytes",
+		"transaction_bytes",
+		"disk_bytes",
+		"files",
+	];
+	code := "";
+	for fields {
+		ceiling := ifx it == "depth" then 64 else 0x7FFF_FFFF_FFFF_FFFF;
+		code = tprint(
+			#string END
+%1{
+	default_ok, defaults := Service.resolve_store_limits(.{});
+	assert(default_ok && defaults.%2 == %3);
+	unset_ok, unset := Service.resolve_store_limits(.{%2 = -1});
+	assert(unset_ok && unset.%2 == %3);
+	zero_ok, zero := Service.resolve_store_limits(.{%2 = 0});
+	assert(zero_ok && zero.%2 == 0);
+	positive_ok, positive := Service.resolve_store_limits(.{%2 = 17});
+	assert(positive_ok && positive.%2 == 17);
+	bound_ok, bound := Service.resolve_store_limits(.{%2 = %3});
+	assert(bound_ok && bound.%2 == %3);
+	assert(!Service.resolve_store_limits(.{%2 = -2}));
+}
+END
+			,
+			code,
+			it,
+			ceiling
+		);
+	}
+
+	return code;
+}
+
 test_store_policy :: () {
 	context.allocator = temp;
+	#insert #run store_limit_request_vectors();
+	one_over_ok, one_over := Service.resolve_store_limits(.{depth = 65});
+	assert(one_over_ok && one_over.depth == 64);
+	print("A12 store limit request fields and depth ceiling PASS\n");
+
 	host: []u8 = xx "host";
 	project: []u8 = xx "project";
 	policy := Service.Store_Policy.{

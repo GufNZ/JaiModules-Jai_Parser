@@ -16,8 +16,8 @@ AUTHORED_NODES_SCHEMA :: "jai-cache-authored-nodes/1";
 // Identifies one edge of a projected syntax path so records can be located independently of parser pointers.
 Path_Step :: struct {
 	kind: enum u8 {
-		FIELD;
-		ELEMENT;
+		FIELD;		// Select a named syntax field.
+		ELEMENT;	// Select a list element by index.
 	};
 	name:	string;
 	index:	s64;
@@ -26,21 +26,21 @@ Path_Step :: struct {
 // Carries a projected scalar or reference in a common representation for syntax observations.
 Field_Value :: struct {
 	using payload: union kind: enum u8 {
-		INACTIVE;
-		BOOL;
-		SIGNED;
-		UNSIGNED;
-		FLOAT64_BITS;
-		BYTES;
-		TOKEN_TAG;
-		OPERATOR;
-		ENUM;
-		FLAGS;
-		NODE;
-		HELPER;
-		LIST;
-		TOKEN_SPAN;
-		SOURCE_NULL;
+		INACTIVE;		// The field does not participate in this syntax form.
+		BOOL;			// A boolean scalar.
+		SIGNED;			// A signed integer scalar.
+		UNSIGNED;		// An unsigned integer scalar.
+		FLOAT64_BITS;	// Exact binary64 bits.
+		BYTES;			// A sequence of projected bytes.
+		TOKEN_TAG;		// A token identified by its stable tag.
+		OPERATOR;		// An operator identified by its token tag.
+		ENUM;			// A symbolic enum tag qualified by its domain.
+		FLAGS;			// A set of named flag bits qualified by their domain.
+		NODE;			// A snapshot-local node reference with ownership information.
+		HELPER;			// A snapshot-local helper reference.
+		LIST;			// An ordered sequence of projected field values.
+		TOKEN_SPAN;		// A half-open interval of producer token positions.
+		SOURCE_NULL;	// The field is active but has no source value.
 	} {
 		.BOOL,,			boolean: bool;
 
@@ -69,8 +69,8 @@ Field_Value :: struct {
 		.NODE,,			node: struct {
 			id: s64;
 			relationship: enum u8 {
-				OWNED;
-				ALIAS;
+				OWNED; // Follow this edge when visiting the node's authored parent.
+				ALIAS; // Refer to the node without claiming another owning edge.
 			};
 		};
 
@@ -197,22 +197,22 @@ release_node_projection :: (projection: *Node_Projection) {
 
 // Selects how an embedded helper is read when projecting parser fields.
 Helper_Layout :: enum u8 {
-	NONE;
-	ARGUMENT;
-	CONTEXT_MODIFICATION;
-	COMMA_SEPARATED_ARGUMENT;
-	STRUCT_LITERAL_INFO;
-	ARRAY_LITERAL_INFO;
-	ASM_FEATURE;
-	ASM_STATEMENT;
-	ASM_INSTRUCTION;
-	ASM_MNEMONIC_SIZE;
-	ASM_OPERAND;
-	ASM_OPERAND_MODIFIER;
-	ASM_VALUE;
-	ASM_REGISTER_DECLARATION;
-	ASM_REGISTER_PINNING;
-	ASM_MEMORY_OPERAND;
+	NONE;						// No registered helper layout applies.
+	ARGUMENT;					// Fields of an individual argument helper.
+	CONTEXT_MODIFICATION;		// Fields of a context modification helper.
+	COMMA_SEPARATED_ARGUMENT;	// Argument fields that carry comma-separated syntax.
+	STRUCT_LITERAL_INFO;		// Additional fields of a struct literal.
+	ARRAY_LITERAL_INFO;			// Additional fields of an array literal.
+	ASM_FEATURE;				// Assembly feature selection fields.
+	ASM_STATEMENT;				// Assembly statement fields.
+	ASM_INSTRUCTION;			// Assembly instruction fields and operand references.
+	ASM_MNEMONIC_SIZE;			// Assembly mnemonic size qualification.
+	ASM_OPERAND;				// The layout of a single assembly operand.
+	ASM_OPERAND_MODIFIER;		// A modifier attached to an assembly operand.
+	ASM_VALUE;					// The value carried by an assembly helper.
+	ASM_REGISTER_DECLARATION;	// A register declaration within assembly syntax.
+	ASM_REGISTER_PINNING;		// A register pinning constraint.
+	ASM_MEMORY_OPERAND;			// The addressing fields of a memory operand.
 }
 
 HELPER_LAYOUT_NAMES :: string.[
@@ -1854,13 +1854,13 @@ describe_literal :: (p: *Node_Projector, literal: *Parser.Parser_Literal) {
 describe_type_instantiation :: (p: *Node_Projector, wrapper: *Parser.Parser_Type_Instantiation) {
 	// Identifies child positions independently of the parser struct layout.
 	Child_Slot :: enum s64 {
-		TYPE_VALUED;
-		MUST_IMPLEMENT;
-		POINTER_TO;
-		DIRECTIVE_TARGET;
-		ELEMENT;
-		DIMENSION;
-		NONE :: -1;
+		NONE :: -1; 		// No child is active in this position.
+		TYPE_VALUED;		// The expression yielding a type value.
+		MUST_IMPLEMENT;		// The implementation constraint expression.
+		POINTER_TO;			// The pointee type.
+		DIRECTIVE_TARGET;	// The type directive's target.
+		ELEMENT;			// The element type of an array.
+		DIMENSION;			// The array dimension expression.
 	}
 
 	flags := wrapper.inst_flags.(u64);

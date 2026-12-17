@@ -14,17 +14,11 @@ It stops at source selection; the coordinator decides when to parse, issue ticke
 INTERFACE_VERSION		:: "jai-cache-interface/1";
 SOURCE_PROVIDER_SCHEMA	:: "jai-cache-source-provider/1";
 
-// Selects the path conventions used by a provider independently of the running host.
-Path_Platform :: enum u8 {
-	WINDOWS_UTF16LE;
-	POSIX_BYTES;
-}
-
 // States which path aliases the provider treats as referring to the same document.
 Alias_Policy :: struct {
 	kind: enum u8 {
-		DISTINCT_KEYS;
-		HOST_VALIDATED_ALIASES;
+		DISTINCT_KEYS;			// Use distinct host-issued document keys without alias resolution.
+		HOST_VALIDATED_ALIASES;	// Require host evidence to treat aliases as one document.
 	};
 	policy_identity: string;
 }
@@ -32,8 +26,8 @@ Alias_Policy :: struct {
 // Describes the lease evidence a provider can supply to justify a source observation.
 Lease_Capability :: struct {
 	kind: enum u8 {
-		COPY_ONLY;
-		IMMUTABLE_RETAIN_RELEASE;
+		COPY_ONLY;					// Admit source by copying its bytes.
+		IMMUTABLE_RETAIN_RELEASE;	// Require immutable source with an explicit lease lifetime.
 	};
 	lease_schema: string;
 }
@@ -43,7 +37,7 @@ Provider_Adapter_Descriptor :: struct {
 	adapter_schema:				string;
 	authority_identity:			[]u8;
 	document_policy_version:	u32;
-	path_platform:				Path_Platform;
+	path_platform:				Path_Encoding;	// The provider's required encoding, independent of the host.
 	case_alias_link_policy:		Alias_Policy;
 	reappearance_policy:		Reappearance_Policy;
 	consistency_capabilities:	Consistency_Capability;
@@ -60,8 +54,8 @@ Document_Binding :: struct {
 // Carries candidate source content and identity inputs before the provider admits them.
 Source_Input :: struct {
 	kind: enum u8 {
-		INLINE_BYTES;
-		PROVIDER_LEASE;
+		INLINE_BYTES;	// Source bytes supplied directly with the input.
+		PROVIDER_LEASE;	// Source bytes backed by a provider-managed lease.
 	};
 	bytes: []u8;
 }
@@ -69,8 +63,8 @@ Source_Input :: struct {
 // Records the consistency evidence supporting a source observation or selection.
 Consistency :: struct {
 	kind: enum u8 {
-		IMMUTABLE_CAPTURE;
-		COHERENT_CAPTURE;
+		IMMUTABLE_CAPTURE;	// The selected bytes are fixed for the capture lifetime.
+		COHERENT_CAPTURE;	// The captured observations share an attested capture token.
 	};
 	provider_namespace:	[]u8;
 	capture_token:		[]u8;
@@ -101,8 +95,8 @@ Disk_Observation :: struct {
 // States the provider state an operation depends on so stale changes can be rejected.
 Expected_Provider_State :: struct {
 	kind: enum u8 {
-		UNTRACKED;
-		REVISION;
+		UNTRACKED; // The document must not already be tracked.
+		REVISION; // The current provider revision must match the supplied token.
 	};
 	revision: []u8;
 }
@@ -183,11 +177,11 @@ Source_Batch :: struct {
 // Identifies the input condition behind a rejected batch or event.
 Admission_Reason :: struct {
 	kind: enum u8 {
-		LIMIT;
-		CONFIGURATION_REQUIRED;
-		CAPABILITY;
-		SOURCE_ACQUISITION;
-		RESOURCE_EXHAUSTED;
+		LIMIT;					// An identified input or resource limit was exceeded.
+		CONFIGURATION_REQUIRED;	// A required schema or context is not registered.
+		CAPABILITY;				// The operation needs a capability not supported by this provider.
+		SOURCE_ACQUISITION;		// The requested source backing could not be obtained.
+		RESOURCE_EXHAUSTED;		// Resources for staging or admitting the input were unavailable.
 	};
 	limit:	Limit_Name;
 	schema:	string;
@@ -230,10 +224,10 @@ Source_Backing :: struct {
 // Retains the accepted disk-side state even when an overlay is currently selected.
 Disk_State :: struct {
 	kind: enum u8 {
-		UNKNOWN;
-		PRESENT;
-		ABSENT;
-		UNAVAILABLE;
+		UNKNOWN;		// No decisive disk observation has been accepted.
+		PRESENT;		// A disk observation supplies exact source backing.
+		ABSENT;			// A disk observation confirms that the source is missing.
+		UNAVAILABLE;	// The disk state carries a reason source could not be obtained.
 	};
 	source:			*Source_Backing;
 	syntax_context:	[]u8;
@@ -269,9 +263,9 @@ Selected_Document :: struct {
 	provider_revision:	[]u8;
 	syntax_context:		[]u8;
 	selection: enum u8 {
-		OVERLAY;
-		DISK;
-		RESTORED_OVERLAY;
+		OVERLAY;			// Select the active editor overlay.
+		DISK;				// Select the last accepted disk state.
+		RESTORED_OVERLAY;	// Select an overlay installed from recovery.
 	};
 
 	using payload: union kind: Selected_Document_Kind {
@@ -306,103 +300,103 @@ Provider_Model :: struct {
 
 // Controls how a provider treats a document that comes back after being unavailable.
 Reappearance_Policy :: enum u8 {
-	SAME_KEY;
-	FRESH_KEY;
+	SAME_KEY;	// Keep the existing document identity when source reappears.
+	FRESH_KEY;	// Assign a new document identity on reappearance.
 }
 
 // Advertises which consistency evidence a provider is able to supply.
 Consistency_Capability :: enum_flags u8 {
-	IMMUTABLE_CAPTURE;
-	COHERENT_CAPTURE;
+	IMMUTABLE_CAPTURE;	// Can provide bytes that stay fixed for the capture lifetime.
+	COHERENT_CAPTURE;	// Can attest a common capture token across observations.
 }
 
 // Classifies failures of provider operations separately from document-state outcomes.
 Provider_Failure :: enum u8 {
-	NONE;
-	SCHEMA;
-	AUTHORITY;
-	ALIAS_POLICY;
-	CONSISTENCY;
-	LEASE;
+	NONE;			// The provider descriptor was accepted.
+	SCHEMA;			// The adapter schema is not supported.
+	AUTHORITY;		// The required authority identity is absent or invalid.
+	ALIAS_POLICY;	// The requested path alias policy is not supported.
+	CONSISTENCY;	// The advertised capture consistency is not supported.
+	LEASE;			// The advertised lease contract is not supported.
 }
 
 // Identifies which disk observation was supplied and which payload is meaningful.
 Disk_Observation_Kind :: enum u8 {
-	PRESENT;
-	ABSENT;
+	PRESENT;	// Supplies a source revision and its bytes.
+	ABSENT;		// Supplies a provider revision attesting source absence.
 }
 
 // Selects the provider transition a host confirmation authorizes.
 Confirmation_Action :: enum u8 {
-	RESET;
-	RESTORE;
+	RESET;		// Authorise dropping the overlay in favour of observed disk state.
+	RESTORE;	// Authorise installing the identified recovery candidate.
 }
 
 // Selects the document-event payload and state transition to validate.
 Event_Kind :: enum u8 {
-	SET_OVERLAY;
-	EDIT_OVERLAY;
-	OBSERVE_DISK;
-	ACK_SAVE;
-	RESET_OVERLAY;
-	RESTORE_OVERLAY;
-	RENAME;
+	SET_OVERLAY;		// Install complete replacement overlay content.
+	EDIT_OVERLAY;		// Apply range edits against the specified overlay source revision.
+	OBSERVE_DISK;		// Record a disk observation separately from the overlay.
+	ACK_SAVE;			// Record the written revision and conditionally clear the saved overlay.
+	RESET_OVERLAY;		// Drop the overlay using explicit host confirmation and disk evidence.
+	RESTORE_OVERLAY;	// Install a confirmed recovery candidate as an overlay.
+	RENAME;				// Select a rename transition, currently unsupported.
 }
 
 // Gives the caller stable reason codes for rejected provider operations.
 Operation_Error_Code :: enum u8 {
-	INVALID_VERSION;
-	INVALID_ARGUMENT;
-	INVALID_HANDLE;
-	BASE_MISMATCH;
-	UNSUPPORTED_EVENT;
-	ADMISSION_DENIED;
-	ACTIVE_SESSION;
-	SERVICE_CLOSED;
+	INVALID_VERSION;	// The request does not use a supported interface version.
+	INVALID_ARGUMENT;	// An input violates the reported argument rule.
+	INVALID_HANDLE;		// The registration is not valid for this operation.
+	BASE_MISMATCH;		// The expected revision or frontier does not match current state.
+	UNSUPPORTED_EVENT;	// The requested event transition is not implemented.
+	ADMISSION_DENIED;	// Limits, capabilities or resources prevented admission.
+	ACTIVE_SESSION;		// A conflicting session is already active.
+	SERVICE_CLOSED;		// The service is no longer admitting the requested work.
 }
 
 // Identifies which argument constraint a rejected provider request violated.
 Argument_Rule :: enum u8 {
-	MISSING;
-	UNKNOWN_FIELD;
-	UNKNOWN_TAG;
-	DUPLICATE;
-	WRONG_KIND;
-	OUT_OF_RANGE;
-	INVALID_ENCODING;
-	INCONSISTENT_BINDING;
-	INVALID_CONFIRMATION;
+	MISSING;				// A required input was not supplied.
+	UNKNOWN_FIELD;			// The input names a field outside its schema.
+	UNKNOWN_TAG;			// The input uses a tag outside its declared alternatives.
+	DUPLICATE;				// A value that must be unique occurs more than once.
+	WRONG_KIND;				// The input is not the expected variant or value kind.
+	OUT_OF_RANGE;			// A value violates its permitted range.
+	INVALID_ENCODING;		// The input bytes do not meet their encoding contract.
+	INCONSISTENT_BINDING;	// The binding disagrees with the document or provider policy.
+	INVALID_CONFIRMATION;	// Host confirmation does not authorise the requested transition.
 }
 
 // Identifies the state against which an expected base is checked.
 Base_Scope :: enum u8 {
-	FRONTIER;
-	DOCUMENT;
-	SOURCE;
-	OVERLAY;
+	FRONTIER;	// Compare against the accepted batch frontier.
+	DOCUMENT;	// Compare against the tracked document's provider revision.
+	SOURCE;		// Compare against the content revision of the relevant source.
+	OVERLAY;	// Compare against the overlay installation revision.
 }
 
 // Preserves why selection could not supply source content for a document.
 Unavailable_Reason :: enum u8 {
-	NOT_CAPTURED;
-	SOURCE_ABSENT;
-	SOURCE_UNKNOWN;
-	REVISION_UNAVAILABLE;
-	PROVIDER_UNAVAILABLE;
+	NOT_CAPTURED;			// The requested document was not part of this capture.
+	SOURCE_ABSENT;			// Affirmative evidence establishes that the source is missing.
+	SOURCE_UNKNOWN;			// The source has no decisive presence or absence evidence.
+	REVISION_UNAVAILABLE;	// The requested revision could not be provided.
+	PROVIDER_UNAVAILABLE;	// Provider failure prevented obtaining a source observation.
 }
 
 // Distinguishes how an overlay originated so later transitions can interpret its baseline.
 Overlay_Origin :: enum u8 {
-	ACTIVE;
-	RESTORED;
+	ACTIVE;		// Installed by an ordinary editor overlay update.
+	RESTORED;	// Installed by accepting a recovery candidate.
 }
 
 // Identifies which source alternative was selected or whether none was available.
 Selected_Document_Kind :: enum u8 {
-	PRESENT;
-	ABSENT;
-	UNKNOWN;
-	UNAVAILABLE;
+	PRESENT;		// Selection supplies exact source backing.
+	ABSENT;			// Selection supplies affirmative absence evidence.
+	UNKNOWN;		// Selection has no decisive source observation.
+	UNAVAILABLE;	// Selection has an explicit reason it cannot supply source.
 }
 
 // Only what this build implements: distinct host-issued keys and copied inline bytes.
@@ -1678,7 +1672,7 @@ stage_event :: (staging: *Batch_Staging, event: Document_Event, existing: *Docum
 
 
 		binding := event.binding.*;
-		platform_ok := (binding.absolute_path.encoding == .WINDOWS_UTF16LE) == (model.descriptor.path_platform == .WINDOWS_UTF16LE);
+		platform_ok := binding.absolute_path.encoding == model.descriptor.path_platform;
 		if (!bytes_equal(binding.document, event.document) || binding.provider_policy_version != model.descriptor.document_policy_version
 			|| !platform_ok || !path_is_valid(binding.absolute_path)
 		) {

@@ -12,18 +12,18 @@ STORE_WIRE_DEPTH_MAX :: 64;
 
 // Selects the encoding and validation rules for a value in a stored record.
 Store_Wire_Type :: enum {
-	NULL;
-	UNSIGNED;
-	SIGNED;
-	BOOLEAN;
-	FLOAT32;
-	FLOAT64;
-	BYTES;
-	KEY;
-	ENUM;
-	RECORD;
-	VARIANT;
-	ARRAY;
+	NULL;		// An absent value, with no payload.
+	UNSIGNED;	// A canonical unsigned integer.
+	SIGNED;		// A canonical signed integer.
+	BOOLEAN;	// A canonical true or false value.
+	FLOAT32;	// The exact bits of a 32-bit floating-point value.
+	FLOAT64;	// The exact bits of a 64-bit floating-point value.
+	BYTES;		// A length-delimited byte string.
+	KEY;		// A content key.
+	ENUM;		// An enumeration value.
+	RECORD;		// A sequence of fields with a declared layout.
+	VARIANT;	// A tagged case with its associated payload.
+	ARRAY;		// A counted sequence of values.
 }
 
 // Describes the expected body layout so different record kinds can share encoder and decoder code.

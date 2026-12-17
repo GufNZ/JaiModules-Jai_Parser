@@ -1,0 +1,20 @@
+[1]
+phase7-evidence run
+source-sha256 66bf83e3643e541260f391efc89864f019bd7a0212e94acbbf54ebc2bcbbbbe9
+record
+object	.
+string	/round	"1"
+number	/warmups	2
+number	/trials	21
+array	/childArgs
+string	/childArgs/0	"--phase7-p5-pilot"
+string	/executable	"phase7_p5_pilot_x64.exe"
+string	/executableHash	"7c65ac456f068016e6a1be3b3d088693919799d036307aaf2957bb9c19be1c1f"
+string	/platform	"win32"
+string	/release	"10.0.19045"
+string	/arch	"x64"
+string	/cpu	"AMD Ryzen 5 7600X 6-Core Processor             "
+number	/logicalCpus	12
+number	/memoryBytes	33408032768
+string	/storage	"Local fixed NTFS, private PID-scoped store root; no OS-cold claim"
+end

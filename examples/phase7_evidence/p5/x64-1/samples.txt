@@ -1,0 +1,440 @@
+[1]
+phase7-evidence samples
+source-sha256 9575d39f17d78286e7f466287b99b293692913d54b4efbd8fc93a78e578aac25
+record
+object	.
+number	/trial	0
+bool	/warmup	true
+bool	/ok	true
+object	/values
+number	/values/managed_bytes	19003
+number	/values/represented_source_bytes	12
+number	/values/managed_peak_bytes	21362
+number	/values/staging_peak_bytes	10118
+number	/values/quarantine_peak_bytes	19003
+number	/values/cleanup_bytes	21
+number	/values/staged_samples	14
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P5 pilot managed_bytes=19003 represented_source_bytes=12 managed_peak_bytes=21362 staging_peak_bytes=10118 quarantine_peak_bytes=19003 cleanup_bytes=21 staged_samples=14\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	1
+bool	/warmup	true
+bool	/ok	true
+object	/values
+number	/values/managed_bytes	19003
+number	/values/represented_source_bytes	12
+number	/values/managed_peak_bytes	21362
+number	/values/staging_peak_bytes	10118
+number	/values/quarantine_peak_bytes	19003
+number	/values/cleanup_bytes	21
+number	/values/staged_samples	14
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P5 pilot managed_bytes=19003 represented_source_bytes=12 managed_peak_bytes=21362 staging_peak_bytes=10118 quarantine_peak_bytes=19003 cleanup_bytes=21 staged_samples=14\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	2
+bool	/warmup	false
+bool	/ok	true
+object	/values
+number	/values/managed_bytes	19003
+number	/values/represented_source_bytes	12
+number	/values/managed_peak_bytes	21362
+number	/values/staging_peak_bytes	10118
+number	/values/quarantine_peak_bytes	19003
+number	/values/cleanup_bytes	21
+number	/values/staged_samples	14
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P5 pilot managed_bytes=19003 represented_source_bytes=12 managed_peak_bytes=21362 staging_peak_bytes=10118 quarantine_peak_bytes=19003 cleanup_bytes=21 staged_samples=14\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	3
+bool	/warmup	false
+bool	/ok	true
+object	/values
+number	/values/managed_bytes	19003
+number	/values/represented_source_bytes	12
+number	/values/managed_peak_bytes	21362
+number	/values/staging_peak_bytes	10118
+number	/values/quarantine_peak_bytes	19003
+number	/values/cleanup_bytes	21
+number	/values/staged_samples	14
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P5 pilot managed_bytes=19003 represented_source_bytes=12 managed_peak_bytes=21362 staging_peak_bytes=10118 quarantine_peak_bytes=19003 cleanup_bytes=21 staged_samples=14\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	4
+bool	/warmup	false
+bool	/ok	true
+object	/values
+number	/values/managed_bytes	19003
+number	/values/represented_source_bytes	12
+number	/values/managed_peak_bytes	21362
+number	/values/staging_peak_bytes	10118
+number	/values/quarantine_peak_bytes	19003
+number	/values/cleanup_bytes	21
+number	/values/staged_samples	14
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P5 pilot managed_bytes=19003 represented_source_bytes=12 managed_peak_bytes=21362 staging_peak_bytes=10118 quarantine_peak_bytes=19003 cleanup_bytes=21 staged_samples=14\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	5
+bool	/warmup	false
+bool	/ok	true
+object	/values
+number	/values/managed_bytes	19003
+number	/values/represented_source_bytes	12
+number	/values/managed_peak_bytes	21362
+number	/values/staging_peak_bytes	10118
+number	/values/quarantine_peak_bytes	19003
+number	/values/cleanup_bytes	21
+number	/values/staged_samples	14
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P5 pilot managed_bytes=19003 represented_source_bytes=12 managed_peak_bytes=21362 staging_peak_bytes=10118 quarantine_peak_bytes=19003 cleanup_bytes=21 staged_samples=14\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	6
+bool	/warmup	false
+bool	/ok	true
+object	/values
+number	/values/managed_bytes	19003
+number	/values/represented_source_bytes	12
+number	/values/managed_peak_bytes	21362
+number	/values/staging_peak_bytes	10118
+number	/values/quarantine_peak_bytes	19003
+number	/values/cleanup_bytes	21
+number	/values/staged_samples	14
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P5 pilot managed_bytes=19003 represented_source_bytes=12 managed_peak_bytes=21362 staging_peak_bytes=10118 quarantine_peak_bytes=19003 cleanup_bytes=21 staged_samples=14\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	7
+bool	/warmup	false
+bool	/ok	true
+object	/values
+number	/values/managed_bytes	19003
+number	/values/represented_source_bytes	12
+number	/values/managed_peak_bytes	21362
+number	/values/staging_peak_bytes	10118
+number	/values/quarantine_peak_bytes	19003
+number	/values/cleanup_bytes	21
+number	/values/staged_samples	14
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P5 pilot managed_bytes=19003 represented_source_bytes=12 managed_peak_bytes=21362 staging_peak_bytes=10118 quarantine_peak_bytes=19003 cleanup_bytes=21 staged_samples=14\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	8
+bool	/warmup	false
+bool	/ok	true
+object	/values
+number	/values/managed_bytes	19003
+number	/values/represented_source_bytes	12
+number	/values/managed_peak_bytes	21362
+number	/values/staging_peak_bytes	10118
+number	/values/quarantine_peak_bytes	19003
+number	/values/cleanup_bytes	21
+number	/values/staged_samples	14
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P5 pilot managed_bytes=19003 represented_source_bytes=12 managed_peak_bytes=21362 staging_peak_bytes=10118 quarantine_peak_bytes=19003 cleanup_bytes=21 staged_samples=14\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	9
+bool	/warmup	false
+bool	/ok	true
+object	/values
+number	/values/managed_bytes	19003
+number	/values/represented_source_bytes	12
+number	/values/managed_peak_bytes	21362
+number	/values/staging_peak_bytes	10118
+number	/values/quarantine_peak_bytes	19003
+number	/values/cleanup_bytes	21
+number	/values/staged_samples	14
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P5 pilot managed_bytes=19003 represented_source_bytes=12 managed_peak_bytes=21362 staging_peak_bytes=10118 quarantine_peak_bytes=19003 cleanup_bytes=21 staged_samples=14\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	10
+bool	/warmup	false
+bool	/ok	true
+object	/values
+number	/values/managed_bytes	19003
+number	/values/represented_source_bytes	12
+number	/values/managed_peak_bytes	21362
+number	/values/staging_peak_bytes	10118
+number	/values/quarantine_peak_bytes	19003
+number	/values/cleanup_bytes	21
+number	/values/staged_samples	14
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P5 pilot managed_bytes=19003 represented_source_bytes=12 managed_peak_bytes=21362 staging_peak_bytes=10118 quarantine_peak_bytes=19003 cleanup_bytes=21 staged_samples=14\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	11
+bool	/warmup	false
+bool	/ok	true
+object	/values
+number	/values/managed_bytes	19003
+number	/values/represented_source_bytes	12
+number	/values/managed_peak_bytes	21362
+number	/values/staging_peak_bytes	10118
+number	/values/quarantine_peak_bytes	19003
+number	/values/cleanup_bytes	21
+number	/values/staged_samples	14
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P5 pilot managed_bytes=19003 represented_source_bytes=12 managed_peak_bytes=21362 staging_peak_bytes=10118 quarantine_peak_bytes=19003 cleanup_bytes=21 staged_samples=14\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	12
+bool	/warmup	false
+bool	/ok	true
+object	/values
+number	/values/managed_bytes	19003
+number	/values/represented_source_bytes	12
+number	/values/managed_peak_bytes	21362
+number	/values/staging_peak_bytes	10118
+number	/values/quarantine_peak_bytes	19003
+number	/values/cleanup_bytes	21
+number	/values/staged_samples	14
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P5 pilot managed_bytes=19003 represented_source_bytes=12 managed_peak_bytes=21362 staging_peak_bytes=10118 quarantine_peak_bytes=19003 cleanup_bytes=21 staged_samples=14\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	13
+bool	/warmup	false
+bool	/ok	true
+object	/values
+number	/values/managed_bytes	19003
+number	/values/represented_source_bytes	12
+number	/values/managed_peak_bytes	21362
+number	/values/staging_peak_bytes	10118
+number	/values/quarantine_peak_bytes	19003
+number	/values/cleanup_bytes	21
+number	/values/staged_samples	14
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P5 pilot managed_bytes=19003 represented_source_bytes=12 managed_peak_bytes=21362 staging_peak_bytes=10118 quarantine_peak_bytes=19003 cleanup_bytes=21 staged_samples=14\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	14
+bool	/warmup	false
+bool	/ok	true
+object	/values
+number	/values/managed_bytes	19003
+number	/values/represented_source_bytes	12
+number	/values/managed_peak_bytes	21362
+number	/values/staging_peak_bytes	10118
+number	/values/quarantine_peak_bytes	19003
+number	/values/cleanup_bytes	21
+number	/values/staged_samples	14
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P5 pilot managed_bytes=19003 represented_source_bytes=12 managed_peak_bytes=21362 staging_peak_bytes=10118 quarantine_peak_bytes=19003 cleanup_bytes=21 staged_samples=14\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	15
+bool	/warmup	false
+bool	/ok	true
+object	/values
+number	/values/managed_bytes	19003
+number	/values/represented_source_bytes	12
+number	/values/managed_peak_bytes	21362
+number	/values/staging_peak_bytes	10118
+number	/values/quarantine_peak_bytes	19003
+number	/values/cleanup_bytes	21
+number	/values/staged_samples	14
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P5 pilot managed_bytes=19003 represented_source_bytes=12 managed_peak_bytes=21362 staging_peak_bytes=10118 quarantine_peak_bytes=19003 cleanup_bytes=21 staged_samples=14\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	16
+bool	/warmup	false
+bool	/ok	true
+object	/values
+number	/values/managed_bytes	19003
+number	/values/represented_source_bytes	12
+number	/values/managed_peak_bytes	21362
+number	/values/staging_peak_bytes	10118
+number	/values/quarantine_peak_bytes	19003
+number	/values/cleanup_bytes	21
+number	/values/staged_samples	14
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P5 pilot managed_bytes=19003 represented_source_bytes=12 managed_peak_bytes=21362 staging_peak_bytes=10118 quarantine_peak_bytes=19003 cleanup_bytes=21 staged_samples=14\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	17
+bool	/warmup	false
+bool	/ok	true
+object	/values
+number	/values/managed_bytes	19003
+number	/values/represented_source_bytes	12
+number	/values/managed_peak_bytes	21362
+number	/values/staging_peak_bytes	10118
+number	/values/quarantine_peak_bytes	19003
+number	/values/cleanup_bytes	21
+number	/values/staged_samples	14
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P5 pilot managed_bytes=19003 represented_source_bytes=12 managed_peak_bytes=21362 staging_peak_bytes=10118 quarantine_peak_bytes=19003 cleanup_bytes=21 staged_samples=14\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	18
+bool	/warmup	false
+bool	/ok	true
+object	/values
+number	/values/managed_bytes	19003
+number	/values/represented_source_bytes	12
+number	/values/managed_peak_bytes	21362
+number	/values/staging_peak_bytes	10118
+number	/values/quarantine_peak_bytes	19003
+number	/values/cleanup_bytes	21
+number	/values/staged_samples	14
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P5 pilot managed_bytes=19003 represented_source_bytes=12 managed_peak_bytes=21362 staging_peak_bytes=10118 quarantine_peak_bytes=19003 cleanup_bytes=21 staged_samples=14\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	19
+bool	/warmup	false
+bool	/ok	true
+object	/values
+number	/values/managed_bytes	19003
+number	/values/represented_source_bytes	12
+number	/values/managed_peak_bytes	21362
+number	/values/staging_peak_bytes	10118
+number	/values/quarantine_peak_bytes	19003
+number	/values/cleanup_bytes	21
+number	/values/staged_samples	14
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P5 pilot managed_bytes=19003 represented_source_bytes=12 managed_peak_bytes=21362 staging_peak_bytes=10118 quarantine_peak_bytes=19003 cleanup_bytes=21 staged_samples=14\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	20
+bool	/warmup	false
+bool	/ok	true
+object	/values
+number	/values/managed_bytes	19003
+number	/values/represented_source_bytes	12
+number	/values/managed_peak_bytes	21362
+number	/values/staging_peak_bytes	10118
+number	/values/quarantine_peak_bytes	19003
+number	/values/cleanup_bytes	21
+number	/values/staged_samples	14
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P5 pilot managed_bytes=19003 represented_source_bytes=12 managed_peak_bytes=21362 staging_peak_bytes=10118 quarantine_peak_bytes=19003 cleanup_bytes=21 staged_samples=14\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	21
+bool	/warmup	false
+bool	/ok	true
+object	/values
+number	/values/managed_bytes	19003
+number	/values/represented_source_bytes	12
+number	/values/managed_peak_bytes	21362
+number	/values/staging_peak_bytes	10118
+number	/values/quarantine_peak_bytes	19003
+number	/values/cleanup_bytes	21
+number	/values/staged_samples	14
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P5 pilot managed_bytes=19003 represented_source_bytes=12 managed_peak_bytes=21362 staging_peak_bytes=10118 quarantine_peak_bytes=19003 cleanup_bytes=21 staged_samples=14\n"
+string	/stderr	""
+end
+record
+object	.
+number	/trial	22
+bool	/warmup	false
+bool	/ok	true
+object	/values
+number	/values/managed_bytes	19003
+number	/values/represented_source_bytes	12
+number	/values/managed_peak_bytes	21362
+number	/values/staging_peak_bytes	10118
+number	/values/quarantine_peak_bytes	19003
+number	/values/cleanup_bytes	21
+number	/values/staged_samples	14
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P5 pilot managed_bytes=19003 represented_source_bytes=12 managed_peak_bytes=21362 staging_peak_bytes=10118 quarantine_peak_bytes=19003 cleanup_bytes=21 staged_samples=14\n"
+string	/stderr	""
+end

@@ -57,8 +57,8 @@ Store_Intent_Document :: struct {
 
 // Separates slots changed by an intent from slots inherited from the current store state.
 Store_Slot_Changes :: enum_flags u8 {
-	DISK;
-	RECOVERY;
+	DISK;		// The intent changes the disk source slot.
+	RECOVERY;	// The intent changes the recovery overlay slot.
 }
 
 // Owns the evidence captured for a durable update so asynchronous I/O never borrows a mutable model.

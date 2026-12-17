@@ -1,0 +1,113 @@
+[1]
+phase7-evidence summary
+source-sha256 ae399665173f807e4fb3be9e0143225a6d05c6596e0efdc219a82570a17c4215
+record
+object	.
+number	/failures	0
+array	/summary
+object	/summary/0
+string	/summary/0/mode	"reuse"
+string	/summary/0/leases	"current"
+number	/summary/0/count	21
+object	/summary/0/peaks
+object	/summary/0/peaks/upstreamPeakBytes
+number	/summary/0/peaks/upstreamPeakBytes/median	8773013
+number	/summary/0/peaks/upstreamPeakBytes/p95	8773013
+object	/summary/0/peaks/processPeakWorkingSetBytes
+number	/summary/0/peaks/processPeakWorkingSetBytes/median	44093440
+number	/summary/0/peaks/processPeakWorkingSetBytes/p95	44273664
+object	/summary/0/peaks/processPeakPagefileBytes
+number	/summary/0/peaks/processPeakPagefileBytes/median	37511168
+number	/summary/0/peaks/processPeakPagefileBytes/p95	37576704
+object	/summary/1
+string	/summary/1/mode	"fresh"
+string	/summary/1/leases	"current"
+number	/summary/1/count	21
+object	/summary/1/peaks
+object	/summary/1/peaks/upstreamPeakBytes
+number	/summary/1/peaks/upstreamPeakBytes/median	9730284
+number	/summary/1/peaks/upstreamPeakBytes/p95	9730284
+object	/summary/1/peaks/processPeakWorkingSetBytes
+number	/summary/1/peaks/processPeakWorkingSetBytes/median	48865280
+number	/summary/1/peaks/processPeakWorkingSetBytes/p95	49471488
+object	/summary/1/peaks/processPeakPagefileBytes
+number	/summary/1/peaks/processPeakPagefileBytes/median	42864640
+number	/summary/1/peaks/processPeakPagefileBytes/p95	43429888
+object	/summary/2
+string	/summary/2/mode	"fresh"
+string	/summary/2/leases	"two-older"
+number	/summary/2/count	21
+object	/summary/2/peaks
+object	/summary/2/peaks/upstreamPeakBytes
+number	/summary/2/peaks/upstreamPeakBytes/median	11923558
+number	/summary/2/peaks/upstreamPeakBytes/p95	11923558
+object	/summary/2/peaks/processPeakWorkingSetBytes
+number	/summary/2/peaks/processPeakWorkingSetBytes/median	52588544
+number	/summary/2/peaks/processPeakWorkingSetBytes/p95	53055488
+object	/summary/2/peaks/processPeakPagefileBytes
+number	/summary/2/peaks/processPeakPagefileBytes/median	46448640
+number	/summary/2/peaks/processPeakPagefileBytes/p95	47185920
+object	/summary/3
+string	/summary/3/mode	"reuse"
+string	/summary/3/leases	"two-older"
+number	/summary/3/count	21
+object	/summary/3/peaks
+object	/summary/3/peaks/upstreamPeakBytes
+number	/summary/3/peaks/upstreamPeakBytes/median	9051745
+number	/summary/3/peaks/upstreamPeakBytes/p95	9051745
+object	/summary/3/peaks/processPeakWorkingSetBytes
+number	/summary/3/peaks/processPeakWorkingSetBytes/median	44367872
+number	/summary/3/peaks/processPeakWorkingSetBytes/p95	44589056
+object	/summary/3/peaks/processPeakPagefileBytes
+number	/summary/3/peaks/processPeakPagefileBytes/median	38424576
+number	/summary/3/peaks/processPeakPagefileBytes/p95	38518784
+array	/comparisons
+object	/comparisons/0
+string	/comparisons/0/leases	"current"
+object	/comparisons/0/freshMinusReuse
+object	/comparisons/0/freshMinusReuse/upstreamPeakBytes
+object	/comparisons/0/freshMinusReuse/upstreamPeakBytes/median
+number	/comparisons/0/freshMinusReuse/upstreamPeakBytes/median/bytes	957271
+number	/comparisons/0/freshMinusReuse/upstreamPeakBytes/median/fractionOfFresh	0.09838058169730708
+object	/comparisons/0/freshMinusReuse/upstreamPeakBytes/p95
+number	/comparisons/0/freshMinusReuse/upstreamPeakBytes/p95/bytes	957271
+number	/comparisons/0/freshMinusReuse/upstreamPeakBytes/p95/fractionOfFresh	0.09838058169730708
+object	/comparisons/0/freshMinusReuse/processPeakWorkingSetBytes
+object	/comparisons/0/freshMinusReuse/processPeakWorkingSetBytes/median
+number	/comparisons/0/freshMinusReuse/processPeakWorkingSetBytes/median/bytes	4771840
+number	/comparisons/0/freshMinusReuse/processPeakWorkingSetBytes/median/fractionOfFresh	0.09765297569153394
+object	/comparisons/0/freshMinusReuse/processPeakWorkingSetBytes/p95
+number	/comparisons/0/freshMinusReuse/processPeakWorkingSetBytes/p95/bytes	5197824
+number	/comparisons/0/freshMinusReuse/processPeakWorkingSetBytes/p95/fractionOfFresh	0.10506706408345752
+object	/comparisons/0/freshMinusReuse/processPeakPagefileBytes
+object	/comparisons/0/freshMinusReuse/processPeakPagefileBytes/median
+number	/comparisons/0/freshMinusReuse/processPeakPagefileBytes/median/bytes	5353472
+number	/comparisons/0/freshMinusReuse/processPeakPagefileBytes/median/fractionOfFresh	0.12489249880554229
+object	/comparisons/0/freshMinusReuse/processPeakPagefileBytes/p95
+number	/comparisons/0/freshMinusReuse/processPeakPagefileBytes/p95/bytes	5853184
+number	/comparisons/0/freshMinusReuse/processPeakPagefileBytes/p95/fractionOfFresh	0.1347731774026219
+object	/comparisons/1
+string	/comparisons/1/leases	"two-older"
+object	/comparisons/1/freshMinusReuse
+object	/comparisons/1/freshMinusReuse/upstreamPeakBytes
+object	/comparisons/1/freshMinusReuse/upstreamPeakBytes/median
+number	/comparisons/1/freshMinusReuse/upstreamPeakBytes/median/bytes	2871813
+number	/comparisons/1/freshMinusReuse/upstreamPeakBytes/median/fractionOfFresh	0.2408520174934361
+object	/comparisons/1/freshMinusReuse/upstreamPeakBytes/p95
+number	/comparisons/1/freshMinusReuse/upstreamPeakBytes/p95/bytes	2871813
+number	/comparisons/1/freshMinusReuse/upstreamPeakBytes/p95/fractionOfFresh	0.2408520174934361
+object	/comparisons/1/freshMinusReuse/processPeakWorkingSetBytes
+object	/comparisons/1/freshMinusReuse/processPeakWorkingSetBytes/median
+number	/comparisons/1/freshMinusReuse/processPeakWorkingSetBytes/median/bytes	8220672
+number	/comparisons/1/freshMinusReuse/processPeakWorkingSetBytes/median/fractionOfFresh	0.1563205857153984
+object	/comparisons/1/freshMinusReuse/processPeakWorkingSetBytes/p95
+number	/comparisons/1/freshMinusReuse/processPeakWorkingSetBytes/p95/bytes	8466432
+number	/comparisons/1/freshMinusReuse/processPeakWorkingSetBytes/p95/fractionOfFresh	0.15957693198486836
+object	/comparisons/1/freshMinusReuse/processPeakPagefileBytes
+object	/comparisons/1/freshMinusReuse/processPeakPagefileBytes/median
+number	/comparisons/1/freshMinusReuse/processPeakPagefileBytes/median/bytes	8024064
+number	/comparisons/1/freshMinusReuse/processPeakPagefileBytes/median/fractionOfFresh	0.17275132275132274
+object	/comparisons/1/freshMinusReuse/processPeakPagefileBytes/p95
+number	/comparisons/1/freshMinusReuse/processPeakPagefileBytes/p95/bytes	8667136
+number	/comparisons/1/freshMinusReuse/processPeakPagefileBytes/p95/fractionOfFresh	0.18368055555555557
+end

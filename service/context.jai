@@ -26,8 +26,8 @@ SYNTAX_CONTEXT_DESCRIPTOR :: "syntax-context-descriptor";
 
 // Identifies how path bytes must be interpreted when validating and canonicalizing context.
 Path_Encoding :: enum u8 {
-	WINDOWS_UTF16LE;
-	POSIX_BYTES;
+	WINDOWS_UTF16LE;	// Windows path code units encoded as little-endian UTF-16.
+	POSIX_BYTES;		// POSIX path bytes without Unicode normalisation.
 }
 
 WINDOWS_UTF16LE	:: #run enum_names(Path_Encoding)[Path_Encoding.WINDOWS_UTF16LE.(s64)];
@@ -102,19 +102,19 @@ SYNTAX_CONTEXT_FIELDS :: #run enum_names(Syntax_Context_Field);
 
 // Identifies why a supplied context could not be admitted.
 Context_Failure :: enum u8 {
-	NONE;
-	MALFORMED;
-	FIELD_ORDER;
-	UNSUPPORTED_PRODUCER;
-	UNSUPPORTED_SCHEMAS;
-	INVALID_BOOLEAN;
-	UNSUPPORTED_PARAMETERS;
-	UNSUPPORTED_PROFILE;
-	INVALID_PATH;
-	UNSUPPORTED_RESOLVER;
-	UNSUPPORTED_SEMANTICS;
-	IDENTITY_MISMATCH;
-	RESOURCE_EXHAUSTED;
+	NONE;					// The syntax context satisfies the supported contract.
+	MALFORMED;				// The input is not a structurally valid context record.
+	FIELD_ORDER;			// Context fields are not in canonical order.
+	UNSUPPORTED_PRODUCER;	// The parser producer identity is not supported.
+	UNSUPPORTED_SCHEMAS;	// The context requests an unsupported schema tuple.
+	INVALID_BOOLEAN;		// A boolean field has a non-canonical value.
+	UNSUPPORTED_PARAMETERS;	// The parser parameters are not supported.
+	UNSUPPORTED_PROFILE;	// The context requests an unrecognised parser profile.
+	INVALID_PATH;			// A path violates its encoding or structural constraints.
+	UNSUPPORTED_RESOLVER;	// The requested source resolver is not supported.
+	UNSUPPORTED_SEMANTICS;	// The requested semantic settings are not supported.
+	IDENTITY_MISMATCH;		// The supplied identity does not match the canonical context.
+	RESOURCE_EXHAUSTED;		// Resources for decoding or retaining the context were unavailable.
 }
 
 operator == :: (a: Schema_Tuple, b: Schema_Tuple) -> bool {

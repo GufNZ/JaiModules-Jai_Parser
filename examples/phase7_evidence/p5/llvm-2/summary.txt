@@ -1,0 +1,30 @@
+[1]
+phase7-evidence summary
+source-sha256 76ddcfbfea8fe015c8231b686692cce2a70c8fad5db7b4461a35e26b8a465c7b
+record
+object	.
+number	/failures	0
+number	/count	21
+object	/summary
+object	/summary/managed_bytes
+number	/summary/managed_bytes/median	19003
+number	/summary/managed_bytes/p95	19003
+object	/summary/represented_source_bytes
+number	/summary/represented_source_bytes/median	12
+number	/summary/represented_source_bytes/p95	12
+object	/summary/managed_peak_bytes
+number	/summary/managed_peak_bytes/median	21362
+number	/summary/managed_peak_bytes/p95	21362
+object	/summary/staging_peak_bytes
+number	/summary/staging_peak_bytes/median	10118
+number	/summary/staging_peak_bytes/p95	10118
+object	/summary/quarantine_peak_bytes
+number	/summary/quarantine_peak_bytes/median	19003
+number	/summary/quarantine_peak_bytes/p95	19003
+object	/summary/cleanup_bytes
+number	/summary/cleanup_bytes/median	21
+number	/summary/cleanup_bytes/p95	21
+object	/summary/staged_samples
+number	/summary/staged_samples/median	14
+number	/summary/staged_samples/p95	14
+end

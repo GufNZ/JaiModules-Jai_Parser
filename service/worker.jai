@@ -355,13 +355,12 @@ compute_job :: (thread: *Thread) -> s64 {
 						}
 
 						compute_task(session, mailbox);
-						#if TEST_HOOKS {
-							worker_pause(session, .PUBLICATION);
-						}
 					}
 				);
 
+				mailbox.producer_returned = true;
 				#if TEST_HOOKS {
+					pause_locked(session, .PUBLICATION);
 					if mailbox.measure_worker {
 						timing := mailbox.worker_timing;
 						started_at := current_time_monotonic();

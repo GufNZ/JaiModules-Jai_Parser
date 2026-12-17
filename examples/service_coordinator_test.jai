@@ -580,14 +580,14 @@ test_supersession :: () {
 	ticket_c1 := set_text(*fixture, "main", "c :: 1;");
 	ticket_c2 := set_text(*fixture, "main", "c :: 2;");
 	for Service.Handle(.WAITER).[first.waiter, second.waiter] {
-		_, observation := Service.poll(fixture.service, it);
-		assert(observation.query.kind == .CANCELLED && observation.query.cancellation == .WORLD_SUPERSEDED);
+		observed_ok, observation := Service.poll(fixture.service, it);
+		assert(observed_ok && observation.kind == .QUERY && observation.query.kind == .CANCELLED && observation.query.cancellation == .WORLD_SUPERSEDED);
 	}
 
-	_, c1 := Service.poll(fixture.service, ticket_c1);
-	_, c2 := Service.poll(fixture.service, ticket_c2);
-	assert(c1.kind == .UPDATE && c1.update.kind == .SUPERSEDED && same(c1.update.successor, c2.operation_identity));
-	assert(c2.kind == .PENDING && fixture.session.ready.count == 1, "\e[91mThe superseded candidate is still queued.\e[0m");
+	c1_ok, c1 := Service.poll(fixture.service, ticket_c1);
+	c2_ok, c2 := Service.poll(fixture.service, ticket_c2);
+	assert(c1_ok && c1.kind == .UPDATE && c1.update.kind == .SUPERSEDED && same(c1.update.successor, c2.operation_identity));
+	assert(c2_ok && c2.kind == .PENDING && fixture.session.ready.count == 1, "\e[91mThe superseded candidate is still queued.\e[0m");
 
 	assert(Service.executor_deliver(fixture.session, running) == .DISCARDED, "\e[91mA late obsolete-world result was published.\e[0m");
 	assert(!fixture.session.worlds[0].syntax[0].diagnostics);
@@ -597,8 +597,8 @@ test_supersession :: () {
 	assert(kept.kind == .AVAILABLE, "\e[91mB's published syntax became unreadable.\e[0m");
 
 	Service.executor_run(fixture.session);
-	_, c2 = Service.poll(fixture.service, ticket_c2);//FIXME: why are these calls to poll unchecked?
-	assert(c2.update.kind == .PUBLISHED && same(fixture.session.head.identity, c2.update.world_identity));
+	c2_ok, c2 = Service.poll(fixture.service, ticket_c2);
+	assert(c2_ok && c2.kind == .UPDATE && c2.update.kind == .PUBLISHED && same(fixture.session.head.identity, c2.update.world_identity));
 
 	for Service.Handle(.WAITER).[first.waiter, second.waiter] {
 		release(*fixture, it);

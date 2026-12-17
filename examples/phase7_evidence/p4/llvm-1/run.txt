@@ -1,0 +1,19 @@
+[1]
+phase7-evidence run
+source-sha256 6a56452a815c620e09ced602b910760ff3420f7b590dc2e9c10747b48745e75c
+record
+object	.
+string	/round	"1"
+number	/warmups	2
+number	/trials	21
+number	/cycles	64
+number	/documents	8
+string	/executable	"phase7_p4_llvm.exe"
+string	/executableHash	"ffc59691361ff0cfffdacaf0ac284409548e4a2746d88491605d16316a9a2b87"
+string	/platform	"win32"
+string	/release	"10.0.19045"
+string	/arch	"x64"
+string	/cpu	"AMD Ryzen 5 7600X 6-Core Processor             "
+number	/logicalCpus	12
+number	/memoryBytes	33408032768
+end

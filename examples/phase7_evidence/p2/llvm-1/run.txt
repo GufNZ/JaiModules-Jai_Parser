@@ -1,0 +1,26 @@
+[1]
+phase7-evidence run
+source-sha256 bf5dee4d42b5a58f84fc4f5044cf0c8b2e1e04677c38874e98f1220be35a4520
+record
+object	.
+string	/profile	"phase7-p2-trials/1"
+string	/round	"1"
+number	/warmups	2
+number	/trials	21
+string	/startedUtc	"2026-12-12T06:23:36.993Z"
+string	/manifestSha256	"34e7b3dfa31a0b3896f292e512588d078b8c4eda28f21081d0c94c8c4cbc5a71"
+string	/executable	"D:\\jai\\modules\\Jai_Parser\\examples\\.build\\phase7_p2_trial_llvm.exe"
+string	/executableSha256	"93149c1efd024ee8bb8e3afad2e4f88c334148664bdc64d4cc2ba11ead6e2a6b"
+string	/node	"v26.14.0"
+object	/limits
+number	/limits/ownedBytes	2147483648
+number	/limits/retainedSourceBytes	33554432
+number	/limits/otherCeilings	1048576
+object	/host
+string	/host/platform	"win32"
+string	/host/release	"10.0.19045"
+string	/host/arch	"x64"
+string	/host/cpu	"AMD Ryzen 5 7600X 6-Core Processor             "
+number	/host/logicalCpus	12
+number	/host/memoryBytes	33408032768
+end

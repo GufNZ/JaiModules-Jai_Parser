@@ -1,6 +1,9 @@
-/^(\t+)([^\t|][^\n]+)  /$1$2\n$1/g
 # Cache Migration Plan
 
+## Whitespace fix regex replace
+/^(\t+)([^\t|][^\n]+)  /$1$2\n$1/g
+
+## Details
 How the current parser becomes the signed-off syntax-first cache service.
 The specification is [CACHE_ARCHITECTURE.md](CACHE_ARCHITECTURE.md) with its companions [CACHE_CONTRACTS.md](CACHE_CONTRACTS.md), [CACHE_SYNTAX_REGISTRY.md](CACHE_SYNTAX_REGISTRY.md) and [CACHE_EXPERIMENTS.md](CACHE_EXPERIMENTS.md).
 Decision labels (R1-R14), milestones, gates (C1-C5, P1-P5) and traces (T, V, X, S, A, W) are defined there.
@@ -4263,7 +4266,7 @@ Exit: user decision recorded.
 		- [x] Reinitialise under explicit confirmation and an exact damage observation, preserve the old managed layout under a fresh quarantine epoch, and remove only explicitly confirmed quarantine epochs.
 		- [x] Qualify interruption and partial-failure handling during quarantine and reinitialisation.
 			- [x] Verify canonical present/missing damage vectors; deny a real descriptor move after relocating the head, retain the exact preserved bytes, reject stale commit authority, and reinitialise only with the new missing-head observation.
-			- [x] Kill a separate process after each native quarantine move and before and after the replacement bootstrap head
+			- [x] Kill a separate process after each native quarantine move and before and after the replacement bootstrap head.
 			Verify the raw preserved head, inventory split, and failed or complete reopen as appropriate.
 	- [x] Service wiring.
 		- [x] Store policy admission (`SessionOptions.store_policy`) and store status in `DescribeSession`.
@@ -4277,13 +4280,13 @@ Exit: user decision recorded.
 		- [x] S3: Exact retries and stale or conflicting writer/sequence controls, a real second-process contender, and independent persisted disk and recovery stamps after a late save.
 		- [x] S4: A paused read excludes collection until detached transfer; physically removing the backing cannot invalidate returned bytes.
 		- [x] S5: Corrupt and missing references, bounded inventory and an unsafe hard link fail closed without deleting other entries or changing the out-of-root target; explicit repair preserves quarantine.
-		- [x] S6: A denied reset commit does not undo live source acceptance; a verified restart offers the prior candidate even without its original context registered, without selecting it
+		- [x] S6: A denied reset commit does not undo live source acceptance; a verified restart offers the prior candidate even without its original context registered, without selecting it.
 		Missing candidate, source or context blobs reject the committed graph.
-		- [x] S7: Pinned recovery survives quota pressure; disabled sessions do not access the store
+		- [x] S7: Pinned recovery survives quota pressure; disabled sessions do not access the store.
 		A valid age-expiry policy is rejected as unsupported in the initial retain-until-discard profile instead of being silently ignored.
-		- [x] S8: Reject escaping paths, broad ACLs, mismatched store bindings and unqualified durability
+		- [x] S8: Reject escaping paths, broad ACLs, mismatched store bindings and unqualified durability.
 		Store write denial or corrupt backing does not prevent fresh source syntax or schedule unsupported semantic/evaluator work.
-		- [x] Kill a Windows writer at eight first-initialisation and six source-successor staging/install/head boundaries; reopen under exclusive ownership and verify the interrupted bootstrap fault or complete old/new graph
+		- [x] Kill a Windows writer at eight first-initialisation and six source-successor staging/install/head boundaries; reopen under exclusive ownership and verify the interrupted bootstrap fault or complete old/new graph.
 		Power-loss durability is not claimed.
 		- [x] Deny reset head replacement using a Windows sharing conflict after staging; verify live reset acceptance, a write-failure diagnostic with no durable frontier, and a detached old recovery offer after restart.
 		- [x] Persist a late save of an older overlay without replacing the newer byte-identical recovery: the reopened disk slot bears the save's sequence and the recovery record retains the newer installation key and sequence.
@@ -4292,73 +4295,257 @@ Exit: user decision recorded.
 		- [x] Phase-4 T5 store branch: eviction and rehydration.
 			- [x] After collection removes the backing file, reject a mismatched recovery confirmation without advancing the frontier, then reparse the exact retained source on a confirmed restore with persistence disabled.
 			- [x] Keep the rebuilt syntax result exact across shutdown and session release, then reject its released handle.
-		- [x] C4 exit: static checks and all 30 Windows catalogue configurations passed (x64, optimised LLVM, real-worker and differential cases; 2026-12-11, run `4YxNTa`)
+		- [x] C4 exit: static checks and all 30 Windows catalogue configurations passed (x64, optimised LLVM, real-worker and differential cases; 2026-12-11, run `4YxNTa`).
 		The exit covers process-visible commits on the initial qualified binding, not power-loss durability, automatic expiry or an optional persistent revision archive.
 - [ ] Phase 7: integration and acceptance.
-	- [ ] Strict acceptance gate: 36 PASS, 26 NOT_RUN, 8 DEFERRED on 2026-12-13.
-	`--require-complete` returned 1; the catalogue pass does not satisfy this gate.
+	- [ ] Strict acceptance gate: 56 `PASS`, 15 `NOT_RUN`, 3 `BLOCKED`, 0 `FAIL` and 8 `DEFERRED` on 2026-12-16.
+	`--self-test` passed and `--require-complete` returned 1 (`examples/.build/phase7_store_read_ledger.strict.log`).
+	A passing catalogue does not satisfy this gate.
 	- [ ] Coverage ledger expansion.
-		- [x] `T5` retention and reload: overlapping leases remain exact after world and ticket release; recycled generations reject stale handles.  Explicit maintenance removes persisted recovery backing, and confirmed reconstruction from detached bytes returns exact syntax while persistence is disabled (Windows x64 and optimised LLVM, real workers).
-		- [x] `S3` competing slot updates: lose the late save's receipt and independently verify its persisted disk projection and the newer byte-identical recovery.  Reject an old writer after the tombstone without changing head bytes, reject conflicting sequences, and deny ownership to a second process (Windows x64 and optimised LLVM).
-		- [x] `S6` failed reset: deny head replacement, reopen under a changed producer, and offer only the detached committed candidate after continuity attestation.  Missing candidate or context records fail closed; restoration rejects both mismatched confirmation and the old context, then reparses exact source with the current context (Windows x64 and optimised LLVM).
-		- S7 disabled-store control: a disabled session restores exact source while a separate root owner holds the lock; the committed head and measured file and byte counts stay unchanged (Windows x64 and optimised LLVM)
-		This does not qualify the full expiry and external I/O monitoring matrix.
-		- [x] `S7` denied deletion: a real sharing denial preserves the sole eligible staging file and does not report reclaimed bytes.  Releasing the handle lets the next sweep remove exactly one file and reclaim its 21 bytes (Windows x64 and optimised LLVM `--phase7-p5-pilot`).
-		- [x] S5 corrupt roots: damaged or indeterminate roots fail closed under inventory bounds and unsafe links
+		- [x] `T7` supersession: against the held producer, the next frontier supersedes old update waiters and cancels obsolete query waiters without rewriting caller cancellation.
+		Pinned inputs and an already acquired result stay exact; the successor receives no automatic query (Windows deterministic, x64 and optimised LLVM).
+		- [x] Scoped `X2` late outcomes: fresh B queries reject without a waiter both before and after the held producer returns.
+		Both superseded waiters retain `.WORLD_SUPERSEDED` and cannot acquire a result; the caller-cancelled waiter cannot acquire a result and repeated cancellation retains `.CALLER` (deterministic x64, native x64 and optimised LLVM).
+		- [x] Scoped `X2` payload release: an upstream allocator probe watches B's unpublished diagnostics and token projection allocations.
+		Neither is released before supersession nor while the producer remains held; each is released once after producer return, and duplicate delivery does not release either again (deterministic x64, native x64 and optimised LLVM).
+		The probe holds the raw blocks until trace teardown so address reuse cannot contaminate the counts.
+		A test-only stop fault retires both payload blocks while the producer remains held; the same probe detects both premature releases (deterministic x64, native x64 and optimised LLVM).
+		- [x] Scoped `X2` completion before supersession: both waiters finish before the successor is submitted, retain their operation and result identities after the successor publishes, and can still acquire exact B syntax (deterministic x64, native x64 and optimised LLVM).
+		- [x] Scoped `X2` completion delivery: each of the five query registrations across both supersession orders receives one completion with its exact handle generation, operation identity, result identity and terminal outcome.
+		The two superseded update waiters also receive one record each.
+		Three re-drains are empty: after the completed-first delivery, while the superseded producer remains held, and after its late return and duplicate delivery attempt (deterministic x64, native x64 and optimised LLVM).
+		- [x] `X7` submission versus shutdown: both barrier orderings match separately predicted frontiers and preserve accepted tickets.
+		Repeated shutdown, published joins, late completion rejection, and retained children after session release passed on Windows x64 and optimised LLVM.
+		- [x] `X8` shutdown deadline: controlled expiry leaves provider, compute and native store reconciliation draining until their barriers release.
+		Reapers finish without host polling; retained compute results and store head bytes remain exact, with no durable frontier (Windows x64 and optimised LLVM).
+		- [x] `T4` persisted reset: an independent native reader finds the exact accepted reset frontier and no recovery candidate after shutdown.
+		The reopened host selects disk until a separately confirmed restore (Windows x64 and optimised LLVM, real workers).
+		- [x] `A4` save/reset/recovery authority: `T3`/`T4`, `S3`/`S6` and `V1` independently distinguish installation from content revisions, current disk from detached recovery, and explicit host confirmation from automatic activation.
+		- [x] `A9` store ordering: `T4` and `S2`/`S3`/`S6` verify bootstrap and publication interruption with fresh readers, exact predecessor/proposal reconciliation, idempotent replay, stale writer and sequence rejection, and successful versus denied reset.
+		This qualifies process atomicity only.
+		- [x] `T5` retention and reload: overlapping leases remain exact after world and ticket release; recycled generations reject stale handles.
+		Explicit maintenance removes persisted recovery backing, and confirmed reconstruction from detached bytes returns exact syntax while persistence is disabled (Windows x64 and optimised LLVM, real workers).
+		- [x] `S3` competing slot updates: lose the late save's receipt and independently verify its persisted disk projection and the newer byte-identical recovery.
+		Reject an old writer after the tombstone without changing head bytes, reject conflicting sequences, and deny ownership to a second process (Windows x64 and optimised LLVM).
+		- [x] `S6` failed reset: deny head replacement, reopen under a changed producer, and offer only the detached committed candidate after continuity attestation.
+		Missing candidate or context records fail closed; restoration rejects both mismatched confirmation and the old context, then reparses exact source with the current context (Windows x64 and optimised LLVM).
+		- [x] `S7` disabled-store access, desk-checked: the explicit disabled selector skips registry resolution, and a registered opt-out returns before store-root resolution.
+		Neither sets `enable_store`, so the session never attaches a store.
+		The null store prevents worker startup, source intent capture, recovery reads and store teardown I/O.
+		The runtime control restores exact source while a separate root owner holds the lock; the committed head and measured file and byte counts stay unchanged (Windows x64 and optimised LLVM).
+		This qualifies disabled-store access only, not the full pin, quota and expiry matrix.
+		- [x] `S7` pinned read at file quota: a held recovery reader blocks the collecting writer while the newer live source is accepted.
+		After the reader releases, collection cannot make the publication fit; shutdown reports `.PRESSURE` with no acknowledged frontier, the committed head is byte-identical, and the copied recovery remains exact (Windows x64 and optimised LLVM).
+		- [x] `S7` disable and re-enable after pressure: before any explicit clear, a new disabled session returns a recovery miss and a new enabled session offers the same committed candidate key, source bytes and context descriptor.
+		Neither installs live source nor acknowledges a durable frontier (Windows x64 and optimised LLVM).
+		- [x] `S7` staging and quarantine accounting: a known six-byte file counts against both budgets in live staging and in quarantined staging.
+		The exact file and byte limits pass; reducing either limit by one rejects inventory (Windows x64 and optimised LLVM).
+		Automatic `.EXPIRE` is rejected by the initial profile.
+		The eligibility helper vectors do not qualify end-to-end expiry.
+		- [x] `S7` denied deletion: a real sharing denial preserves the sole eligible staging file and does not report reclaimed bytes.
+		Releasing the handle lets the next sweep remove exactly one file and reclaim its 21 bytes (Windows x64 and optimised LLVM `--phase7-p5-pilot`).
+		- [x] `S8` unqualified durability at native admission: `.POWER_LOSS_DURABLE` returns `.UNSUPPORTED` without admitting a Windows store root, creating an owner lock or falling back to the default cache, even when creation is allowed (Windows x64 and optimised LLVM).
+		- [x] `S8` unqualified durability at session startup: the session reports `.DEGRADED` and `.UNAVAILABLE` with no attached store and no acknowledged frontier, while exact live syntax remains available.
+		Shutdown preserves the diagnostic and the committed head stays byte-identical (Windows x64 and optimised LLVM).
+		- [x] `S8` denied store ownership: another owner holds the Windows root lock throughout the fallback session, which attaches no store and still returns exact live syntax.
+		- [x] `S8` foreign store namespace: changing only the registered store namespace does not adopt the existing root or expose its recovery, and exact live syntax remains available.
+		Both cases report `.DEGRADED` and `.UNAVAILABLE` at startup and shutdown, leave the committed head byte-identical and acknowledge no durable frontier (Windows x64 and optimised LLVM).
+		- [x] `S8` foreign on-disk profile: an unsupported profile in a sealed descriptor leaves the session store unattached, with no recovery offer.
+		Exact live syntax remains available and neither the foreign descriptor nor the committed head is rewritten.
+		- [x] `S8` broad ACL at session startup: a contained override with a broad ACL gets no owner lock or attached store.
+		Exact live syntax remains available and the original store head is unchanged.
+		Both cases preserve `.UNAVAILABLE` through shutdown and acknowledge no durable frontier (Windows x64 and optimised LLVM).
+		- [x] `S8` maintenance rejection preserves the committed head and writer epoch: stale commit, forged confirmation, foreign store namespace and quarantine arguments on a clear request each reject without changing the raw head or calling the epoch issuer.
+		The valid authorised clear then commits, consumes exactly one epoch and leaves the disk projection intact (Windows x64 and optimised LLVM).
+		- [x] `S8` editor-source end state: exact live overlay syntax leaves distinct disk bytes unchanged under corrupt recovery, unsupported durability, contended ownership, foreign namespace, foreign descriptor profile and broad ACL.
+		Unsupported durability and broad ACL also leave an absent source path absent (Windows x64 and optimised LLVM).
+		These eight checks observe the source path before and after the session; they do not establish that no transient access or child process occurred.
+		- [ ] Qualify S7/S8 attempted I/O and process behaviour under the [evidence rule](CACHE_CONTRACTS.md#s7s8-file-and-process-evidence).
+		Review reachable native call sites and compare a test-owned attempt ledger with authored expectations.
+		Keep the native permission and containment fixtures; OS tracing is optional.
+			- [ ] Extend the attempt ledger beyond native opens: account for store enumeration/read/write/delete/rename and host source reads, and reconcile these against authored paths for each scenario.
+			- [x] Observe and reconcile Windows epoch issuer operations in the default harness fixture: exact epoch, lock and staging paths, initial failed read-open, identity reservation and writer reuse, and no further issuer attempts during source submission or shutdown (both Windows backends and quota modes).
+			- [x] Observe Windows harness root probes and source opens against authored paths, including a failed open for a missing source.
+			Rejected managed paths attempt no source open (both Windows backends and quota modes).
+			- [ ] Qualify process-attempt evidence on the Windows profile with a positive control; the service source scan found no direct launch call but does not cover transitive calls or attest runtime behaviour.
+		- [x] Record the approved `S7`/`A10` disposition: successful expiry and optional revision history are outside the initial profile and not scheduled by Phase 8.
+			- [x] Qualify rejection of a valid `.EXPIRE` request against an existing store without changing committed recovery.
+			Admission returns a store capability error with no session, native store opens or writer epoch reservation.
+			The fixture compares exact committed head and recovery bytes on both Windows backends and quota modes.
+		- [x] Observe Windows store file opens before the native call, including failed attempts.
+		Both disabled selectors attempt zero opens with an enabled admission as a positive control.
+		Eight fallback cases check startup containment and no store opens after recovery lookup.
+		Unsupported durability attempts no opens; broad ACL stops before opening store objects; contention reaches only the owner-lock open after admission; foreign metadata reaches the expected head or descriptor.
+		These checks passed on Windows x64 and optimised LLVM with default and configured quotas.
+		They do not qualify epoch or host I/O, process attempts, or the remaining S7/S8 scenarios.
+		- [x] S5 corrupt roots: damaged or indeterminate roots fail closed under inventory bounds and unsafe links.
 		Explicit repair rejects stale damage observations and preserves the quarantined bytes; fresh source syntax survives corrupt recovery backing on Windows x64 and optimised LLVM.
 		- [x] S4 reader versus collection: the paused read preserves its backing and denies a fresh process ownership; independently copied recovery bytes remain exact after session release and collection on Windows x64 and optimised LLVM.
 		- [x] S1 bounded decoding: Windows x64 and optimised LLVM passed authored 63/64/65-byte chunk checks, exact/one-over limits, allocation-free malformed-wire rejection, allocation rollback and invalid graph/fresh-source fallback.
 		- Initial A1-A15 evidence index and strict completeness check in [cache_acceptance.jai](examples/cache_acceptance.jai).
-		Candidate suite passes are not imported as verdicts
+		Candidate suite passes are not imported as verdicts.
 		The ledger records qualified cases and scoped passes separately; the remaining full cases still need explicit evidence.
 		- [x] X1 register versus complete: fresh real-worker runs on Windows x64 and optimised LLVM passed completion before pending return, registration and wait ordering, exact acquisition and the lost-wake control.
 		- [x] X4 reentrant host dispatch: Windows x64 and optimised LLVM passed nested-delivery deferral and guard bypass, callback failure with and without result transfer, exact acquired bytes after shutdown, and balanced teardown.
-		- [x] T8 cache and capability failures: denied head replacement and corrupt recovery backing leave source syntax usable with separate persistence diagnostics
+		- [x] T8 cache and capability failures: denied head replacement and corrupt recovery backing leave source syntax usable with separate persistence diagnostics.
 		Semantic and compiler-evaluation requests return terminal unsupported without handles, tasks or dispatch on Windows x64 and optimised LLVM.
-		- [x] S2 interrupted publication: fresh readers check a missing head or independently authored exact old/new required-root bytes at 8 bootstrap and 7 publication checkpoints, including receipt loss
-		Uncertain reconciliation preserves the exact published head and acknowledges no durable frontier
+		- [x] S2 interrupted publication: fresh readers check a missing head or independently authored exact old/new required-root bytes at 8 bootstrap and 7 publication checkpoints, including receipt loss.
+		Uncertain reconciliation preserves the exact published head and acknowledges no durable frontier.
 		Both checks passed on Windows x64 and optimised LLVM; power-loss durability is excluded.
 	- [ ] A1-A15 over W1-W6.
 		- Windows x64/LLVM catalogue passed all 30 configurations on Jai beta 0.3.002 at parser revision `7e4cf17` (2026-12-12).
 		This is supporting evidence, not an A1-A15 verdict.
 		The x64 snapshot route audit observed 311 distinct routes and reported 12 compiler-only dispositions and no undispositioned gaps.
 		This audit covers kinds, helper layouts and enum names; it is not a complete field-by-field A1 verdict.
-		- [Read-only inventory generator](examples/phase7_manifest.cjs): `node examples/phase7_manifest.cjs`.
-		Initial output SHA-256: `e28020682f2d2f485a4c126c01e6c678f759acd0a3468907a672c174473f68b8`.
-		W2 counts: tutorials 56, Invaders 8, parser 4, Basic 18
+		- [Native workload runner](examples/phase7_manifest.jai): from `examples`, build with `jai phase7_manifest.jai -x64 -output_path .build -exe phase7_manifest`, then run `.build/phase7_manifest.exe` for the read-only inventory.
+		The original inventory SHA-256 was `e28020682f2d2f485a4c126c01e6c678f759acd0a3468907a672c174473f68b8` before conversion to versioned text.
+		W2 counts: tutorials 56, Invaders 8, parser 4, Basic 18.
 		W3 counts: Codex View 11, VR 14 (two generated bindings), parser 93.
 		These are source selections, not completed workload executions.
 		- W2 owned-syntax check passed on Windows x64 and optimised LLVM (Jai beta 0.3.002, 2026-12-12).
-		`node examples/phase7_manifest.cjs --check-w2 SNAPSHOT_TEST_EXE` checked all 86 selected files in four groups against independent fresh parses and rechecked source SHA-256 after each group.
+		The `--check-w2 SNAPSHOT_TEST_EXE` mode checked all 86 selected files in four groups against independent fresh parses and rechecked source SHA-256 after each group.
 		Both runs produced inventory SHA-256 `6a7669265436902a19ee7fb17a538b054b771c3d7a26d35b8eb8d014ea6c9b3d`.
 		This qualifies the owned-syntax comparison, not the W2 edit, interleaving or restart matrix.
 		- Follow-up Windows catalogue run `kRC0xZ`: static checks and all 30 configurations passed after the retained-source and budget classifier changes at parser revision `10c2729` (2026-12-12; local working tree).
-		- Windows catalogue run `WsaGTg`: all 30 configurations passed under four-way parallel load after the worker gate probe was changed to tolerate brief unrelated lock contention without weakening the held-gate control
+		- Windows catalogue run `WsaGTg`: all 30 configurations passed under four-way parallel load after the worker gate probe was changed to tolerate brief unrelated lock contention without weakening the held-gate control.
 		This run predates the new X4 transfer case, which passed in separate x64 and optimised LLVM worker runs (2026-12-13; local working tree).
 		- Windows catalogue run `kBMQBC`: all 30 configurations passed with the local Windows default-persistence rollout (2026-12-12), before the changed-CWD and explicit source exclusion checks.
 		The native store fixture checks project-relative placement from a different working directory and rejects explicit harness disk and overlay events naming the default cache, including the tested Windows case and trailing-dot/space spellings.
-		First creation requires `store_placement_confirmed = true`, supplied by the host only after arranging exclusion or obtaining the required acknowledgement
+		First creation requires `store_placement_confirmed = true`, supplied by the host only after arranging exclusion or obtaining the required acknowledgement.
 		Without confirmation a missing cache remains absent; without persistence no cache is opened.
 		Independent fixtures check the project-root inventory and unchanged source/VCS sentinels, reject a broad ACL and leave a missing explicit override absent without falling back to the default root.
 		These are harness/native checks; they do not qualify an editor watcher or VCS integration.
-		- [ ] A13 host integration: the current workspace supplies placement confirmation only in fixtures
+		- [ ] A13 host integration: the current workspace supplies placement confirmation only in fixtures.
 		A host adapter must demonstrate watcher/source exclusion and VCS exclusion or explicit acknowledgement before authorising first creation.
-		- [ ] V6 out-of-order member completion: the current executor uses one parse task per candidate
-		The existing fault trace proves atomic failure and retry, but cannot attain a different member-completion order
-		This requires independent member execution or an approved change to the acceptance contract.
+		- [x] Scoped host ingestion: reject embedded nulls and Windows trailing-dot/space aliases before staging disk or overlay events.
+		Only file/path-not-found native open results become confirmed absence; the Windows host fixture distinguishes a deleted file from an invalid native path without staging an event for the latter (x64 and optimised LLVM).
+		- [x] Qualify `V6` with separately scheduled member completions on the single compute worker and one aggregate publication mailbox.
+		The worker selects each present member under the gate, computes it outside the gate and acknowledges it under the gate before selecting the next member.
+		The candidate keeps its required queue priority throughout.
+		Native traces attain one acknowledged later member before the first is selected; an early delivery of the actual mailbox rejects without consuming it.
+		Both members are acknowledged at the publication barrier, with the old head still unchanged.
+		Success publishes both members; failure leaves the old head intact and retry uses the accepted input; supersession discards the partial candidate.
+		All three traces pass in both quota modes on Windows x64 and optimised LLVM with Jai beta `0.3.003` (`examples/.build/phase7_v6_publication*.log`).
 		- W3 owned-syntax check passed on Windows x64 (Jai beta 0.3.002, 2026-12-12).
-		`node examples/phase7_manifest.cjs --check-w3 examples/service_snapshot_test.exe` checked Codex View (11 files), Jai_Parser (93), and VR (12 authored files and two generated bindings checked separately).
+		The `--check-w3 SNAPSHOT_TEST_EXE` mode checked Codex View (11 files), Jai_Parser (93), and VR (12 authored files and two generated bindings checked separately).
 		Each group matched independent fresh parses and the runner rechecked source SHA-256 hashes after each group.
 		Manifest SHA-256: `357a6a34c3776294fff6e1c929689f6466fbf496a17fc0d7f83343911684db2f`.
-		- [x] W3 owned-syntax comparison revalidated on Windows x64 and optimised LLVM (2026-12-13)
+		- [x] W3 owned-syntax comparison revalidated on Windows x64 and optimised LLVM (2026-12-13).
 		Both backends passed all four groups and emitted the same current inventory SHA-256: `73b03fde66b97d77b3adfe7cc4684fa40c7b466f322c4eabbd3a7e1b7f8f9f1e`.
 		This qualifies the exercised snapshot comparison, not the W3 edit, interleaving, restart or measurement matrix.
 		- [x] Approve the A12 [budget eviction and oversized admission rule](CACHE_CONTRACTS.md#budget-eviction-and-oversized-admission) (2026-12-12).
 		- [ ] Implement per-budget LRU and the single reported oversized-item exception for eligible byte budgets, preserving pins, leases and technical bounds.
 		- [ ] Qualify A12 with direct eviction-order, protected-entry, pressure-diagnostic and second-oversized rejection vectors.
 		Existing quota-denial and collection tests do not establish those behaviours.
-		- [ ] Complete the W4 authored edit matrix, W5 attained barrier and fault matrix, and W6 fresh-process restart and resource matrix
-		Scoped store interruption and earlier worker qualification are supporting evidence, not substitutes for the remaining cases.
+		- [x] Scoped X3: queued registration retirement and reuse, stale public handle and synthetic stale mailbox attempt rejection, and independent payload survival passed on Windows x64 and optimised LLVM.
+		- [x] Issue each new task's attempt from its originating operation's checked token and replay a real retired attempt against a live replacement.
+		The replacement remains runnable and publishes once.
+		Constant attempts fail the oracle (`examples/.build/phase7_x3_control.log`); normal runs passed on Windows x64 and optimised LLVM.
+		The replay does not establish physical task-slot reuse; terminal task backing stays live until session teardown.
+		- [x] Qualify `X5` pressure and delayed delivery: the first shutdown succeeds at simultaneous ordinary handle and operation capacity.
+		Two waiters fill completion capacity before anything is queued; both cancellations stay pollable and drain exactly once by registration and operation identity on both Windows backends.
+		With an ordinary handle still available, a third waiter rejects at the completion ceiling and a new submission rejects at the operation ceiling without advancing the accepted frontier.
+		Retaining an old world fills the last ordinary handle; successful draining restores the completion charge to zero.
+		`service_worker_test --x5-pressure` also isolates pending-registration capacity with spare completion capacity.
+		Both pending charges retire before either completion is drained.
+		On x64 and optimised LLVM, the completed-first variant keeps published outcomes queued through shutdown, and all three variants reject a drain at the exact owned-byte ceiling and on the second caller-copy allocation.
+		After each rejection, the outcomes remain pollable by exact operation identity and a subsequent drain emits each registration once.
+		A separate fixture holds two distinct publications without draining: one queued record plus one reserved waiter fills the completion ceiling, so the next attachment rejects.
+		Both outcomes remain pollable, drain independently in single-record batches and leave the prior leased world exact (x64 and optimised LLVM, both quota modes).
+		A real held source admission exhausts the concurrent-acquisition quota during that drain.
+		The two retained revisions fill the technical source-byte ceiling at their exact combined length; a third rejects without changing the frontier and succeeds after releasing the prior lease and registrations.
+		The focused and full worker checks pass on both Windows backends (`examples/.build/phase7_x5_source*.log`).
+		- [x] X6: six distinct required documents dispatch in submission order while source staging is held; the held admission then publishes.
+		Both Windows backends passed, including the optional priority control.
+		- [x] Scoped V8: a real Windows sharing denial leaves the frontier and protected input unchanged while a parser mailbox is held and stale delivery is rejected.
+		Deterministic x64 and native x64/LLVM passed; asynchronous provider completion tokens were not exercised.
+		- [x] Scoped V6: both accepted source revisions survive a member conversion failure, and a leased old world keeps its exact syntax through failure and retry.
+		Canonical and reverse processing both pass on deterministic x64 and native x64/LLVM.
+		With reverse processing suppressed, the completed-member count fails the alternate schedule (`examples/.build/phase7_v6_order_control.log`).
+		Individual member acknowledgements do not deliver or publish the candidate; only its returned aggregate mailbox can do that.
+		- [x] W4: `--run-w4 TRACE_EXE NEW_OUTPUT_DIR` passed 32 variants per backend on Windows x64 and optimised LLVM.
+		Eight workload groups exercised body, interface, layout, malformed/repair, trivia and atomic multi-file edits, a late save, repeated queries and reset.
+		The current-only and two-older-world variants each paired reuse with fresh analysis at the same ceilings.
+		The runner verified original and staged source hashes; journals and summaries are under `examples/.build/phase7_w4_{x64,llvm}_guard`.
+		This workload exposed a supersession read through a terminal task's released world.
+		The coordinator now skips terminal records before reading the frontier; T1 also tests an explicitly invalidated terminal world pointer.
+		- [x] W6 restart/resource comparison on the initial Windows profile: a fresh child validated committed source and detached recovery bytes, rejected the old producer, and reparsed different editor bytes after a same-size rewrite with the original last-write timestamp restored.
+		Native store-wire passed on Windows x64 and optimised LLVM.
+		The default and configured restart children also held a real staging deletion denial, reclaimed the file after release, and compared the raw head before and after.
+		Both modes rejected collection one byte below inventory; the configured mode reclaimed at the exact byte ceiling.
+		Independent fresh readers verified the fully quarantined and reinitialised layouts at exact and one-under byte/file ceilings.
+		`--run-w6 STORE_EXE NEW_OUTPUT_DIR 1|2` produced two serial rounds per backend, one warmup and 21 measured children per mode per round, with 168 measured children and zero failures.
+		See `examples/.build/w6_paired_{x64,llvm}_{1,2}` for ordered samples, executable hashes, raw output, median/p95 and deltas.
+		Builds used Jai beta `0.3.002`, `-x64` and `-o -llvm`.
+		Process wall time is separate from metadata, recovery, source capture and worker parse/snapshot times.
+		This is a local NTFS comparison with equivalent required work in each mode, not a persisted-AST reuse or OS-cold claim.
+		- [ ] Complete the W5 attained barrier and fault matrix.
+		`.build/phase7_manifest.exe --run-w5 NATIVE_TRACE_EXE WORKER_EXE STORE_EXE ACCEPTANCE_EXE NEW_OUTPUT_DIR` saves paired quota-mode suite logs, attained markers and executable hashes.
+		It requires explicit passing verdicts for all 46 W5 case IDs; a successful suite run does not override an incomplete ledger.
+		Windows strict ledger (2026-12-17, Jai beta `0.3.003`): 65 `PASS`, 6 `NOT_RUN`, 3 `BLOCKED`, 8 `DEFERRED`, 0 `FAIL` (`examples/.build/phase7_v6_conservative.strict.log`).
+		Newly qualified: `A1`, `A2`, `A3`, `A5`, `A6`, `A7`, `A8`, `A10` and `X3`.
+		After qualifying `V6`, the strict ledger reports 66 `PASS`, 6 `NOT_RUN`, 2 `BLOCKED`, 8 `DEFERRED` and 0 `FAIL` (`examples/.build/phase7_v6_qualified.strict.log`).
+		After qualifying `X5`, the strict ledger reports 67 `PASS`, 5 `NOT_RUN`, 2 `BLOCKED`, 8 `DEFERRED` and 0 `FAIL` (`examples/.build/phase7_x5_qualified.strict.log`).
+		The paired catalogues each verified the ledger and all six runtime configurations with that tally (`examples/.build/phase7-markers-x64.KwjMu0/evidence/summary.txt` and `examples/.build/phase7-markers-llvm.szojhs/evidence/summary.txt`).
+		After tightening the marker names, both native trace builds emitted all three new `V6` markers in both quota modes, and both focused worker builds emitted the new `X5` marker (`examples/.build/phase7_ack_evidence*.log` and `examples/.build/phase7_pressure_evidence*.focused.log`).
+		All six x64 runtime configurations passed on 2026-12-17 (`examples/.build/phase7-final-x64.Ckoot9/evidence/summary.txt`); that run used the earlier ledger, before `V6` was reopened.
+		All six optimised LLVM runtime configurations passed on 2026-12-17 (`examples/.build/phase7-final-llvm.MJqBcU/evidence/summary.txt`); the valid ledger still had nine unresolved cases.
+		`A12` still needs real eligible retention for per-budget eviction and further oversized admissions; the initial profile neither keeps optional history nor caches unconsumed output.
+		`A13` still needs a production watcher/VCS integration or a host acknowledgement path with demonstrated watcher exclusion.
+		`V8` still lacks a distinct asynchronous provider completion path; the approved initial provider boundary only admits synchronous hooks.
+		The Windows `Microsoft-Windows-Kernel-Process` observer could be queried, but starting a uniquely named ETW session with `logman` returned access denied.
+		The x64 PE import audit found no direct launch API in the native trace executable.
+		The native store fixture imports `CreateProcessA` for its intentional child checks.
+		The [native process-attempt control](examples/phase7_process_attempts.jai) is built with `jai phase7_process_attempts.jai -x64 -output_path .build -exe phase7_process_attempts` from `examples`.
+		Run `.build/phase7_process_attempts.exe STORE_EXE NEW_OUTPUT_DIR` with a current `service_store_wire_test.jai` build.
+		It records the failed missing-executable attempt and the successful fixture-child attempt at the fixture's own Windows launch import, retaining `run.txt`, `summary.txt` and raw logs.
+		Use `--windows` or `--windows --configured` to run the observed store fixture and retain the window boundaries and reconciled calls in `samples.txt`.
+		On x64 and optimised LLVM, both quota modes observed two disabled-selector windows (one declared lock-contention child each) and eight fallback windows (no launches), and reconciled all 45 fixture child launches.
+		See `examples/.build/phase7-jai-windows-x64.YRptnW` and `examples/.build/phase7-jai-windows-llvm.s1o23g`.
+		This covers the fixture's own import and exercised store windows; it is not system-wide observation.
+		`A11`, `S7` and `S8` still require the reachable-path audit and their remaining case obligations.
+		`A14` retains its independent fault/retry matrix, including the open provider and store boundaries; the `X5` quota evidence does not waive it.
+		On 2026-12-16 all six Windows x64 trace, worker and store configurations passed; `--run-w5` returned 1 solely because the formal ledger was incomplete.
+		See `examples/.build/phase7_mailbox_w5_x64/summary.txt` for executable hashes and suite results, and the adjacent logs for raw output.
+		The subsequent staging/rename observers were verified in the standalone Windows store suites on both backends and quotas.
+		- [x] Scoped W5 trace quota comparison: T1-T8, V1-V8 and the trace-side X2 controls passed with omitted quotas and with configured handle, operation, pending-registration and completion limits.
+		Deterministic x64 and native x64/optimised LLVM passed; native builds pass `- real-worker` to the compiler, and `--phase7-w5-configured` goes to the executable.
+		Ordered output is under `examples/.build/phase7_w5_{det,x64,llvm}_{default,configured}.log`.
+		- [x] Scoped `A11`/`V2`: both reserved query kinds report `UNSUPPORTED` for confirmed-absent and uncaptured documents without a result, waiter, task or dispatch.
+		Supported syntax requests still distinguish `SOURCE_ABSENT` from `NOT_CAPTURED`.
+		Restoring the old availability-first order fails the `V2` assertion (`examples/.build/phase7_resume_v2_control.run.log`).
+		This is a capability-routing check, not file or process monitoring.
+		- [x] Scoped A2/V5: stale first, middle and last members each leave the accepted frontier and tracked source unchanged; a subsequent valid three-member batch publishes exact syntax.
+		Deterministic and both native trace backends passed.
+		- [x] Scoped A8: authored frames cover all seven typed kinds at exact and one-under file bounds.
+		Each decode allocation is independently failed and checked for rollback; rehashed reordered source fields at 63/64/65-byte chunk boundaries reject before allocation.
+		Both native store-wire backends passed.
+		- [x] Scoped S7 disabled-store controls: both the registered opt-out and explicit disabled selector leave no attached store or acknowledged frontier, reserve no writer epoch, and preserve the head and file inventory while restoring from retained bytes.
+		Both native backends passed in both quota modes.
+		Native open attempts are covered above; the remaining initial-profile native I/O obligations are not qualified.
+		- [x] Scoped `S7`/`A12`: automatic pressure cleanup removes one eligible stale staging file above the configured file quota while preserving the original head and protected recovery record.
+		Collection uses the technical inventory ceilings; the write retry still uses the configured quota and reports pressure.
+		Both Windows backends passed both quota modes.
+		The old scan limit fails the stale-file assertion (`examples/.build/phase7_pressure_control.log`).
+		- [x] Scoped `A12` negotiation: authored vectors cover all twelve store limit fields and the exact and one-over technical depth limit on Windows x64 and optimised LLVM.
+		- [x] Scoped `A12` pressure routing (2026-12-17): store transaction and decode reservation pressure reports `.PRESSURE` without triggering quota collection.
+		The native commit fixture distinguishes a zero transaction bound from file quota pressure and checks unchanged head and usage before the normal commit succeeds.
+		Store wire checks passed on Windows x64 and optimised LLVM with Jai beta `0.3.003`.
+		- [x] Scoped `S7`/`A10` collection: rejected inventories make no native delete attempt; the successful sweep reconciles the native parent and file handles and delete count.
+		Current staging and protected recovery survive on both Windows backends and quota modes.
+		- [x] Scoped `S7`/`S8` mutations: native staging writes, flushes and blob/head renames match authored targets.
+		The disabled and fallback sessions attempt no staging mutation, collection delete or rename on either Windows backend or quota mode.
+		- [x] Scoped `S7`/`S8` reads: native metadata, rewind and data-read attempts match the authored handle and operands, and size or allocation rejection never reaches the data read.
+		Neither disabled selector attempts a native store metadata, enumeration, rewind or data read, and neither does fallback after recovery lookup, on either Windows backend or quota mode.
+		- [x] Scoped `X3` mailbox ownership: a live completion rejected by another session remains available to its original owner.
+		Removing the check fails the focused fixture; final runs pass on both Windows backends.
+		- [x] Scoped `X3` physical reuse (2026-12-17): `--x3-reuse` proves physical task-slot reuse with a distinct mailbox, rejection of stale and foreign deliveries, and publication of the current payload.
+		- [x] Scoped `X3`/`X5` regression (2026-12-17): the full worker and both deterministic and native trace suites pass on Windows x64 and optimised LLVM with Jai beta `0.3.003`.
+		Allocation-fault sweeps include the independent task mailbox, and the query and trace fixtures check mailbox identity when a terminal slot is reused.
+		- [x] Scoped `V8` delayed disk capture: submit a captured batch from the prior frontier while the newer parse worker is held.
+		The batch returns `.BASE_MISMATCH` at `.FRONTIER` with no ticket or frontier change (deterministic, native x64 and optimised LLVM).
+		This is not a delayed asynchronous provider callback.
+		Scoped restart, store interruption and earlier worker qualification are supporting evidence, not substitutes for the remaining cases.
 	- [x] P1-P5 results packet for the approved Windows profile; persisted AST reload (P3) remains deferred.
 		- [x] Approve the qualification profile under [R7](CACHE_ARCHITECTURE.md#performance-comparisons) (2026-12-12): initial Windows service profile, Jai beta 0.3.002, frozen W2 and R13 W3 manifests, separate x64 and optimised LLVM results.
 		Record exact build, schemas, selected active files, host and storage conditions.
@@ -4372,9 +4559,20 @@ Exit: user decision recorded.
 		Retain ordered samples and failed samples with reasons.
 		Report median and nearest-rank p95 with absolute and relative deltas where defined; apply no preset speedup gate.
 		- The E12 experiment does not exercise the timed service boundary.
-		- P1 unchanged-request latency: [frozen corpus manifest](examples/phase7_evidence/p1/manifest.json), SHA-256 `b36796c9bea4ede646d14cf615a10a581ffaf741f0d0ee7502066b8ea362e80e`.
-		Ordered samples, executable hashes and per-group median/nearest-rank p95 are under `examples/phase7_evidence/p1`: [x64 round 1](examples/phase7_evidence/p1/x64-1/summary.json), [x64 round 2](examples/phase7_evidence/p1/x64-2/summary.json), [LLVM round 1](examples/phase7_evidence/p1/llvm-1/summary.json), [LLVM round 2](examples/phase7_evidence/p1/llvm-2/summary.json).
-		Built `service_traces_test.jai` with Jai beta `0.3.002`, separately with `-x64` and `-o -llvm`, both with `- real-worker`; ran `node phase7_manifest.cjs --run-p1 TRACE_EXE NEW_OUTPUT_DIR 1|2` on 2026-12-12.
+		- The `phase7_evidence` artefacts and the native tools' output use versioned text compatible with `Text_File_Handler`: `[1]`, a `phase7-evidence` kind line and a `source-sha256` provenance line, followed by one or more `record`/`end` blocks.
+		Each block starts with `object<TAB>.`; subsequent rows carry a type, slash-separated field path and, for scalar values, a value separated by tabs.
+		Path segments escape `~` as `~0` and `/` as `~1`; array indices are zero-based.
+		Strings are double-quoted and escape embedded line breaks, tabs, quotes, backslashes and control bytes.
+		`object`, `array` and `null` have no scalar value.
+		For migrated files `source-sha256` is the hash of the original raw file (the original Git blob for tracked artefacts), not of its text replacement.
+		Newly generated evidence uses `-`.
+		New inventory, executable and run fingerprints use `XXH64` with seed zero, encoded as 16 lowercase hex digits.
+		These fingerprints detect accidental changes; they are not cryptographic provenance.
+		Existing run metadata retains the exact hashes measured at the time.
+		The [Jai checker](examples/phase7_evidence_check.jai) verifies the text framing.
+		- P1 unchanged-request latency: [frozen corpus manifest](examples/phase7_evidence/p1/manifest.txt), original manifest SHA-256 `b36796c9bea4ede646d14cf615a10a581ffaf741f0d0ee7502066b8ea362e80e`.
+		Ordered samples, executable hashes and per-group median/nearest-rank p95 are under `examples/phase7_evidence/p1`: [x64 round 1](examples/phase7_evidence/p1/x64-1/summary.txt), [x64 round 2](examples/phase7_evidence/p1/x64-2/summary.txt), [LLVM round 1](examples/phase7_evidence/p1/llvm-1/summary.txt), [LLVM round 2](examples/phase7_evidence/p1/llvm-2/summary.txt).
+		Built `service_traces_test.jai` with Jai beta `0.3.002`, separately with `-x64` and `-o -llvm`, both with `- real-worker`; ran the `--run-p1 TRACE_EXE NEW_OUTPUT_DIR 1|2` workload on 2026-12-12.
 		Host: Windows `10.0.19045` x64, Ryzen 5 7600X, 12 logical processors, 33,408,032,768 bytes RAM, fixed NTFS volume.
 		Sequential local runs, with no claim of an OS-cold cache or exclusive host.
 		Each round has eight groups (VR generated bindings separate), two warmups and 21 measured trials per mode/group, with rotating pair order, 1,344 measured samples total and no trial failures.
@@ -4384,7 +4582,7 @@ Exit: user decision recorded.
 		No speed threshold or cross-host conclusion follows.
 		P2/P4 groundwork: the opt-in test profile reuses immutable syntax and index backing for unchanged members of the predecessor world; production defaults are unchanged.
 		The authored coordinator and native worker traces verify changed-member rebuilds, exact revision tags, forced-fresh isolation and retained-world release.
-		- P2 corpus edit latency: [x64 round 1](examples/phase7_evidence/p2/x64-1/summary.json), [x64 round 2](examples/phase7_evidence/p2/x64-2/summary.json), [LLVM round 1](examples/phase7_evidence/p2/llvm-1/summary.json), [LLVM round 2](examples/phase7_evidence/p2/llvm-2/summary.json).
+		- P2 corpus edit latency: [x64 round 1](examples/phase7_evidence/p2/x64-1/summary.txt), [x64 round 2](examples/phase7_evidence/p2/x64-2/summary.txt), [LLVM round 1](examples/phase7_evidence/p2/llvm-1/summary.txt), [LLVM round 2](examples/phase7_evidence/p2/llvm-2/summary.txt).
 		The test-only full-batch capture profile times overlay submission through exact syntax and index acquisition, with no publication barrier in the timed path.
 		Fresh-owned oracles, malformed/repair diagnostics and unchanged-member backing checks run outside that path.
 		Two warmups and 21 measured paired sequences per group per round across eight groups gave 1,344 measured sequences (6,720 edit samples) and no failures.
@@ -4394,7 +4592,7 @@ Exit: user decision recorded.
 		This establishes neither a preset performance gate nor a cross-host result.
 		Reading results directly from an already published world does not exercise the same update boundary.
 		Do not count a timing of that read or two all-fresh runs as qualification.
-		- P4 matched memory stress: [x64 round 1](examples/phase7_evidence/p4/x64-1/summary.json), [x64 round 2](examples/phase7_evidence/p4/x64-2/summary.json), [LLVM round 1](examples/phase7_evidence/p4/llvm-1/summary.json), [LLVM round 2](examples/phase7_evidence/p4/llvm-2/summary.json).
+		- P4 matched memory stress: [x64 round 1](examples/phase7_evidence/p4/x64-1/summary.txt), [x64 round 2](examples/phase7_evidence/p4/x64-2/summary.txt), [LLVM round 1](examples/phase7_evidence/p4/llvm-1/summary.txt), [LLVM round 2](examples/phase7_evidence/p4/llvm-2/summary.txt).
 		Each child runs 64 edits to one of eight documents under the real Windows worker, with no explicit older lease or two explicit older leases, and compares exact revisions and syntax against fresh-owned oracles.
 		The seed and first edit remain independently readable after the last edit in the two-lease workload.
 		Every run ended with zero live owner allocations and zero delegated owner backing.
@@ -4408,7 +4606,7 @@ Exit: user decision recorded.
 		The native store fixture checks exact deltas on both Windows backends.
 		The validated committed graph can report unique represented source payload bytes across disk, recovery and history references.
 		Both backends verify deduplication and distinct history inclusion, and reject an incomplete graph without publishing a total.
-		- P5 enabled-store workload: [x64 round 1](examples/phase7_evidence/p5/x64-1/summary.json), [x64 round 2](examples/phase7_evidence/p5/x64-2/summary.json), [LLVM round 1](examples/phase7_evidence/p5/llvm-1/summary.json), [LLVM round 2](examples/phase7_evidence/p5/llvm-2/summary.json).
+		- P5 enabled-store workload: [x64 round 1](examples/phase7_evidence/p5/x64-1/summary.txt), [x64 round 2](examples/phase7_evidence/p5/x64-2/summary.txt), [LLVM round 1](examples/phase7_evidence/p5/llvm-1/summary.txt), [LLVM round 2](examples/phase7_evidence/p5/llvm-2/summary.txt).
 		Each child opens an isolated private store, bootstraps, reclaims a known stale staging file, commits authored recovery source, quarantines the active layout and reboots the store layout.
 		The independent byte checks compare cleanup with the managed-byte drop, represented source with the authored payload, and preserved quarantine with the old managed layout.
 		Inventory is sampled at staging and publication checkpoints and after quarantine closes its move handles.
@@ -4416,7 +4614,7 @@ Exit: user decision recorded.
 		Cleanup backlog is measured before its sole sweep; it can overlap active staging and must not be added to the other categories.
 		Two rounds per backend, with two warmups and 21 measured trials per round, gave 84 measured samples and zero failures.
 		Median and nearest-rank p95 agreed in each round: 19,003 managed bytes after source publication, 12 represented source bytes, 21,362 peak managed bytes, 10,118 peak staging bytes, 19,003 peak quarantine bytes and 21 bytes peak cleanup backlog.
-		Built `service_store_wire_test.jai` with Jai beta `0.3.002` using `-x64` and `-o -llvm`; ran `node phase7_manifest.cjs --run-p5 EXE NEW_OUTPUT_DIR 1|2` on the same Windows profile.
+		Built `service_store_wire_test.jai` with Jai beta `0.3.002` using `-x64` and `-o -llvm`; ran the `--run-p5 EXE NEW_OUTPUT_DIR 1|2` workload on the same Windows profile.
 		The adjacent run files and ordered samples record executable hashes and full child outputs.
 		This is an authored native-store lifecycle, not a cross-host result or a capacity claim.
 - [ ] Phase 8: cutover review.

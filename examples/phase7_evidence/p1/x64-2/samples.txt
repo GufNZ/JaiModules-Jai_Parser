@@ -1,0 +1,6995 @@
+[1]
+phase7-evidence samples
+source-sha256 95f20e2b2d2f1c8f156269f72215d480a06ad5766adb27c22f1e0d2be5daca19
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	0
+bool	/warmup	true
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	121083700
+number	/parseNs	42877200
+number	/snapshotNs	67946800
+number	/indexNs	8626100
+number	/publicationNs	4900
+number	/teardownNs	14797600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=121083700 parse_ns=42877200 snapshot_ns=67946800 index_ns=8626100 publication_ns=4900 teardown_ns=14797600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	0
+bool	/warmup	true
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	1887400
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	11223800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=1887400 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=11223800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	1
+bool	/warmup	true
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	1443100
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	9435600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=1443100 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=9435600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	1
+bool	/warmup	true
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	118163000
+number	/parseNs	40450400
+number	/snapshotNs	67784900
+number	/indexNs	8262500
+number	/publicationNs	3700
+number	/teardownNs	11692700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=118163000 parse_ns=40450400 snapshot_ns=67784900 index_ns=8262500 publication_ns=3700 teardown_ns=11692700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	2
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	108560600
+number	/parseNs	38580700
+number	/snapshotNs	61315300
+number	/indexNs	7237100
+number	/publicationNs	3400
+number	/teardownNs	11346000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=108560600 parse_ns=38580700 snapshot_ns=61315300 index_ns=7237100 publication_ns=3400 teardown_ns=11346000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	2
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	1214500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6567800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=1214500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6567800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	3
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	1136400
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	7871300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=1136400 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=7871300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	3
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	125215800
+number	/parseNs	43245800
+number	/snapshotNs	71493200
+number	/indexNs	9129400
+number	/publicationNs	3500
+number	/teardownNs	12299900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=125215800 parse_ns=43245800 snapshot_ns=71493200 index_ns=9129400 publication_ns=3500 teardown_ns=12299900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	4
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	108397800
+number	/parseNs	36527100
+number	/snapshotNs	62099800
+number	/indexNs	8149900
+number	/publicationNs	3300
+number	/teardownNs	10921400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=108397800 parse_ns=36527100 snapshot_ns=62099800 index_ns=8149900 publication_ns=3300 teardown_ns=10921400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	4
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	1548200
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6399500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=1548200 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6399500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	5
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	1368400
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6439900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=1368400 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6439900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	5
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	110228400
+number	/parseNs	38447300
+number	/snapshotNs	62943500
+number	/indexNs	7269900
+number	/publicationNs	4300
+number	/teardownNs	12162700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=110228400 parse_ns=38447300 snapshot_ns=62943500 index_ns=7269900 publication_ns=4300 teardown_ns=12162700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	6
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	119201800
+number	/parseNs	36840800
+number	/snapshotNs	72052800
+number	/indexNs	8801500
+number	/publicationNs	3500
+number	/teardownNs	11297300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=119201800 parse_ns=36840800 snapshot_ns=72052800 index_ns=8801500 publication_ns=3500 teardown_ns=11297300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	6
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	1346000
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	7295700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=1346000 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=7295700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	7
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	1715100
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6301600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=1715100 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6301600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	7
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	111162700
+number	/parseNs	37621900
+number	/snapshotNs	64291500
+number	/indexNs	7704100
+number	/publicationNs	3600
+number	/teardownNs	11004900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=111162700 parse_ns=37621900 snapshot_ns=64291500 index_ns=7704100 publication_ns=3600 teardown_ns=11004900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	8
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	106305300
+number	/parseNs	36858900
+number	/snapshotNs	60666300
+number	/indexNs	7469600
+number	/publicationNs	3900
+number	/teardownNs	10497700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=106305300 parse_ns=36858900 snapshot_ns=60666300 index_ns=7469600 publication_ns=3900 teardown_ns=10497700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	8
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	1291900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6900300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=1291900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6900300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	9
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	2207600
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6480400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=2207600 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6480400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	9
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	108998300
+number	/parseNs	37666600
+number	/snapshotNs	62775100
+number	/indexNs	7276000
+number	/publicationNs	3400
+number	/teardownNs	10868200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=108998300 parse_ns=37666600 snapshot_ns=62775100 index_ns=7276000 publication_ns=3400 teardown_ns=10868200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	10
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	108519900
+number	/parseNs	36872000
+number	/snapshotNs	62208400
+number	/indexNs	7747500
+number	/publicationNs	3700
+number	/teardownNs	12215500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=108519900 parse_ns=36872000 snapshot_ns=62208400 index_ns=7747500 publication_ns=3700 teardown_ns=12215500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	10
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	1446500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6436300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=1446500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6436300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	11
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	1202300
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6483700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=1202300 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6483700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	11
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	109903700
+number	/parseNs	39253700
+number	/snapshotNs	61539500
+number	/indexNs	7706000
+number	/publicationNs	3800
+number	/teardownNs	11606700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=109903700 parse_ns=39253700 snapshot_ns=61539500 index_ns=7706000 publication_ns=3800 teardown_ns=11606700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	12
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	106691200
+number	/parseNs	36305400
+number	/snapshotNs	61405800
+number	/indexNs	7473500
+number	/publicationNs	5400
+number	/teardownNs	10607800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=106691200 parse_ns=36305400 snapshot_ns=61405800 index_ns=7473500 publication_ns=5400 teardown_ns=10607800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	12
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	2126900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6295200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=2126900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6295200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	13
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	1402700
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6866100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=1402700 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6866100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	13
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	114347900
+number	/parseNs	40265100
+number	/snapshotNs	64540600
+number	/indexNs	8007700
+number	/publicationNs	3400
+number	/teardownNs	11336600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=114347900 parse_ns=40265100 snapshot_ns=64540600 index_ns=8007700 publication_ns=3400 teardown_ns=11336600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	14
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	107422700
+number	/parseNs	37109600
+number	/snapshotNs	61405100
+number	/indexNs	7536400
+number	/publicationNs	3800
+number	/teardownNs	10911300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=107422700 parse_ns=37109600 snapshot_ns=61405100 index_ns=7536400 publication_ns=3800 teardown_ns=10911300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	14
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	1449800
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6377400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=1449800 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6377400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	15
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	1334800
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	7342200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=1334800 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=7342200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	15
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	110359100
+number	/parseNs	37270900
+number	/snapshotNs	63790100
+number	/indexNs	7322900
+number	/publicationNs	4300
+number	/teardownNs	13010000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=110359100 parse_ns=37270900 snapshot_ns=63790100 index_ns=7322900 publication_ns=4300 teardown_ns=13010000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	16
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	115691100
+number	/parseNs	43009000
+number	/snapshotNs	63486900
+number	/indexNs	7637400
+number	/publicationNs	5100
+number	/teardownNs	11155800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=115691100 parse_ns=43009000 snapshot_ns=63486900 index_ns=7637400 publication_ns=5100 teardown_ns=11155800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	16
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	1369000
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6357900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=1369000 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6357900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	17
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	1180200
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6585200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=1180200 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6585200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	17
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	106437300
+number	/parseNs	37012700
+number	/snapshotNs	60811200
+number	/indexNs	7190600
+number	/publicationNs	3600
+number	/teardownNs	11268300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=106437300 parse_ns=37012700 snapshot_ns=60811200 index_ns=7190600 publication_ns=3600 teardown_ns=11268300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	18
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	118797900
+number	/parseNs	44795500
+number	/snapshotNs	64234100
+number	/indexNs	8335000
+number	/publicationNs	4400
+number	/teardownNs	11760600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=118797900 parse_ns=44795500 snapshot_ns=64234100 index_ns=8335000 publication_ns=4400 teardown_ns=11760600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	18
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	1085300
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6956000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=1085300 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6956000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	19
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	1114900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	7369100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=1114900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=7369100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	19
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	111875000
+number	/parseNs	37225800
+number	/snapshotNs	65205800
+number	/indexNs	7443800
+number	/publicationNs	3700
+number	/teardownNs	11179100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=111875000 parse_ns=37225800 snapshot_ns=65205800 index_ns=7443800 publication_ns=3700 teardown_ns=11179100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	20
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	105253300
+number	/parseNs	35726000
+number	/snapshotNs	60933200
+number	/indexNs	7139800
+number	/publicationNs	3800
+number	/teardownNs	11543200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=105253300 parse_ns=35726000 snapshot_ns=60933200 index_ns=7139800 publication_ns=3800 teardown_ns=11543200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	20
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	1357000
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6536200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=1357000 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6536200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	21
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	1380800
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6298600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=1380800 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6298600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	21
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	107061000
+number	/parseNs	36712300
+number	/snapshotNs	61965800
+number	/indexNs	7172500
+number	/publicationNs	4100
+number	/teardownNs	11442600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=107061000 parse_ns=36712300 snapshot_ns=61965800 index_ns=7172500 publication_ns=4100 teardown_ns=11442600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	22
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	106709900
+number	/parseNs	36146600
+number	/snapshotNs	61881100
+number	/indexNs	7233300
+number	/publicationNs	3600
+number	/teardownNs	10825300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=106709900 parse_ns=36146600 snapshot_ns=61881100 index_ns=7233300 publication_ns=3600 teardown_ns=10825300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-tutorials"
+number	/pair	22
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	2347100
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6173600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=2347100 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6173600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	0
+bool	/warmup	true
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	28796800
+number	/parseNs	9305000
+number	/snapshotNs	16902500
+number	/indexNs	2249600
+number	/publicationNs	5300
+number	/teardownNs	1692900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=28796800 parse_ns=9305000 snapshot_ns=16902500 index_ns=2249600 publication_ns=5300 teardown_ns=1692900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	0
+bool	/warmup	true
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	201300
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2035000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=201300 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2035000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	1
+bool	/warmup	true
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	188600
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2001500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=188600 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2001500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	1
+bool	/warmup	true
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	29913000
+number	/parseNs	9692100
+number	/snapshotNs	17577700
+number	/indexNs	2345600
+number	/publicationNs	3200
+number	/teardownNs	1834300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=29913000 parse_ns=9692100 snapshot_ns=17577700 index_ns=2345600 publication_ns=3200 teardown_ns=1834300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	2
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	28828600
+number	/parseNs	8952100
+number	/snapshotNs	17321600
+number	/indexNs	2194000
+number	/publicationNs	3400
+number	/teardownNs	1758800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=28828600 parse_ns=8952100 snapshot_ns=17321600 index_ns=2194000 publication_ns=3400 teardown_ns=1758800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	2
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	183100
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	1960400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=183100 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=1960400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	3
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	184200
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	1712400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=184200 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=1712400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	3
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	28329000
+number	/parseNs	9252600
+number	/snapshotNs	16796000
+number	/indexNs	1989000
+number	/publicationNs	3500
+number	/teardownNs	2229000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=28329000 parse_ns=9252600 snapshot_ns=16796000 index_ns=1989000 publication_ns=3500 teardown_ns=2229000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	4
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	29490300
+number	/parseNs	9150900
+number	/snapshotNs	18006700
+number	/indexNs	2012000
+number	/publicationNs	3400
+number	/teardownNs	1809800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=29490300 parse_ns=9150900 snapshot_ns=18006700 index_ns=2012000 publication_ns=3400 teardown_ns=1809800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	4
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	192800
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	1589200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=192800 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=1589200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	5
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	281600
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	1967900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=281600 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=1967900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	5
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	29399400
+number	/parseNs	9180600
+number	/snapshotNs	17883000
+number	/indexNs	2066800
+number	/publicationNs	3100
+number	/teardownNs	2089700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=29399400 parse_ns=9180600 snapshot_ns=17883000 index_ns=2066800 publication_ns=3100 teardown_ns=2089700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	6
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	33030700
+number	/parseNs	11581500
+number	/snapshotNs	18876800
+number	/indexNs	2298400
+number	/publicationNs	4200
+number	/teardownNs	2034000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=33030700 parse_ns=11581500 snapshot_ns=18876800 index_ns=2298400 publication_ns=4200 teardown_ns=2034000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	6
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	176500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	1751800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=176500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=1751800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	7
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	218200
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2000100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=218200 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2000100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	7
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	28963500
+number	/parseNs	9092000
+number	/snapshotNs	17520700
+number	/indexNs	2064400
+number	/publicationNs	3800
+number	/teardownNs	1814800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=28963500 parse_ns=9092000 snapshot_ns=17520700 index_ns=2064400 publication_ns=3800 teardown_ns=1814800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	8
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	31941000
+number	/parseNs	9896800
+number	/snapshotNs	19229500
+number	/indexNs	2520100
+number	/publicationNs	3600
+number	/teardownNs	1676300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=31941000 parse_ns=9896800 snapshot_ns=19229500 index_ns=2520100 publication_ns=3600 teardown_ns=1676300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	8
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	226700
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	1903300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=226700 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=1903300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	9
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	178500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	1599300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=178500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=1599300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	9
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	31710500
+number	/parseNs	9979200
+number	/snapshotNs	19023600
+number	/indexNs	2365500
+number	/publicationNs	6300
+number	/teardownNs	1804300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=31710500 parse_ns=9979200 snapshot_ns=19023600 index_ns=2365500 publication_ns=6300 teardown_ns=1804300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	10
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	29422200
+number	/parseNs	9680100
+number	/snapshotNs	17456000
+number	/indexNs	2008800
+number	/publicationNs	3400
+number	/teardownNs	2223100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=29422200 parse_ns=9680100 snapshot_ns=17456000 index_ns=2008800 publication_ns=3400 teardown_ns=2223100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	10
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	180600
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	1793200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=180600 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=1793200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	11
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	156900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	1710400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=156900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=1710400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	11
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	28904300
+number	/parseNs	9048500
+number	/snapshotNs	17563100
+number	/indexNs	2007100
+number	/publicationNs	4600
+number	/teardownNs	2151400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=28904300 parse_ns=9048500 snapshot_ns=17563100 index_ns=2007100 publication_ns=4600 teardown_ns=2151400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	12
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	37659800
+number	/parseNs	8966200
+number	/snapshotNs	26351200
+number	/indexNs	2048300
+number	/publicationNs	4000
+number	/teardownNs	1900500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=37659800 parse_ns=8966200 snapshot_ns=26351200 index_ns=2048300 publication_ns=4000 teardown_ns=1900500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	12
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	178300
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	1607500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=178300 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=1607500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	13
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	250600
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	1684400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=250600 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=1684400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	13
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	30004800
+number	/parseNs	9496400
+number	/snapshotNs	18005700
+number	/indexNs	2215900
+number	/publicationNs	3100
+number	/teardownNs	1886400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=30004800 parse_ns=9496400 snapshot_ns=18005700 index_ns=2215900 publication_ns=3100 teardown_ns=1886400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	14
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	30168700
+number	/parseNs	9025100
+number	/snapshotNs	18170600
+number	/indexNs	2702800
+number	/publicationNs	4000
+number	/teardownNs	1738000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=30168700 parse_ns=9025100 snapshot_ns=18170600 index_ns=2702800 publication_ns=4000 teardown_ns=1738000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	14
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	170500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	1889700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=170500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=1889700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	15
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	176400
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	1904900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=176400 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=1904900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	15
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	29618600
+number	/parseNs	9103300
+number	/snapshotNs	18053900
+number	/indexNs	2144300
+number	/publicationNs	3500
+number	/teardownNs	1981000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=29618600 parse_ns=9103300 snapshot_ns=18053900 index_ns=2144300 publication_ns=3500 teardown_ns=1981000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	16
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	32152800
+number	/parseNs	10608400
+number	/snapshotNs	19159700
+number	/indexNs	2100200
+number	/publicationNs	4200
+number	/teardownNs	1832200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=32152800 parse_ns=10608400 snapshot_ns=19159700 index_ns=2100200 publication_ns=4200 teardown_ns=1832200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	16
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	185000
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	1730800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=185000 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=1730800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	17
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	248900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2214400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=248900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2214400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	17
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	30665300
+number	/parseNs	9677400
+number	/snapshotNs	18638300
+number	/indexNs	2065200
+number	/publicationNs	3200
+number	/teardownNs	1797100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=30665300 parse_ns=9677400 snapshot_ns=18638300 index_ns=2065200 publication_ns=3200 teardown_ns=1797100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	18
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	38140800
+number	/parseNs	12653900
+number	/snapshotNs	22441900
+number	/indexNs	2724300
+number	/publicationNs	5300
+number	/teardownNs	1991900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=38140800 parse_ns=12653900 snapshot_ns=22441900 index_ns=2724300 publication_ns=5300 teardown_ns=1991900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	18
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	176800
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2023000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=176800 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2023000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	19
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	210000
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	1793700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=210000 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=1793700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	19
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	30803000
+number	/parseNs	9508200
+number	/snapshotNs	18461900
+number	/indexNs	2545200
+number	/publicationNs	3400
+number	/teardownNs	1716100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=30803000 parse_ns=9508200 snapshot_ns=18461900 index_ns=2545200 publication_ns=3400 teardown_ns=1716100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	20
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	30099100
+number	/parseNs	9040100
+number	/snapshotNs	18671700
+number	/indexNs	2098800
+number	/publicationNs	4100
+number	/teardownNs	2075300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=30099100 parse_ns=9040100 snapshot_ns=18671700 index_ns=2098800 publication_ns=4100 teardown_ns=2075300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	20
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	155500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2417900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=155500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2417900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	21
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	203700
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2190800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=203700 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2190800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	21
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	30793400
+number	/parseNs	9721400
+number	/snapshotNs	18377100
+number	/indexNs	2367900
+number	/publicationNs	3300
+number	/teardownNs	2356200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=30793400 parse_ns=9721400 snapshot_ns=18377100 index_ns=2367900 publication_ns=3300 teardown_ns=2356200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	22
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	30604500
+number	/parseNs	10275600
+number	/snapshotNs	17482600
+number	/indexNs	2480400
+number	/publicationNs	4100
+number	/teardownNs	1759500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=30604500 parse_ns=10275600 snapshot_ns=17482600 index_ns=2480400 publication_ns=4100 teardown_ns=1759500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-invaders"
+number	/pair	22
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	178600
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2001600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=178600 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2001600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	0
+bool	/warmup	true
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	186729300
+number	/parseNs	57140900
+number	/snapshotNs	115211600
+number	/indexNs	13940600
+number	/publicationNs	6200
+number	/teardownNs	10437300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=186729300 parse_ns=57140900 snapshot_ns=115211600 index_ns=13940600 publication_ns=6200 teardown_ns=10437300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	0
+bool	/warmup	true
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	319800
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	10332400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=319800 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=10332400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	1
+bool	/warmup	true
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	116500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	10078700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=116500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=10078700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	1
+bool	/warmup	true
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	180611500
+number	/parseNs	52111400
+number	/snapshotNs	114123400
+number	/indexNs	13887300
+number	/publicationNs	11600
+number	/teardownNs	11257600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=180611500 parse_ns=52111400 snapshot_ns=114123400 index_ns=13887300 publication_ns=11600 teardown_ns=11257600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	2
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	203318800
+number	/parseNs	58842900
+number	/snapshotNs	127273800
+number	/indexNs	16890500
+number	/publicationNs	5800
+number	/teardownNs	10195300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=203318800 parse_ns=58842900 snapshot_ns=127273800 index_ns=16890500 publication_ns=5800 teardown_ns=10195300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	2
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	143900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	10504600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=143900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=10504600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	3
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	117000
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	10156200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=117000 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=10156200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	3
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	185208600
+number	/parseNs	54313000
+number	/snapshotNs	117607000
+number	/indexNs	12931700
+number	/publicationNs	7100
+number	/teardownNs	10695800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=185208600 parse_ns=54313000 snapshot_ns=117607000 index_ns=12931700 publication_ns=7100 teardown_ns=10695800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	4
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	181928600
+number	/parseNs	51701900
+number	/snapshotNs	116913500
+number	/indexNs	12938200
+number	/publicationNs	5400
+number	/teardownNs	10303000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=181928600 parse_ns=51701900 snapshot_ns=116913500 index_ns=12938200 publication_ns=5400 teardown_ns=10303000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	4
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	121100
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	12378800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=121100 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=12378800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	5
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	119500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	10791500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=119500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=10791500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	5
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	182241700
+number	/parseNs	52839800
+number	/snapshotNs	116526300
+number	/indexNs	12552300
+number	/publicationNs	3900
+number	/teardownNs	10917200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=182241700 parse_ns=52839800 snapshot_ns=116526300 index_ns=12552300 publication_ns=3900 teardown_ns=10917200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	6
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	223691900
+number	/parseNs	55212600
+number	/snapshotNs	153727500
+number	/indexNs	14383300
+number	/publicationNs	4600
+number	/teardownNs	11194400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=223691900 parse_ns=55212600 snapshot_ns=153727500 index_ns=14383300 publication_ns=4600 teardown_ns=11194400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	6
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	170200
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	15341600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=170200 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=15341600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	7
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	117100
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	10453200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=117100 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=10453200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	7
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	179693600
+number	/parseNs	52441600
+number	/snapshotNs	113995000
+number	/indexNs	12954000
+number	/publicationNs	3800
+number	/teardownNs	10799300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=179693600 parse_ns=52441600 snapshot_ns=113995000 index_ns=12954000 publication_ns=3800 teardown_ns=10799300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	8
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	184795300
+number	/parseNs	54096900
+number	/snapshotNs	116806500
+number	/indexNs	13407900
+number	/publicationNs	4200
+number	/teardownNs	10856600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=184795300 parse_ns=54096900 snapshot_ns=116806500 index_ns=13407900 publication_ns=4200 teardown_ns=10856600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	8
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	123200
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	9853200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=123200 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=9853200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	9
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	127800
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	9868500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=127800 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=9868500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	9
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	186411200
+number	/parseNs	55134700
+number	/snapshotNs	118399200
+number	/indexNs	12590400
+number	/publicationNs	4300
+number	/teardownNs	11475300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=186411200 parse_ns=55134700 snapshot_ns=118399200 index_ns=12590400 publication_ns=4300 teardown_ns=11475300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	10
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	206621900
+number	/parseNs	62740700
+number	/snapshotNs	129166300
+number	/indexNs	14384300
+number	/publicationNs	4100
+number	/teardownNs	10837100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=206621900 parse_ns=62740700 snapshot_ns=129166300 index_ns=14384300 publication_ns=4100 teardown_ns=10837100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	10
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	123600
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	11671900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=123600 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=11671900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	11
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	155500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	10435000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=155500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=10435000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	11
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	182486100
+number	/parseNs	53045600
+number	/snapshotNs	116072400
+number	/indexNs	13085800
+number	/publicationNs	4100
+number	/teardownNs	11072200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=182486100 parse_ns=53045600 snapshot_ns=116072400 index_ns=13085800 publication_ns=4100 teardown_ns=11072200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	12
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	214380700
+number	/parseNs	64035300
+number	/snapshotNs	136026600
+number	/indexNs	14013900
+number	/publicationNs	4100
+number	/teardownNs	10694700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=214380700 parse_ns=64035300 snapshot_ns=136026600 index_ns=14013900 publication_ns=4100 teardown_ns=10694700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	12
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	99500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	10240600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=99500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=10240600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	13
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	122800
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	10857200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=122800 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=10857200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	13
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	181759200
+number	/parseNs	51930600
+number	/snapshotNs	116657900
+number	/indexNs	12851100
+number	/publicationNs	4600
+number	/teardownNs	10843500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=181759200 parse_ns=51930600 snapshot_ns=116657900 index_ns=12851100 publication_ns=4600 teardown_ns=10843500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	14
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	183445600
+number	/parseNs	54462500
+number	/snapshotNs	115967300
+number	/indexNs	12725500
+number	/publicationNs	3900
+number	/teardownNs	10162700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=183445600 parse_ns=54462500 snapshot_ns=115967300 index_ns=12725500 publication_ns=3900 teardown_ns=10162700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	14
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	123700
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	11569500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=123700 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=11569500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	15
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	106800
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	13870600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=106800 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=13870600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	15
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	183389000
+number	/parseNs	53501300
+number	/snapshotNs	117400800
+number	/indexNs	12165600
+number	/publicationNs	5700
+number	/teardownNs	13023600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=183389000 parse_ns=53501300 snapshot_ns=117400800 index_ns=12165600 publication_ns=5700 teardown_ns=13023600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	16
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	182973200
+number	/parseNs	52606900
+number	/snapshotNs	117086600
+number	/indexNs	12983400
+number	/publicationNs	4100
+number	/teardownNs	11233400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=182973200 parse_ns=52606900 snapshot_ns=117086600 index_ns=12983400 publication_ns=4100 teardown_ns=11233400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	16
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	218500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	10414700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=218500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=10414700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	17
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	155900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	10667200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=155900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=10667200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	17
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	180551600
+number	/parseNs	52580600
+number	/snapshotNs	115408100
+number	/indexNs	12256200
+number	/publicationNs	4200
+number	/teardownNs	11681100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=180551600 parse_ns=52580600 snapshot_ns=115408100 index_ns=12256200 publication_ns=4200 teardown_ns=11681100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	18
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	184346400
+number	/parseNs	51988200
+number	/snapshotNs	120005300
+number	/indexNs	12057600
+number	/publicationNs	4300
+number	/teardownNs	11420700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=184346400 parse_ns=51988200 snapshot_ns=120005300 index_ns=12057600 publication_ns=4300 teardown_ns=11420700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	18
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	121900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	12800000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=121900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=12800000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	19
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	104100
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	12748600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=104100 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=12748600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	19
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	191904300
+number	/parseNs	55228900
+number	/snapshotNs	123255700
+number	/indexNs	13051100
+number	/publicationNs	5100
+number	/teardownNs	10948400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=191904300 parse_ns=55228900 snapshot_ns=123255700 index_ns=13051100 publication_ns=5100 teardown_ns=10948400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	20
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	185526700
+number	/parseNs	52846600
+number	/snapshotNs	118766600
+number	/indexNs	13603700
+number	/publicationNs	4900
+number	/teardownNs	10644000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=185526700 parse_ns=52846600 snapshot_ns=118766600 index_ns=13603700 publication_ns=4900 teardown_ns=10644000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	20
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	164500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	10853800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=164500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=10853800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	21
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	298500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	10443600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=298500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=10443600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	21
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	179464200
+number	/parseNs	52558900
+number	/snapshotNs	113696800
+number	/indexNs	12903700
+number	/publicationNs	4100
+number	/teardownNs	11622500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=179464200 parse_ns=52558900 snapshot_ns=113696800 index_ns=12903700 publication_ns=4100 teardown_ns=11622500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	22
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	181028800
+number	/parseNs	53982900
+number	/snapshotNs	113823500
+number	/indexNs	12896600
+number	/publicationNs	4000
+number	/teardownNs	10619400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=181028800 parse_ns=53982900 snapshot_ns=113823500 index_ns=12896600 publication_ns=4000 teardown_ns=10619400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-parser"
+number	/pair	22
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	120200
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	11043200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=120200 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=11043200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	0
+bool	/warmup	true
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	121079800
+number	/parseNs	41158800
+number	/snapshotNs	70719600
+number	/indexNs	8654100
+number	/publicationNs	3700
+number	/teardownNs	6943000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=121079800 parse_ns=41158800 snapshot_ns=70719600 index_ns=8654100 publication_ns=3700 teardown_ns=6943000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	0
+bool	/warmup	true
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	448000
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6454400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=448000 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6454400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	1
+bool	/warmup	true
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	391900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6300800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=391900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6300800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	1
+bool	/warmup	true
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	120717900
+number	/parseNs	38923200
+number	/snapshotNs	72111800
+number	/indexNs	9164400
+number	/publicationNs	3700
+number	/teardownNs	6997800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=120717900 parse_ns=38923200 snapshot_ns=72111800 index_ns=9164400 publication_ns=3700 teardown_ns=6997800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	2
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	126284200
+number	/parseNs	42317400
+number	/snapshotNs	74167300
+number	/indexNs	9177900
+number	/publicationNs	4800
+number	/teardownNs	6978100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=126284200 parse_ns=42317400 snapshot_ns=74167300 index_ns=9177900 publication_ns=4800 teardown_ns=6978100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	2
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	441100
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	7072500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=441100 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=7072500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	3
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	362600
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6898100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=362600 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6898100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	3
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	123920000
+number	/parseNs	39815300
+number	/snapshotNs	74037400
+number	/indexNs	9561200
+number	/publicationNs	3600
+number	/teardownNs	6741100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=123920000 parse_ns=39815300 snapshot_ns=74037400 index_ns=9561200 publication_ns=3600 teardown_ns=6741100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	4
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	119537300
+number	/parseNs	37816600
+number	/snapshotNs	72433900
+number	/indexNs	8765700
+number	/publicationNs	7200
+number	/teardownNs	6743700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=119537300 parse_ns=37816600 snapshot_ns=72433900 index_ns=8765700 publication_ns=7200 teardown_ns=6743700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	4
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	376700
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	7034700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=376700 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=7034700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	5
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	369500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6592400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=369500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6592400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	5
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	133596800
+number	/parseNs	44164600
+number	/snapshotNs	79330100
+number	/indexNs	9473900
+number	/publicationNs	3600
+number	/teardownNs	6578100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=133596800 parse_ns=44164600 snapshot_ns=79330100 index_ns=9473900 publication_ns=3600 teardown_ns=6578100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	6
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	121914600
+number	/parseNs	37605600
+number	/snapshotNs	74959400
+number	/indexNs	8798200
+number	/publicationNs	3500
+number	/teardownNs	7237900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=121914600 parse_ns=37605600 snapshot_ns=74959400 index_ns=8798200 publication_ns=3500 teardown_ns=7237900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	6
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	373000
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	7076400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=373000 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=7076400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	7
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	480800
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6728800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=480800 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6728800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	7
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	124671700
+number	/parseNs	39757300
+number	/snapshotNs	75025100
+number	/indexNs	9401700
+number	/publicationNs	3800
+number	/teardownNs	7553700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=124671700 parse_ns=39757300 snapshot_ns=75025100 index_ns=9401700 publication_ns=3800 teardown_ns=7553700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	8
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	123135400
+number	/parseNs	39740500
+number	/snapshotNs	73396800
+number	/indexNs	9438500
+number	/publicationNs	3600
+number	/teardownNs	6781300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=123135400 parse_ns=39740500 snapshot_ns=73396800 index_ns=9438500 publication_ns=3600 teardown_ns=6781300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	8
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	373100
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	7189600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=373100 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=7189600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	9
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	389200
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	7045600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=389200 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=7045600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	9
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	119165800
+number	/parseNs	38627800
+number	/snapshotNs	71142900
+number	/indexNs	8922100
+number	/publicationNs	3700
+number	/teardownNs	6860400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=119165800 parse_ns=38627800 snapshot_ns=71142900 index_ns=8922100 publication_ns=3700 teardown_ns=6860400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	10
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	120927100
+number	/parseNs	38030100
+number	/snapshotNs	73700300
+number	/indexNs	8663400
+number	/publicationNs	3700
+number	/teardownNs	7695200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=120927100 parse_ns=38030100 snapshot_ns=73700300 index_ns=8663400 publication_ns=3700 teardown_ns=7695200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	10
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	386900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6237000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=386900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6237000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	11
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	375600
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	7574000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=375600 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=7574000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	11
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	119609200
+number	/parseNs	38797900
+number	/snapshotNs	71869500
+number	/indexNs	8485500
+number	/publicationNs	3100
+number	/teardownNs	8039200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=119609200 parse_ns=38797900 snapshot_ns=71869500 index_ns=8485500 publication_ns=3100 teardown_ns=8039200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	12
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	117729200
+number	/parseNs	36544700
+number	/snapshotNs	72306200
+number	/indexNs	8402300
+number	/publicationNs	5000
+number	/teardownNs	7102300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=117729200 parse_ns=36544700 snapshot_ns=72306200 index_ns=8402300 publication_ns=5000 teardown_ns=7102300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	12
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	364300
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6469800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=364300 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6469800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	13
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	353100
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6955300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=353100 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6955300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	13
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	118777700
+number	/parseNs	36676400
+number	/snapshotNs	72735500
+number	/indexNs	8877700
+number	/publicationNs	3700
+number	/teardownNs	6782800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=118777700 parse_ns=36676400 snapshot_ns=72735500 index_ns=8877700 publication_ns=3700 teardown_ns=6782800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	14
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	120622600
+number	/parseNs	38898000
+number	/snapshotNs	71564700
+number	/indexNs	9543600
+number	/publicationNs	4100
+number	/teardownNs	7638400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=120622600 parse_ns=38898000 snapshot_ns=71564700 index_ns=9543600 publication_ns=4100 teardown_ns=7638400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	14
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	366000
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6511200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=366000 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6511200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	15
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	362300
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	8562000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=362300 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=8562000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	15
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	138025900
+number	/parseNs	41318800
+number	/snapshotNs	86531600
+number	/indexNs	9668700
+number	/publicationNs	8600
+number	/teardownNs	6701100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=138025900 parse_ns=41318800 snapshot_ns=86531600 index_ns=9668700 publication_ns=8600 teardown_ns=6701100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	16
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	128248600
+number	/parseNs	39862600
+number	/snapshotNs	78713300
+number	/indexNs	9096500
+number	/publicationNs	4700
+number	/teardownNs	7426900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=128248600 parse_ns=39862600 snapshot_ns=78713300 index_ns=9096500 publication_ns=4700 teardown_ns=7426900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	16
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	374100
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6576000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=374100 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6576000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	17
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	315800
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	7278700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=315800 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=7278700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	17
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	124870700
+number	/parseNs	40136400
+number	/snapshotNs	74848400
+number	/indexNs	9234700
+number	/publicationNs	4200
+number	/teardownNs	6401900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=124870700 parse_ns=40136400 snapshot_ns=74848400 index_ns=9234700 publication_ns=4200 teardown_ns=6401900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	18
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	122041000
+number	/parseNs	38125800
+number	/snapshotNs	74352100
+number	/indexNs	9025200
+number	/publicationNs	4000
+number	/teardownNs	7365200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=122041000 parse_ns=38125800 snapshot_ns=74352100 index_ns=9025200 publication_ns=4000 teardown_ns=7365200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	18
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	373600
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6750800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=373600 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6750800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	19
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	430700
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	7150700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=430700 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=7150700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	19
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	137917000
+number	/parseNs	43211600
+number	/snapshotNs	80218300
+number	/indexNs	13891400
+number	/publicationNs	4000
+number	/teardownNs	7194200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=137917000 parse_ns=43211600 snapshot_ns=80218300 index_ns=13891400 publication_ns=4000 teardown_ns=7194200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	20
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	120432400
+number	/parseNs	39530900
+number	/snapshotNs	71499400
+number	/indexNs	8927000
+number	/publicationNs	3400
+number	/teardownNs	6686100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=120432400 parse_ns=39530900 snapshot_ns=71499400 index_ns=8927000 publication_ns=3400 teardown_ns=6686100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	20
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	602100
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6209500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=602100 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6209500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	21
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	308800
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	6500000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=308800 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=6500000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	21
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	120877500
+number	/parseNs	40573400
+number	/snapshotNs	70693900
+number	/indexNs	9011600
+number	/publicationNs	4600
+number	/teardownNs	7188100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=120877500 parse_ns=40573400 snapshot_ns=70693900 index_ns=9011600 publication_ns=4600 teardown_ns=7188100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	22
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	119685700
+number	/parseNs	37590800
+number	/snapshotNs	72859600
+number	/indexNs	8764800
+number	/publicationNs	3300
+number	/teardownNs	7124400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=119685700 parse_ns=37590800 snapshot_ns=72859600 index_ns=8764800 publication_ns=3300 teardown_ns=7124400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W2-basic"
+number	/pair	22
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	370300
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	7159700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=370300 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=7159700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	0
+bool	/warmup	true
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	53713100
+number	/parseNs	16895500
+number	/snapshotNs	31923200
+number	/indexNs	4536200
+number	/publicationNs	4300
+number	/teardownNs	3266300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=53713100 parse_ns=16895500 snapshot_ns=31923200 index_ns=4536200 publication_ns=4300 teardown_ns=3266300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	0
+bool	/warmup	true
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	228900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2879900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=228900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2879900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	1
+bool	/warmup	true
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	230900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3275100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=230900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3275100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	1
+bool	/warmup	true
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	54702100
+number	/parseNs	17705100
+number	/snapshotNs	31632800
+number	/indexNs	5016300
+number	/publicationNs	4100
+number	/teardownNs	3231500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=54702100 parse_ns=17705100 snapshot_ns=31632800 index_ns=5016300 publication_ns=4100 teardown_ns=3231500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	2
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	51346500
+number	/parseNs	16205000
+number	/snapshotNs	30273300
+number	/indexNs	4547300
+number	/publicationNs	3600
+number	/teardownNs	3075900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=51346500 parse_ns=16205000 snapshot_ns=30273300 index_ns=4547300 publication_ns=3600 teardown_ns=3075900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	2
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	297700
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3215700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=297700 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3215700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	3
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	251700
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3545800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=251700 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3545800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	3
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	52428900
+number	/parseNs	16207000
+number	/snapshotNs	32052600
+number	/indexNs	3805300
+number	/publicationNs	3700
+number	/teardownNs	4389700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=52428900 parse_ns=16207000 snapshot_ns=32052600 index_ns=3805300 publication_ns=3700 teardown_ns=4389700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	4
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	56419400
+number	/parseNs	17361200
+number	/snapshotNs	34385800
+number	/indexNs	4231900
+number	/publicationNs	10400
+number	/teardownNs	3237200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=56419400 parse_ns=17361200 snapshot_ns=34385800 index_ns=4231900 publication_ns=10400 teardown_ns=3237200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	4
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	308300
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3051400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=308300 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3051400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	5
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	265600
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3782600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=265600 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3782600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	5
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	55345200
+number	/parseNs	16916000
+number	/snapshotNs	33606500
+number	/indexNs	4432900
+number	/publicationNs	3700
+number	/teardownNs	2843400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=55345200 parse_ns=16916000 snapshot_ns=33606500 index_ns=4432900 publication_ns=3700 teardown_ns=2843400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	6
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	53974400
+number	/parseNs	17565800
+number	/snapshotNs	31831000
+number	/indexNs	4282500
+number	/publicationNs	4500
+number	/teardownNs	3482900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=53974400 parse_ns=17565800 snapshot_ns=31831000 index_ns=4282500 publication_ns=4500 teardown_ns=3482900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	6
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	399600
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3200300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=399600 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3200300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	7
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	231400
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3119200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=231400 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3119200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	7
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	53435600
+number	/parseNs	15998900
+number	/snapshotNs	32432700
+number	/indexNs	4664000
+number	/publicationNs	4000
+number	/teardownNs	3268900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=53435600 parse_ns=15998900 snapshot_ns=32432700 index_ns=4664000 publication_ns=4000 teardown_ns=3268900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	8
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	51822800
+number	/parseNs	16591400
+number	/snapshotNs	31075600
+number	/indexNs	3754800
+number	/publicationNs	3800
+number	/teardownNs	2806100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=51822800 parse_ns=16591400 snapshot_ns=31075600 index_ns=3754800 publication_ns=3800 teardown_ns=2806100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	8
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	226900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3042600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=226900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3042600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	9
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	231800
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3051000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=231800 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3051000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	9
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	56010800
+number	/parseNs	16969600
+number	/snapshotNs	34375200
+number	/indexNs	4351200
+number	/publicationNs	3800
+number	/teardownNs	3171500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=56010800 parse_ns=16969600 snapshot_ns=34375200 index_ns=4351200 publication_ns=3800 teardown_ns=3171500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	10
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	53533300
+number	/parseNs	16678300
+number	/snapshotNs	32593100
+number	/indexNs	3957100
+number	/publicationNs	3600
+number	/teardownNs	3702500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=53533300 parse_ns=16678300 snapshot_ns=32593100 index_ns=3957100 publication_ns=3600 teardown_ns=3702500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	10
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	286800
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3082000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=286800 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3082000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	11
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	229900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2962500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=229900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2962500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	11
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	54370400
+number	/parseNs	16465800
+number	/snapshotNs	32807000
+number	/indexNs	4767500
+number	/publicationNs	3700
+number	/teardownNs	3246800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=54370400 parse_ns=16465800 snapshot_ns=32807000 index_ns=4767500 publication_ns=3700 teardown_ns=3246800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	12
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	54004000
+number	/parseNs	16387000
+number	/snapshotNs	33204400
+number	/indexNs	4059600
+number	/publicationNs	4100
+number	/teardownNs	3374500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=54004000 parse_ns=16387000 snapshot_ns=33204400 index_ns=4059600 publication_ns=4100 teardown_ns=3374500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	12
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	249000
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3642300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=249000 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3642300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	13
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	238400
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3651600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=238400 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3651600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	13
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	51857800
+number	/parseNs	16137800
+number	/snapshotNs	31319700
+number	/indexNs	4009200
+number	/publicationNs	4500
+number	/teardownNs	3120700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=51857800 parse_ns=16137800 snapshot_ns=31319700 index_ns=4009200 publication_ns=4500 teardown_ns=3120700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	14
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	53020300
+number	/parseNs	17929300
+number	/snapshotNs	30916700
+number	/indexNs	3838500
+number	/publicationNs	3700
+number	/teardownNs	3371700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=53020300 parse_ns=17929300 snapshot_ns=30916700 index_ns=3838500 publication_ns=3700 teardown_ns=3371700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	14
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	284600
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2957100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=284600 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2957100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	15
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	201900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3072400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=201900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3072400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	15
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	51161800
+number	/parseNs	15841400
+number	/snapshotNs	31284600
+number	/indexNs	3684000
+number	/publicationNs	3900
+number	/teardownNs	3254200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=51161800 parse_ns=15841400 snapshot_ns=31284600 index_ns=3684000 publication_ns=3900 teardown_ns=3254200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	16
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	51115400
+number	/parseNs	15773200
+number	/snapshotNs	31175300
+number	/indexNs	3876400
+number	/publicationNs	4800
+number	/teardownNs	3088200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=51115400 parse_ns=15773200 snapshot_ns=31175300 index_ns=3876400 publication_ns=4800 teardown_ns=3088200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	16
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	221300
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3112700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=221300 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3112700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	17
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	224100
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2983500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=224100 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2983500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	17
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	52016400
+number	/parseNs	16786400
+number	/snapshotNs	31058200
+number	/indexNs	3849800
+number	/publicationNs	3700
+number	/teardownNs	3128300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=52016400 parse_ns=16786400 snapshot_ns=31058200 index_ns=3849800 publication_ns=3700 teardown_ns=3128300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	18
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	54029600
+number	/parseNs	16628900
+number	/snapshotNs	33134100
+number	/indexNs	3935400
+number	/publicationNs	3800
+number	/teardownNs	3378200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=54029600 parse_ns=16628900 snapshot_ns=33134100 index_ns=3935400 publication_ns=3800 teardown_ns=3378200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	18
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	296500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3388200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=296500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3388200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	19
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	224600
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3153100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=224600 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3153100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	19
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	52847100
+number	/parseNs	17060100
+number	/snapshotNs	31777800
+number	/indexNs	3680000
+number	/publicationNs	4000
+number	/teardownNs	3128600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=52847100 parse_ns=17060100 snapshot_ns=31777800 index_ns=3680000 publication_ns=4000 teardown_ns=3128600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	20
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	55076800
+number	/parseNs	16798300
+number	/snapshotNs	33547400
+number	/indexNs	4319300
+number	/publicationNs	5800
+number	/teardownNs	3526200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=55076800 parse_ns=16798300 snapshot_ns=33547400 index_ns=4319300 publication_ns=5800 teardown_ns=3526200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	20
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	229500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3631000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=229500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3631000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	21
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	307100
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	4583000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=307100 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=4583000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	21
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	55834500
+number	/parseNs	18286700
+number	/snapshotNs	33068200
+number	/indexNs	4123400
+number	/publicationNs	3900
+number	/teardownNs	3352800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=55834500 parse_ns=18286700 snapshot_ns=33068200 index_ns=4123400 publication_ns=3900 teardown_ns=3352800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	22
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	51594700
+number	/parseNs	16646100
+number	/snapshotNs	30838000
+number	/indexNs	3792900
+number	/publicationNs	3500
+number	/teardownNs	3424400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=51594700 parse_ns=16646100 snapshot_ns=30838000 index_ns=3792900 publication_ns=3500 teardown_ns=3424400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-codex-view"
+number	/pair	22
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	232100
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3040500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=232100 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3040500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	0
+bool	/warmup	true
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	2050476700
+number	/parseNs	579809900
+number	/snapshotNs	1328350600
+number	/indexNs	138193900
+number	/publicationNs	3400
+number	/teardownNs	108253400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=2050476700 parse_ns=579809900 snapshot_ns=1328350600 index_ns=138193900 publication_ns=3400 teardown_ns=108253400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	0
+bool	/warmup	true
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	4701700
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	107346400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=4701700 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=107346400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	1
+bool	/warmup	true
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	3746800
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	106526200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=3746800 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=106526200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	1
+bool	/warmup	true
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	2265740600
+number	/parseNs	623038500
+number	/snapshotNs	1484185800
+number	/indexNs	154614800
+number	/publicationNs	3700
+number	/teardownNs	112193000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=2265740600 parse_ns=623038500 snapshot_ns=1484185800 index_ns=154614800 publication_ns=3700 teardown_ns=112193000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	2
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	2040140700
+number	/parseNs	571525200
+number	/snapshotNs	1325443500
+number	/indexNs	138435900
+number	/publicationNs	3300
+number	/teardownNs	107461000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=2040140700 parse_ns=571525200 snapshot_ns=1325443500 index_ns=138435900 publication_ns=3300 teardown_ns=107461000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	2
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	3659200
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	108840200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=3659200 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=108840200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	3
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	3522800
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	111674700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=3522800 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=111674700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	3
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	2196931300
+number	/parseNs	607476300
+number	/snapshotNs	1434173100
+number	/indexNs	151404800
+number	/publicationNs	3700
+number	/teardownNs	114013400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=2196931300 parse_ns=607476300 snapshot_ns=1434173100 index_ns=151404800 publication_ns=3700 teardown_ns=114013400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	4
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	2078402000
+number	/parseNs	565946100
+number	/snapshotNs	1367708600
+number	/indexNs	140629100
+number	/publicationNs	3900
+number	/teardownNs	108698000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=2078402000 parse_ns=565946100 snapshot_ns=1367708600 index_ns=140629100 publication_ns=3900 teardown_ns=108698000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	4
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	3573000
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	104771900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=3573000 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=104771900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	5
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	4117400
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	106220200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=4117400 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=106220200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	5
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	2063806500
+number	/parseNs	564759500
+number	/snapshotNs	1350099000
+number	/indexNs	143949100
+number	/publicationNs	3500
+number	/teardownNs	109454200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=2063806500 parse_ns=564759500 snapshot_ns=1350099000 index_ns=143949100 publication_ns=3500 teardown_ns=109454200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	6
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	2150846400
+number	/parseNs	608180800
+number	/snapshotNs	1384314000
+number	/indexNs	153014200
+number	/publicationNs	4300
+number	/teardownNs	118525000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=2150846400 parse_ns=608180800 snapshot_ns=1384314000 index_ns=153014200 publication_ns=4300 teardown_ns=118525000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	6
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	4194500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	109575800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=4194500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=109575800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	7
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	3506100
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	116654900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=3506100 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=116654900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	7
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	2058254300
+number	/parseNs	575314300
+number	/snapshotNs	1329237000
+number	/indexNs	148836600
+number	/publicationNs	3400
+number	/teardownNs	107081900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=2058254300 parse_ns=575314300 snapshot_ns=1329237000 index_ns=148836600 publication_ns=3400 teardown_ns=107081900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	8
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	2091815600
+number	/parseNs	583974800
+number	/snapshotNs	1360357900
+number	/indexNs	143437400
+number	/publicationNs	3400
+number	/teardownNs	110131000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=2091815600 parse_ns=583974800 snapshot_ns=1360357900 index_ns=143437400 publication_ns=3400 teardown_ns=110131000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	8
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	4148900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	107331200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=4148900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=107331200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	9
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	3413300
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	111204400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=3413300 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=111204400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	9
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	2123123500
+number	/parseNs	586672500
+number	/snapshotNs	1384950000
+number	/indexNs	146052400
+number	/publicationNs	3600
+number	/teardownNs	109299800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=2123123500 parse_ns=586672500 snapshot_ns=1384950000 index_ns=146052400 publication_ns=3600 teardown_ns=109299800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	10
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	2120139400
+number	/parseNs	577436800
+number	/snapshotNs	1372518600
+number	/indexNs	166138400
+number	/publicationNs	3500
+number	/teardownNs	113010600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=2120139400 parse_ns=577436800 snapshot_ns=1372518600 index_ns=166138400 publication_ns=3500 teardown_ns=113010600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	10
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	3374400
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	116587300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=3374400 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=116587300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	11
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	3570000
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	111009200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=3570000 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=111009200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	11
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	2052088400
+number	/parseNs	571052400
+number	/snapshotNs	1335666700
+number	/indexNs	140499800
+number	/publicationNs	3300
+number	/teardownNs	107672300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=2052088400 parse_ns=571052400 snapshot_ns=1335666700 index_ns=140499800 publication_ns=3300 teardown_ns=107672300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	12
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	2056985500
+number	/parseNs	571722400
+number	/snapshotNs	1341862400
+number	/indexNs	138988900
+number	/publicationNs	4600
+number	/teardownNs	109052900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=2056985500 parse_ns=571722400 snapshot_ns=1341862400 index_ns=138988900 publication_ns=4600 teardown_ns=109052900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	12
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	3477500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	112617300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=3477500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=112617300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	13
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	3504400
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	110039300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=3504400 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=110039300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	13
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	2060408900
+number	/parseNs	580218000
+number	/snapshotNs	1332740100
+number	/indexNs	143223200
+number	/publicationNs	3500
+number	/teardownNs	111920600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=2060408900 parse_ns=580218000 snapshot_ns=1332740100 index_ns=143223200 publication_ns=3500 teardown_ns=111920600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	14
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	2100241300
+number	/parseNs	588544100
+number	/snapshotNs	1365285300
+number	/indexNs	141684200
+number	/publicationNs	3400
+number	/teardownNs	108290200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=2100241300 parse_ns=588544100 snapshot_ns=1365285300 index_ns=141684200 publication_ns=3400 teardown_ns=108290200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	14
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	3679800
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	112056300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=3679800 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=112056300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	15
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	3538100
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	106487000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=3538100 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=106487000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	15
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	2082367700
+number	/parseNs	587999300
+number	/snapshotNs	1348242100
+number	/indexNs	141934400
+number	/publicationNs	3700
+number	/teardownNs	123812100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=2082367700 parse_ns=587999300 snapshot_ns=1348242100 index_ns=141934400 publication_ns=3700 teardown_ns=123812100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	16
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	2063891000
+number	/parseNs	583776700
+number	/snapshotNs	1331028900
+number	/indexNs	144872500
+number	/publicationNs	4400
+number	/teardownNs	108026500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=2063891000 parse_ns=583776700 snapshot_ns=1331028900 index_ns=144872500 publication_ns=4400 teardown_ns=108026500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	16
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	4496700
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	106395600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=4496700 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=106395600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	17
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	3419700
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	120077700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=3419700 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=120077700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	17
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	2064764700
+number	/parseNs	579130800
+number	/snapshotNs	1333840200
+number	/indexNs	147582000
+number	/publicationNs	3200
+number	/teardownNs	106335300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=2064764700 parse_ns=579130800 snapshot_ns=1333840200 index_ns=147582000 publication_ns=3200 teardown_ns=106335300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	18
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	2072896500
+number	/parseNs	590466400
+number	/snapshotNs	1336887300
+number	/indexNs	141154800
+number	/publicationNs	3500
+number	/teardownNs	108667200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=2072896500 parse_ns=590466400 snapshot_ns=1336887300 index_ns=141154800 publication_ns=3500 teardown_ns=108667200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	18
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	3390900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	111991100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=3390900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=111991100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	19
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	3251900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	107068700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=3251900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=107068700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	19
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	1994076400
+number	/parseNs	550835100
+number	/snapshotNs	1301719400
+number	/indexNs	137364800
+number	/publicationNs	3500
+number	/teardownNs	104722200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=1994076400 parse_ns=550835100 snapshot_ns=1301719400 index_ns=137364800 publication_ns=3500 teardown_ns=104722200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	20
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	1984490400
+number	/parseNs	567502100
+number	/snapshotNs	1272877400
+number	/indexNs	140379500
+number	/publicationNs	3900
+number	/teardownNs	103631800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=1984490400 parse_ns=567502100 snapshot_ns=1272877400 index_ns=140379500 publication_ns=3900 teardown_ns=103631800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	20
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	3260900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	101736300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=3260900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=101736300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	21
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	3498200
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	106396700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=3498200 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=106396700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	21
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	1975501500
+number	/parseNs	547376800
+number	/snapshotNs	1283641200
+number	/indexNs	140331900
+number	/publicationNs	3600
+number	/teardownNs	106460900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=1975501500 parse_ns=547376800 snapshot_ns=1283641200 index_ns=140331900 publication_ns=3600 teardown_ns=106460900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	22
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	2015172800
+number	/parseNs	583276700
+number	/snapshotNs	1283803300
+number	/indexNs	144071900
+number	/publicationNs	3900
+number	/teardownNs	103778200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=2015172800 parse_ns=583276700 snapshot_ns=1283803300 index_ns=144071900 publication_ns=3900 teardown_ns=103778200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-parser"
+number	/pair	22
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	3268500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	116821600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=3268500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=116821600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	0
+bool	/warmup	true
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	54321700
+number	/parseNs	16226900
+number	/snapshotNs	33385000
+number	/indexNs	4326200
+number	/publicationNs	3600
+number	/teardownNs	3583800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=54321700 parse_ns=16226900 snapshot_ns=33385000 index_ns=4326200 publication_ns=3600 teardown_ns=3583800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	0
+bool	/warmup	true
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	316500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	4723300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=316500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=4723300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	1
+bool	/warmup	true
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	233600
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2775600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=233600 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2775600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	1
+bool	/warmup	true
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	50652300
+number	/parseNs	15105700
+number	/snapshotNs	31345000
+number	/indexNs	3871800
+number	/publicationNs	3300
+number	/teardownNs	3208300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=50652300 parse_ns=15105700 snapshot_ns=31345000 index_ns=3871800 publication_ns=3300 teardown_ns=3208300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	2
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	49804800
+number	/parseNs	15759700
+number	/snapshotNs	30126700
+number	/indexNs	3597200
+number	/publicationNs	3400
+number	/teardownNs	3050500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=49804800 parse_ns=15759700 snapshot_ns=30126700 index_ns=3597200 publication_ns=3400 teardown_ns=3050500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	2
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	224900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2809700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=224900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2809700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	3
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	195500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3129500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=195500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3129500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	3
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	51253200
+number	/parseNs	16238700
+number	/snapshotNs	31022200
+number	/indexNs	3660500
+number	/publicationNs	3500
+number	/teardownNs	3013500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=51253200 parse_ns=16238700 snapshot_ns=31022200 index_ns=3660500 publication_ns=3500 teardown_ns=3013500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	4
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	49344700
+number	/parseNs	15251400
+number	/snapshotNs	29780700
+number	/indexNs	3928400
+number	/publicationNs	3100
+number	/teardownNs	2901800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=49344700 parse_ns=15251400 snapshot_ns=29780700 index_ns=3928400 publication_ns=3100 teardown_ns=2901800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	4
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	232700
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3056800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=232700 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3056800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	5
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	244900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2785800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=244900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2785800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	5
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	50381700
+number	/parseNs	15871400
+number	/snapshotNs	30646400
+number	/indexNs	3551000
+number	/publicationNs	3400
+number	/teardownNs	2787700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=50381700 parse_ns=15871400 snapshot_ns=30646400 index_ns=3551000 publication_ns=3400 teardown_ns=2787700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	6
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	50275500
+number	/parseNs	14972500
+number	/snapshotNs	30975600
+number	/indexNs	4015000
+number	/publicationNs	4800
+number	/teardownNs	3385800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=50275500 parse_ns=14972500 snapshot_ns=30975600 index_ns=4015000 publication_ns=4800 teardown_ns=3385800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	6
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	229300
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3003400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=229300 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3003400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	7
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	239300
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3698200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=239300 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3698200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	7
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	49761600
+number	/parseNs	15360500
+number	/snapshotNs	30140300
+number	/indexNs	3926000
+number	/publicationNs	3400
+number	/teardownNs	3440400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=49761600 parse_ns=15360500 snapshot_ns=30140300 index_ns=3926000 publication_ns=3400 teardown_ns=3440400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	8
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	50964400
+number	/parseNs	14997600
+number	/snapshotNs	31894300
+number	/indexNs	3750900
+number	/publicationNs	3300
+number	/teardownNs	3321300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=50964400 parse_ns=14997600 snapshot_ns=31894300 index_ns=3750900 publication_ns=3300 teardown_ns=3321300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	8
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	261100
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2831600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=261100 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2831600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	9
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	196200
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2978400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=196200 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2978400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	9
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	49638300
+number	/parseNs	14885700
+number	/snapshotNs	30473800
+number	/indexNs	3949400
+number	/publicationNs	3500
+number	/teardownNs	2857400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=49638300 parse_ns=14885700 snapshot_ns=30473800 index_ns=3949400 publication_ns=3500 teardown_ns=2857400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	10
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	49107200
+number	/parseNs	14831400
+number	/snapshotNs	30321700
+number	/indexNs	3606300
+number	/publicationNs	4000
+number	/teardownNs	3437400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=49107200 parse_ns=14831400 snapshot_ns=30321700 index_ns=3606300 publication_ns=4000 teardown_ns=3437400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	10
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	228300
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2992600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=228300 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2992600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	11
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	260400
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2832100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=260400 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2832100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	11
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	50775600
+number	/parseNs	15353500
+number	/snapshotNs	31280400
+number	/indexNs	3826600
+number	/publicationNs	3800
+number	/teardownNs	3025100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=50775600 parse_ns=15353500 snapshot_ns=31280400 index_ns=3826600 publication_ns=3800 teardown_ns=3025100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	12
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	49950800
+number	/parseNs	15733300
+number	/snapshotNs	30267800
+number	/indexNs	3617000
+number	/publicationNs	3200
+number	/teardownNs	2880500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=49950800 parse_ns=15733300 snapshot_ns=30267800 index_ns=3617000 publication_ns=3200 teardown_ns=2880500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	12
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	233700
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3430900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=233700 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3430900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	13
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	206200
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2877500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=206200 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2877500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	13
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	50853400
+number	/parseNs	15227900
+number	/snapshotNs	31535100
+number	/indexNs	3754600
+number	/publicationNs	3300
+number	/teardownNs	3557200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=50853400 parse_ns=15227900 snapshot_ns=31535100 index_ns=3754600 publication_ns=3300 teardown_ns=3557200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	14
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	50398400
+number	/parseNs	15122600
+number	/snapshotNs	30850800
+number	/indexNs	4068100
+number	/publicationNs	3200
+number	/teardownNs	3156800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=50398400 parse_ns=15122600 snapshot_ns=30850800 index_ns=4068100 publication_ns=3200 teardown_ns=3156800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	14
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	265100
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2928600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=265100 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2928600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	15
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	254600
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2832300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=254600 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2832300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	15
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	52673300
+number	/parseNs	15935500
+number	/snapshotNs	32770600
+number	/indexNs	3637700
+number	/publicationNs	3400
+number	/teardownNs	3131700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=52673300 parse_ns=15935500 snapshot_ns=32770600 index_ns=3637700 publication_ns=3400 teardown_ns=3131700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	16
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	49676300
+number	/parseNs	15538000
+number	/snapshotNs	30130100
+number	/indexNs	3676000
+number	/publicationNs	3800
+number	/teardownNs	2821900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=49676300 parse_ns=15538000 snapshot_ns=30130100 index_ns=3676000 publication_ns=3800 teardown_ns=2821900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	16
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	206700
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3047700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=206700 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3047700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	17
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	255600
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2718300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=255600 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2718300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	17
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	51124300
+number	/parseNs	15329500
+number	/snapshotNs	31715200
+number	/indexNs	3627900
+number	/publicationNs	3600
+number	/teardownNs	3182600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=51124300 parse_ns=15329500 snapshot_ns=31715200 index_ns=3627900 publication_ns=3600 teardown_ns=3182600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	18
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	54574100
+number	/parseNs	15967900
+number	/snapshotNs	34340200
+number	/indexNs	3918000
+number	/publicationNs	4500
+number	/teardownNs	3100600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=54574100 parse_ns=15967900 snapshot_ns=34340200 index_ns=3918000 publication_ns=4500 teardown_ns=3100600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	18
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	299500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2975000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=299500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2975000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	19
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	236000
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3154500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=236000 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3154500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	19
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	49427700
+number	/parseNs	15339700
+number	/snapshotNs	29971900
+number	/indexNs	3733000
+number	/publicationNs	3700
+number	/teardownNs	3047700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=49427700 parse_ns=15339700 snapshot_ns=29971900 index_ns=3733000 publication_ns=3700 teardown_ns=3047700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	20
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	51931900
+number	/parseNs	15810300
+number	/snapshotNs	32127400
+number	/indexNs	3662100
+number	/publicationNs	3700
+number	/teardownNs	2864700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=51931900 parse_ns=15810300 snapshot_ns=32127400 index_ns=3662100 publication_ns=3700 teardown_ns=2864700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	20
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	226400
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2753300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=226400 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2753300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	21
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	326100
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2694600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=326100 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2694600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	21
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	49391500
+number	/parseNs	15061000
+number	/snapshotNs	30240100
+number	/indexNs	3716600
+number	/publicationNs	3400
+number	/teardownNs	3146900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=49391500 parse_ns=15061000 snapshot_ns=30240100 index_ns=3716600 publication_ns=3400 teardown_ns=3146900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	22
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	50282000
+number	/parseNs	15636800
+number	/snapshotNs	30581000
+number	/indexNs	3744100
+number	/publicationNs	3200
+number	/teardownNs	3273900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=50282000 parse_ns=15636800 snapshot_ns=30581000 index_ns=3744100 publication_ns=3200 teardown_ns=3273900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr"
+number	/pair	22
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	244100
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	2895800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=244100 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=2895800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	0
+bool	/warmup	true
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	78949900
+number	/parseNs	21598600
+number	/snapshotNs	48224900
+number	/indexNs	8848600
+number	/publicationNs	3600
+number	/teardownNs	3793500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=78949900 parse_ns=21598600 snapshot_ns=48224900 index_ns=8848600 publication_ns=3600 teardown_ns=3793500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	0
+bool	/warmup	true
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	122400
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3489600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=122400 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3489600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	1
+bool	/warmup	true
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	99700
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3493900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=99700 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3493900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	1
+bool	/warmup	true
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	77945900
+number	/parseNs	20577000
+number	/snapshotNs	47791100
+number	/indexNs	9297100
+number	/publicationNs	3800
+number	/teardownNs	3868200
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=77945900 parse_ns=20577000 snapshot_ns=47791100 index_ns=9297100 publication_ns=3800 teardown_ns=3868200\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	2
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	78063900
+number	/parseNs	20522900
+number	/snapshotNs	47955300
+number	/indexNs	9145100
+number	/publicationNs	3900
+number	/teardownNs	3712600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=78063900 parse_ns=20522900 snapshot_ns=47955300 index_ns=9145100 publication_ns=3900 teardown_ns=3712600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	2
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	100500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3628000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=100500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3628000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	3
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	128200
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3790900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=128200 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3790900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	3
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	79053600
+number	/parseNs	21167000
+number	/snapshotNs	48308400
+number	/indexNs	9260300
+number	/publicationNs	3800
+number	/teardownNs	3699300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=79053600 parse_ns=21167000 snapshot_ns=48308400 index_ns=9260300 publication_ns=3800 teardown_ns=3699300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	4
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	77244200
+number	/parseNs	20540300
+number	/snapshotNs	47525100
+number	/indexNs	8867200
+number	/publicationNs	4300
+number	/teardownNs	4313000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=77244200 parse_ns=20540300 snapshot_ns=47525100 index_ns=8867200 publication_ns=4300 teardown_ns=4313000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	4
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	96100
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3397300
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=96100 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3397300\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	5
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	99700
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3621600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=99700 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3621600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	5
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	82287800
+number	/parseNs	22266400
+number	/snapshotNs	50691300
+number	/indexNs	9007600
+number	/publicationNs	3800
+number	/teardownNs	4428000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=82287800 parse_ns=22266400 snapshot_ns=50691300 index_ns=9007600 publication_ns=3800 teardown_ns=4428000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	6
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	77966400
+number	/parseNs	20829900
+number	/snapshotNs	47766800
+number	/indexNs	9057100
+number	/publicationNs	3600
+number	/teardownNs	3702900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=77966400 parse_ns=20829900 snapshot_ns=47766800 index_ns=9057100 publication_ns=3600 teardown_ns=3702900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	6
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	94900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3527900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=94900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3527900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	7
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	97000
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3400600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=97000 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3400600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	7
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	79214800
+number	/parseNs	21541300
+number	/snapshotNs	47581200
+number	/indexNs	9796300
+number	/publicationNs	4000
+number	/teardownNs	4407000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=79214800 parse_ns=21541300 snapshot_ns=47581200 index_ns=9796300 publication_ns=4000 teardown_ns=4407000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	8
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	83701700
+number	/parseNs	21464700
+number	/snapshotNs	53001600
+number	/indexNs	8946000
+number	/publicationNs	4400
+number	/teardownNs	4143400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=83701700 parse_ns=21464700 snapshot_ns=53001600 index_ns=8946000 publication_ns=4400 teardown_ns=4143400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	8
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	108500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3704600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=108500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3704600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	9
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	114800
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	4214100
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=114800 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=4214100\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	9
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	82845300
+number	/parseNs	21915000
+number	/snapshotNs	50919300
+number	/indexNs	9700400
+number	/publicationNs	4400
+number	/teardownNs	4064800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=82845300 parse_ns=21915000 snapshot_ns=50919300 index_ns=9700400 publication_ns=4400 teardown_ns=4064800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	10
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	82224500
+number	/parseNs	21161200
+number	/snapshotNs	50815000
+number	/indexNs	9909200
+number	/publicationNs	4900
+number	/teardownNs	6816000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=82224500 parse_ns=21161200 snapshot_ns=50815000 index_ns=9909200 publication_ns=4900 teardown_ns=6816000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	10
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	147600
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3412500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=147600 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3412500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	11
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	98200
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3971500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=98200 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3971500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	11
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	78642700
+number	/parseNs	20591800
+number	/snapshotNs	49006900
+number	/indexNs	8749700
+number	/publicationNs	3900
+number	/teardownNs	4176400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=78642700 parse_ns=20591800 snapshot_ns=49006900 index_ns=8749700 publication_ns=3900 teardown_ns=4176400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	12
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	77150400
+number	/parseNs	20296800
+number	/snapshotNs	47492900
+number	/indexNs	9074300
+number	/publicationNs	3900
+number	/teardownNs	4051600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=77150400 parse_ns=20296800 snapshot_ns=47492900 index_ns=9074300 publication_ns=3900 teardown_ns=4051600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	12
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	102100
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3481900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=102100 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3481900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	13
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	97900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3667600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=97900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3667600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	13
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	78645300
+number	/parseNs	20921900
+number	/snapshotNs	48162200
+number	/indexNs	9273100
+number	/publicationNs	4300
+number	/teardownNs	3785000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=78645300 parse_ns=20921900 snapshot_ns=48162200 index_ns=9273100 publication_ns=4300 teardown_ns=3785000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	14
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	78058800
+number	/parseNs	20593300
+number	/snapshotNs	48313100
+number	/indexNs	8866400
+number	/publicationNs	4000
+number	/teardownNs	4147700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=78058800 parse_ns=20593300 snapshot_ns=48313100 index_ns=8866400 publication_ns=4000 teardown_ns=4147700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	14
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	97300
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3322000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=97300 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3322000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	15
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	94900
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3668900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=94900 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3668900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	15
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	76177200
+number	/parseNs	20385000
+number	/snapshotNs	47016000
+number	/indexNs	8493200
+number	/publicationNs	3800
+number	/teardownNs	3659700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=76177200 parse_ns=20385000 snapshot_ns=47016000 index_ns=8493200 publication_ns=3800 teardown_ns=3659700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	16
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	77685100
+number	/parseNs	20191000
+number	/snapshotNs	48350500
+number	/indexNs	8851200
+number	/publicationNs	4000
+number	/teardownNs	3995400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=77685100 parse_ns=20191000 snapshot_ns=48350500 index_ns=8851200 publication_ns=4000 teardown_ns=3995400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	16
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	130400
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	4008000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=130400 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=4008000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	17
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	99500
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3591800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=99500 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3591800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	17
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	81487900
+number	/parseNs	21690300
+number	/snapshotNs	49898800
+number	/indexNs	9617300
+number	/publicationNs	4100
+number	/teardownNs	3761900
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=81487900 parse_ns=21690300 snapshot_ns=49898800 index_ns=9617300 publication_ns=4100 teardown_ns=3761900\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	18
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	89451800
+number	/parseNs	20840200
+number	/snapshotNs	54399700
+number	/indexNs	13867200
+number	/publicationNs	5500
+number	/teardownNs	4239400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=89451800 parse_ns=20840200 snapshot_ns=54399700 index_ns=13867200 publication_ns=5500 teardown_ns=4239400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	18
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	125000
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3372400
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=125000 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3372400\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	19
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	105300
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3508600
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=105300 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3508600\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	19
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	76839200
+number	/parseNs	20635900
+number	/snapshotNs	46835400
+number	/indexNs	9064900
+number	/publicationNs	3800
+number	/teardownNs	3893500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=76839200 parse_ns=20635900 snapshot_ns=46835400 index_ns=9064900 publication_ns=3800 teardown_ns=3893500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	20
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	76902500
+number	/parseNs	20541200
+number	/snapshotNs	46771300
+number	/indexNs	9293700
+number	/publicationNs	3800
+number	/teardownNs	3827500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=76902500 parse_ns=20541200 snapshot_ns=46771300 index_ns=9293700 publication_ns=3800 teardown_ns=3827500\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	20
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	101400
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3458700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=101400 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3458700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	21
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	129400
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3854800
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=129400 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3854800\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	21
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	79951700
+number	/parseNs	21079100
+number	/snapshotNs	49730100
+number	/indexNs	8856900
+number	/publicationNs	4000
+number	/teardownNs	3899000
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=79951700 parse_ns=21079100 snapshot_ns=49730100 index_ns=8856900 publication_ns=4000 teardown_ns=3899000\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	22
+bool	/warmup	false
+string	/mode	"fresh"
+bool	/ok	true
+number	/elapsedNs	78429500
+number	/parseNs	21010700
+number	/snapshotNs	47702800
+number	/indexNs	9402500
+number	/publicationNs	3800
+number	/teardownNs	4127700
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=fresh elapsed_ns=78429500 parse_ns=21010700 snapshot_ns=47702800 index_ns=9402500 publication_ns=3800 teardown_ns=4127700\n"
+string	/stderr	""
+end
+record
+object	.
+string	/group	"W3-vr-generated"
+number	/pair	22
+bool	/warmup	false
+string	/mode	"resident"
+bool	/ok	true
+number	/elapsedNs	126200
+number	/parseNs	0
+number	/snapshotNs	0
+number	/indexNs	0
+number	/publicationNs	0
+number	/teardownNs	3461500
+number	/status	0
+null	/signal
+null	/error
+string	/stdout	"P1-trial \u001b[92mPASS\u001b[0m\nP1 sample mode=resident elapsed_ns=126200 parse_ns=0 snapshot_ns=0 index_ns=0 publication_ns=0 teardown_ns=3461500\n"
+string	/stderr	""
+end

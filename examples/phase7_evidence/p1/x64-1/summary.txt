@@ -1,0 +1,160 @@
+[1]
+phase7-evidence summary
+source-sha256 d9b0ef59bc4c6ccfa5d5c03742996198b529adbfea46249596103b44001afaa6
+record
+object	.
+number	/failures	0
+array	/summaries
+object	/summaries/0
+string	/summaries/0/group	"W2-tutorials"
+string	/summaries/0/active	"001_first.jai"
+number	/summaries/0/files	56
+object	/summaries/0/resident
+number	/summaries/0/resident/count	21
+number	/summaries/0/resident/medianNs	1324500
+number	/summaries/0/resident/p95Ns	1616600
+object	/summaries/0/fresh
+number	/summaries/0/fresh/count	21
+number	/summaries/0/fresh/medianNs	109461500
+number	/summaries/0/fresh/p95Ns	132514400
+object	/summaries/0/freshMinusResident
+object	/summaries/0/freshMinusResident/median
+number	/summaries/0/freshMinusResident/median/ns	108137000
+number	/summaries/0/freshMinusResident/median/fractionOfFresh	0.9878998552002303
+object	/summaries/0/freshMinusResident/p95
+number	/summaries/0/freshMinusResident/p95/ns	130897800
+number	/summaries/0/freshMinusResident/p95/fractionOfFresh	0.9878005711077438
+object	/summaries/1
+string	/summaries/1/group	"W2-invaders"
+string	/summaries/1/active	"first.jai"
+number	/summaries/1/files	8
+object	/summaries/1/resident
+number	/summaries/1/resident/count	21
+number	/summaries/1/resident/medianNs	183900
+number	/summaries/1/resident/p95Ns	284300
+object	/summaries/1/fresh
+number	/summaries/1/fresh/count	21
+number	/summaries/1/fresh/medianNs	30649500
+number	/summaries/1/fresh/p95Ns	34251300
+object	/summaries/1/freshMinusResident
+object	/summaries/1/freshMinusResident/median
+number	/summaries/1/freshMinusResident/median/ns	30465600
+number	/summaries/1/freshMinusResident/median/fractionOfFresh	0.993999902119121
+object	/summaries/1/freshMinusResident/p95
+number	/summaries/1/freshMinusResident/p95/ns	33967000
+number	/summaries/1/freshMinusResident/p95/fractionOfFresh	0.9916995851252361
+object	/summaries/2
+string	/summaries/2/group	"W2-parser"
+string	/summaries/2/active	"parser.jai"
+number	/summaries/2/files	4
+object	/summaries/2/resident
+number	/summaries/2/resident/count	21
+number	/summaries/2/resident/medianNs	123800
+number	/summaries/2/resident/p95Ns	146400
+object	/summaries/2/fresh
+number	/summaries/2/fresh/count	21
+number	/summaries/2/fresh/medianNs	184085200
+number	/summaries/2/fresh/p95Ns	191413300
+object	/summaries/2/freshMinusResident
+object	/summaries/2/freshMinusResident/median
+number	/summaries/2/freshMinusResident/median/ns	183961400
+number	/summaries/2/freshMinusResident/median/fractionOfFresh	0.9993274853165817
+object	/summaries/2/freshMinusResident/p95
+number	/summaries/2/freshMinusResident/p95/ns	191266900
+number	/summaries/2/freshMinusResident/p95/fractionOfFresh	0.9992351628648584
+object	/summaries/3
+string	/summaries/3/group	"W2-basic"
+string	/summaries/3/active	"module.jai"
+number	/summaries/3/files	18
+object	/summaries/3/resident
+number	/summaries/3/resident/count	21
+number	/summaries/3/resident/medianNs	369800
+number	/summaries/3/resident/p95Ns	477500
+object	/summaries/3/fresh
+number	/summaries/3/fresh/count	21
+number	/summaries/3/fresh/medianNs	119550800
+number	/summaries/3/fresh/p95Ns	127954100
+object	/summaries/3/freshMinusResident
+object	/summaries/3/freshMinusResident/median
+number	/summaries/3/freshMinusResident/median/ns	119181000
+number	/summaries/3/freshMinusResident/median/fractionOfFresh	0.9969067542835347
+object	/summaries/3/freshMinusResident/p95
+number	/summaries/3/freshMinusResident/p95/ns	127476600
+number	/summaries/3/freshMinusResident/p95/fractionOfFresh	0.9962681930473506
+object	/summaries/4
+string	/summaries/4/group	"W3-codex-view"
+string	/summaries/4/active	"src/main.jai"
+number	/summaries/4/files	11
+object	/summaries/4/resident
+number	/summaries/4/resident/count	21
+number	/summaries/4/resident/medianNs	241800
+number	/summaries/4/resident/p95Ns	357000
+object	/summaries/4/fresh
+number	/summaries/4/fresh/count	21
+number	/summaries/4/fresh/medianNs	54935700
+number	/summaries/4/fresh/p95Ns	63894100
+object	/summaries/4/freshMinusResident
+object	/summaries/4/freshMinusResident/median
+number	/summaries/4/freshMinusResident/median/ns	54693900
+number	/summaries/4/freshMinusResident/median/fractionOfFresh	0.9955984905990094
+object	/summaries/4/freshMinusResident/p95
+number	/summaries/4/freshMinusResident/p95/ns	63537100
+number	/summaries/4/freshMinusResident/p95/fractionOfFresh	0.9944126296481208
+object	/summaries/5
+string	/summaries/5/group	"W3-parser"
+string	/summaries/5/active	"parser.jai"
+number	/summaries/5/files	93
+object	/summaries/5/resident
+number	/summaries/5/resident/count	21
+number	/summaries/5/resident/medianNs	3625400
+number	/summaries/5/resident/p95Ns	4220300
+object	/summaries/5/fresh
+number	/summaries/5/fresh/count	21
+number	/summaries/5/fresh/medianNs	2065499400
+number	/summaries/5/fresh/p95Ns	2173813400
+object	/summaries/5/freshMinusResident
+object	/summaries/5/freshMinusResident/median
+number	/summaries/5/freshMinusResident/median/ns	2061874000
+number	/summaries/5/freshMinusResident/median/fractionOfFresh	0.9982447828355699
+object	/summaries/5/freshMinusResident/p95
+number	/summaries/5/freshMinusResident/p95/ns	2169593100
+number	/summaries/5/freshMinusResident/p95/fractionOfFresh	0.9980585730127526
+object	/summaries/6
+string	/summaries/6/group	"W3-vr"
+string	/summaries/6/active	"jai_vr.jai"
+number	/summaries/6/files	12
+object	/summaries/6/resident
+number	/summaries/6/resident/count	21
+number	/summaries/6/resident/medianNs	259200
+number	/summaries/6/resident/p95Ns	319000
+object	/summaries/6/fresh
+number	/summaries/6/fresh/count	21
+number	/summaries/6/fresh/medianNs	53741500
+number	/summaries/6/fresh/p95Ns	57593600
+object	/summaries/6/freshMinusResident
+object	/summaries/6/freshMinusResident/median
+number	/summaries/6/freshMinusResident/median/ns	53482300
+number	/summaries/6/freshMinusResident/median/fractionOfFresh	0.9951769116976639
+object	/summaries/6/freshMinusResident/p95
+number	/summaries/6/freshMinusResident/p95/ns	57274600
+number	/summaries/6/freshMinusResident/p95/fractionOfFresh	0.9944611901322369
+object	/summaries/7
+string	/summaries/7/group	"W3-vr-generated"
+string	/summaries/7/active	"modules/OpenXR/bindings.jai"
+number	/summaries/7/files	2
+object	/summaries/7/resident
+number	/summaries/7/resident/count	21
+number	/summaries/7/resident/medianNs	100800
+number	/summaries/7/resident/p95Ns	131700
+object	/summaries/7/fresh
+number	/summaries/7/fresh/count	21
+number	/summaries/7/fresh/medianNs	82656200
+number	/summaries/7/fresh/p95Ns	86973100
+object	/summaries/7/freshMinusResident
+object	/summaries/7/freshMinusResident/median
+number	/summaries/7/freshMinusResident/median/ns	82555400
+number	/summaries/7/freshMinusResident/median/fractionOfFresh	0.9987804907556844
+object	/summaries/7/freshMinusResident/p95
+number	/summaries/7/freshMinusResident/p95/ns	86841400
+number	/summaries/7/freshMinusResident/p95/fractionOfFresh	0.998485738693918
+end

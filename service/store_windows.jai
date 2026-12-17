@@ -8,7 +8,19 @@ Wire validation and record binding decide whether bytes mean what the caller exp
 
 #if TEST_HOOKS {
 	// Identifies observable publication boundaries for Windows store interruption tests.
-	Store_Publication_Checkpoint :: enum { STAGED; INSTALLED; HEAD_REPLACED; QUARANTINED; }
+	Store_Publication_Checkpoint :: enum {
+		STAGED;			// The staged file is ready for installation.
+		INSTALLED;		// An immutable blob has been installed.
+		HEAD_REPLACED;	// The head replacement has completed.
+		QUARANTINED;	// Displaced store data has been moved into quarantine.
+	}
+
+	Store_Staging_Attempt :: enum {
+		WRITE;		// Write bytes to the staged file.
+		FLUSH;		// Flush the staged file before making it visible.
+		DISCARD;	// Remove a staged file that is no longer needed.
+	}
+
 	test_store_read_open_file :: store_read_open_file;
 	test_store_open_file_identity :: store_open_file_identity;
 	test_store_quarantine_windows_layout :: store_quarantine_windows_layout;
@@ -46,6 +58,10 @@ Wire validation and record binding decide whether bytes mean what the caller exp
 
 	test_store_publication_checkpoint: #type (checkpoint: Store_Publication_Checkpoint, sequence: u64, ordinal: u64);
 	test_store_report_uncertain_after_replace: #type (sequence: u64) -> bool;
+	test_store_open_attempt: #type (parent: HANDLE, name: []u16, access: u32, disposition: u32, directory: bool);
+	test_store_collection_delete_attempt: #type (parent: HANDLE, file: HANDLE, name: []u16);
+	test_store_staging_attempt: #type (operation: Store_Staging_Attempt, parent: HANDLE, name: []u16, bytes: u32);
+	test_store_rename_attempt: #type (source_parent: HANDLE, source: []u16, target_parent: HANDLE, target: []u16, replace: bool);
 
 }
 
@@ -53,12 +69,12 @@ Wire validation and record binding decide whether bytes mean what the caller exp
 
 // Distinguishes missing data from errors that prevent a reliable Windows store read.
 Store_Read_Failure :: enum u8 {
-	NONE;
-	NOT_FOUND;
-	IO_ERROR;
-	INVALID_SIZE;
-	UNSAFE_FILE;
-	OUT_OF_MEMORY;
+	NONE;			// The read completed successfully.
+	NOT_FOUND;		// The requested store file does not exist.
+	IO_ERROR;		// A native operation needed for the read failed.
+	INVALID_SIZE;	// The observed size is not usable within the read bounds.
+	UNSAFE_FILE;	// The object is not an admissible store file.
+	OUT_OF_MEMORY;	// The read buffer could not be allocated.
 }
 
 // Matches the Windows query buffer used to inspect file attributes and reparse tags together.
@@ -75,11 +91,11 @@ Store_File_Identity :: struct {
 
 // Separates lock contention from other reasons store ownership cannot be acquired.
 Store_Lock_Failure :: enum u8 {
-	NONE;
-	CONTENDED;
-	UNSAFE_FILE;
-	UNSUPPORTED_VOLUME;
-	IO_ERROR;
+	NONE;				// The lock was acquired.
+	CONTENDED;			// Another handle holds a conflicting lock.
+	UNSAFE_FILE;		// The lock file failed the store safety checks.
+	UNSUPPORTED_VOLUME;	// The volume does not meet the store's requirements.
+	IO_ERROR;			// A native operation needed for locking failed.
 }
 
 // Keeps the Windows handles and root state used to access store contents under the admitted root.
@@ -117,7 +133,14 @@ Store_Usage_Scan :: struct {
 	limits:				Store_Limits;
 	parent:				HANDLE;
 	identity:			Store_File_Identity;
-	level:				enum { ROOT; STAGING; BLOBS; SHARD; QUARANTINE; PRESERVED; };
+	level:				enum {
+		ROOT;		// Scan the store root for managed directories.
+		STAGING;	// Scan temporary files in the staging directory.
+		BLOBS;		// Scan the directory containing blob shards.
+		SHARD;		// Scan the files for one blob key prefix.
+		QUARANTINE;	// Scan the quarantine container for displaced generations.
+		PRESERVED;	// Scan data within a preserved generation.
+	};
 	collection:			*Store_Collection_Scan;
 	shard:				u8;
 	quarantine_epochs:	u64;
@@ -160,20 +183,20 @@ store_advapi32 :: #system_library "advapi32";
 
 // Identifies why a Windows store write failed before it could be published.
 Store_Staging_Failure :: enum u8 {
-	NONE;
-	ALREADY_PRESENT;
-	INVALID;
-	UNSAFE_DIRECTORY;
-	COLLISION;
-	IO_ERROR;
+	NONE;				// The staging operation succeeded.
+	ALREADY_PRESENT;	// The destination already contains the exact required blob.
+	INVALID;			// The staged bytes or operation arguments are invalid.
+	UNSAFE_DIRECTORY;	// A staging or destination directory failed verification.
+	COLLISION;			// The destination name is occupied by different bytes.
+	IO_ERROR;			// A native staging operation failed.
 }
 
 // Distinguishes present, absent, and untrustworthy persisted head observations.
 Store_Head_Observation :: enum u8 {
-	PROPOSAL;
-	PREDECESSOR;
-	DIFFERENT_HEAD;
-	UNREADABLE;
+	PROPOSAL;		// The current head matches the proposed state exactly.
+	PREDECESSOR;	// The current head matches the expected prior state, including prior absence.
+	DIFFERENT_HEAD;	// A readable head matches neither proposal nor predecessor.
+	UNREADABLE;		// The current head could not be read reliably.
 }
 
 // Keeps the result of reading a Windows store head together with the evidence used to interpret it.
@@ -213,48 +236,49 @@ Store_Intent_Merge :: struct {
 
 // Describes the disposition of a source publication attempt on disk.
 Store_Source_Publication :: enum u8 {
-	COMMITTED;
-	ALREADY_COMMITTED;
-	REJECTED;
-	PRESSURE;
-	IO_ERROR;
-	UNCERTAIN;
+	COMMITTED;			// The proposed source head was published.
+	ALREADY_COMMITTED;	// The exact proposal was already authoritative.
+	REJECTED;			// The intent or current store state did not permit publication.
+	PRESSURE;			// The configured store budget did not admit the write.
+	TECHNICAL_PRESSURE;	// Internal capacity limits prevented publication.
+	IO_ERROR;			// A known native I/O failure prevented publication.
+	UNCERTAIN;			// The authoritative state could not be reconciled after the attempt.
 }
 
 // Classifies why an attempted head update could not be completed safely.
 Store_Head_Failure :: enum u8 {
-	NONE;
-	INVALID;
-	UNSAFE_DIRECTORY;
-	STALE;
-	IO_ERROR;
-	UNCERTAIN;
+	NONE;				// The expected head is authoritative.
+	INVALID;			// The replacement arguments or proposed head record are invalid.
+	UNSAFE_DIRECTORY;	// A directory needed for replacement failed verification.
+	STALE;				// The current head no longer matches the replacement precondition.
+	IO_ERROR;			// A native failure prevented replacement without making the head uncertain.
+	UNCERTAIN;			// The result of attempting replacement cannot be established.
 }
 
 // Reports what was found or established when examining the store directory layout.
 Store_Layout_Outcome :: enum u8 {
-	READY;
-	INITIALISATION_REQUIRED;
-	CONFIGURATION_REQUIRED;
-	UNAVAILABLE;
-	UNCERTAIN;
+	READY;						// The layout is recognised and usable.
+	INITIALISATION_REQUIRED;	// The store is not initialised and needs bootstrap.
+	CONFIGURATION_REQUIRED;		// The observed layout requires explicit configuration.
+	UNAVAILABLE;				// The root or required layout could not be used.
+	UNCERTAIN;					// The layout scan cannot establish a trustworthy state.
 }
 
 // Reports whether the initial store state could be recognized or established.
 Store_Bootstrap_Outcome :: enum u8 {
-	COMMITTED;
-	NOT_AUTHORISED;
-	NOT_EMPTY;
-	NOT_PREPARED;
-	INCOMPLETE;
-	UNCERTAIN;
+	COMMITTED;		// The initial head is authoritative.
+	NOT_AUTHORISED;	// The caller has not authorised initialisation.
+	NOT_EMPTY;		// Existing store contents prevent bootstrap.
+	NOT_PREPARED;	// The required empty layout could not be prepared.
+	INCOMPLETE;		// Bootstrap stopped before committing the initial state.
+	UNCERTAIN;		// Bootstrap could not establish whether the initial head committed.
 }
 
 // Identifies store-managed directories so scans and cleanup apply the correct rules.
 Store_Directory_Kind :: enum u8 {
-	STAGING;
-	BLOBS;
-	SHARD;
+	STAGING;	// Temporary files awaiting publication or cleanup.
+	BLOBS;		// Root directory for immutable blob shards.
+	SHARD;		// Directory containing the blobs for one key prefix.
 }
 
 store_admit_windows_policy :: (
@@ -328,6 +352,17 @@ store_admit_windows_root :: (path: []u16, root: *Store_Windows_Root, create_priv
 
 	access := (FILE_GENERIC_READ | FILE_GENERIC_EXECUTE | STORE_SYNCHRONIZE).(u32);
 	sharing := (FILE_SHARE_READ | FILE_SHARE_WRITE).(u32);
+	#if TEST_HOOKS {
+		if test_store_open_attempt {
+			count := 0;
+			while volume[count] != 0 {
+				count += 1;
+			}
+
+			test_store_open_attempt(null, .{count, volume.data}, access, OPEN_EXISTING, true);
+		}
+	}
+
 	anchor := CreateFileW(volume.data, access, sharing, null, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | 0x00200000);
 	if anchor == INVALID_HANDLE_VALUE {
 		return .IO_ERROR;
@@ -455,7 +490,7 @@ store_root_accepts_bootstrap :: (root: *Store_Windows_Root, allow_quarantine := 
 	seen_lock := false;
 	seen_quarantine := false;
 	entries := 0;
-	while GetFileInformationByHandleEx(root.directory, class, buffer.data, capacity.(u32)) {
+	while store_get_file_information(root.directory, class, buffer.data, capacity.(u32)) {
 		class = .FileFullDirectoryInfo;
 		offset: s64;
 		while true {
@@ -569,7 +604,7 @@ store_visit_usage_entries :: (directory: HANDLE, scan: *Store_Usage_Scan) -> boo
 	buffer: [512]u64;
 	capacity := size_of(type_of(buffer));
 	class := FILE_INFO_BY_HANDLE_CLASS.FileFullDirectoryRestartInfo;
-	while GetFileInformationByHandleEx(directory, class, buffer.data, capacity.(u32)) {
+	while store_get_file_information(directory, class, buffer.data, capacity.(u32)) {
 		class = .FileFullDirectoryInfo;
 		offset: s64;
 		while true {
@@ -927,6 +962,12 @@ store_check_inventory_file :: (parent: HANDLE, parent_identity: Store_File_Ident
 
 	if delete_entry {
 		delete_file: BOOL = 1;
+		#if TEST_HOOKS {
+			if test_store_collection_delete_attempt {
+				test_store_collection_delete_attempt(parent, file, name);
+			}
+		}
+
 		if !SetFileInformationByHandle(file, .FileDispositionInfo, *delete_file, size_of(BOOL)) {
 			return false;
 		}
@@ -1052,8 +1093,8 @@ store_check_open_root :: (root: HANDLE) -> (failure: Store_Lock_Failure, identit
 	standard: FILE_STANDARD_INFO;
 	tag: Store_File_Attribute_Tag;
 	if (
-		!GetFileInformationByHandleEx(root, .FileStandardInfo, *standard, size_of(FILE_STANDARD_INFO))
-		|| !GetFileInformationByHandleEx(root, .FileAttributeTagInfo, *tag, size_of(Store_File_Attribute_Tag))
+		!store_get_file_information(root, .FileStandardInfo, *standard, size_of(FILE_STANDARD_INFO))
+		|| !store_get_file_information(root, .FileAttributeTagInfo, *tag, size_of(Store_File_Attribute_Tag))
 	) {
 		return .IO_ERROR, {};
 	}
@@ -1228,9 +1269,15 @@ store_acquire_owner_lock :: (trusted_root: HANDLE) -> (failure: Store_Lock_Failu
 
 	lock: HANDLE;
 	io_status: Store_Native_IO_Status;
+	access := (FILE_GENERIC_READ | FILE_GENERIC_WRITE | STORE_SYNCHRONIZE).(u32);
+	#if TEST_HOOKS {
+		if test_store_open_attempt {
+			test_store_open_attempt(trusted_root, lock_name, access, STORE_FILE_OPEN_IF, false);
+		}
+	}
 	status := NtCreateFile(
 		*lock,
-		FILE_GENERIC_READ | FILE_GENERIC_WRITE | STORE_SYNCHRONIZE,
+		access,
 		*attributes,
 		*io_status,
 		null,
@@ -2403,7 +2450,7 @@ store_commit_intent :: (
 		!store_charge_intent_items(*available, intent.documents.count, size_of(Store_Intent_Document))
 		|| !store_charge_intent_items(*available, intent.backing.count, 1)
 	) {
-		return .PRESSURE;
+		return .TECHNICAL_PRESSURE;
 	}
 
 
@@ -2417,7 +2464,7 @@ store_commit_intent :: (
 	defer store_free_windows_head(*head, allocator);
 
 	if !store_reserve_decoded_bytes(*available, *head.record, head.bytes.count.(u64)) {
-		return .PRESSURE;
+		return .TECHNICAL_PRESSURE;
 	}
 
 
@@ -2430,7 +2477,7 @@ store_commit_intent :: (
 	defer free_store_wire_decoded(*manifest);
 
 	if !store_reserve_decoded_bytes(*available, *manifest) {
-		return .PRESSURE;
+		return .TECHNICAL_PRESSURE;
 	}
 
 
@@ -2462,7 +2509,7 @@ store_commit_intent :: (
 		|| !store_charge_intent_items(*available, manifest.values[12].number.(s64) + merge.edits.count, size_of(Store_Intent_Document_Ref))
 		|| !store_charge_intent_items(*available, merge.bytes.(s64), 1)
 	) {
-		return .PRESSURE;
+		return .TECHNICAL_PRESSURE;
 	}
 
 
@@ -2921,6 +2968,12 @@ store_publish_head :: (
 
 
 	io_status: Store_Native_IO_Status;
+	#if TEST_HOOKS {
+		if test_store_rename_attempt {
+			test_store_rename_attempt(staging, filename, root, head_name, !!expected_head);
+		}
+	}
+
 	rename_status := NtSetInformationFile(file, *io_status, *rename, size_of(Store_Native_Blob_Rename), information_class);
 	if rename_status < 0 {
 		if !expected_head && rename_status.(u32, no_check) == STORE_STATUS_OBJECT_NAME_COLLISION {
@@ -2970,6 +3023,12 @@ store_write_staging :: (
 	defer {
 		if !complete {
 			delete_file: BOOL = 1;
+			#if TEST_HOOKS {
+				if test_store_staging_attempt {
+					test_store_staging_attempt(.DISCARD, directory, filename, 0);
+				}
+			}
+
 			SetFileInformationByHandle(file, .FileDispositionInfo, *delete_file, size_of(BOOL));
 			CloseHandle(file);
 		}
@@ -2985,6 +3044,12 @@ store_write_staging :: (
 	while offset < bytes.count {
 		requested := min(bytes.count - offset, 1 << 20).(u32);
 		written: DWORD;
+		#if TEST_HOOKS {
+			if test_store_staging_attempt {
+				test_store_staging_attempt(.WRITE, directory, filename, requested);
+			}
+		}
+
 		if !WriteFile(file, bytes.data + offset, requested, *written, null) || written != requested {
 			return .IO_ERROR, {};
 		}
@@ -2993,6 +3058,12 @@ store_write_staging :: (
 		offset += written;
 	}
 
+
+	#if TEST_HOOKS {
+		if test_store_staging_attempt {
+			test_store_staging_attempt(.FLUSH, directory, filename, 0);
+		}
+	}
 
 	if !FlushFileBuffers(file) {
 		return .IO_ERROR, {};
@@ -3067,6 +3138,12 @@ store_install_immutable :: (
 	rename.name_bytes = (name.count * size_of(u16)).(u32);
 	memcpy(rename.name.data, name.data, rename.name_bytes);
 	io_status: Store_Native_IO_Status;
+	#if TEST_HOOKS {
+		if test_store_rename_attempt {
+			test_store_rename_attempt(staging, filename, blob_directory, name, false);
+		}
+	}
+
 	rename_status := NtSetInformationFile(file, *io_status, *rename, size_of(Store_Native_Blob_Rename), STORE_FILE_RENAME_INFORMATION);
 	if rename_status < 0 {
 		if rename_status.(u32, no_check) == STORE_STATUS_OBJECT_NAME_COLLISION {
@@ -3523,8 +3600,8 @@ store_compare_existing_blob :: (
 		staged_read: DWORD;
 		existing_read: DWORD;
 		if (
-			!ReadFile(staged, staged_bytes.data, requested, *staged_read) || staged_read != requested
-			|| !ReadFile(existing, existing_bytes.data, requested, *existing_read) || existing_read != requested
+			!store_read_file(staged, staged_bytes.data, requested, *staged_read) || staged_read != requested
+			|| !store_read_file(existing, existing_bytes.data, requested, *existing_read) || existing_read != requested
 		) {
 			return .IO_ERROR;
 		}
@@ -3705,6 +3782,12 @@ store_quarantine_windows_layout :: (root: *Store_Windows_Root, epoch: u64, head_
 		rename.name_bytes = xx (name.count * size_of(u16));
 		memcpy(rename.name.data, name.data, rename.name_bytes);
 		io_status: Store_Native_IO_Status;
+		#if TEST_HOOKS {
+			if test_store_rename_attempt {
+				test_store_rename_attempt(root.directory, name, destination, name, false);
+			}
+		}
+
 		if NtSetInformationFile(file, *io_status, *rename, size_of(Store_Native_Blob_Rename), STORE_FILE_RENAME_INFORMATION) < 0 {
 			return false, true;
 		}
@@ -3742,6 +3825,11 @@ store_open_relative_file :: (
 
 	file: HANDLE;
 	io_status: Store_Native_IO_Status;
+	#if TEST_HOOKS {
+		if test_store_open_attempt {
+			test_store_open_attempt(directory, filename, access, disposition, object_kind == STORE_FILE_DIRECTORY_FILE);
+		}
+	}
 	status := NtCreateFile(
 		*file,
 		access,
@@ -3768,7 +3856,7 @@ store_write_staging_hex :: (destination: *u16, value: u64) {
 
 store_open_file_identity :: (handle: HANDLE) -> (ok: bool, identity: Store_File_Identity) {
 	identity: Store_File_Identity;
-	if !GetFileInformationByHandleEx(handle, .FileIdInfo, *identity, size_of(Store_File_Identity)) {
+	if !store_get_file_information(handle, .FileIdInfo, *identity, size_of(Store_File_Identity)) {
 		return false, {};
 	}
 
@@ -3780,12 +3868,38 @@ store_same_file :: (left: Store_File_Identity, right: Store_File_Identity) -> bo
 	return left.volume_serial == right.volume_serial && !memcmp(left.file_id.data, right.file_id.data, left.file_id.count);
 }
 
+#if TEST_HOOKS {
+	#scope_module
+	test_store_file_information_attempt: (handle: HANDLE, class: FILE_INFO_BY_HANDLE_CLASS, capacity: u32);
+	test_store_file_read_attempt: (handle: HANDLE, requested: u32);
+	test_store_file_rewind_attempt: (handle: HANDLE);
+	#scope_file
+}
+
+store_get_file_information :: inline (handle: HANDLE, class: FILE_INFO_BY_HANDLE_CLASS, buffer: *void, capacity: u32) -> BOOL {
+	#if TEST_HOOKS {
+		if test_store_file_information_attempt {
+			test_store_file_information_attempt(handle, class, capacity);
+		}
+	}
+	return GetFileInformationByHandleEx(handle, class, buffer, capacity);
+}
+
+store_read_file :: inline (handle: HANDLE, buffer: *void, requested: u32, copied: *DWORD) -> BOOL {
+	#if TEST_HOOKS {
+		if test_store_file_read_attempt {
+			test_store_file_read_attempt(handle, requested);
+		}
+	}
+	return ReadFile(handle, buffer, requested, copied);
+}
+
 store_open_file_size :: (handle: HANDLE) -> (failure: Store_Read_Failure, size: s64) {
 	standard: FILE_STANDARD_INFO;
 	tag: Store_File_Attribute_Tag;
 	if (
-		!GetFileInformationByHandleEx(handle, .FileStandardInfo, *standard, size_of(FILE_STANDARD_INFO))
-		|| !GetFileInformationByHandleEx(handle, .FileAttributeTagInfo, *tag, size_of(Store_File_Attribute_Tag))
+		!store_get_file_information(handle, .FileStandardInfo, *standard, size_of(FILE_STANDARD_INFO))
+		|| !store_get_file_information(handle, .FileAttributeTagInfo, *tag, size_of(Store_File_Attribute_Tag))
 	) {
 		return .IO_ERROR, 0;
 	}
@@ -3812,6 +3926,11 @@ store_read_open_file :: (handle: HANDLE, file_limit: u64, allocator: Allocator) 
 
 
 	beginning: LARGE_INTEGER;
+	#if TEST_HOOKS {
+		if test_store_file_rewind_attempt {
+			test_store_file_rewind_attempt(handle);
+		}
+	}
 	if !SetFilePointerEx(handle, beginning, null, .FILE_BEGIN) {
 		return .IO_ERROR, [];
 	}
@@ -3827,7 +3946,7 @@ store_read_open_file :: (handle: HANDLE, file_limit: u64, allocator: Allocator) 
 	while offset < bytes.count {
 		requested := min(bytes.count - offset, 1 << 20).(u32);
 		copied: DWORD;
-		if !ReadFile(handle, bytes.data + offset, requested, *copied) || copied != requested {
+		if !store_read_file(handle, bytes.data + offset, requested, *copied) || copied != requested {
 			free(bytes.data,, allocator);
 			return .IO_ERROR, [];
 		}

@@ -86,6 +86,7 @@ Source_Operation_Backing :: struct {
 // Carries prepared storage for joining a source candidate so stale preparation can be discarded.
 Source_Candidate_Join_Backing :: struct {
 	task:		*Task;
+	attempt:	u64;
 	operations:	[]*Operation;
 	ready:		[]*Task;
 }
@@ -1081,6 +1082,7 @@ prepare_source_candidate_join_backing :: (session: *Session, key: []u8, $hold_ga
 		allocator = {proc = source_candidate_join_allocate, data = session};
 	}
 
+	attempt := task.attempt;
 	ok: bool;
 	backing: Source_Candidate_Join_Backing;
 	#if hold_gate_for_test {
@@ -1096,6 +1098,7 @@ prepare_source_candidate_join_backing :: (session: *Session, key: []u8, $hold_ga
 	}
 
 	backing.task = task;
+	backing.attempt = attempt;
 	return ok, backing;
 }
 
@@ -1113,6 +1116,7 @@ source_candidate_join_backing_ready :: (session: *Session, key: []u8, backing: *
 
 
 	return task == backing.task
+		&& task.attempt == backing.attempt
 		&& (task.operations.count < task.operations.allocated || backing.operations.count > task.operations.count)
 		&& (!task.optional || task.phase != .READY
 			|| session.ready.count < session.ready.allocated || backing.ready.count > session.ready.count
@@ -1121,6 +1125,7 @@ source_candidate_join_backing_ready :: (session: *Session, key: []u8, backing: *
 
 adopt_source_candidate_join_backing :: (session: *Session, backing: *Source_Candidate_Join_Backing) {
 	task := backing.task;
+	assert(task.attempt == backing.attempt);
 	if task.operations.count >= task.operations.allocated {
 		assert(backing.operations.count > task.operations.count);
 		previous := task.operations;
@@ -1241,7 +1246,7 @@ query_task_backing_ready :: (
 	task := find_query_task(session, backing.key);
 	if task {
 		return task.operations.count < task.operations.allocated
-			|| join && join.task == task && join.operations.count > task.operations.count;
+			|| join && join.task == task && join.attempt == task.attempt && join.operations.count > task.operations.count;
 	}
 
 	return query_new_task_backing_ready(session, backing);
@@ -1273,6 +1278,7 @@ prepare_query_task_backing :: (
 		allocator = {proc = source_candidate_join_allocate, data = session};
 	}
 
+	attempt := task.attempt;
 	ok: bool;
 	unlock(
 		*session.gate,
@@ -1282,6 +1288,7 @@ prepare_query_task_backing :: (
 	);
 
 	join.task = task;
+	join.attempt = attempt;
 	return ok;
 }
 
@@ -1311,6 +1318,15 @@ prepare_query_new_task_backing :: (session: *Session, backing: *Source_Candidate
 			if !backing.task {
 				ok, storage := try_output_array(allocator, 1, Task);
 				backing.task = storage.data;
+				if !ok {
+					return false;
+				}
+			}
+
+
+			if !backing.task.mailbox {
+				ok, storage := try_output_array(allocator, 1, Mailbox);
+				backing.task.mailbox = storage.data;
 				if !ok {
 					return false;
 				}
@@ -1372,6 +1388,13 @@ try_source_candidate_task_backing :: (
 
 
 	result.task = tasks.data;
+	mailbox_ok, mailboxes := try_output_array(allocator, 1, Mailbox);
+	if !mailbox_ok {
+		return false, {};
+	}
+
+
+	result.task.mailbox = mailboxes.data;
 	key_ok, key := try_output_key(allocator, "execution-task", xx identity, xx world_identity, xx "PARSE_INDEX");
 	if !key_ok {
 		return false, {};
@@ -1441,6 +1464,10 @@ finish_analysis_candidate_task_backing :: (session: *Session, backing: *Source_C
 
 free_source_candidate_task_backing :: (backing: *Source_Candidate_Task_Backing, allocator: Allocator = context.allocator) {
 	push_allocator(allocator);
+	if backing.task {
+		free(backing.task.mailbox);
+	}
+
 	free(backing.task);
 	free(backing.key.data);
 	free(backing.operations.data);

@@ -899,6 +899,8 @@ release_job :: (thread: *Thread) -> s64 {
 	return 0;
 }
 
+phase7_w5_configured: bool;
+
 open :: (
 	name: string,
 	max_handles: s64 = 1 << 20,
@@ -919,7 +921,11 @@ open :: (
 	minima: Service.Limits;
 	minima.values[Service.Limit_Name.LIVE_HANDLES] = 2;
 	minima.values[Service.Limit_Name.IN_FLIGHT_OPERATIONS] = 1;
-	failure, host, error := Service.open_harness_host(root, ceilings, minima, requested_limits, persistence = false);
+	request := requested_limits;
+	if phase7_w5_configured && request.values[Service.Limit_Name.CONCURRENT_ACQUISITIONS] == -1 {
+		request.values[Service.Limit_Name.CONCURRENT_ACQUISITIONS] = 128;
+	}
+	failure, host, error := Service.open_harness_host(root, ceilings, minima, request, persistence = false);
 	assert(failure == .NONE, "Cannot open worker fixture %: % (%).", root, failure, error);
 	return {host = host, session = Service.session_of(host.service, host.session)};
 }
@@ -1019,9 +1025,22 @@ test_provider_stall_and_shutdown :: (submission_first := false, negative_control
 	assert(!submission_first || !negative_control);
 	fixture := open(ifx negative_control then "X8-provider-stop-control" else "X6-provider");
 	fixture.session.faults.ignore_shutdown_admission = negative_control;
+	provider := fixture.session.provider;
+	first_token := provider.frontier_counter.next;
+	old_frontier := Service.provider_frontier_id(provider.provider_namespace, provider.session, first_token);
+	new_frontier := Service.provider_frontier_id(provider.provider_namespace, provider.session, first_token + 1);
+	defer free(old_frontier.data);
+	defer free(new_frontier.data);
+
 	ticket := submit(fixture, "old :: 1;");
 	world := world_of(fixture, ticket);
+	old_publication := await(fixture, ticket);
+	defer Service.free_observation(*old_publication);
+
+	assert(old_publication.update.kind == .PUBLISHED && Service.bytes_equal(old_publication.provider_frontier, old_frontier));
 	submitting := Submitting.{batch = Service.begin_batch(fixture.host)};
+	defer free(submitting.accepted.frontier.data);
+
 	assert(Service.set_overlay(*submitting.batch, "a.jai", "new :: 2;"));
 	Service.arm_pause(fixture.session, .SOURCE_STAGING);
 	thread: Thread;
@@ -1036,8 +1055,11 @@ test_provider_stall_and_shutdown :: (submission_first := false, negative_control
 		Service.resume_pause(fixture.session, .SOURCE_STAGING);
 		join(*thread);
 		assert(submitting.ok);
+		assert(Service.bytes_equal(submitting.accepted.frontier, new_frontier));
+
 		published := await(fixture, submitting.accepted.ticket);
 		assert(published.update.kind == .PUBLISHED);
+		assert(Service.bytes_equal(published.provider_frontier, submitting.accepted.frontier));
 		Service.free_observation(*published);
 	}
 
@@ -1047,14 +1069,22 @@ test_provider_stall_and_shutdown :: (submission_first := false, negative_control
 			assert(thread_is_done(*fixture.session.reaper, 10_000));
 		}
 
+		Service.with_lock(*fixture.session.gate, #code {
+			fixture.session.faults.step_wait_clock = true;
+		});
 		_, waited := Service.wait(
 			fixture.host.service,
 			shutdown,
 			{
 				clock_identity = fixture.host.service.clock_identity,
-				nanoseconds = 0,
+				nanoseconds = 1,
 			}
 		);
+		Service.with_lock(*fixture.session.gate, #code {
+			expected_samples := (ifx negative_control then 0 else 2).(u64);
+			assert(fixture.session.faults.wait_clock_ns == expected_samples);
+			fixture.session.faults.step_wait_clock = false;
+		});
 		if negative_control {
 			assert(!waited.timed_out && waited.observation.kind == .SHUTDOWN);
 			Service.with_lock(*fixture.session.gate, #code {
@@ -1074,9 +1104,18 @@ test_provider_stall_and_shutdown :: (submission_first := false, negative_control
 	observation = await(fixture, shutdown);
 	assert(observation.kind == .SHUTDOWN);
 	Service.free_observation(*observation);
+	expected_frontier := ifx submission_first
+		then new_frontier
+		else old_frontier;
+	assert(Service.bytes_equal(fixture.session.provider.accepted_frontier, expected_frontier));
+	old_after_stop := await(fixture, ticket);
+	assert(old_after_stop.update.kind == .PUBLISHED && Service.bytes_equal(old_after_stop.provider_frontier, old_frontier));
+	assert(Service.bytes_equal(old_after_stop.operation_identity.([]u8), old_publication.operation_identity.([]u8)));
+	Service.free_observation(*old_after_stop);
 	if submission_first {
 		published := await(fixture, submitting.accepted.ticket);
 		assert(published.update.kind == .PUBLISHED);
+		assert(Service.bytes_equal(published.provider_frontier, expected_frontier));
 		Service.free_observation(*published);
 		release(fixture, submitting.accepted.ticket);
 	}
@@ -1262,32 +1301,42 @@ test_optional_fifo :: () {
 
 test_required_fifo :: () {
 	fixture := open("X6-fifo");
+	documents := string.["a.jai", "b.jai", "c.jai", "d.jai", "e.jai", "f.jai"];
 	batch := Service.begin_batch(fixture.host);
-	for string.["a.jai", "b.jai", "c.jai"] {
+	for documents {
 		assert(Service.set_overlay(*batch, it, "value :: 1;"));
 	}
 
 	_, accepted := Service.submit_batch(*batch);
 	world := world_of(fixture, accepted.ticket);
+	submitting := Submitting.{batch = Service.begin_batch(fixture.host)};
+	assert(Service.set_overlay(*submitting.batch, "a.jai", "value :: 2;"));
+	Service.arm_pause(fixture.session, .SOURCE_STAGING);
+	provider_thread: Thread;
+	start_submit(*provider_thread, *submitting);
+	assert(Service.await_pause(fixture.session, .SOURCE_STAGING));
 	Service.arm_pause(fixture.session, .SELECTED);
 	first := analysis(fixture, "a.jai");
 	assert(Service.await_pause(fixture.session, .SELECTED));
-	second := analysis(fixture, "b.jai");
-	third := analysis(fixture, "c.jai");
+	tickets: [6]Service.Handle(.TICKET);
+	tickets[0] = first;
+	for 1..documents.count - 1 {
+		tickets[it] = analysis(fixture, documents[it]);
+	}
 	joined: [8]Service.Handle(.TICKET);
 	for * joined {
 		it.* = analysis(fixture, "c.jai");
 	}
 
-	for string.["a.jai", "b.jai", "c.jai"] {
+	for documents {
 		mailbox := Service.last_mailbox(fixture.session);
 		assert(Service.bytes_equal(mailbox.task.world.members[0].document, Service.harness_document(fixture.host, it)), "\e[91mLater required work overtook the FIFO.\e[0m");
-		if it_index < 2 {
+		if it_index < documents.count - 1 {
 			Service.arm_pause(fixture.session, .SELECTED);
 		}
 
 		Service.resume_pause(fixture.session, .SELECTED);
-		if it_index < 2 {
+		if it_index < documents.count - 1 {
 			assert(Service.await_pause(fixture.session, .SELECTED));
 		}
 	}
@@ -1299,9 +1348,21 @@ test_required_fifo :: () {
 		release(fixture, it);
 	}
 
-	for Service.Handle(.TICKET).[first, second, third, accepted.ticket] {
+	for tickets {
+		observation := await(fixture, it);
+		assert(observation.update.kind == .PUBLISHED);
+		Service.free_observation(*observation);
 		release(fixture, it);
 	}
+	Service.resume_pause(fixture.session, .SOURCE_STAGING);
+	join(*provider_thread);
+	assert(submitting.ok);
+	publication := await(fixture, submitting.accepted.ticket);
+	assert(publication.update.kind == .PUBLISHED);
+	Service.free_observation(*publication);
+	free(submitting.accepted.frontier.data);
+	release(fixture, submitting.accepted.ticket);
+	release(fixture, accepted.ticket);
 
 	release(fixture, world);
 	close(fixture);
@@ -1346,18 +1407,24 @@ reenter_dispatch :: (host: *Service.Harness_Host, record: Service.Completion_Rec
 		}
 	);
 	assert(ok && started.kind == .AVAILABLE);
-	_, retained := Service.retain(host.service, started.result);
+	retained_ok, retained := Service.retain(host.service, started.result);
+	assert(retained_ok);
 	assert(Service.release(host.service, started.result));
-	_, description := Service.read_result(host.service, retained);
-	assert(description.snapshot.source == "answer :: 42;");
+	cancelled_ok, cancelled := Service.cancel_waiter(host.service, record.registration);
+	assert(cancelled_ok && cancelled.already_terminal);
+	Service.free_observation(*cancelled.observation);
+	assert(Service.release(host.service, record.registration));
+	stale, _, error := Service.poll(host.service, record.registration);
+	assert(!stale && error.code == .INVALID_HANDLE);
+	readable, description := Service.read_result(host.service, retained);
+	assert(readable && description.snapshot.source == "answer :: 42;");
+	assert(record.observation.update.kind == .PUBLISHED);
+	assert(Service.bytes_equal(record.observation.update.world_identity.([]u8), description.world_identity.([]u8)));
 	if dispatch_transfer_result {
 		dispatch_retained_result = retained;
 	} else {
 		assert(Service.release(host.service, retained));
 	}
-	_, cancelled := Service.cancel_waiter(host.service, record.registration);
-	assert(cancelled.already_terminal);
-	Service.free_observation(*cancelled.observation);
 	ok, dispatch_shutdown = Service.request_shutdown(host.service, host.session);
 	assert(ok);
 	return false;
@@ -1394,42 +1461,305 @@ test_reentrant_dispatch :: (negative_control := false, transfer_result := false)
 	}
 	release(fixture, dispatch_shutdown);
 	release(fixture, dispatch_world);
-	release(fixture, attached.waiter);
+	assert(!Service.release(fixture.host.service, attached.waiter));
 	release(fixture, second.waiter);
 	release(fixture, ticket);
 	close(fixture);
 	print("X4 reentrant dispatch (guard bypass: %, result transferred: %) \e[92mPASS\e[0m\n", negative_control, transfer_result);
 }
 
-test_pressure_and_reserved_shutdown :: () {
-	fixture := open("X5", 4);
+test_pressure_and_reserved_shutdown :: (pending_pressure := false, publish_first := false) {
+	operation_limit :: Service.Limit_Name.IN_FLIGHT_OPERATIONS;
+	handle_limit :: Service.Limit_Name.LIVE_HANDLES;
+	pending_limit :: Service.Limit_Name.PENDING_REGISTRATIONS;
+	completion_limit :: Service.Limit_Name.COMPLETION_RECORDS;
+	owned_limit :: Service.Limit_Name.OWNED_BYTES;
+	request: Service.Limit_Request;
+	request.values[operation_limit] = 2;
+	request.values[completion_limit] = ifx pending_pressure then 3 else 2;
+	request.values[owned_limit] = 8 << 20;
+	if pending_pressure {
+		request.values[pending_limit] = 2;
+	}
+	fixture := open(ifx pending_pressure then "X5-pending" else "X5", 7, requested_limits = request);
+	service := fixture.host.service;
+	old_ticket := submit(fixture, "old :: 1;");
+	old_observation := await(fixture, old_ticket);
+	assert(old_observation.update.kind == .PUBLISHED);
+	Service.free_observation(*old_observation);
+	acquired, old := Service.acquire_world(service, .{kind = .PUBLISHED_UPDATE, update = {ticket = old_ticket}});
+	assert(acquired && old.kind == .ACQUIRED);
+	release(fixture, old_ticket);
+
 	Service.arm_pause(fixture.session, .SELECTED);
 	ticket := submit(fixture, "answer :: 42;");
 	assert(Service.await_pause(fixture.session, .SELECTED));
-	_, attached := Service.observe_ticket(fixture.host.service, ticket);
-	ok, _, error := Service.observe_ticket(fixture.host.service, ticket);
-	assert(!ok && error.admission.limit == .LIVE_HANDLES);
+	waiters: [2] Service.Handle(.WAITER);
+	for * waiters {
+		attached_ok, attached := Service.observe_ticket(service, ticket);
+		assert(attached_ok && !attached.terminal);
+		it.* = attached.waiter;
+	}
+	ok, _, error := Service.observe_ticket(service, ticket);
+	assert(!ok && error.admission.limit == (ifx pending_pressure then pending_limit else completion_limit));
+	overflow := Service.begin_batch(fixture.host);
+	assert(Service.set_overlay(*overflow, "a.jai", "rejected :: 99;"));
+	ok, _, error = Service.submit_batch(*overflow);
+	assert(!ok && error.admission.limit == operation_limit);
+	Service.with_lock(*fixture.session.gate, #code {
+		assert(Service.bytes_equal(fixture.session.provider.accepted_frontier, overflow.description.accepted_frontier));
+	});
+	retained, duplicate := Service.retain(service, old.world);
+	assert(retained);
+	ok, _, error = Service.observe_ticket(service, ticket);
+	assert(!ok && error.admission.limit == handle_limit);
+	Service.with_lock(*fixture.session.gate, #code {
+		ledger := *fixture.session.ledger;
+		assert(ledger.live[operation_limit] == 1 && ledger.reserved[operation_limit] == 1);
+		assert(ledger.limits.values[operation_limit] == 2);
+		assert(ledger.live[handle_limit] + ledger.reserved[handle_limit] == 7);
+		assert(ledger.limits.values[handle_limit] == 7);
+		assert(ledger.live[pending_limit] == waiters.count);
+		assert(ledger.live[completion_limit] == waiters.count);
+		assert(ledger.limits.values[completion_limit] == request.values[completion_limit] && !fixture.session.completions.count);
+		if pending_pressure {
+			assert(ledger.limits.values[pending_limit] == waiters.count);
+		}
+	});
+	if publish_first {
+		Service.resume_pause(fixture.session, .SELECTED);
+		published := await(fixture, ticket);
+		assert(published.update.kind == .PUBLISHED);
+		Service.free_observation(*published);
+	}
+
 	fixture.session.faults.shutdown_from_ordinary_capacity = true;
 	ok, _, error = Service.request_shutdown(fixture.host.service, fixture.host.session);
 	assert(!ok && error.admission.limit == .LIVE_HANDLES, "\e[91mShutdown reservation negative control was not detected.\e[0m");
 	fixture.session.faults.shutdown_from_ordinary_capacity = false;
 	_, shutdown := Service.request_shutdown(fixture.host.service, fixture.host.session);
-	Service.resume_pause(fixture.session, .SELECTED);
+	if !publish_first {
+		Service.resume_pause(fixture.session, .SELECTED);
+	}
+
 	observation := await(fixture, shutdown);
 	Service.free_observation(*observation);
-	_, pending_records := Service.drain_completions(fixture.host.service, fixture.host.session, 0);
-	assert(!pending_records.count);
-	_, records := Service.drain_completions(fixture.host.service, fixture.host.session, 8);
-	assert(records.count == 1 && records[0].observation.update.cancellation == .SHUTDOWN);
-	Service.free_observation(*records[0].observation);
+	expected_kind: type_of(observation.update.kind) = ifx publish_first then .PUBLISHED else .CANCELLED;
+	outcomes: [2] Service.Observation;
+	defer for * outcomes Service.free_observation(it);
+
+	for waiters {
+		polled, outcome := Service.poll(service, it);
+		assert(polled && outcome.kind == .UPDATE && outcome.update.kind == expected_kind);
+		assert(publish_first || outcome.update.cancellation == .SHUTDOWN);
+		outcomes[it_index] = outcome;
+	}
+	checked_empty, pending_records := Service.drain_completions(fixture.host.service, fixture.host.session, 0);
+	assert(checked_empty && !pending_records.count);
+	heap := *fixture.session.heap;
+	owner := Service.owner_allocator(fixture.session);
+	charged: s64;
+	Service.with_lock(*heap.gate, #code {
+		assert(heap.byte_limit == request.values[owned_limit]);
+		charged = heap.charged_bytes;
+	});
+	spare := heap.byte_limit - charged - size_of(Service.Owned_Allocation);
+	assert(spare > 0);
+	held_ok, held := Service.try_output_array(owner, spare, u8);
+	assert(held_ok);
+	Service.with_lock(*heap.gate, #code {
+		assert(heap.charged_bytes == heap.byte_limit);
+	});
+	drain_ok, at_limit, limit_error := Service.drain_completions(service, fixture.host.session, 8);
+	assert(!drain_ok && !at_limit.count && limit_error.code == .ADMISSION_DENIED && limit_error.admission.kind == .RESOURCE_EXHAUSTED);
+	free(held.data,, owner);
+	Service.with_lock(*heap.gate, #code {
+		assert(heap.charged_bytes == charged);
+	});
+
+	probe := Output_Probe.{fail_at = 2};
+	allocator := open_output_probe(*probe);
+	rejected, rejected_records, drain_error := Service.drain_completions(service, fixture.host.session, 8,, allocator);
+	assert(!rejected && !rejected_records.count && probe.allocations == 2);
+	assert(drain_error.code == .ADMISSION_DENIED && drain_error.admission.kind == .RESOURCE_EXHAUSTED);
+	assert(!probe.backing.live_bytes && !probe.backing.sizes.count);
+	close_output_probe(*probe);
+	for waiters {
+		polled, outcome := Service.poll(service, it);
+		assert(polled && outcome.kind == .UPDATE && outcome.update.kind == expected_kind);
+		assert(publish_first || outcome.update.cancellation == .SHUTDOWN);
+		assert(Service.bytes_equal(outcome.operation_identity.([]u8), outcomes[it_index].operation_identity.([]u8)));
+		Service.free_observation(*outcome);
+	}
+
+	Service.with_lock(*fixture.session.gate, #code {
+		assert(!fixture.session.ledger.live[pending_limit]);
+		assert(fixture.session.ledger.live[completion_limit] == waiters.count);
+	});
+	drained, records := Service.drain_completions(fixture.host.service, fixture.host.session, 8);
+	assert(drained && records.count == waiters.count);
+	seen: [2] bool;
+	for * record: records {
+		for waiter: waiters {
+			if record.registration.slot != waiter.slot || record.registration.generation != waiter.generation {
+				continue;
+			}
+
+
+			assert(!seen[it_index] && record.observation.update.kind == expected_kind);
+			assert(publish_first || record.observation.update.cancellation == .SHUTDOWN);
+			assert(Service.bytes_equal(record.observation.operation_identity.([]u8), outcomes[it_index].operation_identity.([]u8)));
+			seen[it_index] = true;
+		}
+
+		Service.free_observation(*record.observation);
+	}
+
+	assert(seen[0] && seen[1]);
 	array_free(records);
-	_, records = Service.drain_completions(fixture.host.service, fixture.host.session, 8);
-	assert(!records.count);
-	release(fixture, attached.waiter);
+	drained, records = Service.drain_completions(fixture.host.service, fixture.host.session, 8);
+	assert(drained && !records.count);
+	Service.with_lock(*fixture.session.gate, #code {
+		assert(!fixture.session.ledger.live[completion_limit]);
+	});
+	release(fixture, duplicate);
+	release(fixture, old.world);
+	for waiters {
+		release(fixture, it);
+	}
 	release(fixture, ticket);
 	release(fixture, shutdown);
 	close(fixture);
-	print("X5 delayed drain/full capacity/reservation negative control \e[92mPASS\e[0m\n");
+	print("X5 delayed drain/full capacity/reservation negative control (pending pressure: %, publish first: %) \e[92mPASS\e[0m\n", pending_pressure, publish_first);
+}
+
+test_completion_pressure_across_publications :: () {
+	completion_limit :: Service.Limit_Name.COMPLETION_RECORDS;
+	pending_limit :: Service.Limit_Name.PENDING_REGISTRATIONS;
+	acquisition_limit :: Service.Limit_Name.CONCURRENT_ACQUISITIONS;
+	source_limit :: Service.Limit_Name.RETAINED_SOURCE_BYTES;
+	FIRST :: "answer :: 41;";
+	SECOND :: "answer :: 42;";
+	NEXT :: "answer :: 43;";
+	request: Service.Limit_Request;
+	request.values[completion_limit] = 2;
+	request.values[acquisition_limit] = 1;
+	fixture := open(
+		"X5-distinct-publications",
+		retained_source_bytes = FIRST.count + SECOND.count,
+		requested_limits = request
+	);
+	service := fixture.host.service;
+	texts := string.[FIRST, SECOND];
+	tickets: [2] Service.Handle(.TICKET);
+	waiters: [2] Service.Handle(.WAITER);
+	receipts: [2] Service.Observation;
+	defer {
+		for * receipts {
+			Service.free_observation(it);
+		}
+	}
+
+	old_world: Service.Handle(.WORLD);
+	for text: texts {
+		Service.arm_pause(fixture.session, .SELECTED);
+		ticket := submit(fixture, text);
+		assert(Service.await_pause(fixture.session, .SELECTED));
+		attached_ok, attached := Service.observe_ticket(service, ticket);
+		assert(attached_ok && !attached.terminal);
+		tickets[it_index] = ticket;
+		waiters[it_index] = attached.waiter;
+		Service.with_lock(*fixture.session.gate, #code {
+			assert(fixture.session.completions.count == it_index);
+			assert(fixture.session.ledger.live[completion_limit] == it_index + 1);
+			assert(fixture.session.ledger.live[pending_limit] == 1);
+		});
+		if it_index == 1 {
+			ok, _, error := Service.observe_ticket(service, ticket);
+			assert(!ok && error.admission.limit == completion_limit);
+		}
+		Service.resume_pause(fixture.session, .SELECTED);
+		receipts[it_index] = await(fixture, ticket);
+		assert(receipts[it_index].update.kind == .PUBLISHED);
+		if !it_index {
+			old_world = world_of(fixture, ticket);
+		}
+	}
+
+	assert(!Service.bytes_equal(receipts[0].operation_identity.([]u8), receipts[1].operation_identity.([]u8)));
+	for waiter: waiters {
+		polled, observation := Service.poll(service, waiter);
+		assert(polled && observation.update.kind == .PUBLISHED);
+		assert(Service.bytes_equal(observation.operation_identity.([]u8), receipts[it_index].operation_identity.([]u8)));
+		Service.free_observation(*observation);
+	}
+
+	Service.with_lock(*fixture.session.gate, #code {
+		assert(!fixture.session.ledger.live[pending_limit]);
+		assert(fixture.session.ledger.live[completion_limit] == waiters.count && fixture.session.completions.count == waiters.count);
+	});
+	source_quota := *fixture.session.source_quota;
+	Service.with_lock(*source_quota.gate, #code {
+		assert(source_quota.limit == FIRST.count + SECOND.count && source_quota.bytes == source_quota.limit);
+	});
+	submitting := Submitting.{batch = Service.begin_batch(fixture.host)};
+	assert(Service.set_overlay(*submitting.batch, "a.jai", NEXT));
+	Service.arm_pause(fixture.session, .SOURCE_STAGING);
+	provider_thread: Thread;
+	start_submit(*provider_thread, *submitting);
+	assert(Service.await_pause(fixture.session, .SOURCE_STAGING));
+	blocked := Service.begin_batch(fixture.host);
+	assert(Service.set_overlay(*blocked, "a.jai", "answer :: 44;"));
+	ok, _, error := Service.submit_batch(*blocked);
+	assert(!ok && error.admission.limit == acquisition_limit);
+	Service.with_lock(*fixture.session.gate, #code {
+		assert(fixture.session.ledger.limits.values[acquisition_limit] == 1);
+		assert(fixture.session.ledger.live[acquisition_limit] == 1 && fixture.session.active_admissions == 1);
+		assert(fixture.session.ledger.live[completion_limit] == waiters.count && fixture.session.completions.count == waiters.count);
+		assert(Service.bytes_equal(fixture.session.provider.accepted_frontier, blocked.description.accepted_frontier));
+	});
+
+	for waiter: waiters {
+		drained, records := Service.drain_completions(service, fixture.host.session, 1);
+		assert(drained && records.count == 1);
+		assert(records[0].registration.slot == waiter.slot && records[0].registration.generation == waiter.generation);
+		assert(records[0].observation.update.kind == .PUBLISHED);
+		assert(Service.bytes_equal(records[0].observation.operation_identity.([]u8), receipts[it_index].operation_identity.([]u8)));
+		Service.free_observation(*records[0].observation);
+		array_free(records);
+		Service.with_lock(*fixture.session.gate, #code {
+			assert(fixture.session.ledger.live[completion_limit] == waiters.count - it_index - 1);
+		});
+	}
+
+	drained, records := Service.drain_completions(service, fixture.host.session, 1);
+	assert(drained && !records.count);
+	read, world := Service.read_world(service, old_world);
+	assert(read && Service.bytes_equal(world.members[0].source.bytes, xx FIRST));
+	Service.resume_pause(fixture.session, .SOURCE_STAGING);
+	join(*provider_thread);
+	assert(!submitting.ok && !submitting.accepted.ticket.owner_token);
+	assert(submitting.error.code == .ADMISSION_DENIED && submitting.error.admission.limit == source_limit);
+	free(submitting.error.path.data);
+	Service.with_lock(*fixture.session.gate, #code {
+		assert(!fixture.session.active_admissions && !fixture.session.ledger.live[acquisition_limit]);
+		assert(Service.bytes_equal(fixture.session.provider.accepted_frontier, blocked.description.accepted_frontier));
+	});
+	Service.with_lock(*source_quota.gate, #code {
+		assert(source_quota.bytes == source_quota.limit);
+	});
+	release(fixture, old_world);
+	for waiter: waiters {
+		release(fixture, waiter);
+		release(fixture, tickets[it_index]);
+	}
+	retry := submit(fixture, NEXT);
+	publication := await(fixture, retry);
+	assert(publication.update.kind == .PUBLISHED);
+	Service.free_observation(*publication);
+	release(fixture, retry);
+	close(fixture);
+	print("X5 distinct publications at acquisition and retained-source ceilings \e[92mPASS\e[0m\n");
 }
 
 test_combined_retirement_at_capacity :: () {
@@ -1854,14 +2184,21 @@ test_shutdown_deadline_and_owners :: () {
 		assert(Service.bytes_equal(first_observation.operation_identity.([]u8), repeated_observation.operation_identity.([]u8)));
 		Service.free_observation(*first_observation);
 		Service.free_observation(*repeated_observation);
+		Service.with_lock(*fixture.session.gate, #code {
+			fixture.session.faults.step_wait_clock = true;
+		});
 		_, waited := Service.wait(
 			fixture.host.service,
 			shutdown,
 			{
 				clock_identity = fixture.host.service.clock_identity,
-				nanoseconds = 0,
+				nanoseconds = 1,
 			}
 		);
+		Service.with_lock(*fixture.session.gate, #code {
+			assert(fixture.session.faults.wait_clock_ns == 2);
+			fixture.session.faults.step_wait_clock = false;
+		});
 		assert(waited.timed_out && waited.observation.phase == .DRAINING);
 		Service.free_observation(*waited.observation);
 		batch := Service.begin_batch(fixture.host);
@@ -1973,6 +2310,58 @@ finish_drain :: (
 	} else {
 		close(drain.fixture);
 	}
+}
+
+test_queued_retirement_and_reuse :: () {
+	drain := prepared_drain("X3-queued-retirement");
+	fixture := drain.fixture;
+	service := fixture.host.service;
+	old_mailbox := Service.last_mailbox(fixture.session);
+	old_attempt := old_mailbox.attempt;
+	acquired_ok, retained := Service.acquire_result(service, drain.first);
+	assert(acquired_ok && retained.kind == .ACQUIRED);
+	Service.arm_pause(fixture.session, .PUBLICATION);
+	expected_attempt := fixture.session.identities.operation_counter.next;
+	successor := submit(fixture, "answer :: 43;");
+	assert(Service.await_pause(fixture.session, .PUBLICATION));
+	release(fixture, drain.first);
+	observed_ok, observed := Service.observe_ticket(service, successor);
+	replacement := observed.waiter;
+	assert(observed_ok && replacement.slot == drain.first.slot && replacement.generation != drain.first.generation);
+	current_mailbox := Service.last_mailbox(fixture.session);
+	assert(current_mailbox != old_mailbox && current_mailbox.attempt == expected_attempt && old_attempt < expected_attempt);
+	assert(current_mailbox.task == old_mailbox.task);
+	assert(old_mailbox.consumed && old_mailbox.attempt == old_attempt);
+	assert(Service.executor_deliver(fixture.session, old_mailbox) == .REJECTED);
+	foreign := open("X3-foreign-mailbox");
+	assert(Service.executor_deliver(foreign.session, current_mailbox) == .REJECTED);
+	assert(Service.close_harness_host(foreign.host));
+	stale_attempt := Service.Mailbox.{session = fixture.session, task = old_mailbox.task, attempt = old_attempt, producer_returned = true};
+	assert(Service.executor_deliver(fixture.session, *stale_attempt) == .REJECTED);
+	Service.with_lock(*fixture.session.gate, #code {
+		assert(!current_mailbox.consumed && current_mailbox.task.phase == .RUNNING);
+	});
+	Service.resume_pause(fixture.session, .PUBLICATION);
+	published := await(fixture, replacement);
+	assert(published.update.kind == .PUBLISHED);
+	drained, records := Service.drain_completions(service, fixture.host.session, 8);
+	assert(drained && records.count == 2);
+	assert(records[0].registration.slot == drain.second.slot && records[0].registration.generation == drain.second.generation);
+	assert(records[0].observation.query.kind == .AVAILABLE);
+	assert(records[1].registration.slot == replacement.slot && records[1].registration.generation == replacement.generation);
+	assert(records[1].observation.update.kind == .PUBLISHED);
+	assert(Service.bytes_equal(records[1].observation.operation_identity.([]u8), published.operation_identity.([]u8)));
+	free_records(records);
+	Service.free_observation(*published);
+	stale_ok, _, stale_error := Service.poll(service, drain.first);
+	assert(!stale_ok && stale_error.code == .INVALID_HANDLE);
+	readable, payload := Service.read_result(service, retained.result);
+	assert(readable && payload.backing.owner.parsed.source == "answer :: 42;");
+	release(fixture, retained.result);
+	release(fixture, replacement);
+	release(fixture, successor);
+	finish_drain(drain, first_released = true);
+	print("X3 queued retirement and reuse PASS\n");
 }
 
 free_records :: (records: []Service.Completion_Record, allocator: Allocator = context.allocator) {
@@ -2633,7 +3022,7 @@ output_probe_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_me
 							snapshot.documents = session.provider.documents.count;
 							snapshot.contexts = session.provider.contexts.count;
 							snapshot.protected_references = snapshot.protected_source.references;
-							snapshot.next_allocations = 11 + xx (session.worlds.count >= session.worlds.allocated)
+							snapshot.next_allocations = 12 + xx (session.worlds.count >= session.worlds.allocated)
 								+ xx (session.tasks.count >= session.tasks.allocated) + xx (session.ready.count >= session.ready.allocated);
 						}
 					}
@@ -5546,6 +5935,7 @@ test_source_candidate_join_admission :: (
 						}
 
 						assert(Service.take(session, .LIVE_HANDLES, .IN_FLIGHT_OPERATIONS));
+						operation_token := session.identities.operation_counter.next;
 						issued, identity := Service.issue_operation(*session.identities);
 						assert(issued);
 						operation := New(Service.Operation);
@@ -5561,7 +5951,7 @@ test_source_candidate_join_admission :: (
 								allocation_ledger.reject_allocations = true;
 							}
 						);
-						Service.start_candidate(session, operation, *capture, prepared_join = *backing);
+						Service.start_candidate(session, operation, operation_token, *capture, prepared_join = *backing);
 						Service.with_lock(
 							*allocation_ledger.gate,
 							#code {
@@ -6147,14 +6537,14 @@ test_source_candidate_task_backing :: () {
 		tasks_capacity := it;
 		for s64.[0, 8] {
 			ready_capacity := it;
-			allocations := 3 + xx !!tasks_capacity + xx !!ready_capacity;
+			allocations := 4 + xx !!tasks_capacity + xx !!ready_capacity;
 			for 1..allocations + 1 {
 				probe.fail_at = it;
 				probe.allocations = 0;
 				ok, backing := Service.try_source_candidate_task_backing(identity, world, tasks_capacity, ready_capacity, allocator);
 				assert(ok == (it > allocations) && probe.allocations == min(it, allocations));
 				if ok {
-					assert(backing.task && backing.operations.count == 1);
+					assert(backing.task && backing.task.mailbox && backing.operations.count == 1);
 					assert(backing.tasks.count == tasks_capacity && backing.ready.count == ready_capacity);
 					assert(Service.bytes_equal(backing.key, expected));
 					Service.set_source_candidate_task_world(*backing, replacement);
@@ -6173,7 +6563,7 @@ test_source_candidate_task_backing :: () {
 	ok, backing = Service.try_source_candidate_task_backing(identity, world, 0, -1, allocator);
 	assert(!ok && !probe.allocations && !backing.task);
 	close_output_probe(*probe);
-	print("X5 checked source candidate task/key/operation/queue backing rejection cleanup \e[92mPASS\e[0m\n");
+	print("X5 checked source candidate task/mailbox/key/operation/queue backing rejection cleanup \e[92mPASS\e[0m\n");
 }
 
 test_source_candidate_world_backing :: () {
@@ -6325,6 +6715,8 @@ source_candidate_task_capacity_probe :: (size: s64, data: *void) -> bool {
 }
 
 test_source_candidate_discard_cleanup :: (scenario: Source_Candidate_Cleanup_Case = .RECEIPT_REJECT, control: s64 = 0) {
+	TASK_LIST_ALLOCATION :: 5;
+
 	assert(control >= 0 && control <= 2);
 	retry := scenario == .RETRY_DISCARD;
 	partial := scenario == .PARTIAL_REJECT;
@@ -6337,10 +6729,10 @@ test_source_candidate_discard_cleanup :: (scenario: Source_Candidate_Cleanup_Cas
 			then 6
 			else ifx kind == .WORLD
 				then 3
-				else 5;
+				else 6;
 		for 1..allocations {
 			capture_at := it;
-			if (replaced || unused) && !(kind == .WORLD && capture_at == 3 || kind == .TASK && capture_at >= 4) {
+			if (replaced || unused) && !(kind == .WORLD && capture_at == 3 || kind == .TASK && capture_at >= TASK_LIST_ALLOCATION) {
 				continue;
 			}
 
@@ -6415,7 +6807,7 @@ test_source_candidate_discard_cleanup :: (scenario: Source_Candidate_Cleanup_Cas
 									then .SPARE_SOURCE_WORLD_CAPACITY
 									else .NONE;
 								assert(fixture.session.worlds.count < fixture.session.worlds.allocated);
-							} else if capture_at == 4 {
+							} else if capture_at == TASK_LIST_ALLOCATION {
 								memory = fixture.session.tasks.data;
 								output_probe.job.source_capacity = fixture.session.tasks.allocated;
 								output_probe.job.action = ifx unused
@@ -6633,8 +7025,8 @@ test_source_candidate_final_revalidation :: (direct := false) {
 			);
 			assert(output_probe.gate_progress && output_probe.job.ok);
 			assert(ok == !rejected && output_probe.allocations == (ifx rejected then 1 else 2));
-			assert(snapshot.preparation_allocations[0] == 11);
-			expected_allocations := ifx rejected then 11 else 11 + snapshot.next_allocations;
+			assert(snapshot.preparation_allocations[0] == 12);
+			expected_allocations := ifx rejected then 12 else 12 + snapshot.next_allocations;
 			assert(probe.allocations == expected_allocations);
 			if ok {
 				assert(snapshot.preparation_allocations[1] == expected_allocations);
@@ -6782,12 +7174,12 @@ test_source_candidate_capture_admission :: (
 	assert(!ready_retry || task_backing && capacity_retry);
 	allocations := ifx combined
 		then ifx paired
-			then 16
-			else 14
+			then 17
+			else 15
 		else ifx task_backing
 			then ifx capacity_retry
-				then 7
-				else 5
+				then 9
+				else 6
 			else ifx world_backing
 				then ifx capacity_retry
 					then 5
@@ -12708,15 +13100,17 @@ test_analysis_world_cleanup :: (direct := false, control: s64 = 0, task := false
 		replaced := scenario == .REPLACED_LIST || scenario == .REPLACED_READY;
 		allocations := ifx combined
 			then ifx retry_world
-				then 29
+				then 30
 				else ifx retry
-					then 31
-					else 27
+					then 33
+					else 28
 			else ifx task
-				then 5
+				then 6
 				else 3;
 		targets := ifx retry
-			then ifx retry_world then 21 else 26
+			then ifx retry_world
+				then 21
+				else 27
 			else ifx scenario == .PARTIAL
 				then allocations - 1
 				else ifx replaced
@@ -13139,14 +13533,14 @@ test_analysis_ticket_backing_failures :: (
 
 		allocations := ifx combined
 			then ifx paired
-				then 30
+				then 31
 				else ifx fresh
-					then 27
+					then 28
 					else 19
 			else ifx task
 				then ifx retry
-					then 7
-					else 5
+					then 9
+					else 6
 				else ifx world
 					then ifx retry
 						then 5
@@ -13510,9 +13904,9 @@ test_analysis_ticket_backing_interleavings :: (
 	assert(!task || !update && !list && !capture && !world);
 	assert(!combined || !update && !list && !capture && !world && !task);
 	allocations := ifx combined
-		then 27
+		then 28
 		else ifx task
-			then 5
+			then 6
 			else ifx world
 				then 3
 				else ifx capture
@@ -13573,7 +13967,7 @@ test_analysis_ticket_backing_interleavings :: (
 				fail_at := ifx it == 2
 					then ifx action == .FILL_SOURCE_WORLD_CAPACITY
 						then 22
-						else 27
+						else allocations
 					else ifx fail_allocation
 						then job_at;
 				test := prepared_retain(.WORLD, .ARRAYS);
@@ -13760,7 +14154,7 @@ test_analysis_ticket_backing_interleavings :: (
 										then 19
 										else ifx job_at <= 22
 											then 22
-											else 27;
+											else allocations;
 					if (
 						retired || action == .REQUEST_SHUTDOWN || action == .REPLACE_SOURCE
 						|| action == .TAKE_RETAIN_CAPACITY || action == .TAKE_OPERATION_CAPACITY || action == .EXHAUST_OPERATION_COUNTER
@@ -13773,11 +14167,19 @@ test_analysis_ticket_backing_interleavings :: (
 					} else if action == .FILL_OPERATION_CAPACITY {
 						expected_allocations = allocations + 2;
 					} else if capacity_retry {
-						expected_allocations = allocations + (ifx action == .FILL_SOURCE_WORLD_CAPACITY then 2 else 4);
+						expected_allocations = allocations + (ifx action == .FILL_SOURCE_WORLD_CAPACITY then 2 else 5);
 					}
 				}
 
-				assert(probe.allocations == expected_allocations);
+				assert(
+					probe.allocations == expected_allocations,
+					"Analysis callback %, ordinal %, failure at %: expected % allocations, observed %.",
+					action,
+					job_at,
+					fail_at,
+					expected_allocations,
+					probe.allocations
+				);
 				if (world || task || combined) && ok {
 					observation := await(fixture, accepted.ticket);
 					assert(observation.update.kind == .PUBLISHED);
@@ -16929,6 +17331,8 @@ test_query_operation_backing :: (
 			optional_ready: s64;
 			worlds: s64;
 			world: *Service.World;
+			original_task: *Service.Task;
+			original_mailbox: *Service.Mailbox;
 			references: s64;
 			source_references: s64;
 			Service.with_lock(
@@ -16964,6 +17368,8 @@ test_query_operation_backing :: (
 					if task_join {
 						push_allocator(Service.owner_allocator(session));
 						operation := session.registrations[test.retained.drain.first.slot].operation;
+						original_task = operation.query_data.task;
+						original_mailbox = original_task.mailbox;
 						array_reserve(*operation.query_data.task.operations, operation.query_data.task.operations.count + 1);
 						if cleanup != .NONE {
 							race_probe.task = operation.query_data.task;
@@ -17143,11 +17549,13 @@ test_query_operation_backing :: (
 							assert_query_task_key(session, world, operation.query_data.task);
 						}
 						if task_join {
-							original := session.registrations[test.retained.drain.first.slot].operation.query_data.task;
+							assert(operation.query_data.task == original_task && session.tasks.count == tasks);
 							if action == .COMPLETE_WORK {
-								assert(original.phase == .TERMINAL && operation.query_data.task != original && session.tasks.count == tasks + 1);
+								completed := session.registrations[test.retained.drain.first.slot].operation;
+								assert(completed.terminal && !completed.query_data.task);
+								assert(original_mailbox.consumed && original_task.mailbox != original_mailbox);
 							} else {
-								assert(operation.query_data.task == original && session.tasks.count == tasks);
+								assert(original_task.mailbox == original_mailbox);
 							}
 
 							assert_query_task_key(session, world, operation.query_data.task);
@@ -17284,6 +17692,10 @@ query_new_task_capacity_probe :: (size: s64, data: *void) -> bool {
 	return allowed;
 }
 
+QUERY_TASK_BASE_ALLOCATIONS :: 4;
+QUERY_TASK_LIST_ALLOCATION :: QUERY_TASK_BASE_ALLOCATIONS + 1;
+QUERY_READY_LIST_ALLOCATION :: QUERY_TASK_LIST_ALLOCATION + 1;
+
 test_query_task_key_new_task :: (
 	direct := false,
 	full := false,
@@ -17296,26 +17708,27 @@ test_query_task_key_new_task :: (
 	cleanup_target: s64 = 1,
 	cleanup_control: s64 = 0
 ) {
-	assert(!late_capacity || !full && job_at == 4 && action == .REJECT_ACTIVE_RELEASE);
+	assert(!late_capacity || !full && job_at == QUERY_TASK_LIST_ALLOCATION && action == .REJECT_ACTIVE_RELEASE);
 	assert(cleanup_control >= 0 && cleanup_control <= 2 && !(direct && cleanup_control == 2));
-	assert(cleanup_target >= 1 && cleanup_target <= 5);
+	assert(cleanup_target >= 1 && cleanup_target <= QUERY_READY_LIST_ALLOCATION);
 	assert(cleanup == .NONE || !retry_failure);
 	assert(cleanup == .NONE || cleanup == .PRIVATE || cleanup == .PARTIAL || cleanup == .REPLACED || cleanup == .UNUSED);
-	assert(cleanup != .PRIVATE || full && action == .EXHAUST_OPERATION_COUNTER && job_at == 5);
-	assert(cleanup != .PARTIAL || full && cleanup_target < 5 && job_at == cleanup_target + 1 && action == .REJECT_ACTIVE_RELEASE);
-	assert(cleanup != .REPLACED || cleanup_target >= 4 && (full || late_capacity) && action == .REJECT_ACTIVE_RELEASE);
+	assert(cleanup != .PRIVATE || full && action == .EXHAUST_OPERATION_COUNTER && job_at == QUERY_READY_LIST_ALLOCATION);
+	assert(cleanup != .PARTIAL || full && cleanup_target < QUERY_READY_LIST_ALLOCATION && job_at == cleanup_target + 1 && action == .REJECT_ACTIVE_RELEASE);
+	assert(cleanup != .REPLACED || cleanup_target >= QUERY_TASK_LIST_ALLOCATION && (full || late_capacity) && action == .REJECT_ACTIVE_RELEASE);
 	assert(
 		cleanup != .UNUSED || full && job_at == cleanup_target
-		&& (action == .START_QUERY_TASK || cleanup_target == 4 && action == .SPARE_SOURCE_TASK_CAPACITY
-			|| cleanup_target == 5 && action == .SPARE_SOURCE_READY_CAPACITY)
+		&& (action == .START_QUERY_TASK || cleanup_target == QUERY_TASK_LIST_ALLOCATION && action == .SPARE_SOURCE_TASK_CAPACITY
+			|| cleanup_target == QUERY_READY_LIST_ALLOCATION && action == .SPARE_SOURCE_READY_CAPACITY
+		)
 	);
 	retry := action == .FILL_SOURCE_TASK_CAPACITY || action == .FILL_SOURCE_READY_CAPACITY;
 	assert(!retry_failure || retry && !full);
 	allocations := ifx full
-		then 5
+		then QUERY_READY_LIST_ALLOCATION
 		else ifx late_capacity || retry
-			then 4
-			else 3;
+			then QUERY_TASK_LIST_ALLOCATION
+			else QUERY_TASK_BASE_ALLOCATIONS;
 	for 0..allocations {
 		fail_at := it;
 		if cleanup != .NONE && !!fail_at != (cleanup == .PARTIAL) {
@@ -17407,17 +17820,22 @@ test_query_task_key_new_task :: (
 				}
 
 				push_allocator(Service.owner_allocator(fixture.session));
+				for fixture.session.tasks {
+					assert(it.phase == .TERMINAL);
+					it.reusable = false;
+				}
+
 				array_reserve(*fixture.session.tasks, fixture.session.tasks.count + 1);
 				array_reserve(*fixture.session.ready, fixture.session.ready.count + 1);
 				if cleanup == .REPLACED {
-					storage := ifx cleanup_target == 4
+					storage := ifx cleanup_target == QUERY_TASK_LIST_ALLOCATION
 						then fixture.session.tasks.data
 						else fixture.session.ready.data;
 					free_probe.memory = storage.(*u8) - size_of(Service.Owned_Allocation);
 				}
 
 				if cleanup == .UNUSED {
-					probe.job.source_capacity = ifx cleanup_target == 4
+					probe.job.source_capacity = ifx cleanup_target == QUERY_TASK_LIST_ALLOCATION
 						then fixture.session.tasks.allocated
 						else fixture.session.ready.allocated;
 				}
@@ -19044,7 +19462,7 @@ test_query_operation_checks :: () {
 			test_query_operation_backing(direct = direct, action = it, task_join = true);
 			test_query_operation_backing(direct = direct, action = it, observation_backing = true);
 			action := it;
-			for 1..5 {
+			for 1..QUERY_READY_LIST_ALLOCATION {
 				test_query_task_key_new_task(direct = direct, full = true, action = action, job_at = it);
 			}
 		}
@@ -19061,12 +19479,12 @@ test_query_operation_checks :: () {
 
 
 			control := it;
-			for 1..5 {
+			for 1..QUERY_READY_LIST_ALLOCATION {
 				test_query_task_key_new_task(
 					direct = direct,
 					full = true,
 					action = .EXHAUST_OPERATION_COUNTER,
-					job_at = 5,
+					job_at = QUERY_READY_LIST_ALLOCATION,
 					cleanup = .PRIVATE,
 					cleanup_target = it,
 					cleanup_control = control
@@ -19082,7 +19500,7 @@ test_query_operation_checks :: () {
 				);
 			}
 
-			for 1..4 {
+			for 1..QUERY_TASK_LIST_ALLOCATION {
 				test_query_task_key_new_task(
 					direct = direct,
 					full = true,
@@ -19093,7 +19511,7 @@ test_query_operation_checks :: () {
 				);
 			}
 
-			for 4..5 {
+			for QUERY_TASK_LIST_ALLOCATION..QUERY_READY_LIST_ALLOCATION {
 				test_query_task_key_new_task(
 					direct = direct,
 					full = true,
@@ -19104,7 +19522,7 @@ test_query_operation_checks :: () {
 				test_query_task_key_new_task(
 					direct = direct,
 					full = true,
-					action = ifx it == 4
+					action = ifx it == QUERY_TASK_LIST_ALLOCATION
 						then .SPARE_SOURCE_TASK_CAPACITY
 						else .SPARE_SOURCE_READY_CAPACITY,
 					job_at = it,
@@ -19114,9 +19532,9 @@ test_query_operation_checks :: () {
 				);
 				test_query_task_key_new_task(
 					direct = direct,
-					job_at = 4,
+					job_at = QUERY_TASK_LIST_ALLOCATION,
 					late_capacity = true,
-					ready_capacity = it == 5,
+					ready_capacity = it == QUERY_READY_LIST_ALLOCATION,
 					cleanup = .REPLACED,
 					cleanup_target = it,
 					cleanup_control = control
@@ -19176,13 +19594,13 @@ test_query_operation_checks :: () {
 			);
 		}
 
-		for 1..5 {
+		for 1..QUERY_READY_LIST_ALLOCATION {
 			test_query_task_key_new_task(direct = direct, full = true, action = .START_QUERY_TASK, job_at = it);
 		}
 
 		for Output_Action.[.FILL_SOURCE_TASK_CAPACITY, .FILL_SOURCE_READY_CAPACITY] {
 			action := it;
-			for 2..3 {
+			for 2..QUERY_TASK_BASE_ALLOCATIONS {
 				test_query_task_key_new_task(direct = direct, action = action, job_at = it);
 				test_query_task_key_new_task(direct = direct, action = action, job_at = it, retry_failure = true);
 			}
@@ -19190,7 +19608,7 @@ test_query_operation_checks :: () {
 
 		test_query_task_key_new_task(direct = direct);
 		for bool.[false, true] {
-			test_query_task_key_new_task(direct = direct, job_at = 4, late_capacity = true, ready_capacity = it);
+			test_query_task_key_new_task(direct = direct, job_at = QUERY_TASK_LIST_ALLOCATION, late_capacity = true, ready_capacity = it);
 		}
 
 		test_query_operation_backing(direct = direct, action = .EXHAUST_OPERATION_COUNTER, late_counter = true);
@@ -25766,11 +26184,36 @@ main :: () {
 	allocation_ledger.delegate = context.default_allocator;
 	Service.service_test_allocator = {proc = spy_allocate, data = *allocation_ledger};
 	arguments := get_command_line_arguments();
+	phase7_w5_configured = arguments.count == 2 && arguments[1] == "--phase7-w5-configured";
+	if phase7_w5_configured {
+		print("W5 worker quotas: configured concurrent acquisitions\n");
+	}
 	if arguments.count == 2 && arguments[1] == "--retained-source-budget" {
 		test_retained_source_oversized_budget();
 		deinit(*allocation_ledger.sizes);
 		destroy(*allocation_ledger.gate);
 		print("Retained source budget \e[92mPASS\e[0m.\n");
+		return;
+	}
+
+
+	if arguments.count == 2 && arguments[1] == "--x5-pressure" {
+		test_pressure_and_reserved_shutdown();
+		test_pressure_and_reserved_shutdown(pending_pressure = true);
+		test_pressure_and_reserved_shutdown(publish_first = true);
+		test_completion_pressure_across_publications();
+		assert_no_owned_allocations();
+		deinit(*allocation_ledger.sizes);
+		destroy(*allocation_ledger.gate);
+		return;
+	}
+
+
+	if arguments.count == 2 && arguments[1] == "--x3-reuse" {
+		test_queued_retirement_and_reuse();
+		assert_no_owned_allocations();
+		deinit(*allocation_ledger.sizes);
+		destroy(*allocation_ledger.gate);
 		return;
 	}
 
@@ -25803,10 +26246,14 @@ main :: () {
 		test_cancel_and_completion();
 		test_retirement_while_waiting();
 		test_retirement_while_waiting(negative_control = true);
+		test_queued_retirement_and_reuse();
 		test_reentrant_dispatch();
 		test_reentrant_dispatch(transfer_result = true);
 		test_reentrant_dispatch(negative_control = true);
 		test_pressure_and_reserved_shutdown();
+		test_pressure_and_reserved_shutdown(pending_pressure = true);
+		test_pressure_and_reserved_shutdown(publish_first = true);
+		test_completion_pressure_across_publications();
 		test_combined_retirement_at_capacity();
 		test_terminal_owner_frees();
 		test_terminal_owner_frees(shutdown_overlap = true);

@@ -8,13 +8,13 @@ It establishes whether deeper decoding is admissible, not whether the resulting 
 
 // Tags persisted frames so readers can reject a record of the wrong kind before decoding its body.
 Store_Wire_Kind :: enum {
-	DESCRIPTOR;
-	SOURCE;
-	CONTEXT;
-	RECOVERY;
-	DOCUMENT;
-	MANIFEST;
-	HEAD;
+	DESCRIPTOR;	// Store format, policy and namespace binding.
+	SOURCE;		// Exact source bytes and their encoding metadata.
+	CONTEXT;	// Syntax context for reparsing captured source.
+	RECOVERY;	// Recovery overlay and its continuity evidence.
+	DOCUMENT;	// Per-document references to source and recovery slots.
+	MANIFEST;	// The document set and references in one committed generation.
+	HEAD;		// The authoritative published generation reference.
 }
 
 STORE_WIRE_MAX :u64: 0x7FFF_FFFF_FFFF_FFFF;
