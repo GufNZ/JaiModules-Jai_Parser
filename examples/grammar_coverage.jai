@@ -1,3 +1,6 @@
+// Checks authored grammar cases and tracks which keywords occur in their parser inputs.
+// Separate grammar entry points make missing coverage visible even when a construct parses in a different context.
+
 #import "Basic";
 
 Parser :: #import "Jai_Parser"(ENABLE_TRIVIA = true);
@@ -6,10 +9,18 @@ FIRST_KEYWORD :: Parser.Token_Type.__FIRST_KEYWORD.(int);
 LAST_KEYWORD :: Parser.Token_Type.__LAST_KEYWORD.(int);
 Keyword_Coverage :: [LAST_KEYWORD - FIRST_KEYWORD + 1]bool;
 
+// Pairs authored source and its parser entry point with the expected status and diagnostics.
 Grammar_Case :: struct {
 	name: string;
 	source: string;
-	form: enum { FILE; BLOCK; EXPRESSION; DECLARATION; DECLARATION_BLOCK; };
+	// Selects the parser entry point so a fragment is not mistaken for a whole file.
+	form: enum {
+		FILE;				// Parse a complete source file.
+		BLOCK;				// Parse a statement block.
+		EXPRESSION;			// Parse an expression fragment.
+		DECLARATION;		// Parse one declaration.
+		DECLARATION_BLOCK; // Parse a declaration block.
+	};
 	status: Parser.Parse_Status = .COMPLETE;
 	diagnostics: []type_of(Parser.Parse_Diagnostic.kind);
 	declaration_name: string;

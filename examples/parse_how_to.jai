@@ -120,7 +120,7 @@ increment_first_signature :: (counts: *[..]First_Diagnostic_Signature_Count, dia
 			&& it.expected_token == diagnostic.expected_token
 			&& it.actual_token == diagnostic.actual_token
 			&& it.recovery_action == diagnostic.recovery_action
-		 ) {
+			) {
 			it.count += 1;
 			return;
 		}

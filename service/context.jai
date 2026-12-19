@@ -86,16 +86,16 @@ IMPLEMENTED_SCHEMA_TUPLE :: Schema_Tuple.{
 // The ten descriptor fields in schema order:
 // Gives context settings stable field identifiers for validation and key construction.
 Syntax_Context_Field :: enum {
-	producer;
-	syntax_schemas;
-	parser_parameters;
-	parse_profile;
-	diagnostic_profile;
-	visible_filename;
-	visible_directory;
-	relative_base;
-	resolver_binding;
-	semantic_extension;
+	producer;			// Identifies the implementation that produced the descriptor.
+	syntax_schemas;		// Records the supported syntax record versions.
+	parser_parameters;	// Identifies compile-time parser configuration.
+	parse_profile;		// Selects the parsing behaviour represented by the descriptor.
+	diagnostic_profile; // Selects the interpretation of published diagnostics.
+	visible_filename;	// Names the file as seen by the parser.
+	visible_directory;	// Names the directory as seen by the parser.
+	relative_base;		// Provides the base for relative references.
+	resolver_binding;	// Identifies the resolver binding, when present.
+	semantic_extension; // Carries the descriptor's semantic extension field.
 }
 
 SYNTAX_CONTEXT_FIELDS :: #run enum_names(Syntax_Context_Field);
@@ -594,6 +594,11 @@ try_path_spelling :: (path: Path_Value, allocator: Allocator = context.allocator
 	measure_or_write_utf8(units, null, *bytes);
 	assert(bytes.count == count);
 	return true, xx bytes;
+}
+
+#scope_module
+registered_syntax_adapter :: () -> []u8 {
+	return EXPECTED_SYNTAX_ADAPTER;
 }
 
 #scope_file

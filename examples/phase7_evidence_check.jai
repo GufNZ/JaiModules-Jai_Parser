@@ -1,3 +1,6 @@
+// Checks that saved Phase 7 evidence files can be read under the expected versioned text format.
+// Validating saved packets separately detects damaged or incompatible receipts without rerunning measurements.
+
 #import "Basic";
 #import "String";
 #import "Text_File_Handler";

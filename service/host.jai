@@ -203,7 +203,7 @@ open_harness_host :: (
 	host.* = {};
 	host.root = normalised;
 	host.epoch = epoch;
-    host.service = try_open_service(authority, epoch_bytes, ceilings, minima, registry);
+	host.service = try_open_service(authority, epoch_bytes, ceilings, minima, registry);
 	if !host.service {
 		free(host);
 		return .SESSION_REJECTED, null, exhausted;
@@ -591,6 +591,7 @@ try_host_path_value :: (spelling: string) -> (ok: bool, value: Path_Value) {
 #scope_module
 
 #if TEST_HOOKS && OS == .WINDOWS {
+	// Distinguishes validation of the host root from opening a source file in test observations.
 	Host_File_Attempt :: enum {
 		ROOT_ATTRIBUTES;	// Probe the project root's native attributes.
 		SOURCE_OPEN;		// Open an admitted editor source path for reading.
@@ -620,6 +621,7 @@ try_host_join :: (allocator: Allocator, prefix: string, separator: string, suffi
 
 #scope_file
 
+// Carries the host's authority and initial epoch into writer epoch issuance.
 Harness_Writer_Epoch :: struct {
 	root: string;
 	authority: []u8;

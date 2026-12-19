@@ -248,12 +248,12 @@ Source provider and editor overlays
 	-> lexing and syntax parsing
 	-> declaration/scope index and dependency discovery
 	-> demand-driven semantic queries
-		 visibility and lookup
-		 signatures, type identity and instantiation
-		 constant evaluation and conditional membership
-		 enum values and aggregate layout
-		 body/expression analysis and diagnostics
-		 external evaluation and generated syntax
+		visibility and lookup
+		signatures, type identity and instantiation
+		constant evaluation and conditional membership
+		enum values and aggregate layout
+		body/expression analysis and diagnostics
+		external evaluation and generated syntax
 	-> editor feature results
 ```
 
@@ -939,7 +939,7 @@ Qualification items apply only after separate implementation authorisation, usin
 
 - [x] Re-audit the current parser, resolver, copier, tests and examples against the signed-off contracts.
 - [x] Write the [migration plan](CACHE_MIGRATION_PLAN.md): replacement/reuse/removal boundaries, dependency-ordered buildable steps, temporary adapters or deliberate API breaks, test/oracle preservation, store rollout/version rejection, cutover criteria and cleanup.
-  - [x] Include the R12 parser changes: unified compound-declaration builder with recorded operator/modifier/separator tokens, and prefix `#program_export`.
+	- [x] Include the R12 parser changes: unified compound-declaration builder with recorded operator/modifier/separator tokens, and prefix `#program_export`.
 	- [x] Include the R10 epoch issuer and the R11 Windows store binding.
 - [ ] Document effective safety minima/ceilings and optional quota enforcement as each bounded component is implemented.
 - [x] Obtain implementation authorisation for the plan (2026-11-04).
@@ -954,7 +954,7 @@ Qualification items apply only after separate implementation authorisation, usin
 	- [ ] Token tags/aliases, field-role restrictions, trivia-enabled origins and rejection of non-trivia full-featured profiles.
 	- [ ] Token value union routes, flag combinations, decoded-value ownership and exact source/trivia reconstruction.
 	- [ ] Shared-region ownership, nested entry counts/containers, compound routes, and rejection of cycles/unregistered sharing.
-  - [ ] `#program_export` prefix correlation and ownership.
+	- [ ] `#program_export` prefix correlation and ownership.
 	- [ ] Assembly visit paths/order, active versus inactive fields, malformed/opaque regions and same-token identifiers.
 	- [ ] Type-instantiation form/route correlation, flag conflicts, dimension/element order, recovered constraints and wrapper IDs.
 	- [ ] Literal active arms, aggregate/name-list routes, null-pointer handling and owned values.

@@ -18,26 +18,26 @@ COMPILER_VERSION :: #run compiler_get_version_info(null);
 
 // Names the computations the experiment uses to model dependency relationships.
 Query :: enum {
-	CONSTANT;
-	SIGNATURE;
-	BODY;
-	CANDIDATES;
-	SCOPE;
-	VALUE;
-	CALL;
-	ANALYSIS;
-	LOOKUP;
-	LAYOUT;
-	LAYOUT_USER;
+	CONSTANT;		// Read a declaration's constant.
+	SIGNATURE;		// Read the callable signature independently of its body.
+	BODY;			// Observe the procedure body.
+	CANDIDATES;		// Enumerate the candidate overloads.
+	SCOPE;			// Observe the visible names at the lookup site.
+	VALUE;			// Compute the value of the selected dependency expression.
+	CALL;			// Select the target of a call.
+	ANALYSIS;		// Analyse the selected procedure body.
+	LOOKUP;			// Resolve a name, including absence or ambiguity.
+	LAYOUT;			// Determine an aggregate's layout.
+	LAYOUT_USER; // Observe layout through a dependent declaration.
 }
 
 QUERY_COUNT :: #run enum_names(Query).count;
 
 // Distinguishes successful query evidence from outcomes the cache must handle separately.
 Query_Status :: enum {
-	COMPLETE;
-	MISSING;
-	AMBIGUOUS;
+	COMPLETE;	// The query produced a value or a unique selection.
+	MISSING;	// The required dependency was absent.
+	AMBIGUOUS; // More than one candidate satisfied the lookup.
 }
 
 // Holds a query's observable value separately from the evidence that supports cache reuse.
@@ -66,15 +66,15 @@ World :: struct {
 
 // Selects which revision evidence must match before reusing a cached result.
 Validation_Policy :: enum {
-	TRACKED;
-	CONSERVATIVE_MODULE;
-	PARENT_ONLY;
-	UNVALIDATED_DEPENDENCIES;
-	IGNORE_SCOPE;
-	IGNORE_BODY;
-	LATEST_WORLD;
-	IGNORE_IDENTITIES;
-	SKIP_PARENT_RELATION;
+	TRACKED;					// Validate the dependencies actually observed by the query.
+	CONSERVATIVE_MODULE;		// Invalidate on a whole-module change.
+	PARENT_ONLY;				// Check the parent but not its dependencies.
+	UNVALIDATED_DEPENDENCIES;	// Record dependency edges without validating their revisions.
+	IGNORE_SCOPE;				// Reuse without validating visibility observations.
+	IGNORE_BODY;				// Reuse without validating body observations.
+	LATEST_WORLD;				// Resolve dependencies against the latest world rather than the requested one.
+	IGNORE_IDENTITIES;			// Compare revisions without validating declaration identities.
+	SKIP_PARENT_RELATION;		// Ignore changes to the parent's dependency relation.
 }
 
 // Records a dependency observation so the cache can revalidate precisely what a query read.
@@ -114,29 +114,29 @@ Query_Cache :: struct {
 
 // Names the input change applied to a world to test selective invalidation.
 Revision_Change :: enum {
-	UNCHANGED;
-	PARENT_ONLY;
-	PARENT_RETARGET;
-	PARENT_ARGUMENT;
-	DEPENDENCY_ONLY;
-	BODY_ONLY;
-	SAME_SIGNATURE;
-	NEW_OVERLOAD;
-	AMBIGUOUS_OVERLOAD;
-	REMOVED_OVERLOADS;
-	MISSING_NAME_APPEARS;
-	NAME_REMOVED;
-	ABSENT_LINK_APPEARS;
-	DEPENDENCY_IDENTITY;
-	DEPENDENCY_IDENTITY_SAME_VALUE;
-	PARENT_IDENTITY;
-	CONTEXT;
-	SIGNATURE;
-	TRANSITIVE_LAYOUT;
-	SAME_BODY;
-	BOTH;
-	PARENT_LINK_REMOVED;
-	SAME_CONSTANT;
+	UNCHANGED;						// Reuse the original inputs as a control.
+	PARENT_ONLY;					// Change the requesting declaration alone.
+	PARENT_RETARGET;				// Redirect the request to another dependency.
+	PARENT_ARGUMENT;				// Change the argument at the requesting call site.
+	DEPENDENCY_ONLY;				// Edit a dependency while retaining the same parent.
+	BODY_ONLY;						// Edit the body without replacing the interface.
+	SAME_SIGNATURE;					// Exercise reuse when a signature observation stays equal.
+	NEW_OVERLOAD;					// Add a callable candidate to the existing set.
+	AMBIGUOUS_OVERLOAD;				// Introduce a competing candidate that makes selection ambiguous.
+	REMOVED_OVERLOADS;				// Remove callable candidates from the lookup scope.
+	MISSING_NAME_APPEARS;			// Make a formerly unresolved name visible.
+	NAME_REMOVED;					// Remove a formerly visible name.
+	ABSENT_LINK_APPEARS;			// Populate a previously absent dependency relation.
+	DEPENDENCY_IDENTITY;			// Replace the dependency's identity.
+	DEPENDENCY_IDENTITY_SAME_VALUE; // Replace the dependency while preserving its value.
+	PARENT_IDENTITY;				// Replace the requesting declaration's identity.
+	CONTEXT;						// Change the query's context descriptor.
+	SIGNATURE;						// Change a callable interface.
+	TRANSITIVE_LAYOUT;				// Change layout through an indirect dependency.
+	SAME_BODY;						// Change inputs while retaining the same observed body.
+	BOTH;							// Edit both the parent and a dependency.
+	PARENT_LINK_REMOVED;			// Remove the parent's dependency relation.
+	SAME_CONSTANT;					// Change inputs while retaining the same observed constant.
 }
 
 // Defines a reproducible revision change and the observations expected when testing it.

@@ -15,6 +15,7 @@ AUTHORED_NODES_SCHEMA :: "jai-cache-authored-nodes/1";
 
 // Identifies one edge of a projected syntax path so records can be located independently of parser pointers.
 Path_Step :: struct {
+	// Distinguishes named fields from indexed positions when following a syntax route.
 	kind: enum u8 {
 		FIELD;		// Select a named syntax field.
 		ELEMENT;	// Select a list element by index.
@@ -68,6 +69,7 @@ Field_Value :: struct {
 
 		.NODE,,			node: struct {
 			id: s64;
+			// Tells traversal whether the reference is an authored child or a cross-link.
 			relationship: enum u8 {
 				OWNED; // Follow this edge when visiting the node's authored parent.
 				ALIAS; // Refer to the node without claiming another owning edge.
@@ -1854,7 +1856,7 @@ describe_literal :: (p: *Node_Projector, literal: *Parser.Parser_Literal) {
 describe_type_instantiation :: (p: *Node_Projector, wrapper: *Parser.Parser_Type_Instantiation) {
 	// Identifies child positions independently of the parser struct layout.
 	Child_Slot :: enum s64 {
-		NONE :: -1; 		// No child is active in this position.
+		NONE :: -1;			// No child is active in this position.
 		TYPE_VALUED;		// The expression yielding a type value.
 		MUST_IMPLEMENT;		// The implementation constraint expression.
 		POINTER_TO;			// The pointee type.

@@ -4,7 +4,7 @@ It is separate from parsing so that callers can inspect a file without touching 
 
 Callers choose which load and import edges to follow.
 This code keeps imported source with its parse, tracks work it could not resolve,
- and records bindings and mapped names so a consumer can distinguish a declaration from the spelling by which it was exposed in the requesting file.
+	and records bindings and mapped names so a consumer can distinguish a declaration from the spelling by which it was exposed in the requesting file.
 */
 
 #import "File";
@@ -12,12 +12,12 @@ This code keeps imported source with its parse, tracks work it could not resolve
 
 // Lets callers bound resolution to the kinds of source and module edges they want to follow.
 Parser_Follow_Flags :: enum_flags u8 {
-	LOAD		:: 0x1;
-	IMPORT		:: 0x2;
-	IMPORT_FILE	:: 0x4;
-	IMPORT_DIR	:: 0x8;
-	ALL_IMPORTS	:: IMPORT | IMPORT_FILE | IMPORT_DIR;
-	ALL			:: LOAD | ALL_IMPORTS;
+	LOAD		:: 0x1;									// Follow `#load` source edges.
+	IMPORT		:: 0x2;									// Follow ordinary module imports.
+	IMPORT_FILE	:: 0x4;									// Follow explicitly file-based imports.
+	IMPORT_DIR	:: 0x8;									// Follow explicitly directory-based imports.
+	ALL_IMPORTS	:: IMPORT | IMPORT_FILE | IMPORT_DIR;	// Follow any import form, but not loads.
+	ALL			:: LOAD | ALL_IMPORTS;					// Follow both load and import edges.
 }
 
 // Keeps a loaded file's source alive alongside the parse that borrows it.
@@ -78,25 +78,25 @@ Parser_File_Imports :: struct {
 
 // Encodes aggregate argument compatibility and conversion costs for comparing candidate calls.
 Aggregate_Call_Match :: enum {
-	UNKNOWN;
-	MATCH;
-	CONVERSION;
-	MISMATCH;
+	UNKNOWN;	// There is not enough type information to score the argument.
+	MATCH;		// The argument matches without conversion.
+	CONVERSION; // The argument is compatible via a general conversion.
+	MISMATCH;	// The argument is incompatible with the parameter.
 
-	INTEGER_FLOAT32_CONVERSION;
-	INTEGER_FLOAT64_CONVERSION;
-	AGGREGATE_CONVERSION :: 8;
-	FLOAT_WIDTH_CONVERSION :: 9;
+	INTEGER_FLOAT32_CONVERSION; // Integer argument converted to `float32`.
+	INTEGER_FLOAT64_CONVERSION; // Integer argument converted to `float64`.
+	AGGREGATE_CONVERSION :: 8;		// Conversion between compatible aggregate types.
+	FLOAT_WIDTH_CONVERSION :: 9; // Conversion between floating-point widths.
 
-	INTEGER_U8\_CONVERSION :: ( 8 << 8) | 6;
-	INTEGER_U16_CONVERSION :: (16 << 8) | 6;
-	INTEGER_U32_CONVERSION :: (32 << 8) | 6;
-	INTEGER_U64_CONVERSION :: (64 << 8) | 6;
+	INTEGER_U8\_CONVERSION :: ( 8 << 8) | 6; // Integer conversion to `u8`.
+	INTEGER_U16_CONVERSION :: (16 << 8) | 6; // Integer conversion to `u16`.
+	INTEGER_U32_CONVERSION :: (32 << 8) | 6; // Integer conversion to `u32`.
+	INTEGER_U64_CONVERSION :: (64 << 8) | 6; // Integer conversion to `u64`.
 
-	INTEGER_S8\_CONVERSION :: ( 8 << 8) | 7;
-	INTEGER_S16_CONVERSION :: (16 << 8) | 7;
-	INTEGER_S32_CONVERSION :: (32 << 8) | 7;
-	INTEGER_S64_CONVERSION :: (64 << 8) | 7;
+	INTEGER_S8\_CONVERSION :: ( 8 << 8) | 7; // Integer conversion to `s8`.
+	INTEGER_S16_CONVERSION :: (16 << 8) | 7; // Integer conversion to `s16`.
+	INTEGER_S32_CONVERSION :: (32 << 8) | 7; // Integer conversion to `s32`.
+	INTEGER_S64_CONVERSION :: (64 << 8) | 7; // Integer conversion to `s64`.
 }
 
 TYPED_INTEGER_CONVERSION_FLAG :: 128;

@@ -409,6 +409,22 @@ test_open_session :: () {
 	assert(forged_error.path[1].kind == .ELEMENT && forged_error.path[1].index == 1);
 	assert(!service.sessions.count);
 
+	discovery := options();
+	parsed, descriptor := Service.parse_key(discovery.contexts[0].descriptor, 16);
+	assert(parsed);
+	fields := array_copy(descriptor.fields);
+	fields[8] = Service.make_key("resolver_binding", Service.make_key("RESOLVER_CONFIG", xx "some-resolver/1", xx ""));
+	requested := Service.make_key("syntax-context-descriptor", ..fields);
+	discovery.contexts[0] = {identity = Service.context_id(requested), descriptor = requested};
+	assert(Service.admit_context(discovery.contexts[0].identity, requested) == .UNSUPPORTED_RESOLVER);
+	owned_before := service.owned_allocations;
+	discovery_ok, _, discovery_error := Service.open_session(service, discovery);
+	assert(!discovery_ok && discovery_error.code == .INVALID_ARGUMENT && discovery_error.rule == .INVALID_ENCODING);
+	assert(discovery_error.path.count == 2);
+	assert(discovery_error.path[0].kind == .FIELD && discovery_error.path[0].name == "contexts");
+	assert(discovery_error.path[1].kind == .ELEMENT && discovery_error.path[1].index == 0);
+	assert(!service.sessions.count && service.owned_allocations == owned_before);
+
 	fixture := open();
 	ok, description := Service.describe_session(fixture.service, fixture.handle);
 	assert(ok && description.lifecycle == .OPEN && description.accepted_frontier.count && !description.tracked_document_states.count);

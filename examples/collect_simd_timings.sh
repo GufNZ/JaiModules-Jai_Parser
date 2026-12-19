@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Collects comparable lexer timing samples to isolate the effect of changing the SIMD implementation.
 set -Eeuo pipefail
 
 usage() {

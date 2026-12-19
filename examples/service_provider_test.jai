@@ -21,11 +21,13 @@ Initial_Context_Probe :: struct {
 	allocator:		Allocator;
 	reject:			s64;
 	allocations:	s64;
+	frees:			s64;
 	live:			s64;
 }
 
 main :: () {
 	test_descriptor();
+	test_descriptor_ownership();
 	test_selected_document_without_source();
 	test_overlay_chain();
 	test_atomic_batch();
@@ -45,6 +47,20 @@ descriptor :: () -> Service.Provider_Adapter_Descriptor {
 		path_platform = .WINDOWS_UTF16LE,
 		consistency_capabilities = .IMMUTABLE_CAPTURE,
 	};
+}
+
+test_descriptor_ownership :: () {
+	authority := u8.[65, 66];
+	input := descriptor();
+	input.authority_identity = authority;
+	incarnation := Service.make_service_incarnation(xx "test-authority", 1);
+	issued, identities := Service.issue_session(*incarnation);
+	assert(issued);
+	model := Service.open_provider_model(input, xx NAMESPACE, identities.session, xx HOST, .{});
+	defer Service.close_provider_model(model);
+
+	authority[0] = 90;
+	assert(Service.bytes_equal(model.descriptor.authority_identity, xx "AB"));
 }
 
 open :: (batch_events := 8, source_bytes := 1024) -> *Service.Provider_Model {
@@ -464,6 +480,7 @@ probe_initial_context :: (mode: Allocator_Mode, size: s64, old_size: s64, memory
 	if mode == .ALLOCATE && result {
 		probe.live += 1;
 	} else if mode == .FREE && memory {
+		probe.frees += 1;
 		probe.live -= 1;
 	}
 
@@ -479,6 +496,9 @@ test_initial_context_backing_failures :: () {
 		defer Service.close_provider_model(model);
 
 		frontier := model.accepted_frontier;
+		frontier_bytes := copy_string(frontier.(string));
+		defer free(frontier_bytes);
+
 		probe := Initial_Context_Probe.{allocator = context.allocator, reject = it};
 		{
 			push_allocator(probe_initial_context, *probe);
@@ -486,9 +506,10 @@ test_initial_context_backing_failures :: () {
 			assert(!ok && error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED);
 		}
 
-		assert(probe.allocations == probe.reject && !probe.live);
+		assert(probe.allocations == probe.reject && probe.frees == probe.reject - 1 && !probe.live);
 		assert(!model.contexts.data && !model.batch_storage.data && !model.documents.count);
 		assert(model.accepted_frontier.data == frontier.data);
+		assert(Service.bytes_equal(model.accepted_frontier, frontier_bytes.([]u8)));
 		ok, error := Service.register_contexts(model, registrations);
 		assert(ok && model.contexts.count == 2 && model.batch_storage.count == 1, "%", error);
 		for registrations {
@@ -499,6 +520,51 @@ test_initial_context_backing_failures :: () {
 	}
 
 	print("Provider initial context backing failure/cleanup/retry \e[92mPASS\e[0m\n");
+
+	for reject: 1..5 {
+		model := open();
+		defer Service.close_provider_model(model);
+
+		prior: [8]Service.Context_Registration;
+		for * prior {
+			it.* = registration(tprint("D:/project/prior-%.jai", it_index));
+			ok, error := Service.register_contexts(model, .{1, it});
+			assert(ok, "%", error);
+		}
+
+		assert(model.contexts.count == model.contexts.allocated && model.batch_storage.count == model.batch_storage.allocated);
+		contexts := model.contexts.data;
+		pools := model.batch_storage.data;
+		frontier := model.accepted_frontier;
+		frontier_bytes := copy_string(frontier.(string));
+		defer free(frontier_bytes);
+
+		probe := Initial_Context_Probe.{allocator = context.allocator, reject = reject};
+		{
+			push_allocator(probe_initial_context, *probe);
+			ok, error := Service.register_contexts(model, registrations);
+			assert(!ok && error.code == .ADMISSION_DENIED && error.admission.kind == .RESOURCE_EXHAUSTED);
+		}
+
+		assert(probe.allocations == reject && probe.frees == reject - 1 && !probe.live);
+		assert(model.contexts.data == contexts && model.contexts.count == prior.count);
+		assert(model.batch_storage.data == pools && model.batch_storage.count == prior.count);
+		assert(model.accepted_frontier.data == frontier.data && Service.bytes_equal(model.accepted_frontier, frontier_bytes.([]u8)));
+		assert(!model.documents.count);
+		for prior {
+			assert(Service.bytes_equal(model.contexts[it_index].identity, it.identity));
+			assert(Service.bytes_equal(model.contexts[it_index].descriptor, it.descriptor));
+		}
+
+		ok, error := Service.register_contexts(model, registrations);
+		assert(ok && model.contexts.count == prior.count + registrations.count && model.batch_storage.count == prior.count + 1, "%", error);
+		for prior {
+			assert(Service.bytes_equal(model.contexts[it_index].identity, it.identity));
+			assert(Service.bytes_equal(model.contexts[it_index].descriptor, it.descriptor));
+		}
+	}
+
+	print("Provider populated context growth failure/cleanup/retry \e[92mPASS\e[0m\n");
 }
 
 test_contexts_and_bindings :: () {

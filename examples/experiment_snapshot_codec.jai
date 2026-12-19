@@ -63,9 +63,9 @@ SCHEMA_DIGEST :: #run schema_digest();
 
 // Selects which snapshot codec or operation is exercised by a measurement.
 Mode :: enum {
-	FRESH;
-	RESIDENT;
-	AST_RELOAD;
+	FRESH;		// Build a new snapshot from original source.
+	RESIDENT;	// Use a snapshot already held in memory.
+	AST_RELOAD; // Decode the experiment's snapshot representation from storage.
 }
 
 // Identifies a corpus snapshot input and the evidence required to verify its round trip.

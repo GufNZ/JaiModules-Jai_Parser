@@ -110,6 +110,7 @@ within_limit :: (limits: Limits, name: Limit_Name, value: s64) -> bool {
 	return value >= 0 && value <= limits.values[name];
 }
 
+// Distinguishes immediate admission from reclaimable pressure and non-admissible charges.
 Budget_Admission :: enum u8 {
 	FITS;		// The charge fits without eviction.
 	EVICT;		// The charge would fit after reclaiming eligible resources.
@@ -117,9 +118,11 @@ Budget_Admission :: enum u8 {
 	REJECTED;	// The charge cannot fit with the resources currently reclaimable.
 }
 
+// Records which budgets were under pressure without conflating independent resource pools.
 Budget_Pressure :: enum_flags u8 {
 	NONE					:: 0;	// No budget pressure.
 	RETAINED_SOURCE_BYTES	:: 1;	// Retained source backing is under budget pressure.
+	OWNED_BYTES				:: 2;	// A published syntax or diagnostics payload used the owned-byte exception.
 }
 
 budget_admission :: (

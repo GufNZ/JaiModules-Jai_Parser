@@ -1,3 +1,4 @@
+# Runs and audits snapshot codec measurements, keeping startup behaviour distinct from encoding and decoding.
 param(
 	[ValidateSet('Run', 'Audit', 'Check', 'Startup', 'AuditStartup')]
 	[string] $Mode = 'Run',

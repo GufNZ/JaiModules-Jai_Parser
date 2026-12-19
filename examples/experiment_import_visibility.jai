@@ -15,11 +15,24 @@ It complements the module-identity and load-composition probes by asking what be
 
 
 // Selects the scope in which the generated source declares an import.
-Scope :: enum {	FILE;	PROCEDURE;	BLOCK;	STRUCT; }
+Scope :: enum {
+	FILE;		// Declare the import at file scope.
+	PROCEDURE; // Declare it in a procedure body.
+	BLOCK;		// Declare it in a nested block.
+	STRUCT;		// Declare it in an aggregate body.
+}
 SCOPES :: Scope.[.FILE,	.PROCEDURE,	.BLOCK,	.STRUCT];
 
 // Selects where generated source attempts to use the imported name.
-Site :: enum { INSIDE;	AFTER;	SIBLING;	OTHER_PROCEDURE;	GLOBAL;		LOADED_FILE;	LOADING_FILE; }
+Site :: enum {
+	INSIDE;				// Refer to the name inside the importing scope.
+	AFTER;				// Refer to it after the importing construct.
+	SIBLING;			// Refer to it from a sibling block.
+	OTHER_PROCEDURE; // Refer to it from another procedure.
+	GLOBAL;				// Refer to it in a file-scope declaration.
+	LOADED_FILE;		// Refer to it from a file loaded by the importing file.
+	LOADING_FILE;		// Refer to it from a file that loads the importing file.
+}
 SITES :: Site.[.INSIDE,	.AFTER,	.SIBLING,	.OTHER_PROCEDURE,	.GLOBAL,	.LOADED_FILE,	.LOADING_FILE];
 
 SCOPE_NAMES :: string.["file", "procedure", "block", "struct"];

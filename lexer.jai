@@ -27,7 +27,7 @@ UTF8_E2_LEAD_BYTE					:: 0xE2;
 UTF8_NON_BREAKING_SPACE_LEAD_BYTE	:: 0xC2;
 UTF8_NON_BREAKING_SPACE_TRAIL_BYTE	:: 0xA0;
 
-UNICODE_ZERO_WIDTH_SPACE 			:: 0x200B;
+UNICODE_ZERO_WIDTH_SPACE			:: 0x200B;
 UNICODE_LEFT_TO_RIGHT_ISOLATE		:: 0x2066;
 UNICODE_RIGHT_TO_LEFT_ISOLATE		:: 0x2067;
 UNICODE_FIRST_STRONG_ISOLATE		:: 0x2068;
@@ -44,142 +44,142 @@ UNICODE_POP_DIRECTIONAL_FORMATTING	:: 0x202C;
 Token_Type :: enum s16 {
 	// Mentally insert ASCII types here:
 
-	BITWISE_XOR			:: #char "^";
-	BITWISE_NOT			:: #char "~";
-	BITWISE_AND			:: #char "&";
-	BITWISE_OR			:: #char "|";
+	BITWISE_XOR			:: #char "^"; // Bitwise exclusive OR.
+	BITWISE_NOT			:: #char "~"; // Bitwise complement.
+	BITWISE_AND			:: #char "&"; // Bitwise AND.
+	BITWISE_OR			:: #char "|"; // Bitwise inclusive OR.
 
 
-	IDENT				:: 256;
-	NUMBER				:: 257;
-	STRING				:: 258;
+	IDENT				:: 256; // Identifier with a spelling and lookup hash.
+	NUMBER				:: 257; // Numeric literal with decoded magnitude and value flags.
+	STRING				:: 258; // String literal, including a here-string when flagged.
 
-	PLUSEQUALS			:: 259;
-	MINUSEQUALS			:: 260;
-	TIMESEQUALS			:: 261;
-	DIVEQUALS			:: 262;
-	MODEQUALS			:: 263;
-	ISEQUAL				:: 264;
-	ISNOTEQUAL			:: 265;
-	LOGICAL_AND			:: 266;
-	LOGICAL_OR			:: 267;
-	LESSEQUALS			:: 268;
-	GREATEREQUALS		:: 269;
+	PLUSEQUALS			:: 259; // Addition assignment, `+=`.
+	MINUSEQUALS			:: 260; // Subtraction assignment, `-=`.
+	TIMESEQUALS			:: 261; // Multiplication assignment, `*=`.
+	DIVEQUALS			:: 262; // Division assignment, `/=`.
+	MODEQUALS			:: 263; // Remainder assignment, `%=`.
+	ISEQUAL				:: 264; // Equality comparison, `==`.
+	ISNOTEQUAL			:: 265; // Inequality comparison, `!=`.
+	LOGICAL_AND			:: 266; // Logical conjunction, `&&`.
+	LOGICAL_OR			:: 267; // Logical disjunction, `||`.
+	LESSEQUALS			:: 268; // Inclusive lower comparison, `<=`.
+	GREATEREQUALS		:: 269; // Inclusive upper comparison, `>=`.
 
-	RIGHT_ARROW			:: 270;
-	DOUBLE_DOT			:: 271;
-	DOUBLE_DOLLAR		:: 272;
+	RIGHT_ARROW			:: 270; // Procedure result separator, `->`.
+	DOUBLE_DOT			:: 271; // Range separator, `..`.
+	DOUBLE_DOLLAR		:: 272; // Double-dollar marker, `$$`.
 
-	SHIFT_LEFT  		:: 273;
-	SHIFT_RIGHT			:: 274;
+	SHIFT_LEFT			:: 273; // Shift bits towards the high end, `<<`.
+	SHIFT_RIGHT			:: 274; // Shift bits towards the low end, `>>`.
 
-	ROTATE_LEFT			:: 275;
-	ROTATE_RIGHT		:: 276;
+	ROTATE_LEFT			:: 275; // Rotate bits to the left.
+	ROTATE_RIGHT		:: 276; // Rotate bits to the right.
 
 	TRIPLE_EQUALS		:: 277;		// Used for #asm register pinning; currently.
 
-	SHIFT_LEFT_EQUALS	:: 290;
-	SHIFT_RIGHT_EQUALS	:: 291;
+	SHIFT_LEFT_EQUALS	:: 290; // Left shift assignment, `<<=`.
+	SHIFT_RIGHT_EQUALS	:: 291; // Right shift assignment, `>>=`.
 
-	ROTATE_LEFT_EQUALS	:: 292;
-	ROTATE_RIGHT_EQUALS	:: 293;
+	ROTATE_LEFT_EQUALS	:: 292; // Left rotate assignment.
+	ROTATE_RIGHT_EQUALS	:: 293; // Right rotate assignment.
 
-	BITWISE_AND_EQUALS	:: 294;
-	BITWISE_OR_EQUALS	:: 295;
-	BITWISE_XOR_EQUALS	:: 296;
+	BITWISE_AND_EQUALS	:: 294; // Bitwise AND assignment, `&=`.
+	BITWISE_OR_EQUALS	:: 295; // Bitwise OR assignment, `|=`.
+	BITWISE_XOR_EQUALS	:: 296; // Bitwise XOR assignment, `^=`.
 
-	LOGICAL_AND_EQUALS	:: 297;
-	LOGICAL_OR_EQUALS	:: 298;
+	LOGICAL_AND_EQUALS	:: 297; // Logical AND assignment, `&&=`.
+	LOGICAL_OR_EQUALS	:: 298; // Logical OR assignment, `||=`.
 
-	POSTFIX_DEREFERENCE	:: 311;
-	PREFIX_DEREFERENCE	:: 312;
+	POSTFIX_DEREFERENCE	:: 311; // Dereference applied after the operand.
+	PREFIX_DEREFERENCE	:: 312; // Dereference applied before the operand.
 
-	ISEQUAL_FOR_SWITCH_STATEMENT;
+	ISEQUAL_FOR_SWITCH_STATEMENT; // Contextual equality tag for an `if` with `case` arms.
 
-	DOUBLE_MINUS;
-	TRIPLE_MINUS;
+	DOUBLE_MINUS; // Two consecutive minus signs.
+	TRIPLE_MINUS; // Explicit uninitialised value marker, `---`.
 
-	DOUBLE_COMMA;
+	DOUBLE_COMMA; // Context replacement separator, `,,`.
 
-	BEGIN_STRUCT_LITERAL;
-	BEGIN_ARRAY_LITERAL;
+	BEGIN_STRUCT_LITERAL; // Opening `.{` of a struct literal.
+	BEGIN_ARRAY_LITERAL;	// Opening `.[` of an array literal.
 
-	KEYWORD_FOR;
+	KEYWORD_FOR; // `for` loop.
 	__FIRST_KEYWORD :: KEYWORD_FOR;		// Used for a parse error message or two.
-	KEYWORD_IF;
-	KEYWORD_IFX;
-	KEYWORD_THEN;
-	KEYWORD_ELSE;
-	KEYWORD_CASE;
-	KEYWORD_RETURN;
-	KEYWORD_STRUCT;
-	KEYWORD_WHILE;
-	KEYWORD_BREAK;
-	KEYWORD_CONTINUE;
-	KEYWORD_REMOVE;
-	KEYWORD_USING;
+	KEYWORD_IF;			// `if` statement.
+	KEYWORD_IFX;		// `ifx` conditional expression.
+	KEYWORD_THEN;		// `then` separator in a conditional expression.
+	KEYWORD_ELSE;		// `else` branch.
+	KEYWORD_CASE;		// `case` arm of a conditional statement.
+	KEYWORD_RETURN;		// `return` from a procedure.
+	KEYWORD_STRUCT;		// `struct` type declaration or literal type.
+	KEYWORD_WHILE;		// `while` loop.
+	KEYWORD_BREAK;		// `break` from the target construct.
+	KEYWORD_CONTINUE; // `continue` at the next loop iteration.
+	KEYWORD_REMOVE;		// `remove` the current item during iteration.
+	KEYWORD_USING;		// `using` to expose names in the enclosing scope.
 
-	KEYWORD_DEFER;
-	KEYWORD_SIZE_OF;
-	KEYWORD_TYPE_OF;
-	KEYWORD_CODE_OF;
-	KEYWORD_INITIALIZER_OF;
-	KEYWORD_TYPE_INFO;
-	KEYWORD_NULL;
+	KEYWORD_DEFER;			// `defer` a statement until scope exit.
+	KEYWORD_SIZE_OF;		// `size_of` type-size expression.
+	KEYWORD_TYPE_OF;		// `type_of` type query.
+	KEYWORD_CODE_OF;		// `code_of` code query.
+	KEYWORD_INITIALIZER_OF; // `initializer_of` initialiser query.
+	KEYWORD_TYPE_INFO;		// `type_info` reflection query.
+	KEYWORD_NULL;			// `null` literal.
 
-	KEYWORD_ENUM;
-	KEYWORD_TRUE;
-	KEYWORD_FALSE;
+	KEYWORD_ENUM;	// `enum` type expression.
+	KEYWORD_TRUE;	// Boolean literal `true`.
+	KEYWORD_FALSE; // Boolean literal `false`.
 
-	KEYWORD_INLINE;
-	KEYWORD_NO_INLINE;
+	KEYWORD_INLINE;		// `inline` modifier.
+	KEYWORD_NO_INLINE; // `no_inline` modifier.
 
-	KEYWORD_CAST;
-	KEYWORD_AUTO_CAST;
+	KEYWORD_CAST;		// Explicit `cast` operator.
+	KEYWORD_AUTO_CAST; // Context-directed `xx` conversion.
 
-	KEYWORD_CONTEXT;
-	KEYWORD_PUSH_CONTEXT;
-	KEYWORD_OPERATOR;
-	KEYWORD_IS_CONSTANT;
+	KEYWORD_CONTEXT;		// `context` value.
+	KEYWORD_PUSH_CONTEXT; // `push_context` statement.
+	KEYWORD_OPERATOR;		// `operator` declaration.
+	KEYWORD_IS_CONSTANT;	// `is_constant` compile-time query.
 
-	KEYWORD_ENUM_FLAGS;
-	KEYWORD_UNION;
-	KEYWORD_INTERFACE;
+	KEYWORD_ENUM_FLAGS; // `enum_flags` type expression.
+	KEYWORD_UNION;		// `union` type expression.
+	KEYWORD_INTERFACE;	// `interface` type expression.
 
-	__LAST_KEYWORD :: KEYWORD_INTERFACE;
+	__LAST_KEYWORD :: KEYWORD_INTERFACE; // Inclusive end of the keyword interval.
 
-	QUICK_LAMBDA;
+	QUICK_LAMBDA; // Quick-lambda introducer.
 
-	NOTE;
+	NOTE; // Note with its decoded text and modifiers.
 
-	END_OF_INPUT;
+	END_OF_INPUT; // Scanner has reached the end of the source buffer.
 
 	OPERATOR_ARRAY_SUBSCRIPT				:: 500;	// Not actually an input token.  It's here so that it can be used as an 'operator_type' in Ast_Binary.  Ugh...
-	OPERATOR_ASSIGNMENT_TO_ARRAY_SUBSCRIPT	:: 501;
+	OPERATOR_ASSIGNMENT_TO_ARRAY_SUBSCRIPT	:: 501; // Tree-only operator for assignment through a subscript.
 
-	ERROR;
+	ERROR; // Invalid or uninitialised token, not an end-of-input marker.
 };
 
 // Preserves note modifiers so consumers can distinguish system-level notes from ordinary ones.
 Note_Flags :: enum_flags u8 {
-	IS_SYSTEM_LEVEL :: 0x1;
+	IS_SYSTEM_LEVEL :: 0x1; // The source marked this note as system-level.
 }
 
 Table_String :: #type,isa string;
 
 // Carries spelling and range information that would be lost when a literal is converted to its value.
 Value_Flags :: enum_flags u32 {
-	HERE_STRING									:: 0x1;
-	NUMBER										:: 0x2;
-	HEX											:: 0x4;
-	BINARY										:: 0x8;
-	FLOAT										:: 0x10;
+	HERE_STRING									:: 0x1;		// String body used a here-string delimiter.
+	NUMBER										:: 0x2;		// Payload holds a decoded numeric literal.
+	HEX											:: 0x4;		// Literal used hexadecimal spelling.
+	BINARY										:: 0x8;		// Literal used binary spelling.
+	FLOAT										:: 0x10; // Literal used floating-point syntax.
 
-	REQUIRES_FLOAT64							:: 0x10_0000;
-	DEFAULTS_TO_FLOAT64							:: 0x20_0000;
-	REQUIRES_FLOAT64_DUE_TO_SIGNIFICANT_DIGITS	:: 0x40_0000;
+	REQUIRES_FLOAT64							:: 0x10_0000; // The literal cannot use the narrower representation.
+	DEFAULTS_TO_FLOAT64							:: 0x20_0000; // The default type is `float64` without a contextual type.
+	REQUIRES_FLOAT64_DUE_TO_SIGNIFICANT_DIGITS	:: 0x40_0000; // Significant digits drove the width choice.
 
-	OVERFLOWED									:: 0x1000_0000;
+	OVERFLOWED									:: 0x1000_0000; // Decoding exceeded the representation's range.
 }
 
 // Lets the parser consume a classified value without rescanning, while retaining locations for source tools.
@@ -261,19 +261,19 @@ Lexer :: struct {
 
 // Selects the width and interpretation of the digits in a hexadecimal string escape.
 Hex_Digit_Type :: enum u8 {
-	ASCII_8_BIT	:: 0;
-	UNICODE_16	:: 1;
-	UNICODE_32	:: 2;
+	ASCII_8_BIT	:: 0; // Decode two hexadecimal digits as one byte.
+	UNICODE_16	:: 1; // Decode four hexadecimal digits as a Unicode value.
+	UNICODE_32	:: 2; // Decode eight hexadecimal digits as a Unicode value.
 }
 
 #if ENABLE_TRIVIA {
 	// Distinguishes skipped source regions for consumers that need more than the token stream.
 	Trivia_Kind :: enum u8 {
-		WHITESPACE;
-		LINE_COMMENT;
-		BLOCK_COMMENT;
-		SHEBANG;
-		IGNORED;
+		WHITESPACE;		// Space, newline or other accepted whitespace.
+		LINE_COMMENT;	// Line comment beginning with `//`.
+		BLOCK_COMMENT; // Block comment beginning with `/*`.
+		SHEBANG;		// Interpreter line at the start of the source.
+		IGNORED;		// Source skipped without a whitespace or comment classification.
 	}
 
 	// Identifies one skipped source slice and its position for tools that preserve formatting or comments.
@@ -753,10 +753,10 @@ get_unused_token :: (lexer: *Lexer) -> *Token {
 	Machine_X64 :: #import "Machine_X64";
 	// Records available instruction sets so scanning can choose a supported vector path.
 	SIMD_Features :: enum_flags u32 {
-		NONE		:: 0;
-		INITIALISED	:: 1;
-		AVX2		:: 2;
-		AVX512		:: 4;
+		NONE		:: 0; // No feature bits or initialisation recorded.
+		INITIALISED	:: 1; // CPU feature detection has run.
+		AVX2		:: 2; // The lexer can use its AVX2 path.
+		AVX512		:: 4; // The lexer can use its AVX-512 path.
 	}
 	available_simd_features: SIMD_Features;
 
@@ -1130,7 +1130,7 @@ parse_here_string_body :: (lexer: *Lexer, terminator: string, want_cr := false, 
 	cursor := lexer.input_cursor;
 
 	string_start := cursor;
-	string_end   := cursor;
+	string_end		:= cursor;
 
 	result.l0 = lexer.current_line_number;
 	result.c0 = lexer.current_character_index;
@@ -1371,7 +1371,7 @@ parse_note :: (lexer: *Lexer) -> string {
 }
 
 check_for_keyword :: (token: *Token) -> Token_Type {	// Returns Token_Type 0 if it is not a keyword.
-	name   := token.ident_value.name;
+	name	:= token.ident_value.name;
 	length := name.count;
 
 	// @Speed: Since we already have the atom, then instead of doing strcmps, we could just have a bunch of pre-looked-up atoms: atom_if, atom_then, e.t.c., then we just do a pointer compare and we know which keyword it is.
@@ -1499,6 +1499,7 @@ make_hexfloat :: (lexer: *Lexer, result: *Token) -> *Token {
 
 		assert(size_of(type_of(digit_accumulator)) == size_of(float64));
 
+		// Interpret the hexadecimal payload as `float64` bits, not an integer-to-float conversion.
 		union {
 			_f64: float64;
 			_u64: u64;
@@ -1507,6 +1508,7 @@ make_hexfloat :: (lexer: *Lexer, result: *Token) -> *Token {
 		_u64 = digit_accumulator;
 		result.float64_value = _f64;
 	} else if num_digits == 8 {
+		// Interpret all eight digits as a `float32` bit pattern before widening the value.
 		union {
 			_f32: float32;
 			_u32: u32;
@@ -1515,6 +1517,7 @@ make_hexfloat :: (lexer: *Lexer, result: *Token) -> *Token {
 		_u32 = digit_accumulator.(u32);
 		result.float64_value = _f32;	// We store it in a float64, but the float32 information is exact...hopefully.
 	} else {
+		// Use the same `float32` bit representation on the short-input path.
 		union {
 			_f32: float32;
 			_u32: u32;
@@ -1718,7 +1721,8 @@ make_number :: (lexer: *Lexer) -> *Token {
 
 					pre_add := digit_accumulator;
 
-					if (digit_accumulator > 0x7FFF_FFFF_FFFF_FFFF) && (base == 10) {	//QUESTION: @Speed: Reverse these ifs, because this is less than all our overflow_check_lower_bound values, so we can get away with 1 if statement for almost all numbers.
+					// Decimal scaling can cross the signed limit without overflowing u64.
+					if (digit_accumulator > 0x7FFF_FFFF_FFFF_FFFF) && (base == 10) {
 						result_can_only_be_u64_if_it_is_an_integer_at_the_end = true;
 					}
 
@@ -1908,7 +1912,7 @@ make_string_constant :: (lexer: *Lexer) -> *Token {
 						eat_character(lexer);
 						// If get_hex_digit failed, we issued an error, so we don't worry about the value of c in that case.
 						_, high := get_hex_digit(lexer, .ASCII_8_BIT);
-						_, low  := get_hex_digit(lexer, .ASCII_8_BIT);
+						_, low	:= get_hex_digit(lexer, .ASCII_8_BIT);
 						c = (high * 16 + low).(s16);
 
 					case #char "d";
@@ -2251,7 +2255,7 @@ compose_new_token :: (lexer: *Lexer) -> *Token {
 
 	#if ENABLE_TRIVIA {
 		trivia_start := lexer.input_cursor;
-		token_start  := lexer.input_cursor;
+		token_start		:= lexer.input_cursor;
 
 		defer {
 			if result && !result.original_text.data {
@@ -2690,7 +2694,7 @@ compose_new_token :: (lexer: *Lexer) -> *Token {
 }
 
 peek_token :: (lexer: *Lexer, lookahead_index: s32) -> *Token {
-	assert(lookahead_index <  MAX_CONCURRENT_TOKENS);
+	assert(lookahead_index <	MAX_CONCURRENT_TOKENS);
 	assert(lookahead_index >= 0);
 
 	if lookahead_index == 0 {

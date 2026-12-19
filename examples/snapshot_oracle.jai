@@ -16,7 +16,8 @@ Oracle_Pending :: struct {
 	path:		string;
 }
 
-// Keeps the independent traversal's work and observations together for snapshot comparison.//QUESTION: is this still correct/sufficient?
+// Tracks pending comparisons and a two-way pointer mapping to detect changed sharing without requiring identical addresses.
+// The first mismatch records its path, and an extension can handle types the generic traversal cannot compare directly.
 Oracle_State :: struct {
 	forward:			Table(*void, *void);
 	reverse:			Table(*void, *void);

@@ -1,3 +1,6 @@
+// Runs Phase 7 W4 workload trials and records their inputs, observations and comparison outcomes.
+
+// Identifies the corpus, retained-world profile and execution mode for one pass/fail result.
 W4_Outcome :: struct {
 	group:		string;
 	ownership:	string;
@@ -5,6 +8,7 @@ W4_Outcome :: struct {
 	passed:		bool;
 }
 
+// Records resource ceilings alongside W4 results so quota effects are reproducible.
 Evidence_Limits :: struct {
 	ownedBytes:			s64;
 	retainedSourceBytes	:= 32 * (1 << 20);
@@ -12,6 +16,7 @@ Evidence_Limits :: struct {
 }
 
 run_w4 :: (executable: string, output: string) -> bool {
+	// Links one verdict to its expected and observed evidence and the child process receipt.
 	Trial :: struct {
 		using outcome:	W4_Outcome;
 		input:			[]string;
@@ -19,6 +24,7 @@ run_w4 :: (executable: string, output: string) -> bool {
 		child:			W5_Run;
 	}
 
+	// Binds the W4 outcome matrix to the corpus, executable and limits used to obtain it.
 	Summary :: struct {
 		manifestXxh64:		string;
 		executableXxh64:	string;

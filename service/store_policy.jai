@@ -182,6 +182,7 @@ Store_Policy_Status :: enum {
 	EXHAUSTED;		// Resources for resolving the policy were unavailable.
 }
 
+// Chooses whether recovery stays until explicit discard or becomes eligible on age.
 Store_Retention :: union kind: enum {
 	UNTIL_HOST_DISCARD;	// Keep eligible data until the host requests discard.
 	EXPIRE;				// Apply the expiry policy in this variant's payload.
@@ -328,7 +329,12 @@ resolve_store_policy :: (
 	return .READY, resolved, limits;
 }
 
-store_recovery_age :: (retention: Store_Retention, created: s64, now: s64, protected: bool) -> enum { RETAIN; TIME_UNAVAILABLE; ELIGIBLE; } {
+// Keeps an unusable clock distinct from a valid assessment that the entry should stay.
+store_recovery_age :: (retention: Store_Retention, created: s64, now: s64, protected: bool) -> enum {
+	RETAIN;				// Protection or the configured horizon prevents age-based removal.
+	TIME_UNAVAILABLE; // The timestamps cannot establish a valid age.
+	ELIGIBLE;			// Age permits removal under this retention policy.
+} {
 	if protected || retention.kind != .EXPIRE {
 		return .RETAIN;
 	}

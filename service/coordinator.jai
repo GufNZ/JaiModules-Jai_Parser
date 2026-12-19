@@ -35,6 +35,7 @@ Cancellation_Reason :: enum u8 {
 
 // Returns structured failure information across coordinator calls that cannot produce their normal result.
 Failure :: struct {
+	// Locates the failure in the operation pipeline independently of its cause.
 	stage: enum u8 {
 		ADMISSION;		// Validating or reserving resources for the request.
 		PROVIDER;		// Obtaining source or capture evidence from the provider.
@@ -43,6 +44,7 @@ Failure :: struct {
 		PUBLICATION;	// Making a completed candidate observable.
 		SERVICE;		// Running the coordinator itself.
 	};
+	// Classifies the cause without making clients interpret the stage or message text.
 	code: enum u8 {
 		IO;						// A required I/O operation failed.
 		PERMISSION;				// Access to a required resource was denied.
@@ -57,23 +59,27 @@ Failure :: struct {
 
 // Captures the final ticket outcome independently of the execution state that produced it.
 Ticket_Terminal :: struct {
+	// Identifies how an admitted update finished, independently of submission success.
 	kind: enum u8 {
 		PUBLISHED;	// The update published an acquirable world.
 		SUPERSEDED;	// A successor replaced this update before publication.
 		CANCELLED;	// The update stopped without publishing.
 		FAILED;		// The update ended with structured failure evidence.
 	};
-	world_identity: World_ID;
+	world_identity:		World_ID;
+	budget_pressure:	Budget_Pressure;
 
 	// Empty means null:
-	successor:		Operation_ID;
+	successor:			Operation_ID;
 
-	cancellation:	Cancellation_Reason;
-	failure:		Failure;
+	cancellation:		Cancellation_Reason;
+	failure:			Failure;
 }
 
 // Captures a final query outcome for observation after the underlying task stops running.
 Query_Terminal :: struct {
+	budget_pressure:	Budget_Pressure;
+	// Selects the terminal query outcome and determines which accompanying fields apply.
 	kind: enum u8 {
 		AVAILABLE;		// The query produced an acquirable result.
 		UNAVAILABLE;	// The requested source or observation was unavailable.
@@ -92,6 +98,7 @@ Query_Terminal :: struct {
 // Identity bytes are immutable session-owned values that outlive every registration that can observe them.
 // Presents coordinator state to callers without handing them mutable worker records.
 Observation :: struct {
+	// Selects the observation payload for the operation that was observed.
 	kind: enum u8 {
 		UPDATE;		// Terminal update evidence.
 		QUERY;		// Terminal query evidence.
@@ -141,8 +148,19 @@ Tracked_Document :: struct {
 	selection:						type_of(Selected_Document.selection);
 }
 
+// Declares the implemented provider and syntax capabilities for this session.
+Capabilities :: struct {
+	interface_version:	string;
+	provider:			Provider_Adapter_Descriptor;
+	tuples:				[]Schema_Tuple;
+	syntax_adapters:	[][]u8;
+	queries:			[]Query_Kind;
+	clock_identity:		[]u8;
+}
+
 // Exports an observation of session configuration and state without exposing session-owned internals.
 Session_Description :: struct {
+	capabilities:				Capabilities;
 	session_identity:			Session_ID;
 	workspace:					[]u8;
 	provider_namespace:			[]u8;
@@ -174,6 +192,7 @@ Store_Diagnostic :: enum u8 {
 	WRITE_FAILED;			// A write failed without a confirmed publication.
 	PUBLICATION_UNCERTAIN;	// The store could not establish the authoritative head.
 	CLEANUP_INCOMPLETE;		// Some store cleanup work could not be completed.
+	OVERSIZED_ADMISSION;	// A publication used the configured disk byte exception.
 }
 
 // Groups store diagnostic evidence for a session-level description.
@@ -231,6 +250,7 @@ World_Selector :: struct {
 
 // Reports the outcome of converting a world selection into a retained handle.
 World_Acquisition :: struct {
+	// Distinguishes a registration from a valid selection that produced no world handle.
 	kind: enum u8 {
 		ACQUIRED;		// A retained world registration was returned.
 		PENDING;		// The selected update is not yet terminal.
@@ -238,6 +258,7 @@ World_Acquisition :: struct {
 	};
 	world:				Handle(.WORLD);
 	operation_identity:	Operation_ID;
+	// Explains why an unavailable selection could not produce a world.
 	unavailable: enum u8 {
 		NO_HEAD;			// The session has no published head.
 		FRONTIER_MISMATCH;	// The head is not at the requested frontier.
@@ -257,6 +278,7 @@ Query_Request :: struct {
 
 // Reports how a query started so callers can observe immediate or deferred completion appropriately.
 Query_Start :: struct {
+	// Tells the caller whether to read a result, wait, or handle an immediate outcome.
 	kind: enum u8 {
 		AVAILABLE;	// A result registration is immediately available.
 		PENDING;	// A waiter observes the outstanding query.
@@ -281,6 +303,7 @@ Wait_Observation :: struct {
 
 // Reports whether a query result can be acquired as a retained registration.
 Result_Acquisition :: struct {
+	// Distinguishes issuing a result registration from reporting why it is unavailable.
 	kind: enum u8 {
 		ACQUIRED;	// A retained query result registration was returned.
 		PENDING;	// The query has not produced a terminal observation.
@@ -321,13 +344,14 @@ Selected_Member :: struct {
 
 // Associates a selected world member with its syntax or the reason syntax is unavailable.
 Member_Syntax :: struct {
-	owner:			*Owned_Syntax;
-	snapshot:		*Syntax_Snapshot;
-	index:			*Declaration_Index;
-	status:			Diagnostics_Status;
+	budget_pressure:	Budget_Pressure;
+	owner:				*Owned_Syntax;
+	snapshot:			*Syntax_Snapshot;
+	index:				*Declaration_Index;
+	status:				Diagnostics_Status;
 
 	// Filled by the first published diagnostics query task:
-	diagnostics:	*Diagnostics_Projection;
+	diagnostics:		*Diagnostics_Projection;
 }
 
 // Binds queries to one source frontier and its retained syntax instead of the provider's changing head.
@@ -340,12 +364,17 @@ World :: struct {
 
 	// Canonical `DocumentID` order.
 	members:		[]Selected_Member;
+	// Captured members do not imply a complete import or search closure.
+	membership_completeness: enum u8 {
+		FINITE_EXPLICIT_CAPTURE; // Membership is limited to the explicitly captured inputs.
+	};
 
 	syntax:			[]Member_Syntax;
 
 	// Coherent only when every member is a disk observation under one attested capture token:
 	consistency:	Consistency;
 
+	// Separates the candidate's visibility from the lifetime of its backing.
 	state: enum u8 {
 		PENDING;	// The candidate is not yet visible as a published world.
 		PUBLISHED;	// The world completed publication.
@@ -421,6 +450,7 @@ Operation :: struct {
 // Task completion supplies a candidate result; it does not, by itself, make that result publishable against the session state that exists when the worker returns.
 Task :: struct {
 	optional: bool;
+	// Selects the work the worker must perform for the captured member or world.
 	kind: enum u8 {
 		PARSE_INDEX;	// Parse captured sources and build their declaration indexes.
 		QUERY_PAYLOAD;	// Materialise the requested observation from world syntax.
@@ -428,6 +458,7 @@ Task :: struct {
 	key:	[]u8;
 	world:	*World;
 	member:	s64;
+	// Tracks where computation stands so scheduling and publication use the same task state.
 	phase: enum u8 {
 		READY;			// Admitted for dispatch but not yet running.
 		RUNNING;		// A producer is responsible for returning the mailbox.
@@ -443,6 +474,8 @@ Task :: struct {
 // One per dispatch; the producer fills it once and the coordinator consumes it once:
 // Holds pending delivery state so waiters can observe completions independently of the worker.
 Mailbox :: struct {
+	prepared_result:	Immediate_Result_Backing;
+	budget_pressure:	Budget_Pressure;
 	session:			*Session;
 	task:				*Task;
 	attempt:			u64;
@@ -464,6 +497,7 @@ Mailbox :: struct {
 }
 
 #if TEST_HOOKS {
+	// Separates worker stages from publication and counts deliveries for the timing harness.
 	Worker_Test_Timing :: struct {
 		parse:			Apollo_Time;
 		snapshot:		Apollo_Time;
@@ -497,8 +531,8 @@ Registration :: struct {
 // Keeps a waiter observation live across work performed without the session gate.
 Waiter_Observation_Pin :: struct {
 	previous: *Waiter_Observation_Pin;
-	next:     *Waiter_Observation_Pin;
-	retired:  bool;
+	next:		*Waiter_Observation_Pin;
+	retired:	bool;
 }
 
 // Carries detached output backing to cleanup after it can no longer be looked up through the session.
@@ -675,6 +709,21 @@ Member_State :: enum u8 {
 	ABSENT;			// There is affirmative evidence that the source is absent.
 	UNKNOWN;		// No usable presence or absence evidence was recorded.
 	UNAVAILABLE;	// The source could not be obtained for this world.
+}
+
+supported_query_kinds :: () -> [3]Query_Kind {
+	return .[.SYNTAX_SNAPSHOT, .SYNTAX_DIAGNOSTICS, .SYNTAX_DECLARATION_INDEX];
+}
+
+query_kind_supported :: (kind: Query_Kind) -> bool {
+	for supported_query_kinds() {
+		if it == kind {
+			return true;
+		}
+	}
+
+
+	return false;
 }
 
 store_diagnostics :: (code: Store_Diagnostic) -> Store_Diagnostics {
@@ -870,6 +919,8 @@ open_session :: (service: *Service, options: Session_Options) -> (ok: bool, open
 		}
 	}
 	session.heap.byte_limit = owned_limit;
+	session.heap.technical_limit = service.ceilings.values[Limit_Name.OWNED_BYTES];
+	session.heap.payload_exceptions = options.requested_limits.values[Limit_Name.OWNED_BYTES] > 0 && owned_limit < session.heap.technical_limit;
 	session.heap.charged_bytes = size_of(Session);
 	init(*session.heap.gate);
 	identity_ok, identity := try_session_identity(owner_allocator(session), service.incarnation.namespace, owner_token);
@@ -2518,6 +2569,7 @@ query :: (service: *Service, request: Query_Request) -> (ok: bool, started: Quer
 
 
 	world := registration.world;
+	supported := query_kind_supported(request.kind);
 	member := -1;
 	for world.members {
 		if bytes_equal(it.document, request.document) {
@@ -2527,8 +2579,7 @@ query :: (service: *Service, request: Query_Request) -> (ok: bool, started: Quer
 
 	if (
 		member >= 0
-		&& request.kind != .SEMANTIC_QUERY
-		&& request.kind != .COMPILER_EVALUATION
+		&& supported
 		&& world.members[member].state == .PRESENT
 		&& (request.kind != .SYNTAX_DIAGNOSTICS || world.syntax[member].diagnostics)
 	) {
@@ -2539,8 +2590,7 @@ query :: (service: *Service, request: Query_Request) -> (ok: bool, started: Quer
 
 	// Every query gets its own operation identity, even when it is answered at once or shares a task.
 	pending := member >= 0
-		&& request.kind != .SEMANTIC_QUERY
-		&& request.kind != .COMPILER_EVALUATION
+		&& supported
 		&& world.members[member].state == .PRESENT
 		&& bytes_equal(world.frontier, session.provider.accepted_frontier);
 	backing: Source_Update_Backing;
@@ -2667,7 +2717,7 @@ query :: (service: *Service, request: Query_Request) -> (ok: bool, started: Quer
 	}
 
 
-	if request.kind == .SEMANTIC_QUERY || request.kind == .COMPILER_EVALUATION {
+	if !supported {
 		unsupported := Observation.{
 			kind = .QUERY,
 			operation_identity = identity,
@@ -4259,6 +4309,28 @@ compute_parse_member :: (
 	syntax: *Member_Syntax,
 	mailbox: *Mailbox
 ) -> bool, Projection_Fault {
+	payload: *Owned_Payload;
+	if session.heap.payload_exceptions {
+		ok, storage := try_output_array(owner_allocator(session), 1, Owned_Payload);
+		if !ok {
+			return true, {};
+		}
+
+
+		payload = storage.data;
+		payload.* = {heap = *session.heap};
+	}
+	defer {
+		if payload && release_owned_payload(payload) && syntax.owner {
+			syntax.budget_pressure = .OWNED_BYTES;
+		}
+	}
+
+	allocator := ifx payload
+		then Allocator.{proc = owned_payload_allocate, data = payload}
+		else context.allocator;
+
+	push_allocator(allocator);
 	phase_start: Apollo_Time;
 	#if TEST_HOOKS {
 		if mailbox.measure_worker {
@@ -4487,6 +4559,41 @@ compute_task :: (session: *Session, mailbox: *Mailbox) {
 		}
 
 
+		payload: *Owned_Payload;
+		if session.heap.payload_exceptions {
+			prepared := false;
+			lock(*session.gate, #code {
+				prepared = prepare_immediate_result_backing(session, *mailbox.prepared_result, asynchronous = true);
+			});
+			if !prepared {
+				mailbox.failure = {stage = .PUBLICATION, code = .RESOURCE_LIMIT};
+				return;
+			}
+
+
+			ok, storage := try_output_array(owner_allocator(session), 1, Owned_Payload);
+			if !ok {
+				mailbox.failure = {stage = .CONVERSION, code = .RESOURCE_LIMIT};
+				return;
+			}
+
+
+			payload = storage.data;
+			payload.* = {heap = *session.heap};
+		}
+
+
+		defer {
+			if payload && release_owned_payload(payload) && mailbox.ok {
+				mailbox.budget_pressure = .OWNED_BYTES;
+			}
+		}
+
+		allocator := ifx payload
+			then Allocator.{proc = owned_payload_allocate, data = payload}
+			else context.allocator;
+
+		push_allocator(allocator);
 		fault: Projection_Fault;
 		fault, mailbox.diagnostics = project_diagnostics(task.world.syntax[task.member].owner);
 		mailbox.ok = fault.failure == .NONE;
@@ -4551,6 +4658,10 @@ deliver_mailbox :: (session: *Session, mailbox: *Mailbox) -> Delivery {
 
 	mailbox.consumed = true;
 	defer {
+		if mailbox.prepared_result.result || mailbox.prepared_result.identity.data {
+			finish_immediate_result_backing(session, *mailbox.prepared_result);
+		}
+
 		#if TEST_HOOKS {
 			if mailbox.reuse_world {
 				release_world(session, mailbox.reuse_world);
@@ -4586,7 +4697,12 @@ deliver_mailbox :: (session: *Session, mailbox: *Mailbox) -> Delivery {
 		// Recheck both the attempt and its publication authority before turning the mailbox output into a result:
 		result_prepared = session.identities.result_counter.next != U64_MAX;
 		if result_prepared {
-			result_prepared = prepare_immediate_result_backing(session, *result_backing, asynchronous = true);
+			if mailbox.prepared_result.result {
+				result_backing = mailbox.prepared_result;
+				mailbox.prepared_result = {};
+			} else {
+				result_prepared = prepare_immediate_result_backing(session, *result_backing, asynchronous = true);
+			}
 		}
 
 		if task.attempt != mailbox.attempt || (task.phase != .RUNNING && task.phase != .STOP_REQUESTED) {
@@ -4647,8 +4763,12 @@ deliver_mailbox :: (session: *Session, mailbox: *Mailbox) -> Delivery {
 		world.syntax = mailbox.syntax;
 		mailbox.syntax = [];
 		world.state = .PUBLISHED;
+		budget_pressure: Budget_Pressure;
+		for world.syntax {
+			budget_pressure |= it.budget_pressure;
+		}
 		for task.operations {
-			finish_update(session, it, {kind = .PUBLISHED, world_identity = world.identity});
+			finish_update(session, it, {kind = .PUBLISHED, world_identity = world.identity, budget_pressure = budget_pressure});
 		}
 
 		install_head(session, world);
@@ -4696,7 +4816,7 @@ deliver_mailbox :: (session: *Session, mailbox: *Mailbox) -> Delivery {
 		if !it.terminal {
 			it.query_data.result = result;
 			result.references += 1;
-			finish_query(session, it, {kind = .AVAILABLE, result_identity = result.identity});
+			finish_query(session, it, {kind = .AVAILABLE, result_identity = result.identity, budget_pressure = mailbox.budget_pressure});
 		}
 	}
 
@@ -4880,7 +5000,18 @@ register :: (
 }
 
 try_describe :: (session: *Session, allocator: Allocator, measure: *Description_Storage = null) -> (bool, Session_Description) {
+	tuples := Schema_Tuple.[IMPLEMENTED_SCHEMA_TUPLE];
+	adapters := ([]u8).[registered_syntax_adapter()];
+	queries := supported_query_kinds();
 	source := Session_Description.{
+		capabilities = {
+			interface_version = INTERFACE_VERSION,
+			provider = session.provider.descriptor,
+			tuples = tuples,
+			syntax_adapters = adapters,
+			queries = queries,
+			clock_identity = session.service.clock_identity,
+		},
 		session_identity = session.identities.session,
 		workspace = session.workspace,
 		provider_namespace = session.provider.provider_namespace,
@@ -5018,6 +5149,7 @@ start_candidate :: (
 		frontier = operation.update_data.frontier,
 		capture_key = key,
 		members = members,
+		membership_completeness = .FINITE_EXPLICIT_CAPTURE,
 		consistency = capture.consistency,
 		references = 2,
 	};

@@ -16,6 +16,7 @@ SOURCE_PROVIDER_SCHEMA	:: "jai-cache-source-provider/1";
 
 // States which path aliases the provider treats as referring to the same document.
 Alias_Policy :: struct {
+	// Defines whether the provider can coalesce alternative names for a document.
 	kind: enum u8 {
 		DISTINCT_KEYS;			// Use distinct host-issued document keys without alias resolution.
 		HOST_VALIDATED_ALIASES;	// Require host evidence to treat aliases as one document.
@@ -25,6 +26,7 @@ Alias_Policy :: struct {
 
 // Describes the lease evidence a provider can supply to justify a source observation.
 Lease_Capability :: struct {
+	// Describes whether the provider can supply lease-backed bytes or only a copy.
 	kind: enum u8 {
 		COPY_ONLY;					// Admit source by copying its bytes.
 		IMMUTABLE_RETAIN_RELEASE;	// Require immutable source with an explicit lease lifetime.
@@ -53,6 +55,7 @@ Document_Binding :: struct {
 
 // Carries candidate source content and identity inputs before the provider admits them.
 Source_Input :: struct {
+	// Selects how the request supplies the bytes to admit.
 	kind: enum u8 {
 		INLINE_BYTES;	// Source bytes supplied directly with the input.
 		PROVIDER_LEASE;	// Source bytes backed by a provider-managed lease.
@@ -62,6 +65,7 @@ Source_Input :: struct {
 
 // Records the consistency evidence supporting a source observation or selection.
 Consistency :: struct {
+	// States how the provider guarantees that selected bytes remain usable for capture.
 	kind: enum u8 {
 		IMMUTABLE_CAPTURE;	// The selected bytes are fixed for the capture lifetime.
 		COHERENT_CAPTURE;	// The captured observations share an attested capture token.
@@ -94,6 +98,7 @@ Disk_Observation :: struct {
 
 // States the provider state an operation depends on so stale changes can be rejected.
 Expected_Provider_State :: struct {
+	// Selects the assertion the provider must check before applying the event.
 	kind: enum u8 {
 		UNTRACKED; // The document must not already be tracked.
 		REVISION; // The current provider revision must match the supplied token.
@@ -176,6 +181,7 @@ Source_Batch :: struct {
 
 // Identifies the input condition behind a rejected batch or event.
 Admission_Reason :: struct {
+	// Classifies why admission could not proceed and selects the relevant evidence.
 	kind: enum u8 {
 		LIMIT;					// An identified input or resource limit was exceeded.
 		CONFIGURATION_REQUIRED;	// A required schema or context is not registered.
@@ -223,6 +229,7 @@ Source_Backing :: struct {
 
 // Retains the accepted disk-side state even when an overlay is currently selected.
 Disk_State :: struct {
+	// Distinguishes absence of evidence from evidence of present or absent disk source.
 	kind: enum u8 {
 		UNKNOWN;		// No decisive disk observation has been accepted.
 		PRESENT;		// A disk observation supplies exact source backing.
@@ -262,6 +269,7 @@ Selected_Document :: struct {
 	document:			[]u8;
 	provider_revision:	[]u8;
 	syntax_context:		[]u8;
+	// Records which branch satisfied the capture independently of the source bytes.
 	selection: enum u8 {
 		OVERLAY;			// Select the active editor overlay.
 		DISK;				// Select the last accepted disk state.
@@ -595,6 +603,7 @@ try_open_provider_model :: (
 	committed := false;
 	defer {
 		if !committed {
+			free(model.descriptor.authority_identity.data);
 			free(model.host_authority.data);
 			free(model.session.([]u8).data);
 			free(model.provider_namespace.data);
@@ -623,13 +632,22 @@ try_open_provider_model :: (
 
 
 	model.host_authority = authority_copy;
+	descriptor_ok, descriptor_authority := try_output_bytes(allocator, descriptor.authority_identity);
+	if !descriptor_ok {
+		return null;
+	}
+
+
+	model.descriptor = descriptor;
+	model.descriptor.adapter_schema = SOURCE_PROVIDER_SCHEMA;
+	model.descriptor.authority_identity = descriptor_authority;
+	model.descriptor.lease_capabilities.lease_schema = "";
 	frontier_ok, frontier, counter := try_source_batch_frontier(model, allocator);
 	if !frontier_ok {
 		return null;
 	}
 
 
-	model.descriptor = descriptor;
 	model.limits = limits;
 	model.frontier_counter = counter;
 	model.accepted_frontier = frontier;
@@ -652,6 +670,7 @@ close_provider_model :: (model: *Provider_Model) {
 	}
 
 	array_free(model.batch_storage);
+	free(model.descriptor.authority_identity.data);
 	free(model);
 }
 
@@ -1119,7 +1138,8 @@ new_source :: (staging: *Batch_Staging, bytes: []u8) -> *Source_Backing {
 		lock(
 			*quota.gate,
 			#code {
-				admission := budget_admission(quota.budget, quota.limit, quota.bytes, count, false, true, quota.oversized);
+				// Every charged backing has a live or staging reference; the last release returns its charge.
+				admission := budget_admission(quota.budget, quota.limit, quota.bytes, count, can_evict = false, allow_oversized = true, oversized_live = quota.oversized);
 				if admission == .REJECTED {
 					limit(staging, .RETAINED_SOURCE_BYTES);
 					return null;

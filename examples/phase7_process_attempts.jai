@@ -1,3 +1,7 @@
+// Runs the native store fixture in a separate process and reconciles its launch journal with authored expectations.
+// Failed and successful controls establish that the fixture's launch boundary is observed before the disabled and fallback windows are checked.
+// Keeps raw logs and executable fingerprints with the verdict so the evidence can be reproduced without implying system-wide tracing.
+
 #import "Basic";
 #import "File";
 #import "Process";
@@ -7,17 +11,18 @@
 #load "phase7_text_output.jai";
 
 main :: () {
+	// Binds the invocation and outcome to the executable fingerprint used in the run.
 	Summary :: struct {
-		executable: string;
-		executableHash: string;
-		command: []string;
-		status: s64;
-		processResult: string;
-		timedOut: bool;
-		executableChanged: bool;
-		journalXxh64: string;
-		samplesXxh64: string;
-		passed: bool;
+		executable:			string;
+		executableHash:		string;
+		command:			[]string;
+		status:				s64;
+		processResult:		string;
+		timedOut:			bool;
+		executableChanged:	bool;
+		journalXxh64:		string;
+		samplesXxh64:		string;
+		passed:				bool;
 	}
 
 	arguments := get_command_line_arguments();

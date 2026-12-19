@@ -19,7 +19,7 @@ Edit and lifetime cases compare with fresh parses and release old input independ
 
 #load "test_fixtures.jai";
 
-Default  :: #import "Jai_Parser";
+Default		:: #import "Jai_Parser";
 Extended :: #import "Jai_Parser"(ENABLE_TRIVIA = true, INTERN_IDENTIFIERS = true);
 
 SCOPED_INSERT_SOURCE :: #string JAI
@@ -1272,7 +1272,7 @@ test_edit_snapshot_lifetime :: () {
 
 test_reuse_snapshot_lifetime :: () {
 	for release_old_first: bool.[true, false] {
-		old_source := copy_string(			   "target :: 1; left, right :: target; blocked := #run target; #if true { inner := target; }");
+		old_source := copy_string(				"target :: 1; left, right :: target; blocked := #run target; #if true { inner := target; }");
 		new_source := copy_string("added :: 0;\ntarget :: 1; left, right :: target; blocked := #run target; #if true { inner := target; }");
 		old := Extended.parse_file(old_source);
 		ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -1330,7 +1330,7 @@ test_reuse_snapshot_lifetime :: () {
 }
 
 test_file_edit_api :: () {
-	old_source := copy_string(				 "value := missing;");
+	old_source := copy_string(					"value := missing;");
 	new_source := copy_string("missing :: 1;\nvalue := missing;");
 	old := Extended.parse_file(old_source, "edited.jai");
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -1375,7 +1375,7 @@ test_file_edit_api :: () {
 	free(replaced_source);
 
 	check_regional_lex(
-				  "a :: 1; b := a;",
+					"a :: 1; b := a;",
 		"new :: 2; a :: 1; b := a;",
 		0,
 		0
@@ -2069,7 +2069,7 @@ test_semicolon_boundary_ast_reuse :: () {
 }
 
 test_typed_declaration_ast_reuse :: () {
-	old_source := copy_string(			   "use: Target = value; Target :: 1; value :: 2;");
+	old_source := copy_string(				"use: Target = value; Target :: 1; value :: 2;");
 	new_source := copy_string("added :: 0;\nuse: Target = value; Target :: 1; value :: 2;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -2110,7 +2110,7 @@ test_typed_declaration_ast_reuse :: () {
 	Extended.release_parser_names(*fresh);
 	free(new_source);
 
-	pointer_old_source := copy_string(			   "use: *Target = value; Target :: 1; value :: 2;");
+	pointer_old_source := copy_string(				"use: *Target = value; Target :: 1; value :: 2;");
 	pointer_new_source := copy_string("added :: 0;\nuse: *Target = value; Target :: 1; value :: 2;");
 	pointer_old := Extended.parse_file(pointer_old_source);
 	pointer_ok, pointer_updated := Extended.parse_file_edit(*pointer_old, 0, 0, pointer_new_source);
@@ -2150,7 +2150,7 @@ test_typed_declaration_ast_reuse :: () {
 	Extended.release_parser_names(*pointer_fresh);
 	free(pointer_new_source);
 
-	constant_old_source := copy_string(			    "Target :: s64; value :: 2; result: Target : value;");
+	constant_old_source := copy_string(				"Target :: s64; value :: 2; result: Target : value;");
 	constant_new_source := copy_string("added :: 0;\nTarget :: s64; value :: 2; result: Target : value;");
 	constant_old := Extended.parse_file(constant_old_source);
 	constant_ok, constant_updated := Extended.parse_file_edit(*constant_old, 0, 0, constant_new_source);
@@ -2229,7 +2229,7 @@ test_typed_declaration_ast_reuse :: () {
 }
 
 test_nested_type_instantiation_reuse :: () {
-	old_source := copy_string(			   "value: *[size + 1][..]Target; keep := value; size :: 4; Target :: s64;");
+	old_source := copy_string(				"value: *[size + 1][..]Target; keep := value; size :: 4; Target :: s64;");
 	new_source := copy_string("added :: 0;\nvalue: *[size + 1][..]Target; keep := value; size :: 4; Target :: s64;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -2361,7 +2361,7 @@ test_type_instantiation_fallback :: () {
 }
 
 check_excluded_type_instantiation :: (type_source: string) {
-	old_source := copy_string(tprint(			  "Target :: s64; size :: 4; value: %; keep := value;", type_source));
+	old_source := copy_string(tprint(				"Target :: s64; size :: 4; value: %; keep := value;", type_source));
 	new_source := copy_string(tprint("added :: 0;\nTarget :: s64; size :: 4; value: %; keep := value;", type_source));
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -2484,7 +2484,7 @@ check_excluded_type_instantiation :: (type_source: string) {
 }
 
 test_array_view_declaration_ast_reuse :: () {
-	old_source := copy_string(			   "use: []Target = value; Target :: 1; value :: 2;");
+	old_source := copy_string(				"use: []Target = value; Target :: 1; value :: 2;");
 	new_source := copy_string("added :: 0;\nuse: []Target = value; Target :: 1; value :: 2;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -2545,7 +2545,7 @@ test_array_view_declaration_ast_reuse :: () {
 	Extended.release_parser_names(*changed_fresh);
 	free(changed_source);
 
-	resizable_old_source := copy_string(			 "use: [..]Target = value; Target :: 1; value :: 2;");
+	resizable_old_source := copy_string(				"use: [..]Target = value; Target :: 1; value :: 2;");
 	resizable_new_source := copy_string("added :: 0;\nuse: [..]Target = value; Target :: 1; value :: 2;");
 	resizable_old := Extended.parse_file(resizable_old_source);
 	resizable_ok, resizable_updated := Extended.parse_file_edit(*resizable_old, 0, 0, resizable_new_source);
@@ -2603,7 +2603,7 @@ test_array_view_declaration_ast_reuse :: () {
 }
 
 test_fixed_array_declaration_ast_reuse :: () {
-	old_source := copy_string(			   "use: [size]Target = value; size :: 4; Target :: 1; value :: 2;");
+	old_source := copy_string(				"use: [size]Target = value; size :: 4; Target :: 1; value :: 2;");
 	new_source := copy_string("added :: 0;\nuse: [size]Target = value; size :: 4; Target :: 1; value :: 2;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -2679,7 +2679,7 @@ test_fixed_array_declaration_ast_reuse :: () {
 }
 
 test_double_pointer_declaration_ast_reuse :: () {
-	old_source := copy_string(			   "use: **Target = value; Target :: 1; value :: 2;");
+	old_source := copy_string(				"use: **Target = value; Target :: 1; value :: 2;");
 	new_source := copy_string("added :: 0;\nuse: **Target = value; Target :: 1; value :: 2;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -2749,7 +2749,7 @@ test_double_pointer_declaration_ast_reuse :: () {
 }
 
 test_uninitialized_typed_declaration_ast_reuse :: () {
-	old_source := copy_string(			   "item: Target; Target :: 1; use := item;");
+	old_source := copy_string(				"item: Target; Target :: 1; use := item;");
 	new_source := copy_string("added :: 0;\nitem: Target; Target :: 1; use := item;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -2789,7 +2789,7 @@ test_uninitialized_typed_declaration_ast_reuse :: () {
 	Extended.release_parser_names(*fresh);
 	free(new_source);
 
-	pointer_old_source := copy_string(			   "item: *Target; Target :: 1; use := item;");
+	pointer_old_source := copy_string(				"item: *Target; Target :: 1; use := item;");
 	pointer_new_source := copy_string("added :: 0;\nitem: *Target; Target :: 1; use := item;");
 	pointer_old := Extended.parse_file(pointer_old_source);
 	pointer_ok, pointer_updated := Extended.parse_file_edit(*pointer_old, 0, 0, pointer_new_source);
@@ -2828,7 +2828,7 @@ test_uninitialized_typed_declaration_ast_reuse :: () {
 	Extended.release_parser_names(*pointer_fresh);
 	free(pointer_new_source);
 
-	uninitialized_old_source := copy_string(			 "Target :: s64; item: Target = ---; use := item;");
+	uninitialized_old_source := copy_string(				"Target :: s64; item: Target = ---; use := item;");
 	uninitialized_new_source := copy_string("added :: 0;\nTarget :: s64; item: Target = ---; use := item;");
 	uninitialized_old := Extended.parse_file(uninitialized_old_source);
 	uninitialized_ok, uninitialized_updated := Extended.parse_file_edit(*uninitialized_old, 0, 0, uninitialized_new_source);
@@ -2865,7 +2865,7 @@ test_uninitialized_typed_declaration_ast_reuse :: () {
 	Extended.release_parser_names(*uninitialized_fresh);
 	free(uninitialized_new_source);
 
-	import_old_source := copy_string(			  "Basic :: #import \"Basic\"; use := Basic;");
+	import_old_source := copy_string(				"Basic :: #import \"Basic\"; use := Basic;");
 	import_new_source := copy_string("added :: 0;\nBasic :: #import \"Basic\"; use := Basic;");
 	import_old := Extended.parse_file(import_old_source);
 	import_ok, import_updated := Extended.parse_file_edit(*import_old, 0, 0, import_new_source);
@@ -2902,7 +2902,7 @@ test_uninitialized_typed_declaration_ast_reuse :: () {
 	Extended.release_parser_names(*import_fresh);
 	free(import_new_source);
 
-	using_old_source := copy_string(			 "State :: struct { member: s64; }; using global: State; after := 1;");
+	using_old_source := copy_string(				"State :: struct { member: s64; }; using global: State; after := 1;");
 	using_new_source := copy_string("added :: 0;\nState :: struct { member: s64; }; using global: State; after := 1;");
 	using_old := Extended.parse_file(using_old_source);
 	using_ok, using_updated := Extended.parse_file_edit(*using_old, 0, 0, using_new_source);
@@ -2939,7 +2939,7 @@ test_uninitialized_typed_declaration_ast_reuse :: () {
 }
 
 test_typed_compound_ast_reuse :: () {
-	old_source := copy_string(			   "left, right: Target = value; Target :: 1; value :: 2; use := right;");
+	old_source := copy_string(				"left, right: Target = value; Target :: 1; value :: 2; use := right;");
 	new_source := copy_string("added :: 0;\nleft, right: Target = value; Target :: 1; value :: 2; use := right;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -2988,7 +2988,7 @@ test_typed_compound_ast_reuse :: () {
 	Extended.release_parser_names(*fresh);
 	free(new_source);
 
-	pointer_old_source := copy_string(			   "left, middle, right: *Target = value; Target :: 1; value :: 2; use := middle;");
+	pointer_old_source := copy_string(				"left, middle, right: *Target = value; Target :: 1; value :: 2; use := middle;");
 	pointer_new_source := copy_string("added :: 0;\nleft, middle, right: *Target = value; Target :: 1; value :: 2; use := middle;");
 	pointer_old := Extended.parse_file(pointer_old_source);
 	pointer_ok, pointer_updated := Extended.parse_file_edit(*pointer_old, 0, 0, pointer_new_source);
@@ -3029,7 +3029,7 @@ test_typed_compound_ast_reuse :: () {
 	Extended.release_parser_names(*pointer_fresh);
 	free(pointer_new_source);
 
-	double_old_source := copy_string(			  "left, right: **Target = value; Target :: 1; value :: 2; use := right;");
+	double_old_source := copy_string(				"left, right: **Target = value; Target :: 1; value :: 2; use := right;");
 	double_new_source := copy_string("added :: 0;\nleft, right: **Target = value; Target :: 1; value :: 2; use := right;");
 	double_old := Extended.parse_file(double_old_source);
 	double_ok, double_updated := Extended.parse_file_edit(*double_old, 0, 0, double_new_source);
@@ -3078,7 +3078,7 @@ test_typed_compound_ast_reuse :: () {
 	Extended.release_parser_names(*double_fresh);
 	free(double_new_source);
 
-	array_old_source := copy_string(			 "left, right: [size]Target = value; size :: 4; Target :: u8; value :: 2; use := right;");
+	array_old_source := copy_string(				"left, right: [size]Target = value; size :: 4; Target :: u8; value :: 2; use := right;");
 	array_new_source := copy_string("added :: 0;\nleft, right: [size]Target = value; size :: 4; Target :: u8; value :: 2; use := right;");
 	array_old := Extended.parse_file(array_old_source);
 	array_ok, array_updated := Extended.parse_file_edit(*array_old, 0, 0, array_new_source);
@@ -3124,7 +3124,7 @@ test_typed_compound_ast_reuse :: () {
 	Extended.release_parser_names(*array_fresh);
 	free(array_new_source);
 
-	fixed_value_old_source := copy_string(			   "Target :: s64; value: [2]Target : .[1, 2]; left, right: [2]Target = value; main :: () { use_left := left; use_right := right; }");
+	fixed_value_old_source := copy_string(				"Target :: s64; value: [2]Target : .[1, 2]; left, right: [2]Target = value; main :: () { use_left := left; use_right := right; }");
 	fixed_value_new_source := copy_string("added :: 0;\nTarget :: s64; value: [2]Target : .[1, 2]; left, right: [2]Target = value; main :: () { use_left := left; use_right := right; }");
 	fixed_value_old := Extended.parse_file(fixed_value_old_source);
 	fixed_value_ok, fixed_value_updated := Extended.parse_file_edit(*fixed_value_old, 0, 0, fixed_value_new_source);
@@ -3182,7 +3182,7 @@ test_typed_compound_ast_reuse :: () {
 }
 
 test_uninitialized_typed_compound_ast_reuse :: () {
-	old_source := copy_string(			   "left, right: Target; Target :: 1; use := right;");
+	old_source := copy_string(				"left, right: Target; Target :: 1; use := right;");
 	new_source := copy_string("added :: 0;\nleft, right: Target; Target :: 1; use := right;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -3231,7 +3231,7 @@ test_uninitialized_typed_compound_ast_reuse :: () {
 	Extended.release_parser_names(*fresh);
 	free(new_source);
 
-	pointer_old_source := copy_string(			   "left, middle, right: *Target; Target :: 1; use := middle;");
+	pointer_old_source := copy_string(				"left, middle, right: *Target; Target :: 1; use := middle;");
 	pointer_new_source := copy_string("added :: 0;\nleft, middle, right: *Target; Target :: 1; use := middle;");
 	pointer_old := Extended.parse_file(pointer_old_source);
 	pointer_ok, pointer_updated := Extended.parse_file_edit(*pointer_old, 0, 0, pointer_new_source);
@@ -3272,7 +3272,7 @@ test_uninitialized_typed_compound_ast_reuse :: () {
 	Extended.release_parser_names(*pointer_fresh);
 	free(pointer_new_source);
 
-	double_old_source := copy_string(			  "left, right: **Target; Target :: 1; use := right;");
+	double_old_source := copy_string(				"left, right: **Target; Target :: 1; use := right;");
 	double_new_source := copy_string("added :: 0;\nleft, right: **Target; Target :: 1; use := right;");
 	double_old := Extended.parse_file(double_old_source);
 	double_ok, double_updated := Extended.parse_file_edit(*double_old, 0, 0, double_new_source);
@@ -3318,7 +3318,7 @@ test_uninitialized_typed_compound_ast_reuse :: () {
 	Extended.release_parser_names(*double_fresh);
 	free(double_new_source);
 
-	array_old_source := copy_string(			 "left, right: [size]Target; size :: 4; Target :: u8; use := right;");
+	array_old_source := copy_string(				"left, right: [size]Target; size :: 4; Target :: u8; use := right;");
 	array_new_source := copy_string("added :: 0;\nleft, right: [size]Target; size :: 4; Target :: u8; use := right;");
 	array_old := Extended.parse_file(array_old_source);
 	array_ok, array_updated := Extended.parse_file_edit(*array_old, 0, 0, array_new_source);
@@ -3363,7 +3363,7 @@ test_uninitialized_typed_compound_ast_reuse :: () {
 	Extended.release_parser_names(*array_fresh);
 	free(array_new_source);
 
-	dimension_old_source := copy_string(			 "size :: 1; Target :: s64; left, right: [size + 1]Target; main :: () { use_left := left; use_right := right; }");
+	dimension_old_source := copy_string(				"size :: 1; Target :: s64; left, right: [size + 1]Target; main :: () { use_left := left; use_right := right; }");
 	dimension_new_source := copy_string("added :: 0;\nsize :: 1; Target :: s64; left, right: [size + 1]Target; main :: () { use_left := left; use_right := right; }");
 	dimension_old := Extended.parse_file(dimension_old_source);
 	dimension_ok, dimension_updated := Extended.parse_file_edit(*dimension_old, 0, 0, dimension_new_source);
@@ -3424,7 +3424,7 @@ test_uninitialized_typed_compound_ast_reuse :: () {
 	Extended.release_parser_names(*dimension_fresh);
 	free(dimension_new_source);
 
-	resizable_old_source := copy_string(			 "Target :: s64; left, right: [..]Target; main :: () { use := right; }");
+	resizable_old_source := copy_string(				"Target :: s64; left, right: [..]Target; main :: () { use := right; }");
 	resizable_new_source := copy_string("added :: 0;\nTarget :: s64; left, right: [..]Target; main :: () { use := right; }");
 	resizable_old := Extended.parse_file(resizable_old_source);
 	resizable_ok, resizable_updated := Extended.parse_file_edit(*resizable_old, 0, 0, resizable_new_source);
@@ -3609,7 +3609,7 @@ test_uninitialized_typed_compound_ast_reuse :: () {
 }
 
 test_compound_ast_reuse :: () {
-	old_source := copy_string(			   "left, right :: value; value :: 1; sum := left + right;");
+	old_source := copy_string(				"left, right :: value; value :: 1; sum := left + right;");
 	new_source := copy_string("added :: 2;\nleft, right :: value; value :: 1; sum := left + right;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -3665,7 +3665,7 @@ test_compound_ast_reuse :: () {
 }
 
 test_compound_reassignment_ast_reuse :: () {
-	old_source := copy_string(			   "left :: 1; right :: 2; left, right = value; value :: 3; use := left;");
+	old_source := copy_string(				"left :: 1; right :: 2; left, right = value; value :: 3; use := left;");
 	new_source := copy_string("added :: 0;\nleft :: 1; right :: 2; left, right = value; value :: 3; use := left;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -3712,7 +3712,7 @@ test_compound_reassignment_ast_reuse :: () {
 	Extended.release_parser_names(*fresh);
 	free(new_source);
 
-	three_old_source := copy_string(			 "a :: 1; b :: 2; c :: 3; a, b, c = value; value :: 4; use := c;");
+	three_old_source := copy_string(				"a :: 1; b :: 2; c :: 3; a, b, c = value; value :: 4; use := c;");
 	three_new_source := copy_string("added :: 0;\na :: 1; b :: 2; c :: 3; a, b, c = value; value :: 4; use := c;");
 	three_old := Extended.parse_file(three_old_source);
 	three_ok, three_updated := Extended.parse_file_edit(*three_old, 0, 0, three_new_source);
@@ -3755,7 +3755,7 @@ test_compound_reassignment_ast_reuse :: () {
 	free(three_new_source);
 	check_compound_reuse_fallback("left:, right = value;");
 
-	mixed_old_source := copy_string(			 "right := 2; value :: 3; left:, right = value; use_left := left; use_right := right;");
+	mixed_old_source := copy_string(				"right := 2; value :: 3; left:, right = value; use_left := left; use_right := right;");
 	mixed_new_source := copy_string("added :: 0;\nright := 2; value :: 3; left:, right = value; use_left := left; use_right := right;");
 	mixed_old := Extended.parse_file(mixed_old_source);
 	mixed_ok, mixed_updated := Extended.parse_file_edit(*mixed_old, 0, 0, mixed_new_source);
@@ -3796,7 +3796,7 @@ test_compound_reassignment_ast_reuse :: () {
 	free(mixed_new_source);
 
 	member_old_source := copy_string(
-					 "Container :: struct { x: s64; y: s64; }; container: Container; main :: () { container.x, container.y = 1, 2; values: [2]s64; index :: 0; values[index], values[index + 1] = 3, 4; }"
+						"Container :: struct { x: s64; y: s64; }; container: Container; main :: () { container.x, container.y = 1, 2; values: [2]s64; index :: 0; values[index], values[index + 1] = 3, 4; }"
 	);
 	member_new_source := copy_string(
 		"added :: 0;\nContainer :: struct { x: s64; y: s64; }; container: Container; main :: () { container.x, container.y = 1, 2; values: [2]s64; index :: 0; values[index], values[index + 1] = 3, 4; }"
@@ -3871,7 +3871,7 @@ test_compound_reassignment_ast_reuse :: () {
 	Extended.release_parser_names(*member_fresh);
 	free(member_new_source);
 
-	deref_old_source := copy_string(			 "main :: () { left: s64; pointer := *left; right: s64; pointer.*, right = 1, 2; use_right := right; right=, new_value := 3; use_new := new_value; use_right_again := right; }");
+	deref_old_source := copy_string(				"main :: () { left: s64; pointer := *left; right: s64; pointer.*, right = 1, 2; use_right := right; right=, new_value := 3; use_new := new_value; use_right_again := right; }");
 	deref_new_source := copy_string("added :: 0;\nmain :: () { left: s64; pointer := *left; right: s64; pointer.*, right = 1, 2; use_right := right; right=, new_value := 3; use_new := new_value; use_right_again := right; }");
 	deref_old := Extended.parse_file(deref_old_source);
 	deref_ok, deref_updated := Extended.parse_file_edit(*deref_old, 0, 0, deref_new_source);
@@ -4029,7 +4029,7 @@ check_compound_candidate_edit :: (before: string, after: string, edit_start: s64
 }
 
 test_three_name_compound_ast_reuse :: () {
-	old_source := copy_string(			   "left, middle, right :: value; value :: 1; use := middle;");
+	old_source := copy_string(				"left, middle, right :: value; value :: 1; use := middle;");
 	new_source := copy_string("added :: 2;\nleft, middle, right :: value; value :: 1; use := middle;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -4079,7 +4079,7 @@ test_three_name_compound_ast_reuse :: () {
 }
 
 test_four_name_compound_ast_reuse :: () {
-	old_source := copy_string(			   "a, b, c, d :: value; value :: 1; use := d;");
+	old_source := copy_string(				"a, b, c, d :: value; value :: 1; use := d;");
 	new_source := copy_string("added :: 2;\na, b, c, d :: value; value :: 1; use := d;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -4255,7 +4255,7 @@ check_compound_reuse_fallback :: (
 
 test_scalar_literal_ast_reuse :: () {
 	for expression: string.["42", "0xFF", "0b101", "3.5", "true", "false", "#char \"A\""] {
-		old_source := copy_string(tprint(			   "value := %; use := value;", expression));
+		old_source := copy_string(tprint(				"value := %; use := value;", expression));
 		new_source := copy_string(tprint("prefix :: 0;\nvalue := %; use := value;", expression));
 		old := Extended.parse_file(old_source);
 		ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -4397,7 +4397,7 @@ check_source_position_edit :: (before: string, after: string, edit_start: s64, e
 test_source_backed_ast_reuse :: () {
 	FILEPATH_FILENAME :: "C:/fixtures/source.jai";
 
-	old_source := copy_string(			   "label :: \"one\\ntwo\"; enabled :: true;");
+	old_source := copy_string(				"label :: \"one\\ntwo\"; enabled :: true;");
 	new_source := copy_string("prefix :: 0; label :: \"one\\ntwo\"; enabled :: true;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -4446,7 +4446,7 @@ test_source_backed_ast_reuse :: () {
 	Extended.release_parser_names(*fresh);
 	free(new_source);
 
-	filepath_old_source := copy_string(				 "path :: #filepath; use := path;");
+	filepath_old_source := copy_string(					"path :: #filepath; use := path;");
 	filepath_new_source := copy_string("prefix :: 0;\npath :: #filepath; use := path;");
 	filepath_old := Extended.parse_file(filepath_old_source, FILEPATH_FILENAME);
 	filepath_ok, filepath_updated := Extended.parse_file_edit(*filepath_old, 0, 0, filepath_new_source);
@@ -4487,7 +4487,7 @@ test_excluded_literal_ast_reuse_fallback :: () {
 		"value := .{field = 1};",
 		"value := #string END\nbody\nEND\n",
 	] {
-		old_source := copy_string(tprint(			   "%\nuse := value;", declaration_source));
+		old_source := copy_string(tprint(				"%\nuse := value;", declaration_source));
 		new_source := copy_string(tprint("prefix :: 0;\n%\nuse := value;", declaration_source));
 		old := Extended.parse_file(old_source);
 		ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -4805,7 +4805,7 @@ check_binary_ast_reuse :: (spelling: string, expected_type: Operator_Type) {
 }
 
 test_logical_ast_reuse :: () {
-	old_source := copy_string(				   "left :: true; middle :: false; right :: true; result := left || middle && right;");
+	old_source := copy_string(					"left :: true; middle :: false; right :: true; result := left || middle && right;");
 	new_source := copy_string("added :: false;\nleft :: true; middle :: false; right :: true; result := left || middle && right;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -4882,7 +4882,7 @@ test_logical_ast_reuse :: () {
 }
 
 test_bitwise_ast_reuse :: () {
-	old_source := copy_string(			   "left :: 1; middle :: 2; right :: 3; last :: 4; result := left | middle & right ^ last;");
+	old_source := copy_string(				"left :: 1; middle :: 2; right :: 3; last :: 4; result := left | middle & right ^ last;");
 	new_source := copy_string("added :: 0;\nleft :: 1; middle :: 2; right :: 3; last :: 4; result := left | middle & right ^ last;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -5120,7 +5120,7 @@ assert_eligible_edit_matches_fresh :: (updated: *Extended.Parsed_Source, fresh: 
 }
 
 check_excluded_operator_fallback :: (expression: string, expected_operator: Operator_Type, is_unary: bool, unowned_child := false, non_ident_member := false) {
-	old_source := copy_string(tprint(			  "left :: 1; right :: 2; value := %; keep := value;", expression));
+	old_source := copy_string(tprint(				"left :: 1; right :: 2; value := %; keep := value;", expression));
 	new_source := copy_string(tprint("added :: 0;\nleft :: 1; right :: 2; value := %; keep := value;", expression));
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -5186,7 +5186,7 @@ check_excluded_operator_fallback :: (expression: string, expected_operator: Oper
 }
 
 test_query_fallback :: () {
-	old_source := copy_string(			   "value :: 1; result := type_of(null); keep := result;");
+	old_source := copy_string(				"value :: 1; result := type_of(null); keep := result;");
 	new_source := copy_string("added :: 0;\nvalue :: 1; result := type_of(null); keep := result;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -5300,7 +5300,7 @@ test_excluded_file_nodes :: () {
 }
 
 check_excluded_file_node :: (directive: string, expected_kind: type_of(Extended.Parser_Node.kind)) {
-	old_source := copy_string(tprint(			  "value :: 1; % keep := value;", directive));
+	old_source := copy_string(tprint(				"value :: 1; % keep := value;", directive));
 	new_source := copy_string(tprint("added :: 0;\nvalue :: 1; % keep := value;", directive));
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -5379,7 +5379,7 @@ test_excluded_statement_nodes :: () {
 }
 
 test_imperative_body_fallback :: () {
-	old_source := copy_string(			   "outer :: true; run :: () { local := outer; if local { local := false; defer tick(); while local { return; } } } tail := outer;");
+	old_source := copy_string(				"outer :: true; run :: () { local := outer; if local { local := false; defer tick(); while local { return; } } } tail := outer;");
 	new_source := copy_string("added :: 0;\nouter :: true; run :: () { local := outer; if local { local := false; defer tick(); while local { return; } } } tail := outer;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -5460,7 +5460,7 @@ test_imperative_body_fallback :: () {
 }
 
 test_aggregate_body_fallback :: () {
-	old_source := copy_string(			   "Thing :: struct { field: s64; use := field; field = 1; } tail := 2;");
+	old_source := copy_string(				"Thing :: struct { field: s64; use := field; field = 1; } tail := 2;");
 	new_source := copy_string("added :: 0;\nThing :: struct { field: s64; use := field; field = 1; } tail := 2;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -5516,7 +5516,7 @@ test_aggregate_body_fallback :: () {
 }
 
 test_aggregate_parameter_block_fallback :: () {
-	old_source := copy_string(			   "Thing :: struct (T: Type, N := 2) { value: T; C :: N; } tail := 2;");
+	old_source := copy_string(				"Thing :: struct (T: Type, N := 2) { value: T; C :: N; } tail := 2;");
 	new_source := copy_string("added :: 0;\nThing :: struct (T: Type, N := 2) { value: T; C :: N; } tail := 2;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -5569,7 +5569,7 @@ test_aggregate_parameter_block_fallback :: () {
 }
 
 test_single_declaration_branch_fallback :: () {
-	old_source := copy_string(			   "#if true target :: 1; use := target;");
+	old_source := copy_string(				"#if true target :: 1; use := target;");
 	new_source := copy_string("added :: 0;\n#if true target :: 1; use := target;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -5599,7 +5599,7 @@ test_single_declaration_branch_fallback :: () {
 }
 
 test_synthetic_imperative_block_fallback :: () {
-	old_source := copy_string(			   "lambda := x => x; value := ifx true then 1 else 2;");
+	old_source := copy_string(				"lambda := x => x; value := ifx true then 1 else 2;");
 	new_source := copy_string("added :: 0;\nlambda := x => x; value := ifx true then 1 else 2;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -5637,7 +5637,7 @@ test_synthetic_imperative_block_fallback :: () {
 }
 
 test_enum_body_fallback :: () {
-	old_source := copy_string(			   "Mode :: enum u16 { FIRST; #if true { SECOND; } THIRD; } tail := 2;");
+	old_source := copy_string(				"Mode :: enum u16 { FIRST; #if true { SECOND; } THIRD; } tail := 2;");
 	new_source := copy_string("added :: 0;\nMode :: enum u16 { FIRST; #if true { SECOND; } THIRD; } tail := 2;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -5694,7 +5694,7 @@ test_enum_body_fallback :: () {
 }
 
 test_case_arm_fallback :: () {
-	old_source := copy_string(			   "run :: () { outer := 1; if outer == { case 1; local := outer; case 2; local := 2; inner := local; case; return; } } tail := 2;");
+	old_source := copy_string(				"run :: () { outer := 1; if outer == { case 1; local := outer; case 2; local := 2; inner := local; case; return; } } tail := 2;");
 	new_source := copy_string("added :: 0;\nrun :: () { outer := 1; if outer == { case 1; local := outer; case 2; local := 2; inner := local; case; return; } } tail := 2;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -5771,7 +5771,7 @@ test_case_arm_fallback :: () {
 }
 
 check_excluded_statement_node :: (statement: string, expected_kind: type_of(Extended.Parser_Node.kind)) {
-	old_source := copy_string(tprint(			  "value :: 1; run :: () { % keep := value; } tail := value;", statement));
+	old_source := copy_string(tprint(				"value :: 1; run :: () { % keep := value; } tail := value;", statement));
 	new_source := copy_string(tprint("added :: 0;\nvalue :: 1; run :: () { % keep := value; } tail := value;", statement));
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -5847,7 +5847,7 @@ check_excluded_statement_node :: (statement: string, expected_kind: type_of(Exte
 }
 
 check_excluded_expression_node :: (expression: string, expected_kind: type_of(Extended.Parser_Node.kind)) {
-	old_source := copy_string(tprint(			  "Target :: s64; value :: 1; result := %; keep := result;", expression));
+	old_source := copy_string(tprint(				"Target :: s64; value :: 1; result := %; keep := result;", expression));
 	new_source := copy_string(tprint("added :: 0;\nTarget :: s64; value :: 1; result := %; keep := result;", expression));
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -6015,7 +6015,7 @@ check_excluded_expression_node :: (expression: string, expected_kind: type_of(Ex
 test_lowered_directive_ast_reuse :: () {
 	expressions: []string = ["#char \"A\"", "#procedure_of_call Target(value)"];
 	for expressions {
-		old_source := copy_string(tprint(			  "Target :: 1; value :: 2; result := %;", it));
+		old_source := copy_string(tprint(				"Target :: 1; value :: 2; result := %;", it));
 		new_source := copy_string(tprint("added :: 0;\nTarget :: 1; value :: 2; result := %;", it));
 		old := Extended.parse_file(old_source);
 		ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -6110,7 +6110,7 @@ test_excluded_directive_payload_edit :: () {
 }
 
 test_expression_query_ast_reuse :: () {
-	old_source := copy_string(			   "value :: 1; result := type_of(value);");
+	old_source := copy_string(				"value :: 1; result := type_of(value);");
 	new_source := copy_string("added :: 2;\nvalue :: 1; result := type_of(value);");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -6349,7 +6349,7 @@ test_type_query_ast_reuse :: () {
 }
 
 test_positive_unary_ast_reuse :: () {
-	old_source := copy_string(			   "value :: 1; result := +value;");
+	old_source := copy_string(				"value :: 1; result := +value;");
 	new_source := copy_string("added :: 2;\nvalue :: 1; result := +value;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -6421,7 +6421,7 @@ test_positive_unary_ast_reuse :: () {
 }
 
 test_negative_unary_ast_reuse :: () {
-	old_source := copy_string(			   "value :: 1; result := -value;");
+	old_source := copy_string(				"value :: 1; result := -value;");
 	new_source := copy_string("added :: 2;\nvalue :: 1; result := -value;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -6464,7 +6464,7 @@ test_negative_unary_ast_reuse :: () {
 }
 
 test_prefix_dereference_ast_reuse :: () {
-	old_source := copy_string(			   "value :: 1; result := *value;");
+	old_source := copy_string(				"value :: 1; result := *value;");
 	new_source := copy_string("added :: 2;\nvalue :: 1; result := *value;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -6536,7 +6536,7 @@ test_prefix_dereference_ast_reuse :: () {
 }
 
 test_pointer_dereference_ast_reuse :: () {
-	old_source := copy_string(			   "value :: 1; result := (.*)value;");
+	old_source := copy_string(				"value :: 1; result := (.*)value;");
 	new_source := copy_string("added :: 2;\nvalue :: 1; result := (.*)value;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -6608,7 +6608,7 @@ test_pointer_dereference_ast_reuse :: () {
 }
 
 test_postfix_dereference_ast_reuse :: () {
-	old_source := copy_string(			   "pointer :: 1; result := pointer.*;");
+	old_source := copy_string(				"pointer :: 1; result := pointer.*;");
 	new_source := copy_string("added :: 2;\npointer :: 1; result := pointer.*;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -6738,7 +6738,7 @@ test_cast_ast_reuse :: () {
 	Extended.release_parser_names(*pointer_fresh);
 	free(pointer_new_source);
 
-	view_old_source := copy_string(				 "value :: 1; result := cast([]Target) value;");
+	view_old_source := copy_string(					"value :: 1; result := cast([]Target) value;");
 	view_new_source := copy_string("Target :: 2;\nvalue :: 1; result := cast([]Target) value;");
 	view_old := Extended.parse_file(view_old_source);
 	view_ok, view_updated := Extended.parse_file_edit(*view_old, 0, 0, view_new_source);
@@ -6778,7 +6778,7 @@ test_cast_ast_reuse :: () {
 	Extended.release_parser_names(*view_fresh);
 	free(view_new_source);
 
-	array_old_source := copy_string(						 "value :: 1; result := cast([size]Target) value;");
+	array_old_source := copy_string(							"value :: 1; result := cast([size]Target) value;");
 	array_new_source := copy_string("size :: 4; Target :: 2;\nvalue :: 1; result := cast([size]Target) value;");
 	array_old := Extended.parse_file(array_old_source);
 	array_ok, array_updated := Extended.parse_file_edit(*array_old, 0, 0, array_new_source);
@@ -6820,7 +6820,7 @@ test_cast_ast_reuse :: () {
 	Extended.release_parser_names(*array_fresh);
 	free(array_new_source);
 
-	double_old_source := copy_string(			   "value :: 1; result := cast(**Target) value;");
+	double_old_source := copy_string(				"value :: 1; result := cast(**Target) value;");
 	double_new_source := copy_string("Target :: 2;\nvalue :: 1; result := cast(**Target) value;");
 	double_old := Extended.parse_file(double_old_source);
 	double_ok, double_updated := Extended.parse_file_edit(*double_old, 0, 0, double_new_source);
@@ -6866,7 +6866,7 @@ test_cast_ast_reuse :: () {
 test_cast_flags_ast_reuse :: () {
 	expressions: []string = ["cast,no_check(Target) value", "value.(Target)"];
 	for expressions {
-		old_source := copy_string(tprint(			  "Target :: 1; value :: 2; result := %;", it));
+		old_source := copy_string(tprint(				"Target :: 1; value :: 2; result := %;", it));
 		new_source := copy_string(tprint("added :: 0;\nTarget :: 1; value :: 2; result := %;", it));
 		old := Extended.parse_file(old_source);
 		ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -6915,7 +6915,7 @@ test_cast_flags_ast_reuse :: () {
 }
 
 test_call_ast_reuse :: () {
-	old_source := copy_string(		   "value :: 2; result := f(value, 3 + 4);");
+	old_source := copy_string(			"value :: 2; result := f(value, 3 + 4);");
 	new_source := copy_string("f :: 1;\nvalue :: 2; result := f(value, 3 + 4);");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -6965,7 +6965,7 @@ test_call_ast_reuse :: () {
 	Extended.release_parser_names(*fresh);
 	free(new_source);
 
-	named_old_source :=	copy_string(		   "result := f(name=3);");
+	named_old_source :=	copy_string(			"result := f(name=3);");
 	named_new :=		copy_string("name :: 0; result := f(name=3);");
 	named_old := Extended.parse_file(named_old_source);
 	named_ok, named_updated := Extended.parse_file_edit(*named_old, 0, 0, named_new);
@@ -6997,7 +6997,7 @@ test_call_ast_reuse :: () {
 }
 
 test_member_callee_ast_reuse :: () {
-	old_source := copy_string(			   "object :: 1; value :: 2; result := object.method(named=value + 1);");
+	old_source := copy_string(				"object :: 1; value :: 2; result := object.method(named=value + 1);");
 	new_source := copy_string("named :: 0;\nobject :: 1; value :: 2; result := object.method(named=value + 1);");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -7045,7 +7045,7 @@ test_member_callee_ast_reuse :: () {
 }
 
 test_call_context_ast_reuse :: () {
-	old_source := copy_string(		   "extra :: 2; result := f(1,, extra);");
+	old_source := copy_string(			"extra :: 2; result := f(1,, extra);");
 	new_source := copy_string("f :: 1;\nextra :: 2; result := f(1,, extra);");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -7086,7 +7086,7 @@ test_call_context_ast_reuse :: () {
 }
 
 test_call_context_fallback :: () {
-	old_source := copy_string(			   "f :: 1; extra :: 2; result := f(1,, logger_data = extra); keep := result;");
+	old_source := copy_string(				"f :: 1; extra :: 2; result := f(1,, logger_data = extra); keep := result;");
 	new_source := copy_string("added :: 0;\nf :: 1; extra :: 2; result := f(1,, logger_data = extra); keep := result;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -7135,7 +7135,7 @@ test_call_context_fallback :: () {
 test_call_cast_fallback :: () {
 	expressions: []string = ["null(value)", "target(null)", "target(value,, null)", "xx value", "cast([#run 4] target) value", "cast((s64) -> s64) value", "cast(target) null"];
 	for expressions {
-		old_source := copy_string(tprint(			  "target :: 1; value :: 2; result := %; keep := result;", it));
+		old_source := copy_string(tprint(				"target :: 1; value :: 2; result := %; keep := result;", it));
 		new_source := copy_string(tprint("added :: 0;\ntarget :: 1; value :: 2; result := %; keep := result;", it));
 		old := Extended.parse_file(old_source);
 		ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -7267,7 +7267,7 @@ check_call_cast_candidate_edit :: (old_expression: string, new_expression: strin
 }
 
 test_member_ast_reuse :: () {
-	old_source := copy_string(			   "object :: 1; result := object.field;");
+	old_source := copy_string(				"object :: 1; result := object.field;");
 	new_source := copy_string("field :: 5;\nobject :: 1; result := object.field;");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -7305,7 +7305,7 @@ test_member_ast_reuse :: () {
 	Extended.release_parser_names(*fresh);
 	free(new_source);
 
-	chain_old_source := copy_string(						  "index :: 0; object :: 1; result := (object.field)[index].member;");
+	chain_old_source := copy_string(							"index :: 0; object :: 1; result := (object.field)[index].member;");
 	chain_new_source := copy_string("field :: 5; member :: 6;\nindex :: 0; object :: 1; result := (object.field)[index].member;");
 	chain_old := Extended.parse_file(chain_old_source);
 	chain_ok, chain_updated := Extended.parse_file_edit(*chain_old, 0, 0, chain_new_source);
@@ -7357,7 +7357,7 @@ test_member_ast_reuse :: () {
 }
 
 test_subscript_ast_reuse :: () {
-	old_source := copy_string(			   "values := .[10]; result := values[index];");
+	old_source := copy_string(				"values := .[10]; result := values[index];");
 	new_source := copy_string("index :: 0;\nvalues := .[10]; result := values[index];");
 	old := Extended.parse_file(old_source);
 	ok, updated := Extended.parse_file_edit(*old, 0, 0, new_source);
@@ -7449,7 +7449,7 @@ test_aggregate_ast_reuse :: () {
 	free(new_source);
 
 	typed_old := Extended.parse_file("items := u8.[1, 2];");
-	typed_new := 			"u8 :: 0; items := u8.[1, 2];";
+	typed_new :=			"u8 :: 0; items := u8.[1, 2];";
 	typed_ok, typed_updated := Extended.parse_file_edit(*typed_old, 0, 0, typed_new);
 	typed_fresh := Extended.parse_file(typed_new);
 	assert(typed_ok && typed_updated.status == .COMPLETE && typed_fresh.status == .COMPLETE);
@@ -7477,7 +7477,7 @@ test_aggregate_ast_reuse :: () {
 	Extended.release_parser_names(*typed_tokens);
 
 	struct_old := Extended.parse_file("item := Thing.{1, 2};");
-	struct_new := 		  "Thing :: 0; item := Thing.{1, 2};";
+	struct_new :=			"Thing :: 0; item := Thing.{1, 2};";
 	struct_ok, struct_updated := Extended.parse_file_edit(*struct_old, 0, 0, struct_new);
 	struct_fresh := Extended.parse_file(struct_new);
 	assert(struct_ok && struct_updated.status == .COMPLETE && struct_fresh.status == .COMPLETE);
@@ -7780,20 +7780,20 @@ test_dependency_forward_binding_edit :: () {
 	);
 	check_dependency_declaration_edit(
 		"target :: 1; use := target;",
-					 "use := target;",
+						"use := target;",
 		0,
 		"target :: 1; ".count,
 		-1
 	);
 	check_dependency_declaration_edit(
 		"target :: 1; use := target;",
-		 "other :: 1; use := target;",
+			"other :: 1; use := target;",
 		0,
 		"target".count,
 		-1
 	);
 	check_dependency_declaration_edit(
-					 "other :: 0; target :: 1; use := target;",
+						"other :: 0; target :: 1; use := target;",
 		"target :: 1; other :: 0; use := target;",
 		0,
 		"other :: 0; target :: 1; ".count,

@@ -1,3 +1,6 @@
+// Records calls through the Windows fixture executable's process-creation import, not system-wide launches.
+// The narrow intercept tests whether fixture windows attempted a launch without claiming OS-wide coverage.
+
 #if OS == .WINDOWS {
 	observer_dbghelp :: #system_library "dbghelp";
 	observer_kernel32 :: #system_library "kernel32";
@@ -5,6 +8,7 @@
 	ImageDirectoryEntryToData :: (image: *void, mapped: u8, directory: u16, bytes: *u32) -> *void #foreign observer_dbghelp;
 	SetLastError :: (error: u32) #foreign observer_kernel32;
 
+	// Maps the PE import table fields used to locate the executable's process-entry thunk.
 	Import_Descriptor :: struct {
 		originalFirstThunk:	u32;
 		timestamp:			u32;
@@ -13,6 +17,7 @@
 		firstThunk:			u32;
 	}
 
+	// Captures a native call in fixed buffers before converting it into reportable evidence.
 	Process_Entry :: struct {
 		application:		[4096]u8;
 		command:			[8192]u8;
@@ -23,6 +28,7 @@
 		returned:			bool;
 		succeeded:			bool;
 	}
+	// Reports a single process API invocation, including whether it returned and succeeded.
 	Attempt :: struct {
 		id:				s64;
 		api:			string;
@@ -33,11 +39,13 @@
 		succeeded:		bool;
 		win32Error:		u32;
 	}
+	// Supplies fixture arguments and thread identity for matching a recorded attempt.
 	Expected_Launch :: struct {
 		application:	string;
 		command:		string;
 		threadId:		u32;
 	}
+	// Bounds the attempt ledger for one named interval and records its expected fixture count.
 	Process_Window :: struct {
 		name:						string;
 		firstAttempt:				s64;
@@ -176,6 +184,7 @@
 	}
 
 	check_process_controls :: (filename: string, missing: string, child_command: string, output: string) {
+		// Records the control target and raw attempts before the workload windows are checked.
 		Run :: struct {
 			executable: string;
 			target: string;
@@ -241,6 +250,7 @@
 	}
 
 	finish_process_observation :: (output: string) {
+		// Summarises which disabled and fallback windows the observer actually exercised.
 		Run :: struct {
 			target:				string;
 			disabledWindows:	s64;
@@ -248,6 +258,7 @@
 			fixtureLaunches:	s64;
 		}
 
+		// Pairs the authored control launch with the observed native attempt.
 		Reconciled_Attempt :: struct {
 			expected: Expected_Launch;
 			observed: Attempt;

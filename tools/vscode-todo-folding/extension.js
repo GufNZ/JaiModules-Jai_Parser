@@ -1,3 +1,4 @@
+// Adds Markdown checklist folding so detailed migration evidence stays reachable without obscuring the plan.
 const vscode = require("vscode");
 
 const HEADING = /^(#{1,6})\s/;

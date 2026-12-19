@@ -1,3 +1,4 @@
+# Prepares and audits project baseline measurements against a recorded corpus for repeatable comparisons.
 param(
 	[ValidateSet('Run', 'Audit', 'Prepare')]
 	[string] $Mode = 'Run',

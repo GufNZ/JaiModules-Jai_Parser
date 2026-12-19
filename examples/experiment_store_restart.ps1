@@ -1,3 +1,4 @@
+# Drives store publication, inspection and restart selection independently so recovery decisions can be audited.
 param(
 	[string] $OutputDirectory = (Join-Path $PSScriptRoot '.build/store_restart'),
 	[ValidateSet('Run', 'Publish', 'Inspect', 'Select', 'Audit')]

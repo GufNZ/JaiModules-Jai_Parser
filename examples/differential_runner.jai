@@ -72,16 +72,30 @@ A real Cygwin PTY run verifies four worker rows plus one summary row and a final
 #import "Base64";
 #import "File";
 #import "File_Utilities";
-#import "Process";
 #import "String";
-#import "Windows";
-#import "Windows_Utf8";
 
-runner_kernel32 :: #library,system "kernel32";
-Runner_Control_Handler :: #type (event: u32) -> BOOL #c_call;
+#if OS == .WINDOWS {
+	#import "Process";
+	#import "Windows";
+	#import "Windows_Utf8";
+	runner_kernel32 :: #library,system "kernel32";
+	Runner_Control_Handler :: #type (event: u32) -> BOOL #c_call;
+} else {
+	#load "differential_runner_posix.jai";
+}
+
 MIB :: 1024 * 1024;
 RUNNER_LINE_LIMIT :: 2048;
 RUNNER_TAIL_BUDGET :: 65536;
+
+RUNNER_COMPILER :: #run ifx OS == .WINDOWS
+	then "jai.exe"
+	else ifx OS == .MACOS
+		then "jai-macos"
+		else "jai-linux";
+RUNNER_TEST_EXECUTABLE :: #run ifx OS == .WINDOWS
+	then "differential_test.exe"
+	else "differential_test";
 
 // Holds one formatted terminal cell for composing the runner display.
 Runner_Cell :: struct {
@@ -116,9 +130,11 @@ Runner_Line :: struct {
 Runner_Display :: struct {
 	vt:					bool;
 	capture:			*[..]u8;
-	handle:				HANDLE;
-	original_mode:		u32;
-	restore_mode:		bool;
+	#if OS == .WINDOWS {
+		handle:				HANDLE;
+		original_mode:		u32;
+		restore_mode:		bool;
+	}
 	width				:= 80;
 	height				:= 25;
 	painted:			s64;
@@ -193,31 +209,31 @@ Runner_Options :: struct {
 
 // Gives supported command-line options stable identities for parsing and validation.
 Runner_Option :: enum {
-	ALL;
-	LIST;
-	SELF_TEST;
-	WORKERS;
-	BATCH_SIZE;
-	MEMORY_MIB;
-	RESERVE_MIB;
-	TIMEOUT;
-	FIRST;
-	LAST;
-	REDRAW_MS;
-	UNKNOWN;
+	ALL;			// Select the complete available fixture set.
+	LIST;			// List selected fixtures without running them.
+	SELF_TEST;		// Exercise the runner independently of parser comparison.
+	WORKERS;		// Set the maximum simultaneous child count.
+	BATCH_SIZE;		// Set how many fixtures each invocation receives.
+	MEMORY_MIB;		// Set the memory limit in MiB.
+	RESERVE_MIB; // Reserve memory when admitting new work.
+	TIMEOUT;		// Set the child time limit.
+	FIRST;			// Set the first selected fixture.
+	LAST;			// Set the last selected fixture.
+	REDRAW_MS;		// Set the display refresh interval in milliseconds.
+	UNKNOWN;		// The argument did not match a supported option.
 }
 
 // Selects an internal runner check without launching the regular differential workload.
 Runner_Self_Test_Mode :: enum {
-	OK;
-	FAIL;
-	NATIVE_FAIL;
-	MEMORY;
-	WAIT;
-	TREE;
-	STREAM;
-	CANCEL;
-	UNKNOWN;
+	OK;				// Return a normal success.
+	FAIL;			// Return a controlled failure.
+	NATIVE_FAIL; // Exercise failure reported by the native process path.
+	MEMORY;			// Exercise the runner's memory limit.
+	WAIT;			// Keep a child alive to exercise waiting and deadlines.
+	TREE;			// Start descendants to exercise process-tree handling.
+	STREAM;			// Emit output to exercise stream handling.
+	CANCEL;			// Exercise cancellation during execution.
+	UNKNOWN;		// The self-test mode was not recognised.
 }
 
 RUNNER_SELF_TEST_NAMES :: string.["ok", "fail", "native-fail", "memory", "wait", "tree", "stream", "cancel"];
@@ -237,13 +253,22 @@ Runner_Statistics :: struct {
 
 // Holds per-worker execution state so parallel jobs can be tracked independently.
 Runner_Worker :: struct {
-	info:				PROCESS_INFORMATION;
-	job:				HANDLE;
-	log:				HANDLE;
+	#if OS == .WINDOWS {
+		info:				PROCESS_INFORMATION;
+		job:				HANDLE;
+		log:				HANDLE;
+		reader:				HANDLE;
+	} else {
+		pid:				s32;
+		reaped:				bool;
+		group_stopped:		bool;
+		memory_budget:		u64;
+		usage:				POSIX.rusage;
+		reader:				s32 = -1;
+	}
 	job_index			:= -1;
 	started:			u64;
 	runtime_phase:		bool;
-	reader:				HANDLE;
 	read_offset:		u64;
 	first_output_ms:	u64;
 	line:				*Runner_Line;
@@ -257,17 +282,37 @@ Runner_Worker :: struct {
 	inventory_output:	[..]u8;
 }
 
-QueryInformationJobObject :: (job: HANDLE, information_class: JOBOBJECTINFOCLASS, information: *void, information_size: u32, returned_size: *u32) -> BOOL #foreign runner_kernel32;
-GetTickCount64 :: () -> u64 #foreign runner_kernel32;
-SetConsoleCtrlHandler :: (handler: Runner_Control_Handler, add: BOOL) -> BOOL #foreign runner_kernel32;
-SetEvent :: (event: HANDLE) -> BOOL #foreign runner_kernel32;
-OpenProcess :: (desired_access: u32, inherit: BOOL, process_id: u32) -> HANDLE #foreign runner_kernel32;
-GetEnvironmentVariableW :: (name: *u16, value: *u16, capacity: u32) -> u32 #foreign runner_kernel32;
-SetEnvironmentVariableW :: (name: *u16, value: *u16) -> BOOL #foreign runner_kernel32;
-GetFileType :: (handle: HANDLE) -> u32 #foreign runner_kernel32;
-TerminateJobObject :: (job: HANDLE, exit_code: u32) -> BOOL #foreign runner_kernel32;
+// Distinguishes a supervisor error from the child's actual progress.
+Runner_Poll :: enum {
+	ERROR;		// Process state could not be obtained.
+	RUNNING; // The child has not exited.
+	EXITED;		// The child's exit status can be collected.
+}
 
-runner_cancel_event: HANDLE;
+// Records process memory and system context for the runner's admission and monitoring checks.
+Runner_Memory :: struct {
+	physical:	u64;
+	commit:		u64;
+	system:		u64;
+}
+
+runner_now :: () -> u64 {
+	return xx to_milliseconds(current_time_monotonic());
+}
+
+#if OS == .WINDOWS {
+	QueryInformationJobObject :: (job: HANDLE, information_class: JOBOBJECTINFOCLASS, information: *void, information_size: u32, returned_size: *u32) -> BOOL #foreign runner_kernel32;
+	GetTickCount64 :: () -> u64 #foreign runner_kernel32;
+	SetConsoleCtrlHandler :: (handler: Runner_Control_Handler, add: BOOL) -> BOOL #foreign runner_kernel32;
+	SetEvent :: (event: HANDLE) -> BOOL #foreign runner_kernel32;
+	OpenProcess :: (desired_access: u32, inherit: BOOL, process_id: u32) -> HANDLE #foreign runner_kernel32;
+	GetEnvironmentVariableW :: (name: *u16, value: *u16, capacity: u32) -> u32 #foreign runner_kernel32;
+	SetEnvironmentVariableW :: (name: *u16, value: *u16) -> BOOL #foreign runner_kernel32;
+	GetFileType :: (handle: HANDLE) -> u32 #foreign runner_kernel32;
+	TerminateJobObject :: (job: HANDLE, exit_code: u32) -> BOOL #foreign runner_kernel32;
+
+	runner_cancel_event: HANDLE;
+}
 
 runner_display: Runner_Display;
 
@@ -445,7 +490,7 @@ runner_render :: (force := false) {
 	}
 
 
-	if runner_display.handle {
+	#if OS == .WINDOWS if runner_display.handle {
 		info: CONSOLE_SCREEN_BUFFER_INFO;
 		if GetConsoleScreenBufferInfo(runner_display.handle, *info) {
 			runner_display.width = min(info.dwSize.x, info.srWindow.right - info.srWindow.left + 1);
@@ -453,7 +498,7 @@ runner_render :: (force := false) {
 		}
 	}
 
-	if !force && GetTickCount64() - runner_display.last_draw < runner_display.redraw_ms {
+	if !force && runner_now() - runner_display.last_draw < runner_display.redraw_ms {
 		return;
 	}
 
@@ -544,7 +589,7 @@ runner_render :: (force := false) {
 	runner_render_clear();
 	runner_output(text);
 	runner_display.painted = rows;
-	runner_display.last_draw = GetTickCount64();
+	runner_display.last_draw = runner_now();
 	free(runner_display.last_snapshot.data);
 	runner_display.last_snapshot = copy_string(text);
 }
@@ -598,8 +643,8 @@ runner_failure :: (format: string, arguments: ..Any) {
 			then "TIMEOUT"
 			else "FAIL";
 	for worker: runner_display.workers {
-		if worker && worker.job {
-			TerminateJobObject(worker.job, 1);
+		if worker {
+			runner_stop_worker(worker);
 		}
 	}
 
@@ -618,7 +663,7 @@ runner_pty_name :: (name: string) -> bool {
 		&& (find_index_from_left(name, "-to-master") >= 0 || find_index_from_left(name, "-from-master") >= 0);
 }
 
-runner_is_pty :: (handle: HANDLE) -> bool {
+#if OS == .WINDOWS runner_is_pty :: (handle: HANDLE) -> bool {
 	// Matches the Windows filename query buffer used to recognize pseudo-terminal pipes.
 	Name_Info :: struct {
 		length:	u32;
@@ -644,14 +689,16 @@ runner_is_pty :: (handle: HANDLE) -> bool {
 
 runner_display_start :: (redraw_ms: u64) {
 	runner_display.redraw_ms = redraw_ms;
-	runner_display.handle = GetStdHandle(STD_OUTPUT_HANDLE);
-	mode: u32;
-	if GetConsoleMode(runner_display.handle, *mode) {
-		runner_display.original_mode = mode;
-		runner_display.vt = !!SetConsoleMode(runner_display.handle, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
-		runner_display.restore_mode = runner_display.vt;
-	} else {
-		runner_display.vt = runner_is_pty(runner_display.handle);
+	#if OS == .WINDOWS {
+		runner_display.handle = GetStdHandle(STD_OUTPUT_HANDLE);
+		mode: u32;
+		if GetConsoleMode(runner_display.handle, *mode) {
+			runner_display.original_mode = mode;
+			runner_display.vt = !!SetConsoleMode(runner_display.handle, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+			runner_display.restore_mode = runner_display.vt;
+		} else {
+			runner_display.vt = runner_is_pty(runner_display.handle);
+		}
 	}
 }
 
@@ -672,7 +719,7 @@ runner_display_finish :: () {
 		}
 	}
 
-	if runner_display.restore_mode {
+	#if OS == .WINDOWS if runner_display.restore_mode {
 		SetConsoleMode(runner_display.handle, runner_display.original_mode);
 	}
 
@@ -765,7 +812,7 @@ runner_codepoint_width :: (codepoint: u32) -> s64 {
 	if (codepoint >= 0x300 && codepoint <= 0x36F
 		|| codepoint >= 0xFE00 && codepoint <= 0xFE0F
 		|| codepoint == 0x200D
-	 ) {
+		) {
 		return 0;
 	}
 
@@ -1018,7 +1065,7 @@ runner_scan_output :: (worker: *Runner_Worker, text: string) {
 }
 
 runner_tail :: (worker: *Runner_Worker) -> s64 {
-	if !worker.reader || !worker.line || worker.tail_failed {
+	if !worker.line || worker.tail_failed {
 		return 0;
 	}
 
@@ -1026,8 +1073,8 @@ runner_tail :: (worker: *Runner_Worker) -> s64 {
 	buffer: [4096]u8;
 	total: s64;
 	while total < RUNNER_TAIL_BUDGET {
-		count: u32;
-		if !ReadFile(worker.reader, buffer.data, buffer.count, *count) {
+		valid, count := runner_read_log(worker, buffer);
+		if !valid {
 			worker.tail_failed = true;
 			return total;
 		}
@@ -1040,13 +1087,13 @@ runner_tail :: (worker: *Runner_Worker) -> s64 {
 
 		text := string.{data = buffer.data, count = count};
 		if !worker.read_offset {
-			worker.first_output_ms = GetTickCount64() - worker.started;
+			worker.first_output_ms = runner_now() - worker.started;
 		}
 
 		runner_scan_output(worker, text);
 		runner_line_feed(worker.line, text);
 		total += count;
-		worker.read_offset += count;
+		worker.read_offset += xx count;
 	}
 
 
@@ -1054,25 +1101,29 @@ runner_tail :: (worker: *Runner_Worker) -> s64 {
 }
 
 runner_tail_finish :: (worker: *Runner_Worker) {
-	deadline := GetTickCount64() + 2000;
-	while worker.job && GetTickCount64() < deadline {
-		accounting: Runner_Accounting;
-		if !QueryInformationJobObject(worker.job, .BasicAccountingInformation, *accounting, size_of(type_of(accounting)), null) || !accounting.active_processes {
-			break;
+	#if OS == .WINDOWS {
+		deadline := runner_now() + 2000;
+		while worker.job && runner_now() < deadline {
+			accounting: Runner_Accounting;
+			if !QueryInformationJobObject(worker.job, .BasicAccountingInformation, *accounting, size_of(type_of(accounting)), null) || !accounting.active_processes {
+				break;
+			}
+
+
+			runner_tail(worker);
+			WaitForSingleObject(worker.info.hProcess, 10);
 		}
 
-
-		runner_tail(worker);
-		WaitForSingleObject(worker.info.hProcess, 10);
+		now := runner_now();
+		if worker.info.hProcess && now < deadline {
+			WaitForSingleObject(worker.info.hProcess, (deadline - now).(u32));
+		}
+	} else {
+		runner_reap(worker);
 	}
 
-	now := GetTickCount64();
-	if worker.info.hProcess && now < deadline {
-		WaitForSingleObject(worker.info.hProcess, (deadline - now).(u32));
-	}
-
-	deadline = GetTickCount64() + 1000;
-	while runner_tail(worker) == RUNNER_TAIL_BUDGET && GetTickCount64() < deadline {}
+	drain_deadline := runner_now() + 1000;
+	while runner_tail(worker) == RUNNER_TAIL_BUDGET && runner_now() < drain_deadline {}
 
 	if worker.line {
 		runner_line_finish(worker.line);
@@ -1099,9 +1150,7 @@ runner_worker_slot :: (worker: *Runner_Worker, slot: s64) {
 }
 
 close_worker :: (worker: *Runner_Worker) {
-	if worker.job {
-		TerminateJobObject(worker.job, 1);
-	}
+	runner_stop_worker(worker);
 
 	runner_tail_finish(worker);
 	if !runner_display.bounded {
@@ -1114,10 +1163,6 @@ close_worker :: (worker: *Runner_Worker) {
 		}
 	}
 
-	if worker.reader {
-		CloseHandle(worker.reader);
-	}
-
 	if worker.line {
 		free(worker.line.label.data);
 		free(worker.line);
@@ -1126,223 +1171,312 @@ close_worker :: (worker: *Runner_Worker) {
 	free(worker.marker.data);
 	array_free(worker.inventory_output);
 
-	if worker.job {
-		CloseHandle(worker.job);
-	}
-
-	if worker.info.hThread {
-		CloseHandle(worker.info.hThread);
-	}
-
-	if worker.info.hProcess {
-		WaitForSingleObject(worker.info.hProcess, 5000);
-		CloseHandle(worker.info.hProcess);
-	}
-
-	if worker.log {
-		CloseHandle(worker.log);
-	}
-
+	runner_close_native(worker);
 	worker.* = {};
 	if runner_display.bounded {
 		runner_render(runner_display.stopping);
 	}
 }
 
-get_runner_environment :: (name: *u16) -> bool, *u16 {
-	required := GetEnvironmentVariableW(name, null, 0);
-	if !required {
-		return true, null;
+#if OS == .WINDOWS {
+	runner_read_log :: (worker: *Runner_Worker, buffer: []u8) -> bool, s64 {
+		count: u32;
+		valid := !!ReadFile(worker.reader, buffer.data, xx buffer.count, *count);
+		return valid, count;
 	}
 
-
-	previous := temporary_alloc(required * size_of(u16)).(*u16);
-	previous[0] = 0;
-	count := GetEnvironmentVariableW(name, previous, required);
-	return count < required && (count || required == 1), previous;
-}
-
-start_worker :: (worker: *Runner_Worker, arguments: []string, memory_bytes: u64, working_directory := "", log_path := "") -> bool {
-	worker.job = CreateJobObjectA(null, null);
-	if !worker.job {
-		return false;
+	runner_stop_worker :: (worker: *Runner_Worker) {
+		if worker.job {
+			TerminateJobObject(worker.job, 1);
+		}
 	}
 
+	runner_close_native :: (worker: *Runner_Worker) {
+		if worker.reader {
+			CloseHandle(worker.reader);
+		}
 
-	limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION;
-	limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_JOB_MEMORY;
-	limits.JobMemoryLimit = memory_bytes.(SIZE_T);
-	if !SetInformationJobObject(worker.job, .ExtendedLimitInformation, *limits, size_of(type_of(limits))) {
-		close_worker(worker);
-		return false;
+		if worker.job {
+			CloseHandle(worker.job);
+		}
+
+		if worker.info.hThread {
+			CloseHandle(worker.info.hThread);
+		}
+
+		if worker.info.hProcess {
+			WaitForSingleObject(worker.info.hProcess, 5000);
+			CloseHandle(worker.info.hProcess);
+		}
+
+		if worker.log {
+			CloseHandle(worker.log);
+		}
 	}
 
+	get_runner_environment :: (name: *u16) -> bool, *u16 {
+		required := GetEnvironmentVariableW(name, null, 0);
+		if !required {
+			return true, null;
+		}
 
-	installed: JOBOBJECT_EXTENDED_LIMIT_INFORMATION;
-	if !QueryInformationJobObject(worker.job, .ExtendedLimitInformation, *installed, size_of(type_of(installed)), null) {
-		close_worker(worker);
-		return false;
+
+		previous := temporary_alloc(required * size_of(u16)).(*u16);
+		previous[0] = 0;
+		count := GetEnvironmentVariableW(name, previous, required);
+		return count < required && (count || required == 1), previous;
 	}
 
+	start_worker :: (worker: *Runner_Worker, arguments: []string, memory_bytes: u64, working_directory := "", log_path := "") -> bool {
+		worker.job = CreateJobObjectA(null, null);
+		if !worker.job {
+			return false;
+		}
 
-	if installed.JobMemoryLimit != limits.JobMemoryLimit || !(installed.BasicLimitInformation.LimitFlags & JOB_OBJECT_LIMIT_JOB_MEMORY) {
-		close_worker(worker);
-		return false;
-	}
 
-
-	startup: STARTUPINFOW;
-	startup.cb = size_of(type_of(startup));
-	input: HANDLE;
-	defer if input {
-		CloseHandle(input);
-	}
-
-	inherit_handles: BOOL;
-	if log_path {
-		security: SECURITY_ATTRIBUTES;
-		security.nLength = size_of(type_of(security));
-		security.bInheritHandle = 1;
-		worker.log = CreateFileW(utf8_to_wide(log_path,, temp), GENERIC_WRITE, FILE_SHARE_READ, *security, CREATE_NEW);
-		if worker.log == INVALID_HANDLE_VALUE {
-			worker.log = null;
+		limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION;
+		limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_JOB_MEMORY;
+		limits.JobMemoryLimit = memory_bytes.(SIZE_T);
+		if !SetInformationJobObject(worker.job, .ExtendedLimitInformation, *limits, size_of(type_of(limits))) {
 			close_worker(worker);
 			return false;
 		}
 
 
-		worker.reader = CreateFileW(utf8_to_wide(log_path,, temp), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, null, OPEN_EXISTING);
-		if worker.reader == INVALID_HANDLE_VALUE {
-			worker.reader = null;
+		installed: JOBOBJECT_EXTENDED_LIMIT_INFORMATION;
+		if !QueryInformationJobObject(worker.job, .ExtendedLimitInformation, *installed, size_of(type_of(installed)), null) {
 			close_worker(worker);
 			return false;
 		}
 
 
-		worker.line = New(Runner_Line);
-		runner_worker_label(worker, "inventory/compile");
-		for *runner_display.workers {
-			if !it.* {
-				it.* = worker;
-				break;
+		if installed.JobMemoryLimit != limits.JobMemoryLimit || !(installed.BasicLimitInformation.LimitFlags & JOB_OBJECT_LIMIT_JOB_MEMORY) {
+			close_worker(worker);
+			return false;
+		}
+
+
+		startup: STARTUPINFOW;
+		startup.cb = size_of(type_of(startup));
+		input: HANDLE;
+		defer if input {
+			CloseHandle(input);
+		}
+
+		inherit_handles: BOOL;
+		if log_path {
+			security: SECURITY_ATTRIBUTES;
+			security.nLength = size_of(type_of(security));
+			security.bInheritHandle = 1;
+			worker.log = CreateFileW(utf8_to_wide(log_path,, temp), GENERIC_WRITE, FILE_SHARE_READ, *security, CREATE_NEW);
+			if worker.log == INVALID_HANDLE_VALUE {
+				worker.log = null;
+				close_worker(worker);
+				return false;
+			}
+
+
+			worker.reader = CreateFileW(utf8_to_wide(log_path,, temp), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, null, OPEN_EXISTING);
+			if worker.reader == INVALID_HANDLE_VALUE {
+				worker.reader = null;
+				close_worker(worker);
+				return false;
+			}
+
+
+			worker.line = New(Runner_Line);
+			runner_worker_label(worker, "inventory/compile");
+			for *runner_display.workers {
+				if !it.* {
+					it.* = worker;
+					break;
+				}
+			}
+
+
+			input = CreateFileW(utf8_to_wide("NUL",, temp), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, *security);
+			if input == INVALID_HANDLE_VALUE {
+				input = null;
+				close_worker(worker);
+				return false;
+			}
+
+
+			startup.dwFlags = STARTF_USESTDHANDLES;
+			startup.hStdInput = input;
+			startup.hStdOutput = worker.log;
+			startup.hStdError = worker.log;
+			inherit_handles = 1;
+		}
+
+
+		temp_name := utf8_to_wide("TEMP",, temp);
+		tmp_name := utf8_to_wide("TMP",, temp);
+		previous_temp: *u16;
+		previous_tmp: *u16;
+		if working_directory {
+			temp_valid: bool;
+			tmp_valid: bool;
+			temp_valid, previous_temp = get_runner_environment(temp_name);
+			tmp_valid, previous_tmp = get_runner_environment(tmp_name);
+			temporary_directory := tprint("%/tmp", working_directory);
+			if !temp_valid || !tmp_valid || !make_directory_if_it_does_not_exist(temporary_directory) {
+				close_worker(worker);
+				return false;
+			}
+
+
+			wide_directory := utf8_to_wide(temporary_directory,, temp);
+			if !SetEnvironmentVariableW(temp_name, wide_directory) {
+				close_worker(worker);
+				return false;
+			}
+
+
+			if !SetEnvironmentVariableW(tmp_name, wide_directory) {
+				SetEnvironmentVariableW(temp_name, previous_temp);
+				close_worker(worker);
+				return false;
 			}
 		}
 
 
-		input = CreateFileW(utf8_to_wide("NUL",, temp), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, *security);
-		if input == INVALID_HANDLE_VALUE {
-			input = null;
+		command := get_quoted_command_string(arguments,, temp);
+		created := CreateProcessW(null, utf8_to_wide(command,, temp), null, null, inherit_handles, CREATE_SUSPENDED, null, utf8_to_wide(working_directory,, temp), *startup, *worker.info);
+		restored := true;
+		if working_directory {
+			restored_temp := SetEnvironmentVariableW(temp_name, previous_temp);
+			restored_tmp := SetEnvironmentVariableW(tmp_name, previous_tmp);
+			restored = restored_temp && restored_tmp;
+		}
+
+		if !created || !restored {
+			if worker.info.hProcess {
+				TerminateProcess(worker.info.hProcess, 1);
+			}
+
 			close_worker(worker);
 			return false;
 		}
 
 
-		startup.dwFlags = STARTF_USESTDHANDLES;
-		startup.hStdInput = input;
-		startup.hStdOutput = worker.log;
-		startup.hStdError = worker.log;
-		inherit_handles = 1;
-	}
-
-
-	temp_name := utf8_to_wide("TEMP",, temp);
-	tmp_name := utf8_to_wide("TMP",, temp);
-	previous_temp: *u16;
-	previous_tmp: *u16;
-	if working_directory {
-		temp_valid: bool;
-		tmp_valid: bool;
-		temp_valid, previous_temp = get_runner_environment(temp_name);
-		tmp_valid, previous_tmp = get_runner_environment(tmp_name);
-		temporary_directory := tprint("%/tmp", working_directory);
-		if !temp_valid || !tmp_valid || !make_directory_if_it_does_not_exist(temporary_directory) {
-			close_worker(worker);
-			return false;
-		}
-
-
-		wide_directory := utf8_to_wide(temporary_directory,, temp);
-		if !SetEnvironmentVariableW(temp_name, wide_directory) {
-			close_worker(worker);
-			return false;
-		}
-
-
-		if !SetEnvironmentVariableW(tmp_name, wide_directory) {
-			SetEnvironmentVariableW(temp_name, previous_temp);
-			close_worker(worker);
-			return false;
-		}
-	}
-
-
-	command := get_quoted_command_string(arguments,, temp);
-	created := CreateProcessW(null, utf8_to_wide(command,, temp), null, null, inherit_handles, CREATE_SUSPENDED, null, utf8_to_wide(working_directory,, temp), *startup, *worker.info);
-	restored := true;
-	if working_directory {
-		restored_temp := SetEnvironmentVariableW(temp_name, previous_temp);
-		restored_tmp := SetEnvironmentVariableW(tmp_name, previous_tmp);
-		restored = restored_temp && restored_tmp;
-	}
-
-	if !created || !restored {
-		if worker.info.hProcess {
+		if worker.log && !SetHandleInformation(worker.log, HANDLE_FLAG_INHERIT, 0) {
 			TerminateProcess(worker.info.hProcess, 1);
+			close_worker(worker);
+			return false;
 		}
 
-		close_worker(worker);
-		return false;
+
+		if !AssignProcessToJobObject(worker.job, worker.info.hProcess) {
+			TerminateProcess(worker.info.hProcess, 1);
+			close_worker(worker);
+			return false;
+		}
+
+
+		worker.started = runner_now();
+		if ResumeThread(worker.info.hThread) == -1 {
+			close_worker(worker);
+			return false;
+		}
+
+
+		return true;
 	}
 
+	runner_control_handler :: (event: u32) -> BOOL #c_call {
+		if event == {
+			case 0; #through;
+			case 1; #through;
+			case 2;
+				SetEvent(runner_cancel_event);
+				return 1;
+		}
 
-	if worker.log && !SetHandleInformation(worker.log, HANDLE_FLAG_INHERIT, 0) {
-		TerminateProcess(worker.info.hProcess, 1);
-		close_worker(worker);
-		return false;
+
+		return 0;
 	}
 
-
-	if !AssignProcessToJobObject(worker.job, worker.info.hProcess) {
-		TerminateProcess(worker.info.hProcess, 1);
-		close_worker(worker);
-		return false;
+	runner_cancelled :: () -> bool {
+		return WaitForSingleObject(runner_cancel_event, 0) == WAIT_OBJECT_0;
 	}
 
+	runner_setup :: () -> bool {
+		runner_cancel_event = CreateEventW(null, 1, 0, null);
+		if !runner_cancel_event {
+			return false;
+		}
 
-	worker.started = GetTickCount64();
-	if ResumeThread(worker.info.hThread) == -1 {
-		close_worker(worker);
-		return false;
+
+		return !!SetConsoleCtrlHandler(runner_control_handler, 1);
 	}
 
-
-	return true;
-}
-
-runner_control_handler :: (event: u32) -> BOOL #c_call {
-	if event == {
-		case 0; #through;
-		case 1; #through;
-		case 2;
-			SetEvent(runner_cancel_event);
-			return 1;
+	runner_teardown :: () {
+		if runner_cancel_event {
+			SetConsoleCtrlHandler(runner_control_handler, 0);
+			CloseHandle(runner_cancel_event);
+			runner_cancel_event = null;
+		}
 	}
 
+	runner_pid :: () -> u32 {
+		return GetCurrentProcessId();
+	}
+	runner_worker_pid :: (worker: *Runner_Worker) -> u32 {
+		return worker.info.dwProcessId;
+	}
 
-	return 0;
-}
+	runner_poll :: (worker: *Runner_Worker) -> Runner_Poll, u32 {
+		if WaitForSingleObject(worker.info.hProcess, 0) == {
+			case WAIT_TIMEOUT;
+				return .RUNNING, 0;
 
-runner_cancelled :: () -> bool {
-	return WaitForSingleObject(runner_cancel_event, 0) == WAIT_OBJECT_0;
+			case WAIT_OBJECT_0;
+				exit_code: u32;
+				if GetExitCodeProcess(worker.info.hProcess, *exit_code) {
+					return .EXITED, exit_code;
+				}
+		}
+
+
+		return .ERROR, 1;
+	}
+
+	runner_peak_commit :: (worker: *Runner_Worker) -> bool, u64 {
+		limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION;
+		valid := !!QueryInformationJobObject(worker.job, .ExtendedLimitInformation, *limits, size_of(type_of(limits)), null);
+		return valid, xx limits.PeakJobMemoryUsed;
+	}
+
+	runner_wait_activity :: (workers: []Runner_Worker) -> bool {
+		handles: [5]HANDLE;
+		handle_count: u32 = 1;
+		handles[0] = runner_cancel_event;
+		for worker: workers {
+			if worker.info.hProcess {
+				handles[handle_count] = worker.info.hProcess;
+				handle_count += 1;
+			}
+		}
+
+		return WaitForMultipleObjects(handle_count, handles.data, 0, 50) != WAIT_FAILED;
+	}
 }
 
 runner_usage :: () {
-	runner_message("\e[96mUsage\e[0m: differential_runner.exe \e[93mSECTION\e[0m | \e[96m--all\e[0m | \e[96m--list\e[0m | \e[96m--self-test\e[0m\n");
+	runner_message("\e[96mUsage\e[0m: differential_runner% \e[93mSECTION\e[0m | \e[96m--all\e[0m | \e[96m--list\e[0m | \e[96m--self-test\e[0m\n", ifx OS == .WINDOWS then ".exe" else "");
 	runner_message("  \e[96m--workers\e[0m \e[93m1..4\e[0m       (default \e[93m4\e[0m)\n");
 	runner_message("  \e[96m--batch-size\e[0m \e[93m1..16\e[0m   (default \e[93m16\e[0m; batchable sections only)\n");
 	runner_message("  \e[96m--first\e[0m \e[93mN\e[0m \e[96m--last\e[0m \e[93mN\e[0m   (one batchable section, inclusive)\n");
-	runner_message("  \e[96m--memory-mib\e[0m \e[93mN\e[0m       (default \e[93m2048\e[0m per process tree; safety limit)\n");
-	runner_message("  \e[96m--reserve-mib\e[0m \e[93mN\e[0m      (default \e[93m2048\e[0m physical/commit headroom)\n");
+	#if OS == .WINDOWS {
+		runner_message("  \e[96m--memory-mib\e[0m \e[93mN\e[0m       (default \e[93m2048\e[0m; hard process-tree commit limit)\n");
+		runner_message("  \e[96m--reserve-mib\e[0m \e[93mN\e[0m      (default \e[93m2048\e[0m; physical/commit headroom)\n");
+	} else #if OS == .LINUX {
+		runner_message("  \e[96m--memory-mib\e[0m \e[93mN\e[0m       (default \e[93m2048\e[0m; sampled process-group RSS budget)\n");
+		runner_message("  \e[96m--reserve-mib\e[0m \e[93mN\e[0m      (default \e[93m2048\e[0m; available physical memory)\n");
+	} else {
+		runner_message("  \e[96m--memory-mib\e[0m \e[93mN\e[0m, \e[96m--reserve-mib\e[0m \e[93mN\e[0m   (not enforced on macOS)\n");
+	}
 	runner_message("  \e[96m--timeout\e[0m \e[93mN\e[0m          (default \e[93m30\e[0m seconds per phase/admission wait)\n");
 	runner_message("  \e[96m--redraw-ms\e[0m \e[93mN\e[0m        (default \e[93m100\e[0m; minimum \e[93m0\e[0m)\n");
 }
@@ -1430,23 +1564,32 @@ parse_runner_options :: (arguments: []string) -> bool, Runner_Options {
 	return valid, options;
 }
 
-runner_memory_status :: (statistics: *Runner_Statistics) -> bool, MEMORYSTATUSEX {
+
+#if OS == .WINDOWS runner_memory_status :: () -> bool, Runner_Memory {
 	status: MEMORYSTATUSEX;
 	status.dwLength = size_of(type_of(status));
 	if !GlobalMemoryStatusEx(*status) {
-		return false, status;
+		return false, .{};
 	}
 
 
-	statistics.min_available_physical = min(statistics.min_available_physical, status.ullAvailPhys);
-	statistics.min_commit_headroom = min(statistics.min_commit_headroom, status.ullAvailPageFile);
-	statistics.max_system_commit = max(statistics.max_system_commit, status.ullTotalPageFile - status.ullAvailPageFile);
-	return true, status;
+	return true, .{physical = status.ullAvailPhys, commit = status.ullAvailPageFile, system = status.ullTotalPageFile - status.ullAvailPageFile};
+}
+
+runner_sample_memory :: (statistics: *Runner_Statistics) -> bool, Runner_Memory {
+	valid, status := runner_memory_status();
+	if valid {
+		statistics.min_available_physical = min(statistics.min_available_physical, status.physical);
+		statistics.min_commit_headroom = min(statistics.min_commit_headroom, status.commit);
+		statistics.max_system_commit = max(statistics.max_system_commit, status.system);
+	}
+
+	return valid, status;
 }
 
 runner_wait :: (worker: *Runner_Worker, timeout_ms: u64) -> s32 {
-	deadline := GetTickCount64() + timeout_ms;
-	handles: [2]HANDLE = [worker.info.hProcess, runner_cancel_event];
+	deadline := runner_now() + timeout_ms;
+	workers := []Runner_Worker.{data = worker, count = 1};
 	while true {
 		runner_tail(worker);
 		runner_render();
@@ -1460,13 +1603,13 @@ runner_wait :: (worker: *Runner_Worker, timeout_ms: u64) -> s32 {
 		}
 
 
-		if WaitForSingleObject(worker.info.hProcess, 0) == WAIT_OBJECT_0 {
-			code: u32;
-			if !GetExitCodeProcess(worker.info.hProcess, *code) {
-				return 1;
-			}
+		status, code := runner_poll(worker);
+		if status == .ERROR {
+			return 1;
+		}
 
 
+		if status == .EXITED {
 			if code > 0x7FFF_FFFF {
 				return 1;
 			}
@@ -1476,12 +1619,12 @@ runner_wait :: (worker: *Runner_Worker, timeout_ms: u64) -> s32 {
 		}
 
 
-		if GetTickCount64() >= deadline {
+		if runner_now() >= deadline {
 			return 124;
 		}
 
 
-		if WaitForMultipleObjects(handles.count, handles.data, 0, 50) == WAIT_FAILED {
+		if !runner_wait_activity(workers) {
 			return 1;
 		}
 	}
@@ -1577,7 +1720,11 @@ start_compiler_job :: (worker: *Runner_Worker, compiler: string, directory: stri
 	arguments: [..]string;
 	defer array_free(arguments);
 
-	array_add(*arguments, compiler, source, "-x64", "-quiet", "-", selector);
+	array_add(*arguments, compiler, source);
+	#if CPU == .X64 {
+		array_add(*arguments, "-x64");
+	}
+	array_add(*arguments, "-quiet", "-", selector);
 	if last {
 		array_add(*arguments, tprint("%", first), tprint("%", last));
 	}
@@ -1588,31 +1735,33 @@ start_compiler_job :: (worker: *Runner_Worker, compiler: string, directory: stri
 	return started;
 }
 
-record_runner_worker :: (worker: *Runner_Worker, statistics: *Runner_Statistics) -> bool {
-	limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION;
-	accounting: Runner_Accounting;
-	if (!QueryInformationJobObject(worker.job, .ExtendedLimitInformation, *limits, size_of(type_of(limits)), null)
-		|| !QueryInformationJobObject(worker.job, .BasicAccountingInformation, *accounting, size_of(type_of(accounting)), null)
-	) {
-		return false;
+#if OS == .WINDOWS {
+	record_runner_worker :: (worker: *Runner_Worker, statistics: *Runner_Statistics) -> bool {
+		limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION;
+		accounting: Runner_Accounting;
+		if (!QueryInformationJobObject(worker.job, .ExtendedLimitInformation, *limits, size_of(type_of(limits)), null)
+			|| !QueryInformationJobObject(worker.job, .BasicAccountingInformation, *accounting, size_of(type_of(accounting)), null)
+		) {
+			return false;
+		}
+
+
+		statistics.max_job_commit = max(statistics.max_job_commit, xx limits.PeakJobMemoryUsed);
+		statistics.cpu_time += accounting.total_user_time + accounting.total_kernel_time;
+		statistics.page_faults += accounting.page_faults;
+		runner_message(
+			"  phase=\e[96m%\e[0m elapsed_ms=\e[93m%\e[0m peak_commit_bytes=\e[93m%\e[0m cpu_100ns=\e[93m%\e[0m page_faults=\e[93m%\e[0m\n",
+			ifx worker.runtime_phase
+				then "runtime"
+				else "compile",
+			runner_now() - worker.started,
+			limits.PeakJobMemoryUsed,
+			accounting.total_user_time + accounting.total_kernel_time,
+			accounting.page_faults
+		);
+
+		return true;
 	}
-
-
-	statistics.max_job_commit = max(statistics.max_job_commit, xx limits.PeakJobMemoryUsed);
-	statistics.cpu_time += accounting.total_user_time + accounting.total_kernel_time;
-	statistics.page_faults += accounting.page_faults;
-	runner_message(
-		"  phase=\e[96m%\e[0m elapsed_ms=\e[93m%\e[0m peak_commit_bytes=\e[93m%\e[0m cpu_100ns=\e[93m%\e[0m page_faults=\e[93m%\e[0m\n",
-		ifx worker.runtime_phase
-			then "runtime"
-			else "compile",
-		GetTickCount64() - worker.started,
-		limits.PeakJobMemoryUsed,
-		accounting.total_user_time + accounting.total_kernel_time,
-		accounting.page_faults
-	);
-
-	return true;
 }
 
 clean_runner_artifact :: (info: *File_Visit_Info, ignored: s64) {
@@ -1631,15 +1780,33 @@ clean_runner_artifact :: (info: *File_Visit_Info, ignored: s64) {
 clean_runner_job :: (directory: string) {
 	visit_files(directory, recursive = false, user_data = 0, proc = clean_runner_artifact, visit_symlinks = false);
 	file_delete(tprint("%/differential_test.jai", directory));
+	#if OS != .WINDOWS {
+		binary := tprint("%/%", directory, RUNNER_TEST_EXECUTABLE);
+		if file_exists(binary) && !file_delete(binary) {
+			runner_message("WARNING unable to remove %\n", binary);
+		}
+	}
+
 	build := tprint("%/.build", directory);
 	if file_exists(build) && !delete_directory(build) {
 		runner_message("\e[93mWARNING\e[0m unable to remove \e[96m%\e[0m\n", build);
 	}
 
 	temporary_directory := tprint("%/tmp", directory);
-	if file_exists(temporary_directory) && !RemoveDirectoryW(utf8_to_wide(temporary_directory,, temp)) && !delete_directory(temporary_directory) {
+	if file_exists(temporary_directory) && !runner_remove_tmp(temporary_directory) {
 		runner_message("\e[93mWARNING\e[0m unable to remove \e[96m%\e[0m\n", temporary_directory);
 	}
+}
+
+runner_remove_tmp :: (directory: string) -> bool {
+	#if OS == .WINDOWS {
+		if RemoveDirectoryW(utf8_to_wide(directory,, temp)) {
+			return true;
+		}
+	}
+
+
+	return delete_directory(directory);
 }
 
 runner_self_test_mode :: (name: string) -> Runner_Self_Test_Mode {
@@ -1833,54 +2000,56 @@ runner_renderer_self_tests :: () {
 	assert(worker.marker_found && worker.retention_found);
 }
 
-runner_stop_output_self_tests :: (root: string, executable: string) {
-	capture: [..]u8;
-	defer array_free(capture);
+#if OS == .WINDOWS {
+	runner_stop_output_self_tests :: (root: string, executable: string) {
+		capture: [..]u8;
+		defer array_free(capture);
 
-	previous := runner_display;
-	runner_display = {capture = *capture};
-	defer runner_display = previous;
+		previous := runner_display;
+		runner_display = {capture = *capture};
+		defer runner_display = previous;
 
-	workers: [2]Runner_Worker;
-	defer {
-		for *workers {
-			close_worker(it);
-		}
-	}
-
-	for *worker: workers {
-		arguments: []string = [executable, "--self-child", "wait"];
-		assert(start_worker(worker, arguments, 1024 * MIB, root, tprint("%/stop-%.log", root, it_index)));
-		runner_worker_label(worker, tprint("job %/compile", it_index + 1));
-	}
-
-	deadline := GetTickCount64() + 2000;
-	while GetTickCount64() < deadline {
-		for *workers {
-			runner_tail(it);
+		workers: [2]Runner_Worker;
+		defer {
+			for *workers {
+				close_worker(it);
+			}
 		}
 
-		if workers[0].read_offset && workers[1].read_offset {
-			break;
+		for *worker: workers {
+			arguments: []string = [executable, "--self-child", "wait"];
+			assert(start_worker(worker, arguments, 1024 * MIB, root, tprint("%/stop-%.log", root, it_index)));
+			runner_worker_label(worker, tprint("job %/compile", it_index + 1));
 		}
 
+		deadline := GetTickCount64() + 2000;
+		while GetTickCount64() < deadline {
+			for *workers {
+				runner_tail(it);
+			}
 
-		WaitForSingleObject(workers[0].info.hProcess, 10);
-	}
+			if workers[0].read_offset && workers[1].read_offset {
+				break;
+			}
 
-	assert(workers[0].read_offset && workers[1].read_offset && !capture.count);
-	runner_failure("\e[91mFAIL\e[0m stop-test\n");
-	assert(string.{data = capture.data, count = capture.count} == "[job 1/compile] unterminated diagnostic\n[job 2/compile] unterminated diagnostic\nFAIL stop-test\n");
-	for *worker: workers {
-		assert(WaitForSingleObject(worker.info.hProcess, 0) == WAIT_OBJECT_0);
-		assert(worker.line.committed == 1);
-		runner_tail_finish(worker);
-		assert(worker.line.committed == 1);
-		close_worker(worker);
-		output, valid := read_entire_file(tprint("%/stop-%.log", root, it_index));
-		defer free(output.data);
 
-		assert(valid && output == "unterminated diagnostic");
+			WaitForSingleObject(workers[0].info.hProcess, 10);
+		}
+
+		assert(workers[0].read_offset && workers[1].read_offset && !capture.count);
+		runner_failure("\e[91mFAIL\e[0m stop-test\n");
+		assert(string.{data = capture.data, count = capture.count} == "[job 1/compile] unterminated diagnostic\n[job 2/compile] unterminated diagnostic\nFAIL stop-test\n");
+		for *worker: workers {
+			assert(WaitForSingleObject(worker.info.hProcess, 0) == WAIT_OBJECT_0);
+			assert(worker.line.committed == 1);
+			runner_tail_finish(worker);
+			assert(worker.line.committed == 1);
+			close_worker(worker);
+			output, valid := read_entire_file(tprint("%/stop-%.log", root, it_index));
+			defer free(output.data);
+
+			assert(valid && output == "unterminated diagnostic");
+		}
 	}
 }
 
@@ -1981,141 +2150,143 @@ runner_summary_self_tests :: () {
 	runner_display_finish();
 }
 
-run_runner_self_tests :: (root: string) -> s32 {
-	runner_summary_self_tests();
-	runner_bounded_output_self_tests();
-	runner_decoder_self_tests();
-	runner_renderer_self_tests();
-	executable_wide: [32768]u16;
-	length := GetModuleFileNameW(null, executable_wide.data, executable_wide.count);
-	if length <= 0 || length >= executable_wide.count {
-		return 1;
-	}
-
-
-	executable, valid := wide_to_utf8(executable_wide.data, length);
-	if !valid {
-		return 1;
-	}
-
-
-	defer free(executable.data);
-	runner_stop_output_self_tests(root, executable);
-
-	worker: Runner_Worker;
-	defer close_worker(*worker);
-
-	for mode, mode_index: RUNNER_SELF_TEST_NAMES {
-		arguments: []string = [executable, "--self-child", mode, root];
-		budget: u64 = xx (
-			ifx mode == "memory"
-				then 64 * MIB
-				else 1024 * MIB
-		);
-		if !start_worker(*worker, arguments, budget, root, tprint("%/%.log", root, mode)) {
+#if OS == .WINDOWS {
+	run_runner_self_tests :: (root: string) -> s32 {
+		runner_summary_self_tests();
+		runner_bounded_output_self_tests();
+		runner_decoder_self_tests();
+		runner_renderer_self_tests();
+		executable_wide: [32768]u16;
+		length := GetModuleFileNameW(null, executable_wide.data, executable_wide.count);
+		if length <= 0 || length >= executable_wide.count {
 			return 1;
 		}
 
 
-		if mode == "cancel" {
-			runner_control_handler(0);
+		executable, valid := wide_to_utf8(executable_wide.data, length);
+		if !valid {
+			return 1;
 		}
 
-		if mode == "stream" {
-			deadline := GetTickCount64() + 1000;
-			while !worker.read_offset && GetTickCount64() < deadline {
-				runner_tail(*worker);
-				if worker.read_offset || WaitForSingleObject(worker.info.hProcess, 10) != WAIT_TIMEOUT {
-					break;
+
+		defer free(executable.data);
+		runner_stop_output_self_tests(root, executable);
+
+		worker: Runner_Worker;
+		defer close_worker(*worker);
+
+		for mode, mode_index: RUNNER_SELF_TEST_NAMES {
+			arguments: []string = [executable, "--self-child", mode, root];
+			budget: u64 = xx (
+				ifx mode == "memory"
+					then 64 * MIB
+					else 1024 * MIB
+			);
+			if !start_worker(*worker, arguments, budget, root, tprint("%/%.log", root, mode)) {
+				return 1;
+			}
+
+
+			if mode == "cancel" {
+				runner_control_handler(0);
+			}
+
+			if mode == "stream" {
+				deadline := GetTickCount64() + 1000;
+				while !worker.read_offset && GetTickCount64() < deadline {
+					runner_tail(*worker);
+					if worker.read_offset || WaitForSingleObject(worker.info.hProcess, 10) != WAIT_TIMEOUT {
+						break;
+					}
+				}
+
+				assert(worker.read_offset && runner_line_progress(worker.line));
+				assert(WaitForSingleObject(worker.info.hProcess, 0) == WAIT_TIMEOUT);
+				runner_message("PASS live tail visible before child exit; first_byte_ms=%\n", worker.first_output_ms);
+			}
+
+			code := runner_wait(*worker, 500);
+			expected: s32;
+			if mode_index.(Runner_Self_Test_Mode) == {
+				case .FAIL;			expected = 7;
+
+				case .NATIVE_FAIL;	expected = 1;
+
+				case .WAIT;			#through;
+				case .TREE;			expected = 124;
+
+				case .CANCEL;		expected = 130;
+			}
+
+			if code != expected {
+				runner_failure("\e[91mFAIL\e[0m self-test \e[96m%\e[0m: expected \e[93m%\e[0m, got \e[91m%\e[0m\n", mode, expected, code);
+				return 1;
+			}
+
+
+			descendant: HANDLE;
+			defer if descendant {
+				CloseHandle(descendant);
+			}
+
+			if mode == "tree" {
+				pid_text, read_valid := read_entire_file(tprint("%/descendant.pid", root));
+				defer free(pid_text.data);
+
+				pid_valid, pid := runner_integer(trim(pid_text));
+				if !read_valid || !pid_valid || pid <= 0 || pid > 0xFFFF_FFFF {
+					return 1;
+				}
+
+
+				descendant = OpenProcess(0x00100000, 0, xx pid);
+				if !descendant || WaitForSingleObject(descendant, 0) != WAIT_TIMEOUT {
+					return 1;
 				}
 			}
 
-			assert(worker.read_offset && runner_line_progress(worker.line));
-			assert(WaitForSingleObject(worker.info.hProcess, 0) == WAIT_TIMEOUT);
-			runner_message("PASS live tail visible before child exit; first_byte_ms=%\n", worker.first_output_ms);
+
+			if expected == 124 || expected == 130 {
+				process := worker.info.hProcess;
+				worker.info.hProcess = null;
+				close_worker(*worker);
+				defer CloseHandle(process);
+
+				if WaitForSingleObject(process, 5000) != WAIT_OBJECT_0 || (descendant && WaitForSingleObject(descendant, 5000) != WAIT_OBJECT_0) {
+					runner_failure("\e[91mFAIL\e[0m kill-on-close cleanup\n");
+					return 1;
+				}
+			} else {
+				close_worker(*worker);
+			}
+
+
+			if mode == "ok" || mode == "memory" || mode == "stream" {
+				output, read_valid := read_entire_file(tprint("%/%.log", root, mode));
+				defer free(output.data);
+
+				expected_output := ifx mode == "stream"
+					then "\r\e[K[1/2] live 1/2 (total 1/2): \r\e[Kstream-ok\n"
+					else ifx mode == "ok"
+						then "child-ok"
+						else "memory-denied";
+				matches := ifx mode == "stream" then output == expected_output else trim(output) == expected_output;
+				if !read_valid || !matches {
+					return 1;
+				}
+			}
 		}
 
-		code := runner_wait(*worker, 500);
-		expected: s32;
-		if mode_index.(Runner_Self_Test_Mode) == {
-			case .FAIL;			expected = 7;
 
-			case .NATIVE_FAIL;	expected = 1;
-
-			case .WAIT;			#through;
-			case .TREE;			expected = 124;
-
-			case .CANCEL;		expected = 130;
-		}
-
-		if code != expected {
-			runner_failure("\e[91mFAIL\e[0m self-test \e[96m%\e[0m: expected \e[93m%\e[0m, got \e[91m%\e[0m\n", mode, expected, code);
+		SetEvent(runner_cancel_event);
+		if !runner_cancelled() {
 			return 1;
 		}
 
 
-		descendant: HANDLE;
-		defer if descendant {
-			CloseHandle(descendant);
-		}
-
-		if mode == "tree" {
-			pid_text, read_valid := read_entire_file(tprint("%/descendant.pid", root));
-			defer free(pid_text.data);
-
-			pid_valid, pid := runner_integer(trim(pid_text));
-			if !read_valid || !pid_valid || pid <= 0 || pid > 0xFFFF_FFFF {
-				return 1;
-			}
-
-
-			descendant = OpenProcess(0x00100000, 0, xx pid);
-			if !descendant || WaitForSingleObject(descendant, 0) != WAIT_TIMEOUT {
-				return 1;
-			}
-		}
-
-
-		if expected == 124 || expected == 130 {
-			process := worker.info.hProcess;
-			worker.info.hProcess = null;
-			close_worker(*worker);
-			defer CloseHandle(process);
-
-			if WaitForSingleObject(process, 5000) != WAIT_OBJECT_0 || (descendant && WaitForSingleObject(descendant, 5000) != WAIT_OBJECT_0) {
-				runner_failure("\e[91mFAIL\e[0m kill-on-close cleanup\n");
-				return 1;
-			}
-		} else {
-			close_worker(*worker);
-		}
-
-
-		if mode == "ok" || mode == "memory" || mode == "stream" {
-			output, read_valid := read_entire_file(tprint("%/%.log", root, mode));
-			defer free(output.data);
-
-			expected_output := ifx mode == "stream"
-				then "\r\e[K[1/2] live 1/2 (total 1/2): \r\e[Kstream-ok\n"
-				else ifx mode == "ok"
-					then "child-ok"
-					else "memory-denied";
-			matches := ifx mode == "stream" then output == expected_output else trim(output) == expected_output;
-			if !read_valid || !matches {
-				return 1;
-			}
-		}
+		runner_message("\e[92mPASS\e[0m decoder, renderer, native launch, logging, nonzero exit, memory cap, timeout, descendant cleanup and cancellation\n");
+		return 0;
 	}
-
-
-	SetEvent(runner_cancel_event);
-	if !runner_cancelled() {
-		return 1;
-	}
-
-
-	runner_message("\e[92mPASS\e[0m decoder, renderer, native launch, logging, nonzero exit, memory cap, timeout, descendant cleanup and cancellation\n");
-	return 0;
 }
 
 run_runner :: (arguments: []string) -> s32 {
@@ -2146,24 +2317,14 @@ run_runner :: (arguments: []string) -> s32 {
 		runner_display.slot_count = options.workers;
 	}
 
-	runner_cancel_event = CreateEventW(null, 1, 0, null);
-	if !runner_cancel_event {
+	defer runner_teardown();
+
+	if !runner_setup() {
 		return 1;
 	}
 
 
-	defer {
-		SetConsoleCtrlHandler(runner_control_handler, 0);
-		CloseHandle(runner_cancel_event);
-		runner_cancel_event = null;
-	}
-
-	if !SetConsoleCtrlHandler(runner_control_handler, 1) {
-		return 1;
-	}
-
-
-	root := copy_string(tprint("%.build/differential_runs/run-%-%", #filepath, GetCurrentProcessId(), GetTickCount64()));
+	root := copy_string(tprint("%.build/differential_runs/run-%-%", #filepath, runner_pid(), runner_now()));
 	defer free(root.data);
 
 	if file_exists(root) || !make_directory_if_it_does_not_exist(root, recursive = true) {
@@ -2178,23 +2339,27 @@ run_runner :: (arguments: []string) -> s32 {
 	}
 
 
+	#if OS == .MACOS {
+		runner_message("The macOS runner does not sample process-group RSS or available system memory, so --memory-mib and --reserve-mib are not enforced.  Use fewer workers or smaller batches.\n");
+	}
+
 	statistics: Runner_Statistics;
-	memory_valid, status := runner_memory_status(*statistics);
+	memory_valid, status := runner_sample_memory(*statistics);
 	if !memory_valid {
 		return 1;
 	}
 
 
-	statistics.initial_system_commit = status.ullTotalPageFile - status.ullAvailPageFile;
+	statistics.initial_system_commit = status.system;
 	memory_bytes: u64 = xx (options.memory_mib * MIB);
 	reserve_bytes: u64 = xx (options.reserve_mib * MIB);
-	if status.ullAvailPhys < memory_bytes + reserve_bytes || status.ullAvailPageFile < memory_bytes + reserve_bytes {
+	if status.physical < memory_bytes + reserve_bytes || status.commit < memory_bytes + reserve_bytes {
 		runner_failure("\e[93mInsufficient physical/commit headroom\e[0m for one worker and the reserve.\n");
 		return 75;
 	}
 
 
-	compiler := tprint("%../../../bin/jai.exe", #filepath);
+	compiler := tprint("%../../../bin/%", #filepath, RUNNER_COMPILER);
 	if !file_exists(compiler) {
 		runner_failure("\e[91mCompiler not found\e[0m: \e[96m%\e[0m\n", compiler);
 		return 1;
@@ -2204,7 +2369,7 @@ run_runner :: (arguments: []string) -> s32 {
 	compiler = copy_string(compiler);
 	defer free(compiler.data);
 
-	started := GetTickCount64();
+	started := runner_now();
 	inventory_directory := tprint("%/inventory", root);
 	inventory: Runner_Worker;
 	defer close_worker(*inventory);
@@ -2215,7 +2380,7 @@ run_runner :: (arguments: []string) -> s32 {
 	}
 
 
-	inventory.started = GetTickCount64();
+	inventory.started = runner_now();
 	code := runner_wait(*inventory, xx (options.timeout_seconds * 1000));
 	if code || !record_runner_worker(*inventory, *statistics) {
 		runner_failure("Inventory \e[91mfailed\e[0m (exit \e[91m%\e[0m). See \e[96m%/compile.log\e[0m\n", code, inventory_directory);
@@ -2227,7 +2392,7 @@ run_runner :: (arguments: []string) -> s32 {
 	}
 
 
-	TerminateJobObject(inventory.job, 1);
+	runner_stop_worker(*inventory);
 	runner_tail_finish(*inventory);
 	if inventory.tail_failed {
 		return 1;
@@ -2349,7 +2514,7 @@ run_runner :: (arguments: []string) -> s32 {
 	finished: s64;
 	next_job: s64;
 	covered: s64;
-	admission_started := GetTickCount64();
+	admission_started := runner_now();
 	while finished < jobs.count {
 		reset_temporary_storage();
 		for *workers {
@@ -2368,7 +2533,7 @@ run_runner :: (arguments: []string) -> s32 {
 		}
 
 
-		memory_valid, status = runner_memory_status(*statistics);
+		memory_valid, status = runner_sample_memory(*statistics);
 		if !memory_valid {
 			return 1;
 		}
@@ -2377,25 +2542,24 @@ run_runner :: (arguments: []string) -> s32 {
 		active: s64;
 		high_water_sum: u64;
 		for *worker: workers {
-			if !worker.info.hProcess {
+			if !runner_worker_pid(worker) {
 				continue;
 			}
 
 
-			limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION;
-			if !QueryInformationJobObject(worker.job, .ExtendedLimitInformation, *limits, size_of(type_of(limits)), null) {
+			valid_peak, peak := runner_peak_commit(worker);
+			if !valid_peak {
 				return 1;
 			}
 
 
-			high_water_sum += xx limits.PeakJobMemoryUsed;
+			high_water_sum += peak;
 			job := jobs[worker.job_index];
 			section := sections[job.section];
-			wait_status := WaitForSingleObject(worker.info.hProcess, 0);
+			wait_status, exit_code := runner_poll(worker);
 			if wait_status == {
-				case WAIT_OBJECT_0;
-					exit_code: u32;
-					if !GetExitCodeProcess(worker.info.hProcess, *exit_code) || !record_runner_worker(worker, *statistics) {
+				case .EXITED;
+					if !record_runner_worker(worker, *statistics) {
 						return 1;
 					}
 
@@ -2416,7 +2580,7 @@ run_runner :: (arguments: []string) -> s32 {
 
 					job_index := worker.job_index;
 					runtime_phase := worker.runtime_phase;
-					TerminateJobObject(worker.job, 1);
+					runner_stop_worker(worker);
 					runner_tail_finish(worker);
 					phase_log := tprint("%/%.log", job.directory, ifx runtime_phase then "runtime" else "compile");
 					if worker.tail_failed || !worker.marker_found || (runtime_phase && !worker.retention_found) {
@@ -2428,7 +2592,7 @@ run_runner :: (arguments: []string) -> s32 {
 					close_worker(worker);
 
 					if section.runtime && !runtime_phase {
-						runtime_arguments: []string = [tprint("%/differential_test.exe", job.directory)];
+						runtime_arguments: []string = [tprint("%/%", job.directory, RUNNER_TEST_EXECUTABLE)];
 						if !start_worker(worker, runtime_arguments, memory_bytes, job.directory, tprint("%/runtime.log", job.directory)) {
 							runner_failure("\e[91mUnable to launch\e[0m runtime checks. Logs: \e[96m%\e[0m\n", job.directory);
 							return 1;
@@ -2437,7 +2601,7 @@ run_runner :: (arguments: []string) -> s32 {
 
 						worker.job_index = job_index;
 						worker.runtime_phase = true;
-						worker.started = GetTickCount64();
+						worker.started = runner_now();
 						worker.marker = copy_string(tprint("%/% tests", job.expected, job.expected));
 						runner_worker_slot(worker, it_index);
 						runner_worker_label(worker, tprint("worker % job % % %..% runtime", it_index, job_index + 1, section.name, job.first, job.last));
@@ -2461,8 +2625,8 @@ run_runner :: (arguments: []string) -> s32 {
 						clean_runner_job(job.directory);
 					}
 
-				case WAIT_TIMEOUT;
-					if GetTickCount64() - worker.started >= xx (options.timeout_seconds * 1000) {
+				case .RUNNING;
+					if runner_now() - worker.started >= xx (options.timeout_seconds * 1000) {
 						runner_failure(
 							"\e[93mTIMEOUT\e[0m job \e[93m%\e[0m [\e[96m%\e[0m \e[93m%\e[0m..\e[93m%\e[0m]; stopping worker trees. Logs: \e[96m%\e[0m\n",
 							worker.job_index + 1,
@@ -2486,18 +2650,21 @@ run_runner :: (arguments: []string) -> s32 {
 		statistics.max_active_high_water_sum = max(statistics.max_active_high_water_sum, high_water_sum);
 
 		for *worker: workers {
-			if worker.info.hProcess || next_job == jobs.count || active >= options.workers {
+			if runner_worker_pid(worker) || next_job == jobs.count || active >= options.workers {
 				continue;
 			}
 
 
 			reservation := (active + 1).(u64) * memory_bytes + reserve_bytes;
-			if status.ullAvailPhys < reservation && status.ullAvailPageFile < reservation {
+			admit := ifx OS == .WINDOWS
+				then status.physical >= reservation || status.commit >= reservation
+				else status.physical >= reservation;
+			if !admit {
 				runner_message(
 					"\e[95mInsufficient resources\e[0m for job reservation. Required:\n\t\e[93m%\e[0m bytes; available:\n\t\e[95m%\e[0m RAM bytes,\n\t\e[92m%\e[0m PF bytes\n",
 					reservation,
-					status.ullAvailPhys,
-					status.ullAvailPageFile
+					status.physical,
+					status.commit
 				);
 				break;
 			}
@@ -2512,7 +2679,7 @@ run_runner :: (arguments: []string) -> s32 {
 
 
 			worker.job_index = next_job;
-			worker.started = GetTickCount64();
+			worker.started = runner_now();
 			worker.marker = copy_string(tprint("compile-time checks (%/% total tests)", ifx section.runtime then 0 else job.expected, job.expected));
 			runner_worker_slot(worker, it_index);
 			runner_worker_label(worker, tprint("worker % job % % %..% compile", it_index, next_job + 1, section.name, job.first, job.last));
@@ -2525,11 +2692,11 @@ run_runner :: (arguments: []string) -> s32 {
 				section.name,
 				job.first,
 				job.last,
-				worker.info.dwProcessId
+				runner_worker_pid(worker)
 			);
 			next_job += 1;
 			active += 1;
-			admission_started = GetTickCount64();
+			admission_started = runner_now();
 		}
 
 
@@ -2539,23 +2706,13 @@ run_runner :: (arguments: []string) -> s32 {
 		}
 
 
-		if !active && GetTickCount64() - admission_started >= xx (options.timeout_seconds * 1000) {
+		if !active && runner_now() - admission_started >= xx (options.timeout_seconds * 1000) {
 			runner_failure("\e[93mTimed out\e[0m waiting for physical/commit headroom. Logs: \e[96m%\e[0m\n", root);
 			return 75;
 		}
 
 
-		handles: [5]HANDLE;
-		handle_count: u32 = 1;
-		handles[0] = runner_cancel_event;
-		for worker: workers {
-			if worker.info.hProcess {
-				handles[handle_count] = worker.info.hProcess;
-				handle_count += 1;
-			}
-		}
-
-		if WaitForMultipleObjects(handle_count, handles.data, 0, 50) == WAIT_FAILED {
+		if !runner_wait_activity(workers) {
 			return 1;
 		}
 	}
@@ -2567,7 +2724,7 @@ run_runner :: (arguments: []string) -> s32 {
 	}
 
 
-	elapsed := GetTickCount64() - started;
+	elapsed := runner_now() - started;
 	summary := tprint(
 		"Sections\tFixtures\tJobs\tElapsedMs\tMaxActive\tMaxJobCommitBytes\tMaxActiveJobHighWaterSumBytes\tMinAvailablePhysicalBytes\tMinCommitHeadroomBytes\tInitialSystemCommitBytes\tMaxSystemCommitBytes\tCpu100ns\tPageFaults\n%\t%\t%\t%\t%\t%\t%\t%\t%\t%\t%\t%\t%\n",
 		selected_sections,
@@ -2575,12 +2732,12 @@ run_runner :: (arguments: []string) -> s32 {
 		finished,
 		elapsed,
 		statistics.max_active,
-		statistics.max_job_commit,
-		statistics.max_active_high_water_sum,
-		statistics.min_available_physical,
-		statistics.min_commit_headroom,
-		statistics.initial_system_commit,
-		statistics.max_system_commit,
+		runner_memory_metric(statistics.max_job_commit, OS == .WINDOWS),
+		runner_memory_metric(statistics.max_active_high_water_sum, OS == .WINDOWS),
+		runner_memory_metric(statistics.min_available_physical, OS != .MACOS),
+		runner_memory_metric(statistics.min_commit_headroom, OS == .WINDOWS),
+		runner_memory_metric(statistics.initial_system_commit, OS == .WINDOWS),
+		runner_memory_metric(statistics.max_system_commit, OS == .WINDOWS),
 		statistics.cpu_time,
 		statistics.page_faults
 	);
@@ -2601,82 +2758,88 @@ run_runner :: (arguments: []string) -> s32 {
 	return 0;
 }
 
+runner_memory_metric :: (value: u64, available: bool) -> string {
+	return (ifx available then tprint("%", value) else "NA");
+}
+
 main :: () {
 	arguments := get_command_line_arguments();
 	defer free(arguments.data);
 
-	if (arguments.count == 3 || arguments.count == 4) && arguments[1] == "--self-child" {
-		if runner_self_test_mode(arguments[2]) == {
-			case .OK;
-				if arguments.count == 4 {
-					for name: string.["TEMP", "TMP"] {
-						valid, value := get_runner_environment(utf8_to_wide(name,, temp));
-						if !valid || !value {
-							exit(7);
-						}
+	#if OS == .WINDOWS {
+		if (arguments.count == 3 || arguments.count == 4) && arguments[1] == "--self-child" {
+			if runner_self_test_mode(arguments[2]) == {
+				case .OK;
+					if arguments.count == 4 {
+						for name: string.["TEMP", "TMP"] {
+							valid, value := get_runner_environment(utf8_to_wide(name,, temp));
+							if !valid || !value {
+								exit(7);
+							}
 
 
-						text, converted := wide_to_utf8(value,, temp);
-						if !converted || text != tprint("%/tmp", arguments[3]) {
-							exit(7);
+							text, converted := wide_to_utf8(value,, temp);
+							if !converted || text != tprint("%/tmp", arguments[3]) {
+								exit(7);
+							}
 						}
 					}
-				}
 
-				print("child-ok\n");
-				return;
+					print("child-ok\n");
+					return;
 
-			case .FAIL;
-				exit(7);
-
-			case .NATIVE_FAIL;
-				exit(-1);
-
-			case .MEMORY;
-				allocation := VirtualAlloc(null, 128 * MIB, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
-				if allocation {
-					VirtualFree(allocation, 0, MEM_RELEASE);
+				case .FAIL;
 					exit(7);
-				}
+
+				case .NATIVE_FAIL;
+					exit(-1);
+
+				case .MEMORY;
+					allocation := VirtualAlloc(null, 128 * MIB, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+					if allocation {
+						VirtualFree(allocation, 0, MEM_RELEASE);
+						exit(7);
+					}
 
 
-				print("memory-denied\n");
-				return;
+					print("memory-denied\n");
+					return;
 
-			case .STREAM;
-				print("\r\e[K[1/2] live 1/2 (total 1/2): ");
-				event := CreateEventW(null, 1, 0, null);
-				WaitForSingleObject(event, 250);
-				CloseHandle(event);
-				print("\r\e[Kstream-ok\n");
-				return;
+				case .STREAM;
+					print("\r\e[K[1/2] live 1/2 (total 1/2): ");
+					event := CreateEventW(null, 1, 0, null);
+					WaitForSingleObject(event, 250);
+					CloseHandle(event);
+					print("\r\e[Kstream-ok\n");
+					return;
 
-			case .TREE;
-				if arguments.count != 4 {
-					exit(64);
-				}
+				case .TREE;
+					if arguments.count != 4 {
+						exit(64);
+					}
 
 
-				child: Runner_Worker;
-				defer close_worker(*child);
+					child: Runner_Worker;
+					defer close_worker(*child);
 
-				child_arguments: []string = [arguments[0], "--self-child", "wait"];
-				assert(start_worker(*child, child_arguments, 1024 * MIB));
-				assert(write_entire_file(tprint("%/descendant.pid", arguments[3]), tprint("%", child.info.dwProcessId)));
-				WaitForSingleObject(child.info.hProcess, INFINITE);
-				return;
+					child_arguments: []string = [arguments[0], "--self-child", "wait"];
+					assert(start_worker(*child, child_arguments, 1024 * MIB));
+					assert(write_entire_file(tprint("%/descendant.pid", arguments[3]), tprint("%", child.info.dwProcessId)));
+					WaitForSingleObject(child.info.hProcess, INFINITE);
+					return;
 
-			case .WAIT; #through;
-			case .CANCEL;
-				print("unterminated diagnostic");
-				event := CreateEventW(null, 1, 0, null);
-				WaitForSingleObject(event, INFINITE);
-				CloseHandle(event);
-				return;
+				case .WAIT; #through;
+				case .CANCEL;
+					print("unterminated diagnostic");
+					event := CreateEventW(null, 1, 0, null);
+					WaitForSingleObject(event, INFINITE);
+					CloseHandle(event);
+					return;
+			}
+
+
+			exit(64);
 		}
-
-
-		exit(64);
 	}
 
 

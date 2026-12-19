@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Builds and runs the module's test catalogue so compiler and runtime failures are reported separately.
 set -uo pipefail
 
 usage() {

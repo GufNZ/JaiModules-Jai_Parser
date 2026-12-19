@@ -72,7 +72,7 @@ prepare_session_store :: (session: *Session, configuration: Store_Policy_Registr
 	}
 
 	version := session.provider.descriptor.document_policy_version;
-    policy_status, root_failure, limits := store_admit_windows_policy(
+	policy_status, root_failure, limits := store_admit_windows_policy(
 		configuration.policy,
 		configuration.project_root,
 		version,
@@ -452,6 +452,7 @@ session_store_job :: (thread: *Thread) -> s64 {
 		);
 	}
 
+	pending_oversized := false;
 	while true {
 		node: *Store_Intent_Node;
 		locked_stop: bool;
@@ -504,15 +505,23 @@ session_store_job :: (thread: *Thread) -> s64 {
 						technical_limits: Store_Limits;
 						collection_limits.disk_bytes = technical_limits.disk_bytes;
 						collection_limits.files = technical_limits.files;
-						collected, removed := store_collect_windows(
+						collected, _ := store_collect_windows(
 							*store.root,
 							*store.binding,
 							collection_limits,
 							store.writer_epoch
 						);
 						cleanup_incomplete = !collected;
-						if collected && removed {
-							outcome = store_commit_intent(*store.root, *node.intent, store.nonce, *store.binding, work_limits, true);
+						if collected {
+							outcome = store_commit_intent(
+								*store.root,
+								*node.intent,
+								store.nonce,
+								*store.binding,
+								work_limits,
+								true,
+								allow_oversized = true
+							);
 						}
 					}
 				}
@@ -528,7 +537,10 @@ session_store_job :: (thread: *Thread) -> s64 {
 				if cleanup_incomplete {
 					session.store_cleanup_diagnostic = .CLEANUP_INCOMPLETE;
 				}
-				if !store.write_failed && outcome != .COMMITTED && outcome != .ALREADY_COMMITTED {
+				if outcome == .COMMITTED_OVERSIZED {
+					session.store_diagnostic = .OVERSIZED_ADMISSION;
+				} else if !store.write_failed && outcome != .COMMITTED && outcome != .ALREADY_COMMITTED {
+					pending_oversized = outcome == .UNCERTAIN_OVERSIZED;
 					store.accepting = false;
 					store.write_failed = true;
 					session.store_mode = .DEGRADED;
@@ -550,7 +562,12 @@ session_store_job :: (thread: *Thread) -> s64 {
 				test_store_lane_checkpoint(.RECONCILING);
 			}
 		}
-		store_reconcile_pending(*store.root, *store.binding, store.limits.wire);
+		observed := store_reconcile_pending(*store.root, *store.binding, store.limits.wire);
+		if pending_oversized && observed == .PROPOSAL {
+			lock(*session.gate, #code {
+				session.store_diagnostic = .OVERSIZED_ADMISSION;
+			});
+		}
 		if store.root.pending.proposal.count {
 			RETRY_INTERVAL_NS :: 250_000_000;
 			lock(*session.gate, #code wait_changed(session, RETRY_INTERVAL_NS));

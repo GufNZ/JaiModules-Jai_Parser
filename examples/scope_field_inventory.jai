@@ -1,3 +1,6 @@
+// Lists stored fields of compiler code records for scope directives and related statements.
+// Use it after an SDK update to tell real schema changes from assumptions in the parser adapter.
+
 #import "Basic";
 #import "Compiler";
 

@@ -28,31 +28,31 @@ HEX_DIGITS :: "0123456789ABCDEF";
 
 // Identifies where the experimental artifact decoder accepted or rejected an input.
 Decode_Status :: enum {
-	COMPLETE;
-	HEADER;
-	SCHEMA;
-	LIMIT;
-	ROW;
-	TRUNCATED;
-	REFERENCE;
-	SPAN;
-	REVISION;
+	COMPLETE;	// The artifact decoded and passed validation.
+	HEADER;		// The framing header was invalid.
+	SCHEMA;		// The decoder does not support the stated schema.
+	LIMIT;		// A size or count exceeded the configured bounds.
+	ROW;		// A record did not match its row format.
+	TRUNCATED; // Input ended before all records were read.
+	REFERENCE; // An identity or cross-record reference was invalid.
+	SPAN;		// A source range did not fit its bounds.
+	REVISION;	// A reference named the wrong revision.
 }
 
 // Selects the illustrative syntax records stored by the text artifact experiment.
 Node_Kind :: enum {
-	DECLARATION;
-	LITERAL;
-	RECOVERY;
+	DECLARATION; // Node represents a declaration.
+	LITERAL;		// Node carries a decoded literal.
+	RECOVERY;		// Node represents recovered syntax.
 }
 
 // Records whether an experimental query produced reusable payload or another outcome.
 Query_Status :: enum {
-	COMPLETE;
-	MISSING;
-	AMBIGUOUS;
-	UNSUPPORTED;
-	FAILED;
+	COMPLETE;		// The fixture records an available result.
+	MISSING;		// The fixture records an absent result.
+	AMBIGUOUS;		// Multiple candidates prevented a unique result.
+	UNSUPPORTED; // No implementation supports this query kind.
+	FAILED;			// The query ran but did not produce a result.
 }
 
 // Carries portable node data to compare artifact reconstruction without storing parser pointers.
@@ -113,11 +113,11 @@ Artifact :: struct {
 
 // Selects the workload shape used to construct a representative text artifact.
 Fixture_Kind :: enum {
-	EMPTY;
-	STRINGS;
-	NUMBERS;
-	RECOVERY;
-	LIMITS;
+	EMPTY;		// Exercise the framing and empty tables.
+	STRINGS;	// Exercise string representation and escaping.
+	NUMBERS;	// Exercise numeric representation.
+	RECOVERY; // Exercise recovery records and related references.
+	LIMITS;		// Exercise the decoder's supported bounds.
 }
 
 FLOAT_PATTERNS :: u64.[
@@ -135,24 +135,24 @@ FLOAT_PATTERNS :: u64.[
 
 // Selects a deliberate wire mutation that tests decoder or validation boundaries.
 Mutation :: enum {
-	NONE;
-	ZERO_IDENTITY;
-	ZERO_WORLD;
-	DUPLICATE_NODE;
-	PARENT_SELF;
-	NODE_SPAN;
-	QUERY_NODE;
-	QUERY_REVISION;
-	DIAGNOSTIC_NODE;
-	DIAGNOSTIC_SPAN;
-	DIAGNOSTIC_SEVERITY;
-	DEPENDENCY_PARENT;
-	DEPENDENCY_TARGET;
-	DEPENDENCY_ARTIFACT;
-	PARENT_REVISION;
-	TARGET_REVISION;
-	NODE_KIND;
-	QUERY_STATUS;
+	NONE;					// Keep the authored fixture intact as a control.
+	ZERO_IDENTITY;			// Replace the artifact identity with zero.
+	ZERO_WORLD;				// Replace the captured world identity with zero.
+	DUPLICATE_NODE;			// Repeat a node identity.
+	PARENT_SELF;			// Make a node point to itself as its parent.
+	NODE_SPAN;				// Give a node an invalid source range.
+	QUERY_NODE;				// Change the node referenced by a query.
+	QUERY_REVISION;			// Change the revision named by a query.
+	DIAGNOSTIC_NODE;		// Change the node referenced by a diagnostic.
+	DIAGNOSTIC_SPAN;		// Give a diagnostic an invalid source range.
+	DIAGNOSTIC_SEVERITY; // Replace a diagnostic severity with an invalid tag.
+	DEPENDENCY_PARENT;		// Corrupt the requesting side of an edge.
+	DEPENDENCY_TARGET;		// Corrupt the target side of an edge.
+	DEPENDENCY_ARTIFACT; // Corrupt the artifact that an edge references.
+	PARENT_REVISION;		// Change the revision on the parent edge endpoint.
+	TARGET_REVISION;		// Change the revision on the target edge endpoint.
+	NODE_KIND;				// Replace a node kind with an invalid tag.
+	QUERY_STATUS;			// Replace a query status with an invalid tag.
 }
 
 MINIMAL_PREFIX :: "[1]\nartifact 0000000000000001 0000000000000001\nsource 0 -\n";
@@ -166,8 +166,8 @@ Invalid_Case :: struct {
 
 // Separates the artifact operations timed by the experiment so their costs can be compared.
 Timing_Mode :: enum {
-	DECODE;
-	PARSE;
+	DECODE; // Measure decoding the recorded representation.
+	PARSE;	// Measure parsing the source instead of decoding an artifact.
 }
 
 float_bits :: (value: float64) -> u64 {

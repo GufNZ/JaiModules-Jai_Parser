@@ -1,3 +1,6 @@
+// Validates staged latency samples and runs Phase 7 latency and restart evidence trials.
+
+// Groups timing metrics by the authored edit stage so paired runs compare like work.
 Latency_Stage :: struct {
 	stage:	string;
 	values:	[]Named_Metric;
@@ -39,6 +42,7 @@ p2_samples :: (lines: []string, mode: string, samples: []Latency_Stage, values: 
 }
 
 run_latency_trials :: (argument: string, executable: string, output: string, round: string) -> bool {
+	// Records the corpus, executable and sampling schedule for the edit-latency run.
 	Run :: struct {
 		profile:			string;
 		round:				string;
@@ -51,6 +55,7 @@ run_latency_trials :: (argument: string, executable: string, output: string, rou
 		host:				Benchmark_Host;
 	}
 
+	// Retains one position in a fresh/candidate pair, including warm-up status and stage samples.
 	Trial :: struct {
 		group:		string;
 		pair:		s64;
@@ -63,6 +68,7 @@ run_latency_trials :: (argument: string, executable: string, output: string, rou
 		child:		W5_Run;
 	}
 
+	// Compares edit-stage distributions for one corpus group and candidate mode.
 	Group_Summary :: struct {
 		group:					string;
 		active:					string;
@@ -74,6 +80,7 @@ run_latency_trials :: (argument: string, executable: string, output: string, rou
 		freshMinusCandidate:	Benchmark_Comparison;
 	}
 
+	// Publishes edit-latency comparisons without losing the count of unsuccessful trials.
 	Summary :: struct {
 		failures:	s64;
 		summaries:	[]Group_Summary;
@@ -186,6 +193,7 @@ run_latency_trials :: (argument: string, executable: string, output: string, rou
 }
 
 run_w6 :: (executable: string, output: string, round: s64) -> bool {
+	// Records the child and host conditions for one startup-latency round.
 	Run :: struct {
 		round:		s64;
 		child:		W5_Run;
@@ -194,6 +202,7 @@ run_w6 :: (executable: string, output: string, round: s64) -> bool {
 		storage:	string;
 	}
 
+	// Records one startup sample and identifies its quota mode and execution order.
 	Trial :: struct {
 		trial:	s64;
 		order:	s64;
@@ -203,6 +212,7 @@ run_w6 :: (executable: string, output: string, round: s64) -> bool {
 		values:	[]Named_Metric;
 	}
 
+	// Compares the configured and default quota distributions for one startup metric.
 	Metric :: struct {
 		name:					string;
 		defaultQuotas:			Benchmark_Stat;
@@ -210,6 +220,7 @@ run_w6 :: (executable: string, output: string, round: s64) -> bool {
 		configuredMinusDefault:	Benchmark_Comparison;
 	}
 
+	// Reports the startup comparison only in the context of the round's counts and failures.
 	Summary :: struct {
 		round:			s64;
 		failures:		s64;

@@ -1,3 +1,6 @@
+// Runs the Phase 7 workload and acceptance checks and preserves their inputs, outputs and verdicts.
+// The manifest ties each claim to its child run so a headline verdict cannot hide skipped or unresolved work.
+
 #import "Basic";
 #import "File";
 #import "File_Utilities";
@@ -12,6 +15,7 @@
 #load "phase7_performance.jai";
 #load "phase7_latency.jai";
 
+// Captures a child invocation, executable fingerprint and terminal process evidence for the ledger.
 W5_Run :: struct {
 	name:				string;
 	executable:			string;
@@ -25,6 +29,7 @@ W5_Run :: struct {
 	ok:					bool;
 }
 
+// Identifies an acceptance claim and its recorded scope and verdict.
 Verdict_Row :: struct {
 	id:			string;
 	scope:		string;
@@ -84,6 +89,7 @@ main :: () {
 }
 
 run_w5 :: (executables: []string, output: string) -> bool {
+	// Reconciles child results with the acceptance ledger and records any unresolved claims.
 	Summary :: struct {
 		complete:	bool;
 		runs:		[]W5_Run;
@@ -94,9 +100,9 @@ run_w5 :: (executables: []string, output: string) -> bool {
 
 	new_evidence_directory(output);
 	names := string.["trace", "worker", "store"];
-	completed := string.["Service traces \e[92mPASS\e[0m.", "Service worker \e[92mPASS\e[0m.", "Service store wire \e[92mPASS\e[0m."];
+	completed := string.["Service traces PASS.", "Service worker PASS.", "Service store wire PASS."];
 	configured := string.["W5 trace quotas: configured; real worker: true", "W5 worker quotas: configured concurrent acquisitions", "W5 store quotas: configured session disk bytes"];
-	required := string.["V6 independently acknowledged members \e[92mPASS\e[0m", "X5 distinct publications at acquisition and retained-source ceilings \e[92mPASS\e[0m", ""];
+	required := string.["V6 independently acknowledged members PASS", "X5 distinct publications at acquisition and retained-source ceilings PASS", ""];
 	configured_command := string.["--phase7-w5-configured"];
 	acceptance_command := string.["--verdicts"];
 	runs: [6]W5_Run;
@@ -124,6 +130,16 @@ run_w5 :: (executables: []string, output: string) -> bool {
 			run.attained = attained;
 			run.ok &&= has_line(lines, completed[suite_index]) && (!is_configured || has_line(lines, configured[suite_index]));
 			run.ok &&= !required[suite_index] || has_line(attained, required[suite_index]);
+			#if OS == .WINDOWS {
+				if suite == "trace" {
+					run.ok &&= has_line(attained, "T8 unsupported queries leave host source unopened; source-open control PASS")
+						&& has_line(attained, "V8 provider denial and retry match authored source-open attempts PASS");
+				} else if suite == "store" {
+					run.ok &&= has_line(attained, "S7/S8 disabled and rejected-store sessions attempt no harness host file operation PASS")
+						&& has_line(attained, "S8 native junction refuses redirection into an outside private root PASS")
+						&& has_line(attained, "S8 fallback: contained startup opens and no store opens or reads after recovery lookup PASS");
+				}
+			}
 			runs[suite_index * 2 + it_index] = run;
 			runtime_ok &&= run.ok;
 			write_string(tprint("%: %\n", name, ifx run.ok then "\e[92mPASS\e[0m" else "\e[91mFAIL\e[0m"), to_standard_error = true);

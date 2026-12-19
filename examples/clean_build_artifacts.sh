@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Removes generated example build artefacts so local test runs can start from a clean output tree.
 set -euo pipefail
 
 usage() {

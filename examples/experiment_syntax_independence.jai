@@ -34,7 +34,13 @@ Owned_Declaration :: struct {
 	span:				Token_Span;
 	start:				s64;
 	end:				s64;
-	kind:				enum u8 { OPAQUE; INTEGER; TEXT; REFERENCE; }
+	// Selects which expression information can be reused without the original tree.
+	kind: enum u8 {
+		OPAQUE;		// Only the syntax provenance is retained.
+		INTEGER;	// The decoded integer is retained.
+		TEXT;		// The copied string payload is retained.
+		REFERENCE; // The referenced spelling is retained.
+	}
 	text:				string;
 	number:				u64;
 	flags:				u32;

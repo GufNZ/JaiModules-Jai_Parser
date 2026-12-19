@@ -19,34 +19,34 @@ REQUEST_LIMIT :: 16;
 
 // Names the processing stages whose ordering and reuse the scheduler experiment observes.
 Milestone :: enum {
-	SIGNATURE;
-	BODY;
-	LAYOUT;
-	EXTERNAL;
+	SIGNATURE; // Callable interface is ready.
+	BODY;		// Procedure body analysis is ready.
+	LAYOUT;		// Aggregate layout is ready.
+	EXTERNAL;	// Result belongs to work supplied outside the scheduler.
 }
 
 // Records how simulated work ended, including outcomes that should not be reused.
 Outcome :: enum {
-	PENDING;
-	AVAILABLE;
-	CYCLE;
-	FAILED;
-	UNSUPPORTED;
-	CANCELLED;
-	SHUTDOWN;
+	PENDING;		// No terminal observation has been reached.
+	AVAILABLE;		// The requested milestone was produced.
+	CYCLE;			// A dependency cycle prevents completion.
+	FAILED;			// Work or a required dependency failed.
+	UNSUPPORTED; // The requested work cannot be supplied.
+	CANCELLED;		// The caller stopped waiting for the result.
+	SHUTDOWN;		// Scheduler shutdown terminated the request.
 }
 
 // Selects the scheduling rules being compared under the same simulated workload.
 Policy :: enum {
-	CORRECT;
-	STALL_IS_CYCLE;
-	CANCEL_SHARED;
-	WORLD_BLIND;
-	DECLARATION_BARRIER;
-	DOUBLE_NOTIFY;
-	ACCEPT_LATE;
-	NO_CYCLES;
-	POINTER_NEEDS_LAYOUT;
+	CORRECT;				// Use the reference scheduling rules.
+	STALL_IS_CYCLE;			// Misclassify waiting on external work as a cycle.
+	CANCEL_SHARED;			// Cancel shared work when one waiter leaves.
+	WORLD_BLIND;			// Match work without accounting for the requested world.
+	DECLARATION_BARRIER;	// Require whole-declaration completion instead of the requested milestone.
+	DOUBLE_NOTIFY;			// Deliver a completion more than once.
+	ACCEPT_LATE;			// Allow a late result to change a terminal outcome.
+	NO_CYCLES;				// Omit cycle detection.
+	POINTER_NEEDS_LAYOUT;	// Treat pointer edges as if they needed the target's full layout.
 }
 
 // Represents a simulated work item with the dependencies and execution state needed by the scheduler.
@@ -102,23 +102,23 @@ Fixture :: struct {
 
 // Selects the workload pattern used to expose scheduling and cancellation tradeoffs.
 Scenario :: enum {
-	MILESTONES;
-	POINTER_SELF;
-	POINTER_MUTUAL;
-	BY_VALUE_SELF;
-	BY_VALUE_MUTUAL;
-	MUTUAL_CALLS;
-	SLOW_EXTERNAL;
-	SHARED_CANCEL;
-	ALL_CANCEL;
-	EXTERNAL_FAILURE;
-	EXTERNAL_UNSUPPORTED;
-	WORLD_SELECTION;
-	SHUTDOWN;
-	IMMEDIATE;
-	UNKNOWN_MILESTONE;
-	REPLAY_EXTERNAL;
-	FAILURE_CHAIN;
+	MILESTONES;				// Request different stages of work for the same declaration.
+	POINTER_SELF;			// Follow a pointer to the containing declaration.
+	POINTER_MUTUAL;			// Follow mutually referencing pointers.
+	BY_VALUE_SELF;			// Require the containing declaration's own full layout.
+	BY_VALUE_MUTUAL;		// Require full layouts that depend on one another.
+	MUTUAL_CALLS;			// Separate body dependencies from callable signatures.
+	SLOW_EXTERNAL;			// Delay a dependency with no local ready work.
+	SHARED_CANCEL;			// Cancel one of multiple waiters for shared work.
+	ALL_CANCEL;				// Remove every waiter for shared work.
+	EXTERNAL_FAILURE;		// Return a failure from external work.
+	EXTERNAL_UNSUPPORTED; // Refuse work that cannot be supplied externally.
+	WORLD_SELECTION;		// Exercise work keyed to different captured worlds.
+	SHUTDOWN;				// Stop the scheduler with outstanding work.
+	IMMEDIATE;				// Request work that is already available.
+	UNKNOWN_MILESTONE;		// Ask for work without a matching milestone.
+	REPLAY_EXTERNAL;		// Deliver external completion again after it has been handled.
+	FAILURE_CHAIN;			// Propagate a dependency failure through chained work.
 }
 
 // Records outcomes and rule violations for comparing scheduler runs with intended behavior.
@@ -421,7 +421,7 @@ make_fixture :: (scheduler: *Scheduler) -> Fixture {
 	fixture := Fixture.{
 		signature		= add_task(scheduler, 1, 1, .SIGNATURE, 2),
 		other_signature	= add_task(scheduler, 1, 2, .SIGNATURE, 3),
-		external 		= add_task(scheduler, 1, 100, .EXTERNAL),
+		external		= add_task(scheduler, 1, 100, .EXTERNAL),
 		body			= add_task(scheduler, 1, 1, .BODY),
 		layout			= add_task(scheduler, 1, 1, .LAYOUT, 8),
 		other_layout	= add_task(scheduler, 1, 2, .LAYOUT, 8),

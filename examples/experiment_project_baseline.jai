@@ -46,9 +46,9 @@ HEX :: "0123456789ABCDEF";
 
 // Selects the project-processing path measured against the baseline.
 Mode :: enum {
-	FRESH;
-	RESIDENT;
-	TEXT_SOURCE_REPARSE;
+	FRESH;					// Build the result from project source without a prior snapshot.
+	RESIDENT;				// Use a snapshot already held in memory.
+	TEXT_SOURCE_REPARSE; // Read the text-backed artifact and parse its source.
 }
 
 // Names one project input so repeated baseline measurements can compare the same units of work.

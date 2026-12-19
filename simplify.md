@@ -31,9 +31,9 @@ The value is questionable.  Only identifiers, literals and arithmetic, call, cas
 
 - **Option A: remove AST reuse.**  `parse_file_edit` becomes "check the prefix and suffix match, then do a full parse".  This saves about 780 parser lines and roughly 6,500 test lines.  The test region at [parser_tokens_test.jai L866-L7790](examples/parser_tokens_test.jai#L866-L7790) is 101 procedures and about 6,900 lines.
 - **Option B: keep it, but test it with one oracle.**  The existing tests compare the edited tree with a fresh parse by hand, field by field: 155 `first_token == fresh...` checks, 54 `l0 == fresh...` checks, and 95 hand-built probe blocks that call the internal `reuse_simple_declaration`.  [check_binary_ast_reuse](examples/parser_tokens_test.jai#L4387) and [test_logical_ast_reuse](examples/parser_tokens_test.jai#L4437) show the pattern.
-  - Instead, extend [assert_eligible_edit_matches_fresh](examples/parser_tokens_test.jai#L4719) to a deep structural tree comparison.  It could reuse the differential normaliser (§4a), mapping `resolved_declaration` by statement index.
-  - Add a returned or debug count of reused declarations to replace the probe blocks.
-  - Each test then becomes one table row: old source, edit range, new source, expected reuse count.  That is likely 5,000+ lines saved.
+	- Instead, extend [assert_eligible_edit_matches_fresh](examples/parser_tokens_test.jai#L4719) to a deep structural tree comparison.  It could reuse the differential normaliser (§4a), mapping `resolved_declaration` by statement index.
+	- Add a returned or debug count of reused declarations to replace the probe blocks.
+	- Each test then becomes one table row: old source, edit range, new source, expected reuse count.  That is likely 5,000+ lines saved.
 
 ### 1b. Repeated idioms
 
@@ -60,15 +60,15 @@ Keeping only the body span and the instruction/statement spans would save about 
 ### 1e. Module parameters
 
 - `INTERN_IDENTIFIERS` is labelled experimental, and the README says benchmarks favour copying.  Dropping it removes `Identifier_Storage` and `release_parser_names`.
-  - That function is called 636 times in tests, and it brings a required release order: tree before names.
+	- That function is called 636 times in tests, and it brings a required release order: tree before names.
 - `ENABLE_TRIVIA=false` accounts for 20 `#if` blocks in parser.jai.  Spans, `reconstruct_source` and edits all need trivia on.  Making trivia always on is worth considering, at the cost of the original `Token` layout.
 
 ## 2. lexer.jai
 
 - Both SIMD C reference blocks have been transcribed into opt-in Jai SSE2 identifier and line-comment scans and removed from [lexer.jai](lexer.jai).  Scalar fallbacks remain; initial corpus timings do not justify enabling SIMD by default.  Further parity and performance work is tracked in [todo.md](todo.md).
 - The lexer keeps an 8-slot ring buffer (`MAX_CONCURRENT_TOKENS`), and then `materialise_tokens` copies every token into an array anyway.
-  - Appending directly to the array would remove the ring indexing plus the `consume_materialised_token` / `append_materialised_token` glue, about 100 lines.
-  - The cost is more divergence from Jai_Lexer.
+	- Appending directly to the array would remove the ring indexing plus the `consume_materialised_token` / `append_materialised_token` glue, about 100 lines.
+	- The cost is more divergence from Jai_Lexer.
 
 ## 3. resolution.jai - mostly semantics, not parsing
 
@@ -85,9 +85,9 @@ Options, in order of impact:
 
 - Move this layer to its own module, or freeze its scope.
 - Within the file:
-  - Replace the per-type integer range ladder at [L1634-L1714](resolution.jai#L1634-L1714) with a table: ~40 lines.
-  - Factor out the repeated "local visited array, cycle check, push/pop" guard (117 `visited` references): ~50 lines.
-  - Replace the bit-packed `INTEGER_*_CONVERSION` rank encoding with a small struct, mainly for clarity.  Human does not particularly agree with this one.
+	- Replace the per-type integer range ladder at [L1634-L1714](resolution.jai#L1634-L1714) with a table: ~40 lines.
+	- Factor out the repeated "local visited array, cycle check, push/pop" guard (117 `visited` references): ~50 lines.
+	- Replace the bit-packed `INTEGER_*_CONVERSION` rank encoding with a small struct, mainly for clarity.  Human does not particularly agree with this one.
 
 ## 4. differential_test.jai
 

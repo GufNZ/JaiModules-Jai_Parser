@@ -2,8 +2,9 @@
 Interrupted writes and filesystem aliases must not let readers mistake an uncommitted object for the current store.
 This backend is where the abstract publication protocol meets Windows file identities and handle semantics.
 
-It opens and validates store objects, stages writes, and switches the durable head at the publication boundary.
-Wire validation and record binding decide whether bytes mean what the caller expects; this layer controls access to them.
+The protocol is portable: record binding, manifest construction, quota rules and head reconciliation do not require Win32.
+This implementation combines them with Windows-only relative opens, handle identities, ACLs, owner locking, inventory and atomic replacement.
+A port can reuse the wire and record modules, but must supply and qualify those native guarantees before sharing the publication workflow.
 */
 
 #if TEST_HOOKS {
@@ -15,10 +16,19 @@ Wire validation and record binding decide whether bytes mean what the caller exp
 		QUARANTINED;	// Displaced store data has been moved into quarantine.
 	}
 
+	// Separates staging operations so the native attempt ledger can distinguish preparation from cleanup.
 	Store_Staging_Attempt :: enum {
 		WRITE;		// Write bytes to the staged file.
 		FLUSH;		// Flush the staged file before making it visible.
 		DISCARD;	// Remove a staged file that is no longer needed.
+	}
+
+	// Separates pathname resolution from handle-based checks in the native attempt ledger.
+	Store_Metadata_Attempt :: enum {
+		DRIVE_LOOKUP;		// Resolve a drive prefix to a Windows volume name before opening the anchor.
+		VOLUME_DEVICE;		// Inspect the open volume's device class and remote-device flag.
+		VOLUME_FILESYSTEM;	// Check the filesystem name on the same open volume handle.
+		SECURITY;			// Read the verified object's owner and DACL before admitting it.
 	}
 
 	test_store_read_open_file :: store_read_open_file;
@@ -59,8 +69,12 @@ Wire validation and record binding decide whether bytes mean what the caller exp
 	test_store_publication_checkpoint: #type (checkpoint: Store_Publication_Checkpoint, sequence: u64, ordinal: u64);
 	test_store_report_uncertain_after_replace: #type (sequence: u64) -> bool;
 	test_store_open_attempt: #type (parent: HANDLE, name: []u16, access: u32, disposition: u32, directory: bool);
+	test_store_metadata_attempt: #type (operation: Store_Metadata_Attempt, handle: HANDLE, path: []u16);
 	test_store_collection_delete_attempt: #type (parent: HANDLE, file: HANDLE, name: []u16);
 	test_store_staging_attempt: #type (operation: Store_Staging_Attempt, parent: HANDLE, name: []u16, bytes: u32);
+	test_store_reject_staging: #type (operation: Store_Staging_Attempt) -> bool;
+	test_store_reject_blob_install: #type () -> bool;
+	test_store_reject_head_replace: #type () -> bool;
 	test_store_rename_attempt: #type (source_parent: HANDLE, source: []u16, target_parent: HANDLE, target: []u16, replace: bool);
 
 }
@@ -133,6 +147,7 @@ Store_Usage_Scan :: struct {
 	limits:				Store_Limits;
 	parent:				HANDLE;
 	identity:			Store_File_Identity;
+	// Selects the managed directory layout permitted at this scan level.
 	level:				enum {
 		ROOT;		// Scan the store root for managed directories.
 		STAGING;	// Scan temporary files in the staging directory.
@@ -236,13 +251,15 @@ Store_Intent_Merge :: struct {
 
 // Describes the disposition of a source publication attempt on disk.
 Store_Source_Publication :: enum u8 {
-	COMMITTED;			// The proposed source head was published.
-	ALREADY_COMMITTED;	// The exact proposal was already authoritative.
-	REJECTED;			// The intent or current store state did not permit publication.
-	PRESSURE;			// The configured store budget did not admit the write.
-	TECHNICAL_PRESSURE;	// Internal capacity limits prevented publication.
-	IO_ERROR;			// A known native I/O failure prevented publication.
-	UNCERTAIN;			// The authoritative state could not be reconciled after the attempt.
+	COMMITTED;				// The proposed source head was published.
+	ALREADY_COMMITTED;		// The exact proposal was already authoritative.
+	REJECTED;				// The intent or current store state did not permit publication.
+	PRESSURE;				// The configured store budget did not admit the write.
+	TECHNICAL_PRESSURE;		// Internal capacity limits prevented publication.
+	IO_ERROR;				// A known native I/O failure prevented publication.
+	UNCERTAIN;				// The authoritative state could not be reconciled after the attempt.
+	COMMITTED_OVERSIZED;	// The proposed head was published using the configured byte exception.
+	UNCERTAIN_OVERSIZED;	// A byte exception is pending authoritative head reconciliation.
 }
 
 // Classifies why an attempted head update could not be completed safely.
@@ -345,6 +362,11 @@ store_admit_windows_root :: (path: []u16, root: *Store_Windows_Root, create_priv
 
 	drive := u16.[path[0], #char ":", #char "\\", 0];
 	volume: [64]u16;
+	#if TEST_HOOKS {
+		if test_store_metadata_attempt {
+			test_store_metadata_attempt(.DRIVE_LOOKUP, null, .{3, drive.data});
+		}
+	}
 	if !GetVolumeNameForVolumeMountPointW(drive.data, volume.data, volume.count) {
 		return .UNSUPPORTED_VOLUME;
 	}
@@ -834,6 +856,11 @@ store_scan_preserved_directory :: (scan: *Store_Usage_Scan, name: []u16, level: 
 
 
 	delete_directory: BOOL = 1;
+	#if TEST_HOOKS {
+		if test_store_collection_delete_attempt {
+			test_store_collection_delete_attempt(parent, directory, name);
+		}
+	}
 	return !!SetFileInformationByHandle(directory, .FileDispositionInfo, *delete_directory, size_of(BOOL));
 }
 
@@ -1107,6 +1134,11 @@ store_check_open_root :: (root: HANDLE) -> (failure: Store_Lock_Failure, identit
 
 	device: Store_Native_Volume_Device;
 	io_status: Store_Native_IO_Status;
+	#if TEST_HOOKS {
+		if test_store_metadata_attempt {
+			test_store_metadata_attempt(.VOLUME_DEVICE, root, []);
+		}
+	}
 	if NtQueryVolumeInformationFile(root, *io_status, *device, size_of(Store_Native_Volume_Device), STORE_FILE_FS_DEVICE_INFORMATION) < 0 {
 		return .IO_ERROR, {};
 	}
@@ -1118,6 +1150,11 @@ store_check_open_root :: (root: HANDLE) -> (failure: Store_Lock_Failure, identit
 
 
 	filesystem: [16]u16;
+	#if TEST_HOOKS {
+		if test_store_metadata_attempt {
+			test_store_metadata_attempt(.VOLUME_FILESYSTEM, root, []);
+		}
+	}
 	if !GetVolumeInformationByHandleW(root, null, 0, null, null, null, filesystem.data, filesystem.count) {
 		return .IO_ERROR, {};
 	}
@@ -1168,6 +1205,11 @@ store_private_acl :: (directory: HANDLE, require_protected: bool = true) -> bool
 	owner: *void;
 	dacl: *Store_Native_Acl;
 	descriptor: *void;
+	#if TEST_HOOKS {
+		if test_store_metadata_attempt {
+			test_store_metadata_attempt(.SECURITY, directory, []);
+		}
+	}
 	if GetSecurityInfo(directory, 1, 0x0005, *owner, null, *dacl, null, *descriptor) != 0 {
 		return false;
 	}
@@ -1214,7 +1256,7 @@ store_private_root_descriptor :: () -> *void {
 	defer LocalFree(sid_text);
 
 	sid := to_string(sid_text);
-	sddl := tprint("O:%D:P(A;OICI;FA;;;%)\0", sid, sid);
+	sddl := tprint("O:%D:P(A;OICI;FA;;;%)", sid, sid);
 	descriptor: *void;
 	if !ConvertStringSecurityDescriptorToSecurityDescriptorA(sddl.data, 1, *descriptor, null) {
 		return null;
@@ -2433,7 +2475,8 @@ store_commit_intent :: (
 	binding: *Store_Record_Binding,
 	limits: Store_Limits,
 	authorised_takeover: bool,
-	allocator: Allocator = context.allocator
+	allocator: Allocator = context.allocator,
+	allow_oversized := false
 ) -> Store_Source_Publication {
 	if root.pending.proposal.count {
 		return .UNCERTAIN;
@@ -2521,9 +2564,34 @@ store_commit_intent :: (
 
 	defer free_store_intent_successor(*proposal);
 
-	measured, usage := store_measure_usage(root, limits);
-	if !measured || !store_reserve_intent_disk(*usage, limits, *merge, *proposal) {
-		return .PRESSURE;
+	scan_limits := limits;
+	technical: Store_Limits;
+	scan_limits.disk_bytes = technical.disk_bytes;
+	scan_limits.files = technical.files;
+	measured, usage := store_measure_usage(root, scan_limits);
+	if !measured {
+		return .IO_ERROR;
+	}
+
+
+	if !store_reserve_intent_disk(*usage, scan_limits, *merge, *proposal) {
+		return .TECHNICAL_PRESSURE;
+	}
+
+
+	oversized := false;
+	if !store_reserve_intent_disk(*usage, limits, *merge, *proposal) {
+		byte_exception := limits;
+		byte_exception.disk_bytes = technical.disk_bytes;
+		if (
+			!allow_oversized || !limits.disk_bytes || usage.bytes > limits.disk_bytes
+			|| !store_reserve_intent_disk(*usage, byte_exception, *merge, *proposal)
+		) {
+			return .PRESSURE;
+		}
+
+
+		oversized = true;
 	}
 
 
@@ -2535,10 +2603,23 @@ store_commit_intent :: (
 	store_free_intent_merge(*merge);
 	free_store_wire_decoded(*manifest);
 	store_free_windows_head(*head, allocator);
-	return store_publish_source_proposal(root, proposal.head, proposal.manifest, binding, publication_limits, intent.writer_epoch, authorised_takeover, allocator);
+	outcome := store_publish_source_proposal(root, proposal.head, proposal.manifest, binding, publication_limits, intent.writer_epoch, authorised_takeover, allocator);
+	if oversized && outcome == .COMMITTED {
+		return .COMMITTED_OVERSIZED;
+	}
+
+
+	return ifx oversized && outcome == .UNCERTAIN
+		then .UNCERTAIN_OVERSIZED
+		else outcome;
 }
 
 store_reserve_intent_disk :: (usage: *Store_Usage, limits: Store_Limits, merge: *Store_Intent_Merge, proposal: *Store_Intent_Successor) -> bool {
+	if usage.bytes > limits.disk_bytes || usage.files > limits.files {
+		return false;
+	}
+
+
 	bytes := limits.disk_bytes - usage.bytes;
 	files := limits.files - usage.files;
 	for u64.[merge.bytes, proposal.manifest.count.(u64), proposal.head.count.(u64)] {
@@ -2778,6 +2859,11 @@ store_discard_staging :: (staging: HANDLE, epoch: u64, sequence: u64, ordinal: u
 	ok, identity := store_open_file_identity(file);
 	if ok && store_same_file(identity, expected) {
 		delete_file: BOOL = 1;
+		#if TEST_HOOKS {
+			if test_store_staging_attempt {
+				test_store_staging_attempt(.DISCARD, staging, name, 0);
+			}
+		}
 		SetFileInformationByHandle(file, .FileDispositionInfo, *delete_file, size_of(BOOL));
 	}
 }
@@ -2974,7 +3060,17 @@ store_publish_head :: (
 		}
 	}
 
-	rename_status := NtSetInformationFile(file, *io_status, *rename, size_of(Store_Native_Blob_Rename), information_class);
+	rename_status: s32;
+	#if TEST_HOOKS {
+		if expected_head && test_store_reject_head_replace && test_store_reject_head_replace() {
+			rename_status = -1;
+		} else {
+			rename_status = NtSetInformationFile(file, *io_status, *rename, size_of(Store_Native_Blob_Rename), information_class);
+		}
+	} else {
+		rename_status = NtSetInformationFile(file, *io_status, *rename, size_of(Store_Native_Blob_Rename), information_class);
+	}
+
 	if rename_status < 0 {
 		if !expected_head && rename_status.(u32, no_check) == STORE_STATUS_OBJECT_NAME_COLLISION {
 			return .STALE;
@@ -3048,7 +3144,11 @@ store_write_staging :: (
 			if test_store_staging_attempt {
 				test_store_staging_attempt(.WRITE, directory, filename, requested);
 			}
+			if test_store_reject_staging && test_store_reject_staging(.WRITE) {
+				return .IO_ERROR, {};
+			}
 		}
+
 
 		if !WriteFile(file, bytes.data + offset, requested, *written, null) || written != requested {
 			return .IO_ERROR, {};
@@ -3063,7 +3163,11 @@ store_write_staging :: (
 		if test_store_staging_attempt {
 			test_store_staging_attempt(.FLUSH, directory, filename, 0);
 		}
+		if test_store_reject_staging && test_store_reject_staging(.FLUSH) {
+			return .IO_ERROR, {};
+		}
 	}
+
 
 	if !FlushFileBuffers(file) {
 		return .IO_ERROR, {};
@@ -3142,7 +3246,11 @@ store_install_immutable :: (
 		if test_store_rename_attempt {
 			test_store_rename_attempt(staging, filename, blob_directory, name, false);
 		}
+		if test_store_reject_blob_install && test_store_reject_blob_install() {
+			return .IO_ERROR;
+		}
 	}
+
 
 	rename_status := NtSetInformationFile(file, *io_status, *rename, size_of(Store_Native_Blob_Rename), STORE_FILE_RENAME_INFORMATION);
 	if rename_status < 0 {

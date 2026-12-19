@@ -396,7 +396,8 @@ release :: (trace: *Trace, handle: Service.Handle($K)) {
 }
 
 selection :: (trace: *Trace, relative: string) -> Service.Tracked_Document {
-	_, description := Service.describe_session(trace.host.service, trace.host.session);
+	described, description := Service.describe_session(trace.host.service, trace.host.session);
+	assert(described);
 	for description.tracked_document_states {
 		if Service.bytes_equal(it.document, Service.harness_document(trace.host, relative)) {
 			return it;
@@ -409,7 +410,8 @@ selection :: (trace: *Trace, relative: string) -> Service.Tracked_Document {
 }
 
 frontier :: (trace: *Trace) -> []u8 {
-	_, description := Service.describe_session(trace.host.service, trace.host.session);
+	described, description := Service.describe_session(trace.host.service, trace.host.session);
+	assert(described);
 	return description.accepted_frontier;
 }
 
@@ -1730,17 +1732,108 @@ trace_t7 :: (negative_control := false, premature_release := false, skip_stop :=
 // T8 (capability branch): semantic and evaluation requests are terminal and unsupported, create no task, and leave syntax usable.
 trace_t8 :: () {
 	trace := start("T8");
+	described, description := Service.describe_session(trace.host.service, trace.host.session);
+	assert(described);
+	defer Service.free_description(*description);
+	capabilities := description.capabilities;
+	assert(capabilities.interface_version == Service.INTERFACE_VERSION);
+	assert(capabilities.provider.adapter_schema == Service.SOURCE_PROVIDER_SCHEMA);
+	assert(Service.bytes_equal(capabilities.provider.authority_identity, trace.session.provider.descriptor.authority_identity));
+	assert(capabilities.tuples.count == 1 && Service.operator ==(capabilities.tuples[0], Service.IMPLEMENTED_SCHEMA_TUPLE));
+	adapter := Service.syntax_adapter_descriptor();
+	defer free(adapter.data);
+
+	assert(capabilities.syntax_adapters.count == 1 && Service.bytes_equal(capabilities.syntax_adapters[0], adapter));
+	assert(Service.bytes_equal(capabilities.clock_identity, trace.host.service.clock_identity));
+	supported := Service.supported_query_kinds();
+	expected := Service.Query_Kind.[.SYNTAX_SNAPSHOT, .SYNTAX_DIAGNOSTICS, .SYNTAX_DECLARATION_INDEX];
+	assert(supported.count == expected.count && capabilities.queries.count == expected.count);
+	for expected {
+		assert(supported[it_index] == it && capabilities.queries[it_index] == it);
+	}
+
+	capabilities.provider.authority_identity[0] ^= 0x7F;
+	capabilities.syntax_adapters[0][0] ^= 0x7F;
+	capabilities.clock_identity[0] ^= 0x7F;
+	capabilities.queries[0] = .SEMANTIC_QUERY;
+	read_again, current := Service.describe_session(trace.host.service, trace.host.session);
+	assert(read_again);
+	defer Service.free_description(*current);
+
+	assert(Service.bytes_equal(current.capabilities.provider.authority_identity, trace.session.provider.descriptor.authority_identity));
+	assert(Service.bytes_equal(current.capabilities.syntax_adapters[0], adapter));
+	assert(Service.bytes_equal(current.capabilities.clock_identity, trace.host.service.clock_identity));
+	assert(current.capabilities.queries[0] == .SYNTAX_SNAPSHOT);
+
+	disk_source :: "a :: 17;";
+	write(*trace, "a.jai", disk_source);
 	ticket := overlay(*trace, "a.jai", "a :: #run 1 + 1;");
 	world := world_of(*trace, ticket);
+
+	#if OS == .WINDOWS {
+		trace_host_source_path = tprint("%/a.jai", trace.host.root);
+		trace_host_source_opens = 0;
+		assert(!Service.test_host_file_attempt);
+		Service.test_host_file_attempt = observe_trace_host_source;
+		defer {
+			Service.test_host_file_attempt = null;
+			trace_host_source_path = "";
+		}
+	}
+
 	tasks := trace.session.tasks.count;
 	last_dispatch := trace.session.last_dispatched_mailbox;
-	for Service.Query_Kind.[.SEMANTIC_QUERY, .COMPILER_EVALUATION] {
-		start := query(*trace, world, "a.jai", it);
-		assert(start.kind == .TERMINAL && start.observation.query.kind == .UNSUPPORTED && start.observation.query.unsupported == it);
-		assert(!start.waiter.owner_token && !start.result.owner_token);
+	unknown_kind := (255).(Service.Query_Kind);
+	for Service.Query_Kind.[.SEMANTIC_QUERY, .COMPILER_EVALUATION, unknown_kind] {
+		started := query(*trace, world, "a.jai", it);
+		defer Service.free_observation(*started.observation);
+
+		assert(started.kind == .TERMINAL && started.observation.query.kind == .UNSUPPORTED && started.observation.query.unsupported == it);
+		assert(!started.waiter.owner_token && !started.result.owner_token);
 		assert(trace.session.tasks.count == tasks && !trace.session.ready.count);
 		assert(trace.session.last_dispatched_mailbox == last_dispatch);
 	}
+
+	rejection_sources := string.[
+		"first :: #import \"Example\"; second :: #import \"Example\"; #load \"member.jai\"; #load \"member.jai\";",
+		"pick :: (value: s64) -> s64 { return value; } pick :: (value: s64) -> s64 { return value + 1; }",
+		"resolved :: missing_name;",
+		"pick :: (value: s64) -> s64 { return value; } pick :: (value: u64) -> u64 { return value; } selected :: pick(1);",
+		"compute :: (value := 2) -> s64 { return value + 1; } observed :: #run compute();",
+		"SIZE :: 4; Layout :: struct { entries: [SIZE]s64; }",
+		"upstream :: 2 + 2; observed :: upstream;",
+		"Node :: struct { next: *Node; } Cycle :: struct { next: Cycle; }",
+	];
+	for source: rejection_sources {
+		candidate := overlay(*trace, "a.jai", source);
+		defer release(*trace, candidate);
+
+		candidate_world := world_of(*trace, candidate);
+		defer release(*trace, candidate_world);
+
+		tasks = trace.session.tasks.count;
+		last_dispatch = trace.session.last_dispatched_mailbox;
+		for Service.Query_Kind.[.SEMANTIC_QUERY, .COMPILER_EVALUATION] {
+			started := query(*trace, candidate_world, "a.jai", it);
+			defer Service.free_observation(*started.observation);
+
+			assert(started.kind == .TERMINAL && started.observation.query.kind == .UNSUPPORTED && started.observation.query.unsupported == it);
+			assert(!started.waiter.owner_token && !started.result.owner_token);
+			assert(trace.session.tasks.count == tasks && !trace.session.ready.count && trace.session.last_dispatched_mailbox == last_dispatch);
+		}
+
+		expect_text(*trace, candidate_world, "a.jai", source);
+	}
+
+	#if OS == .WINDOWS {
+		assert(!trace_host_source_opens);
+		disk_probe := Service.begin_batch(trace.host);
+		assert(Service.observe_disk(*disk_probe, "a.jai"));
+		assert(trace_host_source_opens == 1);
+		print("T8 unsupported queries leave host source unopened; source-open control \e[92mPASS\e[0m\n");
+	}
+	contents, read := read_entire_file(tprint("%/a.jai", trace.root));
+	assert(read && contents == disk_source);
 	expect_text(*trace, world, "a.jai", "a :: #run 1 + 1;");
 	release(*trace, world);
 	release(*trace, ticket);
@@ -1827,8 +1920,26 @@ trace_v3 :: () {
 	write(*trace, "b.jai", "b :: 2;");
 	ticket_two := disk(*trace, "b.jai");
 	await(*trace, ticket_two);
+	described, description := Service.read_world(trace.host.service, world_one);
+	assert(described && description.membership_completeness == .FINITE_EXPLICIT_CAPTURE);
+	assert(description.members.count == 1 && Service.bytes_equal(description.members[0].document, Service.harness_document(trace.host, "a.jai")));
 	late := query(*trace, world_one, "b.jai", .SYNTAX_SNAPSHOT);
+	defer Service.free_observation(*late.observation);
+
 	assert(late.kind == .TERMINAL && late.observation.query.unavailable == .NOT_CAPTURED, "\e[91mLater bytes were attached to the old world.\e[0m");
+	tasks := trace.session.tasks.count;
+	last_dispatch := trace.session.last_dispatched_mailbox;
+	for kind: Service.Query_Kind.[.SEMANTIC_QUERY, .COMPILER_EVALUATION] {
+		unsupported := query(*trace, world_one, "b.jai", kind);
+		defer Service.free_observation(*unsupported.observation);
+
+		assert(unsupported.kind == .TERMINAL && unsupported.observation.query.kind == .UNSUPPORTED);
+		assert(unsupported.observation.query.unsupported == kind);
+		assert(!unsupported.waiter.owner_token && !unsupported.result.owner_token);
+	}
+
+	assert(trace.session.tasks.count == tasks && trace.session.last_dispatched_mailbox == last_dispatch);
+	assert(!trace.session.ready.count);
 
 	members := ([]u8).[Service.harness_document(trace.host, "a.jai"), Service.harness_document(trace.host, "b.jai")];
 	ok, _, error := Service.request_analysis(trace.host.service, trace.host.session, {version = Service.INTERFACE_VERSION, expected_frontier = first_frontier, documents = members});
@@ -1848,6 +1959,7 @@ trace_v3 :: () {
 		release(*trace, it);
 	}
 
+	print("V3 reserved queries reject on older worlds without work \e[92mPASS\e[0m\n");
 	finish(*trace);
 }
 
@@ -1932,10 +2044,23 @@ trace_v5 :: () {
 	assert(Service.set_overlay(*batch, "new.jai", "n :: 1;"));
 	assert(Service.set_overlay(*batch, "a.jai", "a :: 2;"));
 	batch.events[1].kind = .RENAME;
+	disk_source :: "a :: 19;";
+	write(*trace, "a.jai", disk_source);
+	tasks := trace.session.tasks.count;
+	ready := trace.session.ready.count;
+	last_dispatch := trace.session.last_dispatched_mailbox;
 	reject(*batch, .UNSUPPORTED_EVENT);
+	assert(trace.session.tasks.count == tasks && trace.session.ready.count == ready);
+	assert(trace.session.last_dispatched_mailbox == last_dispatch);
+	disk_after, disk_found := read_entire_file(tprint("%/a.jai", trace.root));
+	defer free(disk_after.data);
 
-	_, description := Service.describe_session(trace.host.service, trace.host.session);
+	assert(disk_found && disk_after == disk_source);
+
+	described, description := Service.describe_session(trace.host.service, trace.host.session);
+	assert(described);
 	assert(Service.bytes_equal(description.accepted_frontier, before) && description.tracked_document_states.count == 1, "\e[91mA rejected batch committed a member.\e[0m");
+	assert(Service.bytes_equal(description.tracked_document_states[0].overlay_source_revision, old_revision));
 
 	batch = Service.begin_batch(trace.host);
 	assert(Service.set_overlay(*batch, "new-0.jai", "n :: 1;"));
@@ -2100,6 +2225,16 @@ trace_v7 :: () {
 	finish(*trace);
 }
 
+#if OS == .WINDOWS {
+	trace_host_source_path: string;
+	trace_host_source_opens: s64;
+
+	observe_trace_host_source :: (operation: Service.Host_File_Attempt, path: string) {
+		assert(operation == .SOURCE_OPEN && path == trace_host_source_path);
+		trace_host_source_opens += 1;
+	}
+}
+
 // V8: an unreadable provider path submits nothing; shutdown waits for a running producer, rejects its repeated completion and never writes source.
 trace_v8 :: () {
 	trace := start("V8");
@@ -2126,19 +2261,39 @@ trace_v8 :: () {
 	} else {
 		running = Service.executor_dispatch(trace.session);
 	}
+
+	#if OS == .WINDOWS {
+		trace_host_source_path = tprint("%/a.jai", trace.host.root);
+		trace_host_source_opens = 0;
+		assert(!Service.test_host_file_attempt);
+		Service.test_host_file_attempt = observe_trace_host_source;
+		defer {
+			Service.test_host_file_attempt = null;
+			trace_host_source_path = "";
+		}
+	}
+
 	assert(!Service.bytes_equal(delayed_disk.description.accepted_frontier, accepted_frontier));
 	late_ok, late_update, late_error := Service.submit_batch(*delayed_disk);
 	assert(!late_ok && !late_update.ticket.owner_token);
 	assert(late_error.code == .BASE_MISMATCH && late_error.scope == .FRONTIER);
 	assert(Service.bytes_equal(frontier(*trace), accepted_frontier));
-	print("V8 delayed disk capture rejected at the accepted frontier PASS\n");
+	print("V8 delayed disk capture rejected at the accepted frontier \e[92mPASS\e[0m\n");
 	#if OS == .WINDOWS {
+		assert(!trace_host_source_opens);
 		filename := tprint("%/a.jai", trace.root);
 		locked_file := CreateFileW(xx utf8_to_wide(filename,, temp), FILE_GENERIC_READ, 0, null, OPEN_EXISTING, 0, null);
 		assert(locked_file != INVALID_HANDLE_VALUE);
 		denied_batch := Service.begin_batch(trace.host);
+		event_count := denied_batch.events.count;
+		context_count := denied_batch.contexts.count;
 		assert(!Service.observe_disk(*denied_batch, "a.jai"));
+		assert(denied_batch.events.count == event_count && denied_batch.contexts.count == context_count);
+		assert(trace_host_source_opens == 1);
 		assert(!!CloseHandle(locked_file));
+		assert(Service.observe_disk(*denied_batch, "a.jai"));
+		assert(denied_batch.events.count == event_count + 1);
+		assert(trace_host_source_opens == 2);
 		assert(Service.bytes_equal(frontier(*trace), accepted_frontier));
 	}
 	ok, shutdown := Service.request_shutdown(trace.host.service, trace.host.session);
@@ -2184,6 +2339,10 @@ trace_v8 :: () {
 	assert(observed_ok && observation.kind == .UPDATE && observation.update.kind == .CANCELLED && observation.update.cancellation == .SHUTDOWN);
 	contents := read_entire_file(tprint("%/a.jai", trace.root));
 	assert(contents == "a :: 1;", "\e[91mSource was written.\e[0m");
+	#if OS == .WINDOWS {
+		assert(trace_host_source_opens == 2);
+		print("V8 provider denial and retry match authored source-open attempts \e[92mPASS\e[0m\n");
+	}
 
 	release(*trace, stopped_shutdown);
 	release(*trace, repeated_shutdown);

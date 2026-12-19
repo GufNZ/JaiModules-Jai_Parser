@@ -1,7 +1,11 @@
+// Captures benchmark host details, parses workload metrics and compares memory trial results.
+// Keeping provenance and per-variant distributions makes fresh/reuse comparisons auditable.
+
 #if OS == .WINDOWS {
 	#import "Windows_Registry";
 }
 
+// Records the host characteristics needed to interpret and compare timing receipts.
 Benchmark_Host :: struct {
 	platform:		string;
 	release:		string;
@@ -11,27 +15,32 @@ Benchmark_Host :: struct {
 	memoryBytes:	u64;
 }
 
+// Summarises a distribution with its sample size, centre and tail.
 Benchmark_Stat :: struct {
 	count:	s64;
 	median:	float64;
 	p95:	s64;
 }
 
+// Records a raw difference and a relative difference when the baseline permits division.
 Benchmark_Delta :: struct {
 	absolute: float64;
 	relative: *float64;
 }
 
+// Keeps the median and tail comparisons distinct so an improvement in one cannot hide a regression in the other.
 Benchmark_Comparison :: struct {
 	median:	*Benchmark_Delta;
 	p95:	*Benchmark_Delta;
 }
 
+// Carries an individual measurement under a stable evidence key.
 Named_Metric :: struct {
 	name:	string;
 	value:	s64;
 }
 
+// Associates aggregate statistics with the same key as the individual measurements.
 Metric_Stats :: struct {
 	name:		string;
 	statistics:	Benchmark_Stat;
@@ -169,11 +178,13 @@ collect_metrics :: (lines: []string, marker: string, prefix: string, metrics: []
 }
 
 run_memory_trials :: (argument: string, executable: string, output: string, round: string) -> bool {
+	// Identifies a sample by reuse mode and retained-lease profile.
 	Variant :: struct {
 		mode:	string;
 		leases:	string;
 	}
 
+	// Records the planned run and the executable provenance before trials are collected.
 	Run :: struct {
 		round:			string;
 		warmups:		s64;
@@ -187,6 +198,7 @@ run_memory_trials :: (argument: string, executable: string, output: string, roun
 		host:			Benchmark_Host;
 	}
 
+	// Retains order, warm-up status, metrics and process outcome for one variant invocation.
 	Trial :: struct {
 		trial:			s64;
 		position:		s64;
@@ -197,18 +209,21 @@ run_memory_trials :: (argument: string, executable: string, output: string, roun
 		child:			W5_Run;
 	}
 
+	// Aggregates measured trials for a single reuse and lease profile.
 	Variant_Summary :: struct {
 		using variant:	Variant;
 		count:			s64;
 		metrics:		[..]Metric_Stats;
 	}
 
+	// Compares fresh and reuse distributions for one metric at a fixed lease profile.
 	Comparison :: struct {
 		leases:				string;
 		metric:				string;
 		freshMinusReuse:	Benchmark_Comparison;
 	}
 
+	// Reports failures alongside the distributions and comparisons included in the receipt.
 	Summary :: struct {
 		failures:		s64;
 		summary:		[]Variant_Summary;

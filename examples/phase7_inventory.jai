@@ -1,9 +1,13 @@
+// Inventories local Jai sources and verifies or stages the exact files used by Phase 7 workloads.
+
+// Identifies one corpus file by relative name, size and content fingerprint.
 Source_File :: struct {
 	name:	string;
 	bytes:	s64;
 	xxh64:	string;
 }
 
+// Describes one corpus selection, including its active file and any generated bindings.
 Source_Workload :: struct {
 	id:					string;
 	directory:			string;
@@ -13,6 +17,7 @@ Source_Workload :: struct {
 	files:				[..]Source_File;
 }
 
+// Records the selection rules alongside the workloads so a later run can reproduce the corpus.
 Source_Inventory :: struct {
 	profile				:= "phase7-source-inventory/1";
 	excludedDirectories	:= string.[".git", ".build", ".jaiParserCache"];
@@ -20,11 +25,13 @@ Source_Inventory :: struct {
 	workloads:			[7]Source_Workload;
 }
 
+// Carries the base path and destination workload while the file visitor accumulates fingerprints.
 Source_Walk :: struct {
 	root:		string;
 	workload:	*Source_Workload;
 }
 
+// Provides the resolved file set and active path for a runner trial.
 Source_Group :: struct {
 	name:	string;
 	root:	string;
@@ -177,7 +184,7 @@ verify_group :: (group: Source_Group, staged := "") -> bool {
 	for file: group.files {
 		if (evidence_file_hash(tprint("%/%", group.root, file.name)) != file.xxh64
 			|| (staged && evidence_file_hash(tprint("%/%", staged, file.name)) != file.xxh64)
-		 ) {
+			) {
 			return false;
 		}
 	}

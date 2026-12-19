@@ -24,6 +24,7 @@ Adapter_Feature :: struct {
 
 // Identifies the portion of the index to which a coverage qualification applies.
 Coverage_Subject :: struct {
+	// Selects the scope to which the coverage qualification applies.
 	kind: enum u8 {
 		DOCUMENT;	// The qualification applies to the whole document.
 		NODE;		// The qualification applies to a particular snapshot node.
@@ -56,6 +57,7 @@ Entry_Name :: struct {
 			origin:					Origin;
 			spelling_bytes:			[]u8;
 			producer_name_bytes:	[]u8;
+			// Preserves the producer's name form without inferring it from the bytes.
 			form: enum u8 {
 				IDENTIFIER;	// The spelling is an identifier.
 				OPERATOR;	// The spelling denotes an operator.
@@ -74,6 +76,7 @@ Entry_Name :: struct {
 
 // Identifies the enclosing syntax container without requiring a consumer to walk parser pointers.
 Container :: struct {
+	// Distinguishes root membership from containment inside another syntax node.
 	kind: enum u8 {
 		ROOT;			// The entry is contained by the document root.
 		DECLARATION;	// The entry is contained by another declaration entry.
@@ -128,6 +131,7 @@ Index_Entry :: struct {
 	local_entry_id:			u64;
 	declaration_node_id:	u64;
 	name:					Entry_Name;
+	// Records the syntax that produced the entry without implying a semantic declaration kind.
 	syntax_kind: enum u8 {
 		DECLARATION;		// An ordinary declaration recognised by the syntax adapter.
 		COMPOUND_BINDING;	// One declared binding of a compound declaration.
@@ -153,6 +157,7 @@ Shared_Region :: struct {
 
 // Summarizes the limitations a consumer must consider before relying on index entries.
 Index_Coverage :: struct {
+	// Separates complete traversal from a partial result that carries qualifications.
 	kind: enum u8 {
 		COMPLETE_SYNTAX_TRAVERSAL;	// Traversal found no coverage limitation for the registered syntax.
 		PARTIAL_SYNTAX_TRAVERSAL;	// One or more reasons qualify what the traversal could establish.

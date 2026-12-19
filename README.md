@@ -1,10 +1,20 @@
 # Jai_Parser
 
+Jai_Parser reads Jai source into tokens and recoverable syntax trees.
+The standalone parser is for tools that manage their own inputs and lifetimes; the cache service adds coherent workspace updates and owned results for long-running callers.
+
+Start with the [onboarding guide](ONBOARDING.md) to choose an entry point and follow an edit through the system.
+Use the [API reference](API_REFERENCE.md) when integrating, and the [example catalogue](examples/README.md) to find executable tests and experiments.
+
 ## VSCode AI note about using the right integrated terminal:
 ### Fix: Select Local session target.
-I use VS Code's run_in_terminal tool to send shell commands to an integrated terminal. Here that's a Cygwin Bash session. The shell can retain its working directory and environment between calls, so I specify the directory explicitly when it matters.
+I use VS Code's run_in_terminal tool to send shell commands to an integrated terminal.
+Here that's a Cygwin Bash session.
+The shell can retain its working directory and environment between calls, so I specify the directory explicitly when it matters.
 
-For one-shot commands, I wait for the output and exit status. I don't type into the terminal UI or read its scrollback directly; I see what the tool returns. File reads and edits normally use separate workspace tools.
+For one-shot commands, I wait for the output and exit status.
+I don't type into the terminal UI or read its scrollback directly; I see what the tool returns.
+File reads and edits normally use separate workspace tools.
 
 ### git pollution
 Cleanup: `git for-each-ref --format='delete %(refname)' refs/agents/ | git update-ref --stdin`
@@ -286,9 +296,11 @@ Trivia kinds are `WHITESPACE`, `LINE_COMMENT`, `BLOCK_COMMENT`, `SHEBANG`, and `
 `materialise_tokens(source)` copies the lexer's ring-buffer tokens into a stable parser-owned array.
 It also recognises `#string` directives, so their bodies are represented by the same string token the parser will consume.
 
-The returned `Parsed_Source` borrows `source`. By default, its lexer copies identifier names; no per-file identifier table is populated.
+The returned `Parsed_Source` borrows `source`.
+By default, its lexer copies identifier names; no per-file identifier table is populated.
 Parser callers are expected to keep the source allocation alive and unchanged while using its tokens and syntax tree; the parser does not provide an owned-copy mode.
-The experimental `#import "Jai_Parser"(ENABLE_TRIVIA=true, INTERN_IDENTIFIERS=true)` instead gives each parsed source an independent identifier table: unchanged spellings can borrow source bytes, while normalised spellings use a fallback pool. Benchmarks favour copying as the default because interning increases retained memory on unique-name and `how_to` inputs.
+The experimental `#import "Jai_Parser"(ENABLE_TRIVIA=true, INTERN_IDENTIFIERS=true)` instead gives each parsed source an independent identifier table: unchanged spellings can borrow source bytes, while normalised spellings use a fallback pool.
+Benchmarks favour copying as the default because interning increases retained memory on unique-name and `how_to` inputs.
 `release_parser_tree` frees only the AST node pool; the token array and identifier storage belong to `Parsed_Source` separately, so retained tokens can still be inspected after the tree is released.
 With interning enabled, call `release_parser_names(*parsed)` after releasing the tree and finishing with identifier names; it frees the table and fallback pool, invalidating those names.
 Neither release function frees the caller's source or makes source-backed token text and trivia independent of it.
@@ -313,7 +325,8 @@ Use `parser_node_allocator` for child arrays and `release_parser_tree` to invali
 
 ## Complete File Parsing
 
-`parse_file(source, fully_pathed_filename="")` parses declarations through end of input and returns an unparenthesised `Parser_Block` with block type `DATA_DECLARATIONS`. `Parsed_Source.fully_pathed_filename` preserves the caller-provided source identity; like `source` and token text, it is borrowed and must outlive the parsed result.
+`parse_file(source, fully_pathed_filename="")` parses declarations through end of input and returns an unparenthesised `Parser_Block` with block type `DATA_DECLARATIONS`.
+`Parsed_Source.fully_pathed_filename` preserves the caller-provided source identity; like `source` and token text, it is borrowed and must outlive the parsed result.
 
 File parsing retains successful declarations around multiple malformed regions.
 Truncated declarations remain in the partial tree and produce `INCOMPLETE`; recoverable syntax errors produce `RECOVERED`.
@@ -324,7 +337,8 @@ It parses every `.jai` file under `how_to`, asserts a non-fatal file root and ex
 Its summary aggregates diagnostic kinds, expected and actual tokens, and recovery actions, followed by the structured first diagnostic for each affected file.
 Zero-diagnostic file counts are reported separately from recovery and diagnostic totals, including the count of files recovering without a parser diagnostic.
 ASCII-backed token kinds are rendered as source spellings and absent token fields as `<none>`.
-The checked-in corpus baseline records relative filenames and diagnostic counts. Each run reports newly complete or newly recovering files, per-file improvements and regressions, and removed and added diagnostics separately.
+The checked-in corpus baseline records relative filenames and diagnostic counts.
+Each run reports newly complete or newly recovering files, per-file improvements and regressions, and removed and added diagnostics separately.
 The suggested next grammar candidate groups only the first diagnostic from each recovering file, avoiding recovery-cascade counts when prioritising work.
 
 ## Expression Parsing
@@ -384,10 +398,12 @@ The parser retains the invoker flag and authored scope operands without applying
 Jai `0.3.002` adds `return,macro_constant` and allows scope expressions such as `using Macro();` and `using named_scope;`.
 The parser retains the `.MACRO_CONSTANT` flag and ordinary `using` expression child.
 Only the compiler enforces that the marked return is the macro's sole return, evaluates its constant expression, or applies the bindings a `using` introduces.
-Jai `0.3.003` removes backticked `return`, `defer` and `push_context`.  The parser reports `REMOVED_BACKTICK_STATEMENT` and recovers without dropping the original spelling or the statement body.
+Jai `0.3.003` removes backticked `return`, `defer` and `push_context`.
+The parser reports `REMOVED_BACKTICK_STATEMENT` and recovers without dropping the original spelling or the statement body.
 Backticked identifiers and declarations still parse, with a `DEPRECATED_BACKTICK_IDENTIFIER` warning that does not change parse status.
 Bare struct literals can follow `==` in expression contexts, including parenthesised `if` conditions.
-A direct `if lhs == { ... }` uses switch syntax for non-empty braces; inline empty `{}` remains a literal, while multiline empty braces form a switch.
+A direct `if lhs == { ...
+}` uses switch syntax for non-empty braces; inline empty `{}` remains a literal, while multiline empty braces form a switch.
 Value-form `ifx` may omit its `else` branch; its parsed node retains a null `else_block`, so the compiler can supply the result type's default value.
 It may also omit the `then` branch when `else` follows the condition immediately; the parsed node then retains a null `then_block`.
 Both value branches may be omitted when the condition ends at an expression boundary; the parsed `ifx` retains null `then_block` and `else_block` nodes.
@@ -399,7 +415,8 @@ Declarations initialised by `ifx` with braced `then` and `else` value branches c
 When present, the semicolon terminates that declaration; it does not create a separate empty statement in the compiler-shaped AST.
 This includes named loop conditions and iterators, named for-expansion selectors, independently combined literal reverse and pointer iteration flags, `#complete`, `#through`, and `push_context,defer_pop` forms.
 Pass `warn_unnecessary_semicolons=true` to a parse entry point to report a `WARNING` diagnostic with kind `UNNECESSARY_SEMICOLON` for explicit trailing semicolons that can be omitted, including `#through;`.
-The default is `false`; required terminators are not warned. Warnings point to the semicolon token and do not change parse status or create recovery records.
+The default is `false`; required terminators are not warned.
+Warnings point to the semicolon token and do not change parse status or create recovery records.
 This option does not diagnose extra standalone semicolons.
 
 Blocks retain parent and owning-statement links.
@@ -419,7 +436,8 @@ Parameterized aggregates retain their parameter declarations in a `STRUCT_ARGUME
 Declaration-form `using` fields retain the wrapped struct declaration whose subfields become accessible in the containing scope.
 Both `#as using field: Struct_Type` and `using #as field: Struct_Type` mark that declaration with `IS_MARKED_AS_AS`, preserving the field selected for implicit casts to and from the containing aggregate.
 `using,except` and `using,only` retain their compiler-compatible filter type and expression on struct fields, statements, named imports, and procedure parameters.
-`using enum u16 { ... }` ends at its closing brace or an explicit semicolon before the next statement; ordinary `using` expressions still require a semicolon.
+`using enum u16 { ...
+}` ends at its closing brace or an explicit semicolon before the next statement; ordinary `using` expressions still require a semicolon.
 Parenthesised name lists become arrays of string literals, while array literals, named arrays, and `#run` expressions remain source-spelled filter expressions.
 `using,map(expression)` retains its parenthesised expression as a `.MAP` filter.
 The advanced-using guide parses completely with zero syntax diagnostics.
@@ -456,21 +474,26 @@ This is distinct from the `---` do-not-initialise indicator.
 `Parser_Asm` stores ordered parser-owned `Parser_Asm_Feature` records, a balanced body token span, and ordered `Parser_Asm_Statement` nodes without overlaying the compiler's opaque payload fields.
 Each feature retains a `Parser_Ident` and an exact token span; bare blocks retain an empty feature list.
 `enclosing_scope` points to the surrounding high-level `Parser_Block`, so sibling assembly blocks share one scope while assembly braces do not create a lexical scope; register binding remains deferred to semantic analysis.
-Generic statement dispatch accepts `#asm` directly in single-statement control-flow branches, including `#if ... #asm { ... } else #asm { ... }`, while retaining that surrounding scope.
+Generic statement dispatch accepts `#asm` directly in single-statement control-flow branches, including `#if ...
+#asm { ...
+} else #asm { ...
+}`, while retaining that surrounding scope.
 Identifier-led instruction statements retain an open-ended mnemonic, optional fixed or polymorphic `Parser_Asm_Mnemonic_Size`, and top-level comma-separated operand spans; operand internals remain `UNPARSED`.
 Missing terminal semicolons are diagnosed at the closing brace.
 Parser-owned register declaration, register pinning, memory operand, value, and source-spelled modifier records preserve exact token spans.
 The ordinary lexer stream is lossless for the assembly grammar: `===` is one token; fixed mnemonic suffixes such as `.8` and `.64` are leading-dot `NUMBER` tokens; polymorphic suffixes such as `?BITS` and `?T` are `?` plus `IDENT`; signs, `!`, `&`, `&*`, brackets, and declaration colons remain ordinary tokens; comments remain trivia.
 No contextual assembly tokens are introduced, so ordinary member access and query tokenisation remain unchanged.
 - `#code`, `#code,null`, and `#code,typed`, preserving expression, declaration, and block payload node kinds.
-- `#run`, `#run,stallable`, and `#run,host`, with expression or block payloads, including `-> Return_Type { ... }` bodies.
+- `#run`, `#run,stallable`, and `#run,host`, with expression or block payloads, including `-> Return_Type { ...
+}` bodies.
 Expression payloads set `HAS_IMPLICIT_RETURN_TYPES`; block payloads do not.
 Typed blocks retain their procedure header and return declaration.
 A block-form `#run` ends at its closing brace in a statement or declaration; a semicolon is optional there but remains required for expression-form `#run` statements.
 `host` uses the compiler's unnamed `0x10` run flag and is mutually exclusive with `stallable`.
 - `#assert condition` with an optional quoted message, lowered to `Parser_Directive_Run` with `ASSERTION` and `HAS_IMPLICIT_RETURN_TYPES`; the condition remains its expression and the message is retained in `assertion_string`.
 This works in procedures, static branches, expansions, and module scope without executing assertions in the parser.
-- `#insert`, optional scope and loop-control replacements, and `-> Return_Type { ... }` implicit-run bodies.
+- `#insert`, optional scope and loop-control replacements, and `-> Return_Type { ...
+}` implicit-run bodies.
 An empty `scope()` retains a null scope redirection; `scope(expression)` retains the expression.
 Block-bodied short-form inserts terminate at the closing brace without a required semicolon; expression-form inserts still require one as statements.
 - `#import` with `file`, `dir`, or `string`, plus module and program parameter calls.
@@ -487,7 +510,8 @@ Neither form changes the visibility summary.
 - `#bake_constants` and `#bake_arguments` call forms.
 
 The raw compiler AST exposes a few distinctions that are not named source flags.
-File and directory imports set an unnamed `0x4` bit, while string imports set `UNSHARED`. `link_always` is accepted but does not set `LINK_ALWAYS` in raw syntax trees.
+File and directory imports set an unnamed `0x4` bit, while string imports set `UNSHARED`.
+`link_always` is accepted but does not set `LINK_ALWAYS` in raw syntax trees.
 `DYNAMIC_LIBRARY_UNAVAILABLE`, implicit code, run assertion metadata, insert expansion, wildcard indices, and internal scope are assigned during later compiler processing.
 
 `Code_Asm` is public only as an opaque layout containing `b1`, `b2`, and `b3`; instruction, operand, and register data are not exposed to high-level metaprogramming.
@@ -606,23 +630,30 @@ Release an old snapshot's resources independently of its replacement.
 Its `assert_expression_fixture` macro accepts source text once and generates the matching `#code` argument with `#insert`, preventing the parser input and compiler oracle from drifting apart.
 The harness keeps syntax and semantic normalisation separate, provides trivia round-trip fixtures, and includes intercepted child-workspace fixtures for typechecked declarations and file-level constructs.
 
-On Windows, use the Jai-only parallel runner.
+Use the Jai-only parallel runner on Windows or Linux.
+macOS support is best-effort and has not been run on a Mac.
 It runs batches in fresh compiler processes to avoid suite-wide memory buildup.
 Do not run the whole `differential_test.jai` harness directly: that unbounded invocation can exhaust RAM.
-No PowerShell is required.
-Have `jai` on `PATH`; workers use the checkout's `bin/jai.exe`, and diagnostic fixtures invoke `jai`.
+Workers and diagnostic fixtures use the native compiler from the SDK checkout's `bin` directory; `jai` does not need to be on `PATH`.
 
-From `modules/Jai_Parser/examples`, build and run the full suite in Bash:
+From `modules/Jai_Parser/examples`, build and run the suite in Bash:
 
 ```bash
-jai differential_runner.jai -x64
-./differential_runner.exe --all
+# Windows
+../../../bin/jai.exe differential_runner.jai -x64 && ./differential_runner.exe --all
+
+# Linux (including WSL)
+../../../bin/jai-linux differential_runner.jai && ./differential_runner --all
+
+# macOS (best effort; start with one worker)
+../../../bin/jai-macos differential_runner.jai && ./differential_runner --list
+./differential_runner --all --workers 1
 ```
 
 `--all` includes both compile-time fixtures and all eight runtime checks; no separate runtime command is needed.
 The runner requires an explicit mode or section, not an implicit full-suite default.
 
-For section discovery, focused runs, or runner self-tests:
+For section discovery, focused runs, or runner self-tests (omit `.exe` on Linux and macOS):
 
 ```bash
 ./differential_runner.exe --list
@@ -639,28 +670,41 @@ Selecting `"Runtime checks"` compiles and executes that section automatically.
 - `--workers` accepts 1..4 (default 4); use `--workers 1` for serial scheduling.
 - `--batch-size` accepts 1..16 (default 16) for the nine batchable sections; other sections run whole.
 Worker count and batch size are the normal memory controls.
-- `--memory-mib` defaults to 2048: a 2 GiB commit safety limit per process tree.
-Hitting the cap is a failure, not a successful batch boundary.
+- `--memory-mib` defaults to 2048.
+Windows enforces a hard Job Object commit cap for the process tree.
+Linux samples the sum of RSS across the process group and stops jobs that exceed the budget; this can count shared pages more than once or miss brief peaks.
+It is not a hard cap.
+macOS does not enforce this option.
 - `--timeout` defaults to 30 seconds per compile/runtime phase or idle admission wait, not per full suite.
 - `--redraw-ms` defaults to 100 and accepts 0 for unthrottled live progress updates.
-- `--reserve-mib` defaults to 2048 for physical/commit headroom.
+- `--reserve-mib` defaults to 2048.
+Windows checks physical memory and commit headroom.
+Linux checks `MemAvailable` from `/proc/meminfo`.
 Low headroom can reduce concurrency.
+macOS does not enforce this option; use `--workers 1` or a smaller `--batch-size` to reduce memory pressure.
 
 On a Windows VT console or Cygwin/MSYS PTY, interactive output stays within one row per worker slot plus a coloured summary row.
 The summary shows the last launched category's completed/selected fixture count, overall completed/total fixtures, completed/total jobs and launched jobs.
 At exit, the worker rows disappear and only the final summary remains.
 Progress, completed diagnostics and status messages update those rows instead of appending to scrollback; full diagnostics remain in the raw logs.
-Redirected output or consoles without VT support receive plain completed lines without transient progress or ANSI escapes.
-Logs are tailed incrementally in bounded chunks; final output is drained after stopping job trees on failure, timeout or cancellation.
+Linux, macOS, and redirected or non-VT Windows output use plain completed lines without transient progress or ANSI escapes.
+Logs are tailed incrementally in bounded chunks; final output is drained after stopping workers on failure, timeout or cancellation.
 Raw log bytes are preserved independently of display truncation.
 
-The first failure or Ctrl+C stops scheduling and terminates active worker trees.
+The first failure or Ctrl+C stops scheduling and terminates active Windows job trees or POSIX process groups.
+POSIX also handles `SIGTERM`; a process that leaves its group is not contained, and forcibly killing the runner itself bypasses its cleanup.
+Linux also reaps adopted descendants from those groups.
 Exit codes are 0 for success, 1 for test or runner failures, 64 for invalid arguments, 75 for insufficient headroom, 124 for timeouts, and 130 for cancellation.
 
 Logs are saved under `examples/.build/differential_runs` in a fresh directory per run.
-Each job has isolated working, build, fixture, and `TEMP`/`TMP` directories, plus `job.tsv`, `compile.log`, and, when applicable, `runtime.log`.
+Each job has isolated working, build, fixture, and `TEMP`/`TMP` directories (`TMPDIR` also points there on POSIX), plus `job.tsv`, `compile.log`, and, when applicable, `runtime.log`.
 Failed fixtures and build files are preserved; successful build/temp artifacts are removed.
-`summary.tsv` records coverage, elapsed time, job commit peaks, and sampled system headroom.
+`summary.tsv` records coverage, elapsed time and resource observations.
+Unsupported memory metrics are `NA`.
+
+With SDK 0.3.003 on Linux, fixture 60 in `Unsigned boundaries` fails because the compiler accepts `-9223372036854775808` as an argument to the `u64` overload.
+`--all` reports that failure and retains the source; the runner does not skip it.
+The macOS cross-check was blocked by the SDK's `macOS` import casing in this checkout.
 
 Verified locally on 2026-10-13 with the defaults: all 24 sections / 4,175 fixtures passed in 252 jobs in **5 minutes 12 seconds**, with no timeouts or cap failures.
 The largest job commit peak was 1.75 GiB, minimum sampled available RAM was 5.14 GiB, and runtime checks retained zero allocations/bytes.
@@ -676,7 +720,7 @@ In-memory workspace and syntax fixtures are saved on failure.
 Retained files use `jai_parser_differential_<section>_<test>_<serial>.jai` in the working directory; retries choose an unused serial rather than overwriting an earlier failure.
 Successful fixtures are cleaned up.
 
-For invalid-source fixtures, `capture_compiler_error` writes the supplied code to a temporary fixture, invokes `jai -x64`, and returns structured primary diagnostics with their related information.
+For invalid-source fixtures, `capture_compiler_error` writes the supplied code to a temporary fixture, invokes the checkout compiler, and returns structured primary diagnostics with their related information.
 `assert_compiler_error_message` and `assert_invalid_expression_compiler_message` provide concise assertions for common cases; pass `log_output=true` to `capture_compiler_error` when the complete compiler rendering is useful.
 Captured compiler locations use exclusive `l0`, `c0`, `l1`, and `c1` ranges; the redirected caret run determines the end column.
 Compiler fixtures must use spaces because the compiler currently aligns carets as though each source tab occupied one column.

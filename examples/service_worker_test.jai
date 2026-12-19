@@ -122,7 +122,7 @@ Releasing :: struct {
 
 // Carries ticket observation inputs and outputs across threads so attachment can overlap completion or retirement.
 Attaching_Ticket_Waiter :: struct {
-	fixture: 		Fixture;
+	fixture:		Fixture;
 	ticket:			Service.Handle(.TICKET);
 	ok:				bool;
 	observation:	Service.Ticket_Observation;
@@ -139,63 +139,63 @@ Drain_Fixture :: struct {
 
 // Selects the competing action a delegate runs while the outer call prepares output.
 Output_Action :: enum {
-	NONE;
-	RELEASE_WAITER;
-	POLL_WAITER;
-	RELEASE_TICKET;
-	OTHER_DRAIN;
-	RELEASE_SESSION;
-	COMPLETE_WORK;
-	CANCEL_WAITER;
-	REQUEST_SHUTDOWN;
-	REPLACE_SOURCE;
-	STOP_AND_RELEASE_SESSION;
-	RETIRE_AND_REUSE_SESSION;
-	RELEASE_QUERY_WORLD;
-	RETIRE_QUERY_OWNER;
-	RELEASE_ACCESS_RESULT;
-	RETIRE_ACCESS_OWNER;
-	RETIRE_COORDINATOR_HANDLE;
-	RETIRE_COORDINATOR_OWNER;
-	REPLACE_HELD_SOURCE;
-	CHECK_PRIVATE_OPEN;
-	REJECT_ACTIVE_RELEASE;
-	CHECK_STAGING_SHUTDOWN;
-	TAKE_ANALYSIS_CAPACITY;
-	FILL_REGISTRATION_CAPACITY;
-	FILL_OPERATION_CAPACITY;
-	GROW_PROVIDER_CLONE_COUNTS;
-	GROW_PROVIDER_REVISION_COUNTS;
-	FILL_SHUTDOWN_CAPACITY;
-	COMPLETE_SHUTDOWN;
-	TAKE_RETAIN_CAPACITY;
-	TAKE_OPERATION_CAPACITY;
-	RETIRE_RETAIN_OWNER;
-	COMPLETE_WAITER_TICKET;
-	REPLACE_WAITER_TICKET;
-	FILL_WAITER_CAPACITY;
-	START_QUERY_TASK;
-	FILL_QUERY_TASK_OPERATIONS;
-	JOIN_QUERY_PUBLICATION;
-	CANCEL_QUERY_PUBLICATION;
-	REPLACE_QUERY_PUBLICATION;
-	FILL_QUERY_OPERATION_CAPACITY;
-	SPARE_QUERY_OPERATION_CAPACITY;
-	TAKE_PENDING_CAPACITY;
-	TAKE_COMPLETION_CAPACITY;
-	RETIRE_SELECTED_WORLD;
-	RETIRE_SELECTED_RESULT;
-	ISSUE_COMPETING_RESULT;
-	EXHAUST_RESULT_COUNTER;
-	EXHAUST_OPERATION_COUNTER;
-	EXHAUST_WORLD_COUNTER;
-	RETIRE_IMMEDIATE_WORLD;
-	FILL_SOURCE_WORLD_CAPACITY;
-	FILL_SOURCE_TASK_CAPACITY;
-	FILL_SOURCE_READY_CAPACITY;
-	SPARE_SOURCE_WORLD_CAPACITY;
-	SPARE_SOURCE_TASK_CAPACITY;
-	SPARE_SOURCE_READY_CAPACITY;
+	NONE;							// Leave the outer call uncontested.
+	RELEASE_WAITER;					// Invalidate the waiter registration during output preparation.
+	POLL_WAITER;					// Observe the waiter from a competing poll.
+	RELEASE_TICKET;					// Invalidate the update ticket during output preparation.
+	OTHER_DRAIN;					// Let a competing drain claim the completion records.
+	RELEASE_SESSION;				// Try releasing the session during the outer call.
+	COMPLETE_WORK;					// Deliver worker output before revalidation.
+	CANCEL_WAITER;					// Make cancellation compete with output preparation.
+	REQUEST_SHUTDOWN;				// Start session shutdown at the reentry boundary.
+	REPLACE_SOURCE;					// Submit a newer source selection.
+	STOP_AND_RELEASE_SESSION;		// Finish shutdown and release the session registration.
+	RETIRE_AND_REUSE_SESSION;		// Retire the session and reuse its directory slot.
+	RELEASE_QUERY_WORLD;			// Drop the world registration selected by a query.
+	RETIRE_QUERY_OWNER;				// Retire the session that owns the query input.
+	RELEASE_ACCESS_RESULT;			// Drop the result registration selected by an accessor.
+	RETIRE_ACCESS_OWNER;			// Retire the session that owns the accessor input.
+	RETIRE_COORDINATOR_HANDLE;		// Invalidate the handle passed to the coordinator call.
+	RETIRE_COORDINATOR_OWNER;		// Retire the owner of the coordinator argument.
+	REPLACE_HELD_SOURCE;			// Replace the current source while the outer call still holds its backing.
+	CHECK_PRIVATE_OPEN;				// Check that a partially prepared session is not visible.
+	REJECT_ACTIVE_RELEASE;			// Exercise release refusal while the session is active.
+	CHECK_STAGING_SHUTDOWN;			// Inspect shutdown while the outer call is staging.
+	TAKE_ANALYSIS_CAPACITY;			// Claim capacity needed by the prepared analysis.
+	FILL_REGISTRATION_CAPACITY;		// Fill the registration table before the outer commit.
+	FILL_OPERATION_CAPACITY;		// Fill the operation table before the outer commit.
+	GROW_PROVIDER_CLONE_COUNTS;		// Grow counts used when sizing a provider clone.
+	GROW_PROVIDER_REVISION_COUNTS;	// Grow revision counts used during provider preparation.
+	FILL_SHUTDOWN_CAPACITY;			// Fill the capacity needed to register shutdown.
+	COMPLETE_SHUTDOWN;				// Drive shutdown to its terminal state.
+	TAKE_RETAIN_CAPACITY;			// Consume the capacity needed to retain a handle.
+	TAKE_OPERATION_CAPACITY;		// Claim the operation capacity the outer call prepared for.
+	RETIRE_RETAIN_OWNER;			// Retire the owner before the retain can commit.
+	COMPLETE_WAITER_TICKET;			// Make the ticket terminal while attaching a waiter.
+	REPLACE_WAITER_TICKET;			// Replace the ticket's selected update while attaching a waiter.
+	FILL_WAITER_CAPACITY;			// Fill waiter storage during waiter preparation.
+	START_QUERY_TASK;				// Start a competing task for the same query work.
+	FILL_QUERY_TASK_OPERATIONS;		// Fill a task's operation list before the query can join it.
+	JOIN_QUERY_PUBLICATION;			// Add a competing query participant at publication.
+	CANCEL_QUERY_PUBLICATION;		// Cancel a query at its publication boundary.
+	REPLACE_QUERY_PUBLICATION;		// Replace the selection a query publication depends on.
+	FILL_QUERY_OPERATION_CAPACITY;	// Leave no spare query operation backing.
+	SPARE_QUERY_OPERATION_CAPACITY; // Leave room in the existing query operation backing.
+	TAKE_PENDING_CAPACITY;			// Consume pending registration capacity before commit.
+	TAKE_COMPLETION_CAPACITY;		// Consume completion-record capacity before commit.
+	RETIRE_SELECTED_WORLD;			// Retire the world selected for output.
+	RETIRE_SELECTED_RESULT;			// Retire the result selected for output.
+	ISSUE_COMPETING_RESULT;			// Register another result before issuing the prepared one.
+	EXHAUST_RESULT_COUNTER;			// Move the result identity counter to exhaustion.
+	EXHAUST_OPERATION_COUNTER;		// Move the operation identity counter to exhaustion.
+	EXHAUST_WORLD_COUNTER;			// Move the world identity counter to exhaustion.
+	RETIRE_IMMEDIATE_WORLD;			// Retire the world selected by an immediate query.
+	FILL_SOURCE_WORLD_CAPACITY;		// Fill the world list before source publication.
+	FILL_SOURCE_TASK_CAPACITY;		// Fill the task list before source publication.
+	FILL_SOURCE_READY_CAPACITY;		// Fill the ready queue before source publication.
+	SPARE_SOURCE_WORLD_CAPACITY;	// Leave room in the world list for source publication.
+	SPARE_SOURCE_TASK_CAPACITY;		// Leave room in the task list for source publication.
+	SPARE_SOURCE_READY_CAPACITY;	// Leave room in the ready queue for source publication.
 }
 
 // Describes the competing service action an allocation or free callback runs, and records the handles and outcomes it leaves behind.
@@ -259,12 +259,12 @@ Output_Probe :: struct {
 
 // Selects the output inspection exercised by allocation and revalidation tests.
 Output_Read :: enum {
-	PENDING_RESULT;
-	CANCELLED_RESULT;
-	TERMINAL_CANCELLATION;
-	TERMINAL_TICKET;
-	QUERY_CANCELLATION;
-	UPDATE_CANCELLATION;
+	PENDING_RESULT;			// Inspect a result while its work is still pending.
+	CANCELLED_RESULT;		// Inspect a result after cancellation.
+	TERMINAL_CANCELLATION; // Read back a terminal cancellation observation.
+	TERMINAL_TICKET;		// Read back a completed update ticket.
+	QUERY_CANCELLATION;		// Exercise the cancellation output path for a query.
+	UPDATE_CANCELLATION;	// Exercise the cancellation output path for an update waiter.
 }
 
 // Runs a competing action from the description allocator, testing owner-export reentry and rejection on allocation or free.
@@ -293,9 +293,9 @@ Directory_Retirement :: struct {
 
 // Identifies the retirement allocation that should trigger reentry in directory tests.
 Retirement_Target :: enum {
-	DIRECTORY;
-	SESSION;
-	HEAP_SWEEP;
+	DIRECTORY;	// Reenter when directory backing is freed.
+	SESSION;	// Reenter when session backing is freed.
+	HEAP_SWEEP; // Reenter during retirement's heap cleanup.
 }
 
 // Wraps directory and session backing allocations to inject denial or competing opens and retirements while capacity is being prepared.
@@ -319,24 +319,24 @@ Directory_Allocation :: struct {
 
 // Selects the existing candidate state that an incoming source submission tries to join.
 Source_Candidate_Join_Case :: enum {
-	REQUIRED;
-	OPTIONAL;
-	RUNNING;
-	PUBLISHED;
+	REQUIRED;	// Join a candidate with required work.
+	OPTIONAL;	// Join a candidate with optional work.
+	RUNNING;	// Join after the worker has started.
+	PUBLISHED; // Select work that has already published.
 }
 
 // Chooses the state change injected between join preparation and revalidation.
 Source_Candidate_Join_Race :: enum {
-	NONE;
-	OPERATIONS_CAPACITY;
-	READY_CAPACITY;
-	PUBLISHED;
+	NONE;					// Do not change the prepared join inputs.
+	OPERATIONS_CAPACITY; // Change operation-list capacity before the join commits.
+	READY_CAPACITY;			// Change ready-queue capacity before the join commits.
+	PUBLISHED;				// Publish the candidate before the join revalidates.
 }
 
 // Targets a particular candidate-join allocation to stage capacity or publication races and track which prepared backing is discarded.
 Source_Candidate_Join_Probe :: struct {
 	probe:							*Registration_Probe;		// Supplies shared injection state and allocation counts.
-	join_at						:= 1;					// Shared allocation ordinal of the first join backing allocation; earlier combined stages may precede it.
+	join_at							:= 1;						// Shared allocation ordinal of the first join backing allocation; earlier combined stages may precede it.
 	cleanup:						*Pool_Cleanup_Probe;		// Watches the exact backing discarded by the selected case.
 	task:							*Service.Task;				// Candidate task whose state the injected action may change.
 	target:							Service.Handle(.TICKET);	// Identifies the existing candidate through the public API.
@@ -347,24 +347,24 @@ Source_Candidate_Join_Probe :: struct {
 
 // Selects the prepared or replaced join allocation expected to be freed.
 Source_Candidate_Join_Cleanup :: enum {
-	NONE;
-	REPLACED_OPERATIONS;
-	REPLACED_READY;
-	UNUSED_OPERATIONS;
-	UNUSED_READY;
-	PARTIAL_OPERATIONS;
-	RETRY_OPERATIONS;
-	RETRY_READY;
-	PUBLISHED_OPERATIONS;
-	PUBLISHED_READY;
+	NONE;					// Do not select a specific backing allocation to watch.
+	REPLACED_OPERATIONS;	// Watch the old operation list displaced by a successful join.
+	REPLACED_READY;			// Watch the old ready queue displaced by a successful join.
+	UNUSED_OPERATIONS;		// Watch an operation list that the join no longer needs.
+	UNUSED_READY;			// Watch a ready queue that the join no longer needs.
+	PARTIAL_OPERATIONS;		// Watch operation backing from incomplete preparation.
+	RETRY_OPERATIONS;		// Watch operation backing discarded before retrying.
+	RETRY_READY;			// Watch ready backing discarded before retrying.
+	PUBLISHED_OPERATIONS; // Watch operation backing made redundant by publication.
+	PUBLISHED_READY;		// Watch ready backing made redundant by publication.
 }
 
 // Identifies the capacity changed by the competing thread during source preparation.
 Source_Candidate_Capacity_Race :: enum {
-	NONE;
-	WORLD_LIST;
-	TASK_LIST;
-	READY_QUEUE;
+	NONE;			// Leave all preparation capacities unchanged.
+	WORLD_LIST;		// Change world list capacity before commit.
+	TASK_LIST;		// Change task list capacity before commit.
+	READY_QUEUE; // Change ready queue capacity before commit.
 }
 
 // Has another thread try the session gate during join preparation, proving the allocator callback can make progress while the call stays pinned.
@@ -383,18 +383,18 @@ Source_Join_Gate_Probe :: struct {
 
 // Selects the candidate backing class whose exact free a cleanup test tracks.
 Source_Candidate_Cleanup_Kind :: enum {
-	CAPTURE;
-	WORLD;
-	TASK;
+	CAPTURE; // Watch prepared capture backing.
+	WORLD;		// Watch candidate world backing.
+	TASK;		// Watch candidate task backing.
 }
 
 // Selects the rejection, retry, or publication path that leaves candidate backing to clean up.
 Source_Candidate_Cleanup_Case :: enum {
-	RECEIPT_REJECT;
-	PARTIAL_REJECT;
-	RETRY_DISCARD;
-	REPLACED_LIST;
-	UNUSED_LIST;
+	RECEIPT_REJECT; // Reject after preparing the submission receipt.
+	PARTIAL_REJECT; // Reject after only part of the candidate is prepared.
+	RETRY_DISCARD;	// Discard the preparation before retrying.
+	REPLACED_LIST;	// Free the previous list after installing its replacement.
+	UNUSED_LIST;	// Free the prepared list that was not installed.
 }
 
 // Watches one exact backing free and can reenter the service from its callback to verify invalidation order, surviving data, and gate progress.
@@ -449,60 +449,60 @@ Pool_Cleanup_Probe :: struct {
 
 // Selects whether cleanup is for private, discarded, or replaced storage.
 Storage_Cleanup_Case :: enum {
-	PRIVATE_LIST;
-	DISCARDED_TRANSFER;
-	REPLACED_LIST;
+	PRIVATE_LIST;		// Free a private list that never became visible.
+	DISCARDED_TRANSFER; // Free backing from a transfer that was abandoned.
+	REPLACED_LIST;		// Free old list backing after replacing it.
 }
 
 // Identifies the terminal operation or result backing watched by the free spy.
 Terminal_Free_Target :: enum {
-	UPDATE_OPERATION;
-	QUERY_OPERATION;
-	QUERY_WAITERS;
-	RESULT;
+	UPDATE_OPERATION; // Watch the completed update operation allocation.
+	QUERY_OPERATION;	// Watch the completed query operation allocation.
+	QUERY_WAITERS;		// Watch the query's waiter list backing.
+	RESULT;				// Watch the published result allocation.
 }
 
 // Identifies the exact allocation family watched when a superseded world is reclaimed.
 Historical_World_Free_Target :: enum {
-	WORLD;
-	MEMBERS;
-	SYNTAX;
-	FILENAME;
-	SOURCE_BYTES;
-	SOURCE_RECORD;
-	SOURCE_REVISION;
-	PARSED_SOURCE;
-	PARSED_FILENAME;
-	PARSED_OWNER;
-	PARSED_SNAPSHOT;
-	NODE_PROJECTION;
-	TOKEN_PROJECTION;
-	TOKEN_RECORDS;
-	NODE_PROJECTION_BLOCK;
-	INDEX_RECORD;
-	INDEX_ENTRIES;
-	DIAGNOSTICS_PROJECTION;
-	DIAGNOSTIC_RECORDS;
-	DIAGNOSTIC_TOKEN_PROJECTION;
-	RAW_DIAGNOSTIC_RECORDS;
-	DIAGNOSTIC_TOKEN_RECORDS;
-	DIAGNOSTIC_INSERTED_TOKENS;
-	DIAGNOSTIC_RECOVERIES;
-	SNAPSHOT_INSERTED_TOKENS;
-	SNAPSHOT_RECOVERIES;
-	PARSER_STORAGE_BLOCK;
+	WORLD;							// World record.
+	MEMBERS;						// World's captured member table.
+	SYNTAX;							// World's syntax entries.
+	FILENAME;						// Captured source filename backing.
+	SOURCE_BYTES;					// Captured source text backing.
+	SOURCE_RECORD;					// Captured source record.
+	SOURCE_REVISION;				// Captured revision backing.
+	PARSED_SOURCE;					// Source bytes copied into the parse owner.
+	PARSED_FILENAME;				// Filename copied into the parse owner.
+	PARSED_OWNER;					// Owner of parser-backed syntax.
+	PARSED_SNAPSHOT;				// Published syntax snapshot record.
+	NODE_PROJECTION;				// Node projection record.
+	TOKEN_PROJECTION;				// Token projection record.
+	TOKEN_RECORDS;					// Published token table backing.
+	NODE_PROJECTION_BLOCK;			// Allocation block used by projected nodes.
+	INDEX_RECORD;					// Declaration index record.
+	INDEX_ENTRIES;					// Declaration index table backing.
+	DIAGNOSTICS_PROJECTION;			// Published diagnostics projection record.
+	DIAGNOSTIC_RECORDS;				// Published diagnostic table backing.
+	DIAGNOSTIC_TOKEN_PROJECTION; // Diagnostics' token projection record.
+	RAW_DIAGNOSTIC_RECORDS;			// Raw parser diagnostic backing used by the diagnostics path.
+	DIAGNOSTIC_TOKEN_RECORDS;		// Diagnostics' token record backing.
+	DIAGNOSTIC_INSERTED_TOKENS;		// Inserted token backing held by diagnostics.
+	DIAGNOSTIC_RECOVERIES;			// Recovery backing held by diagnostics.
+	SNAPSHOT_INSERTED_TOKENS;		// Inserted token backing held by the syntax snapshot.
+	SNAPSHOT_RECOVERIES;			// Recovery backing held by the syntax snapshot.
+	PARSER_STORAGE_BLOCK;		// Allocation block owned by parser storage.
 }
 
 // Chooses the allocation expected to be freed by an analysis-world rollback or retry.
 Analysis_World_Cleanup :: enum {
-	UNUSED;
-	PARTIAL;
-	COUNTER;
-	REPLACED_LIST;
-	REPLACED_READY;
-	RETRY_WORLD;
-	RETRY_TASK;
-	RETRY_READY;
+	UNUSED;			// Prepared backing was not needed after revalidation.
+	PARTIAL;		// Only part of the backing was allocated.
+	COUNTER;		// Exhausted identity allocation rejected the preparation.
+	REPLACED_LIST;	// Publication displaced old list backing.
+	REPLACED_READY; // Publication displaced old ready-queue backing.
+	RETRY_WORLD;	// The retried path discards its first world allocation.
+	RETRY_TASK;		// The retried path discards its first task allocation.
+	RETRY_READY;	// The retried path discards its first ready-queue allocation.
 }
 
 // Couples registration allocation injection with exact-free tracking for analysis worlds that fail preparation, lose a race, or need a retry.
@@ -513,11 +513,11 @@ Analysis_World_Cleanup_Probe :: struct {
 
 // Selects the reason a query goes straight to a terminal observation rather than scheduling payload work.
 Terminal_Query_Case :: enum {
-	NOT_CAPTURED;
-	SEMANTIC;
-	EVALUATION;
-	SOURCE_ABSENT;
-	OBSOLETE;
+	NOT_CAPTURED;	// Requested document is not a member of the world.
+	SEMANTIC;		// Semantic queries are not supported by the initial service.
+	EVALUATION;		// Evaluator queries are not supported by the initial service.
+	SOURCE_ABSENT; // Captured member has no admitted source bytes.
+	OBSOLETE;		// The selected work is obsolete before payload scheduling.
 }
 
 // Pairs a terminal query request with its expected observation and tickets so races can be checked against the selected terminal case.
@@ -532,20 +532,20 @@ Terminal_Query_Fixture :: struct {
 
 // Selects the malformed range or observation reference used to test result access validation.
 Result_Access_Case :: enum {
-	SOURCE_REVERSED;
-	SOURCE_PAST_END;
-	NODE;
-	TOKEN;
-	RECOVERY;
+	SOURCE_REVERSED; // Byte range ends before it starts.
+	SOURCE_PAST_END; // Byte range extends beyond the source.
+	NODE;				// Node reference is invalid for the result.
+	TOKEN;				// Token reference is invalid for the result.
+	RECOVERY;			// Recovery reference is invalid for the result.
 }
 
 // Identifies the invalid coordinator argument being tested during a competing transition.
 Coordinator_Argument_Case :: enum {
-	WORKSPACE;
-	WAIT_TICKET;
-	WAIT_WAITER;
-	WAIT_SHUTDOWN;
-	DRAIN_MAXIMUM;
+	WORKSPACE;		// Exercise validation of the workspace argument.
+	WAIT_TICKET;	// Exercise invalid ticket wait arguments.
+	WAIT_WAITER;	// Exercise invalid waiter wait arguments.
+	WAIT_SHUTDOWN; // Exercise invalid shutdown wait arguments.
+	DRAIN_MAXIMUM; // Exercise validation of the drain count bound.
 }
 
 // Supplies the drain and shutdown handles for invalid coordinator-argument tests that overlap the call with a lifecycle change.
@@ -557,9 +557,9 @@ Coordinator_Argument_Fixture :: struct {
 
 // Selects the allocation or reuse path exercised when registering a retained handle.
 Retain_Backing_Case :: enum {
-	ARRAYS;
-	OBJECT;
-	REUSE;
+	ARRAYS; // Prepare registration table backing.
+	OBJECT; // Prepare new object backing.
+	REUSE;	// Register using backing that already exists.
 }
 
 // Holds a source handle and its retained copies so tests can pressure or reuse retain backing without mixing handle kinds.
@@ -614,26 +614,26 @@ Waiter_Admission_Fixture :: struct ($K: Service.Handle_Kind) {
 
 // Selects which prepared query-operation allocation should be freed on rollback or retry.
 Query_Operation_Cleanup :: enum {
-	NONE;
-	PARTIAL;
-	PRIVATE;
-	REPLACED;
-	UNUSED;
-	RETRY;
+	NONE;		// Do not select a specific query allocation to watch.
+	PARTIAL;	// Watch a partially prepared operation.
+	PRIVATE;	// Watch private backing that did not publish.
+	REPLACED; // Watch old backing displaced by publication.
+	UNUSED;		// Watch prepared backing that the final path did not use.
+	RETRY;		// Watch backing discarded before retrying.
 }
 
 // Selects the waiter state used to check when admission and delivery charges become visible.
 Waiter_Charge_Order :: enum {
-	UNCONTROLLED;
-	PENDING;
-	TERMINAL;
+	UNCONTROLLED; // Let admission and terminalisation interleave naturally.
+	PENDING;		// Observe charges before the attached ticket is terminal.
+	TERMINAL;		// Observe charges with the ticket already terminal.
 }
 
 // Selects the public observation used to acquire and register a world.
 World_Registration_Case :: enum {
-	HEAD;
-	TICKET;
-	WAITER;
+	HEAD;	// Select the current head directly.
+	TICKET; // Select the world through a published update ticket.
+	WAITER; // Select the world through an update waiter.
 }
 
 // Records how the expected world was selected so registration races can check that head, ticket, and waiter paths preserve identity.
@@ -656,27 +656,27 @@ Shutdown_Registration_Fixture :: struct {
 
 // Identifies a malformed submission input for provider error and recovery tests.
 Provider_Error_Case :: enum {
-	SESSION;
-	MISSING_EVENTS;
-	CONTEXT_ENCODING;
-	CONTEXT_DUPLICATE;
-	DUPLICATE_EVENT;
-	SOURCE_CONTEXT;
-	DOCUMENT_MISMATCH;
-	UNSUPPORTED;
-	CAPABILITY;
-	SOURCE_LIMIT;
-	VERSION;
+	SESSION;			// Submit under the wrong session identity.
+	MISSING_EVENTS;		// Omit the required source events.
+	CONTEXT_ENCODING;	// Supply a malformed context encoding.
+	CONTEXT_DUPLICATE; // Repeat a context registration.
+	DUPLICATE_EVENT;	// Repeat an event in the submission.
+	SOURCE_CONTEXT;		// Refer to an invalid or unregistered source context.
+	DOCUMENT_MISMATCH; // Disagree about which document the event describes.
+	UNSUPPORTED;		// Request an event form outside the supported profile.
+	CAPABILITY;			// Request an operation without its advertised capability.
+	SOURCE_LIMIT;		// Supply source that exceeds the permitted bound.
+	VERSION;			// Submit with an unsupported interface version.
 }
 
 // Selects the output route through which a world or its terminal observation is obtained.
 World_Output :: enum {
-	PENDING_TICKET;
-	PENDING_WAITER;
-	PENDING_HEAD;
-	TERMINAL_TICKET;
-	TERMINAL_WAITER;
-	MISMATCH_HEAD;
+	PENDING_TICKET;		// Select an update through a pending ticket.
+	PENDING_WAITER;		// Select an update through a pending waiter.
+	PENDING_HEAD;		// Inspect the head while a replacement is pending.
+	TERMINAL_TICKET; // Select using a terminal ticket observation.
+	TERMINAL_WAITER; // Select using a terminal waiter observation.
+	MISMATCH_HEAD;		// Supply a selector that does not match the head.
 }
 
 // Reenters the owner allocator from its delegate to check that the heap gate is released while pending charges still enforce quota.
@@ -2361,7 +2361,7 @@ test_queued_retirement_and_reuse :: () {
 	release(fixture, replacement);
 	release(fixture, successor);
 	finish_drain(drain, first_released = true);
-	print("X3 queued retirement and reuse PASS\n");
+	print("X3 queued retirement and reuse \e[92mPASS\e[0m\n");
 }
 
 free_records :: (records: []Service.Completion_Record, allocator: Allocator = context.allocator) {
@@ -5259,7 +5259,7 @@ test_source_batch_source_event_failures :: () {
 			batch_source_identities = true,
 			batch_pair = true,
 			event_kind = it,
-			   source_gate_check = true,
+				source_gate_check = true,
 			hold_gate = true
 		);
 	}
@@ -18603,11 +18603,11 @@ test_waiter_completion_interleavings :: (
 test_waiter_completion_backing :: ($K: Service.Handle_Kind) {
 	// Names which competing transition should win the controlled race.
 	Winner :: enum {
-		PUBLICATION;
-		CANCELLATION;
-		SHUTDOWN;
-		RELEASE;
-		REJECTION;
+		PUBLICATION;	// Worker output becomes visible first.
+		CANCELLATION; // The caller cancels before publication wins.
+		SHUTDOWN;		// Shutdown terminates the outstanding request first.
+		RELEASE;		// The registration is removed first.
+		REJECTION;		// The competing request is rejected before it can commit.
 	}
 
 	for winner: Winner.[.PUBLICATION, .CANCELLATION, .SHUTDOWN, .RELEASE, .REJECTION] {
@@ -20915,6 +20915,8 @@ test_repeated_shutdown_interleavings :: (direct := false, negative_control := fa
 	);
 }
 
+OPEN_DESCRIPTION_ALLOCATIONS :: 11;
+
 test_shutdown_reserve_failures :: () {
 	ceilings: Service.Limits;
 	for * ceilings.values {
@@ -20939,7 +20941,7 @@ test_shutdown_reserve_failures :: () {
 			assert(!service.sessions.count && !service.owned_allocations && !service.owned_bytes);
 			assert_no_owned_allocations();
 		} else {
-			assert(ok && probe.allocations == 5);
+			assert(ok && probe.allocations == OPEN_DESCRIPTION_ALLOCATIONS);
 			session := Service.session_of(service, opened.session);
 			assert(session.registry.slots.count == 2 && session.registrations.count == 2);
 			assert(session.registry.slots[0].live && !session.registry.slots[1].live && !session.registry.free_slots.count);
@@ -21721,7 +21723,7 @@ test_open_output_failures :: () {
 		assert_no_owned_allocations();
 	}
 
-	for 1..8 {
+	for 1..9 {
 		fail_at := it;
 		before_attempts: s64;
 		Service.with_lock(
@@ -21754,7 +21756,7 @@ test_open_output_failures :: () {
 	service.fail_worker_startup = true;
 	started, failed_start, start_error := Service.open_session(service, options,, allocator);
 	assert(!started && start_error.code == .ADMISSION_DENIED && start_error.admission.kind == .RESOURCE_EXHAUSTED);
-	assert(probe.allocations == 5 && !failed_start.session.generation);
+	assert(probe.allocations == OPEN_DESCRIPTION_ALLOCATIONS && !failed_start.session.generation);
 	Service.free_description(*failed_start.description,, allocator);
 	assert(!probe.backing.live_bytes && !probe.backing.sizes.count);
 	assert(!service.sessions.count && !service.owned_allocations && !service.owned_bytes);
@@ -21767,7 +21769,7 @@ test_open_output_failures :: () {
 		service.fail_worker_init = it;
 		native_ok, native_opened, native_error := Service.open_session(service, options,, allocator);
 		assert(!native_ok && native_error.code == .ADMISSION_DENIED && native_error.admission.kind == .RESOURCE_EXHAUSTED);
-		assert(probe.allocations == 5 && !native_opened.session.generation && !native_opened.description.session_identity.count);
+		assert(probe.allocations == OPEN_DESCRIPTION_ALLOCATIONS && !native_opened.session.generation && !native_opened.description.session_identity.count);
 		assert(service.incarnation.session_counter.next == token + 1);
 		assert(!probe.backing.live_bytes && !probe.backing.sizes.count);
 		assert(!service.sessions.count && !service.owned_allocations && !service.owned_bytes);
@@ -21783,7 +21785,7 @@ test_open_output_failures :: () {
 		ok, opened, error := Service.open_session(service, options,, allocator);
 		assert(service.incarnation.session_counter.next == token + 1, "\e[91mA failed open reused a session identity.\e[0m");
 		if ok {
-			assert(fail_at == 6 && probe.allocations == 5);
+			assert(fail_at == OPEN_DESCRIPTION_ALLOCATIONS + 1 && probe.allocations == OPEN_DESCRIPTION_ALLOCATIONS);
 			assert(service.sessions.count == 1 && opened.session.generation == 1);
 			key := Service.make_key("session", service.incarnation.namespace, Service.little_endian(token, 8,, temp));
 			assert(opened.session.owner_token == token && Service.bytes_equal(opened.session.session.([]u8), key));
@@ -21809,7 +21811,7 @@ test_open_output_failures :: () {
 		assert(!service.sessions.count && !service.owned_allocations && !service.owned_bytes);
 		assert_no_owned_allocations();
 		fail_at += 1;
-		assert(fail_at <= 6);
+		assert(fail_at <= OPEN_DESCRIPTION_ALLOCATIONS + 1);
 	}
 
 	assert(!service.sessions.count && !service.owned_allocations && !service.owned_bytes);
@@ -22195,6 +22197,14 @@ test_retained_source_oversized_budget :: () {
 	release(fixture, reset_accepted.ticket);
 	assert(read_source_quota(fixture) == FIRST.count);
 
+	pinned_retry := Service.begin_batch(fixture.host);
+	assert(Service.set_overlay(*pinned_retry, "a.jai", SECOND));
+	pinned_ok, pinned_accepted, pinned_error := Service.submit_batch(*pinned_retry);
+	assert(!pinned_ok && !pinned_accepted.budget_pressure);
+	assert(pinned_error.code == .ADMISSION_DENIED && pinned_error.admission.kind == .LIMIT && pinned_error.admission.limit == .RETAINED_SOURCE_BYTES);
+	free(pinned_error.path.data);
+	assert(read_source_quota(fixture) == FIRST.count);
+
 	release(fixture, world);
 	release(fixture, accepted.ticket);
 	assert(!read_source_quota(fixture));
@@ -22209,6 +22219,89 @@ test_retained_source_oversized_budget :: () {
 	release(fixture, retry_accepted.ticket);
 	close(fixture);
 	assert_no_owned_allocations();
+}
+
+test_owned_payload_oversized_budget :: () {
+	request: Service.Limit_Request;
+	request.values[Service.Limit_Name.OWNED_BYTES] = 32 << 20;
+	fixture := open("owned-payload-oversized-budget", requested_limits = request);
+	heap := *fixture.session.heap;
+	assert(heap.payload_exceptions && heap.byte_limit < heap.technical_limit);
+	configured := heap.byte_limit;
+	ordinary := Service.owner_allocator(fixture.session);
+	payload := ordinary.proc(.ALLOCATE, size_of(Service.Owned_Payload), 0, null, ordinary.data).(*Service.Owned_Payload);
+	assert(!!payload);
+	payload.* = {heap = heap};
+	baseline := heap.charged_bytes;
+	heap.byte_limit = baseline;
+	allocation_ledger.reject_allocations = true;
+	assert(!Service.owned_payload_allocate(.ALLOCATE, 1, 0, null, payload));
+	allocation_ledger.reject_allocations = false;
+	assert(heap.charged_bytes == baseline && !heap.oversized && !payload.oversized && payload.references == 1);
+	too_large := heap.technical_limit - baseline;
+	assert(!Service.owned_payload_allocate(.ALLOCATE, too_large, 0, null, payload));
+	assert(heap.charged_bytes == baseline && !heap.oversized);
+	accepted := Service.owned_payload_allocate(.ALLOCATE, 1, 0, null, payload);
+	assert(accepted && heap.oversized == payload && payload.oversized);
+	assert(Service.release_owned_payload(payload));
+	free(accepted,, ordinary);
+	assert(!heap.oversized && heap.charged_bytes == baseline - size_of(Service.Owned_Payload) - size_of(Service.Owned_Allocation));
+	heap.byte_limit = configured;
+	Service.arm_pause(fixture.session, .SELECTED);
+	ticket := submit(fixture, "answer :: 42;");
+	assert(Service.await_pause(fixture.session, .SELECTED));
+	Service.with_lock(*heap.gate, #code {
+		heap.byte_limit = heap.charged_bytes + size_of(Service.Member_Syntax) + size_of(Service.Owned_Payload) + 2 * size_of(Service.Owned_Allocation);
+	});
+	Service.resume_pause(fixture.session, .SELECTED);
+	observation := await(fixture, ticket);
+	assert(observation.update.kind == .PUBLISHED && observation.update.budget_pressure == .OWNED_BYTES);
+	Service.free_observation(*observation);
+	Service.with_lock(*heap.gate, #code {
+		assert(heap.oversized && heap.charged_bytes > heap.byte_limit && heap.charged_bytes <= heap.technical_limit);
+	});
+
+	assert(!ordinary.proc(.ALLOCATE, 1, 0, null, ordinary.data));
+	competing := Service.Owned_Payload.{heap = heap};
+	assert(!Service.owned_payload_allocate(.ALLOCATE, 1, 0, null, *competing));
+	assert(competing.references == 1 && !competing.oversized);
+	release(fixture, ticket);
+	close(fixture);
+	print("A12 owned syntax byte exception, protected denial and shutdown \e[92mPASS\e[0m\n");
+}
+
+test_diagnostics_payload_oversized_budget :: () {
+	request: Service.Limit_Request;
+	request.values[Service.Limit_Name.OWNED_BYTES] = 32 << 20;
+	fixture := open("diagnostics-payload-oversized-budget", requested_limits = request);
+	source: [..]u8;
+	defer array_free(source);
+
+	for index: 1..64 {
+		for tprint("value_% :: %;\n", index, index) {
+			array_add(*source, it);
+		}
+	}
+
+	ticket := submit(fixture, xx source);
+	world := world_of(fixture, ticket);
+	Service.arm_pause(fixture.session, .SELECTED);
+	started := query(fixture, world, .SYNTAX_DIAGNOSTICS);
+	assert(started.kind == .PENDING && Service.await_pause(fixture.session, .SELECTED));
+	Service.free_observation(*started.observation);
+	heap := *fixture.session.heap;
+	Service.with_lock(*heap.gate, #code {
+		heap.byte_limit = heap.charged_bytes + 2048;
+	});
+	Service.resume_pause(fixture.session, .SELECTED);
+	observation := await(fixture, started.waiter);
+	assert(observation.query.kind == .AVAILABLE && observation.query.budget_pressure == .OWNED_BYTES, "Diagnostics budget outcome: %", observation.query);
+	Service.free_observation(*observation);
+	release(fixture, started.waiter);
+	release(fixture, world);
+	release(fixture, ticket);
+	close(fixture);
+	print("A12 diagnostics byte exception with pre-reserved result receipt \e[92mPASS\e[0m\n");
 }
 
 test_owned_byte_limit :: () {
@@ -26184,6 +26277,15 @@ main :: () {
 	allocation_ledger.delegate = context.default_allocator;
 	Service.service_test_allocator = {proc = spy_allocate, data = *allocation_ledger};
 	arguments := get_command_line_arguments();
+	if arguments.count == 2 && arguments[1] == "--owned-payload-budget" {
+		test_owned_payload_oversized_budget();
+		test_diagnostics_payload_oversized_budget();
+		deinit(*allocation_ledger.sizes);
+		destroy(*allocation_ledger.gate);
+		return;
+	}
+
+
 	phase7_w5_configured = arguments.count == 2 && arguments[1] == "--phase7-w5-configured";
 	if phase7_w5_configured {
 		print("W5 worker quotas: configured concurrent acquisitions\n");

@@ -26,8 +26,8 @@ CHECK_DIFFERENTIAL_MEMORY :: true;
 
 // Identifies which observation layer produced a parser/compiler mismatch.
 Comparison_Layer :: enum u8 {
-	SYNTAX;
-	SEMANTIC;
+	SYNTAX;		// Compare syntax observable in both parser and compiler output.
+	SEMANTIC; // Compare a fixture with compiler-derived semantic expectations.
 }
 
 // Represents a comparable field after removing implementation-specific layout or spelling differences.
@@ -816,8 +816,21 @@ capture_compiler_error :: (code: string, log_output := false, require_error_diag
 	result: Compiler_Diagnostic_Result;
 	result.storage = storage;
 	result.temporary_storage = temporary_storage;
+	compiler_name :: #run ifx OS == .WINDOWS
+		then "jai.exe"
+		else ifx OS == .MACOS
+			then "jai-macos"
+			else "jai-linux";
+	arguments: [..]string;
+	defer array_free(arguments);
+
+	array_add(*arguments, tprint("%../../../bin/%", #filepath, compiler_name));
+	#if CPU == .X64 {
+		array_add(*arguments, "-x64");
+	}
+	array_add(*arguments, fixture_path);
 	result.process_result, result.standard_output, result.standard_error = run_command(
-		"jai", "-x64", fixture_path,
+		..arguments,
 		capture_and_return_output = true,
 		print_captured_output = log_output
 	);

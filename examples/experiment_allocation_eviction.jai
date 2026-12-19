@@ -46,9 +46,9 @@ Record_Pool :: Bucket_Array(Record, 8);
 
 // Selects the storage strategy tested under the same eviction workload.
 Storage_Mode :: enum {
-	ARENA;
-	TYPED;
-	HYBRID;
+	ARENA;	// Allocate the measured backing in arenas.
+	TYPED;	// Allocate backing per typed allocation class.
+	HYBRID; // Combine arena backing with separately managed typed backing.
 }
 
 RECORD_COUNT :: 32;

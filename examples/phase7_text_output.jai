@@ -1,3 +1,6 @@
+// Writes versioned Phase 7 evidence, hashes inputs and normalises child output for marker checks.
+// A shared writer lets the checker attribute a result to a specific executable, corpus and run.
+
 #import "xxHash";
 
 evidence_xxh64 :: (data: string) -> string {

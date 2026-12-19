@@ -37,9 +37,9 @@ VERIFY_ONLY :: #run -> bool {
 
 // Selects incremental reuse or a comparison path for applying the same source edits.
 Update_Mode :: enum {
-	FULL;
-	TOKENS;
-	AST;
+	FULL;	// Lex and parse the replacement from scratch.
+	TOKENS; // Reuse eligible tokens but rebuild the tree.
+	AST;	// Also reuse eligible syntax subtrees.
 }
 
 UPDATE_MODES :: Update_Mode.[.FULL, .TOKENS, .AST];

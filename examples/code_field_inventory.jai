@@ -1,3 +1,6 @@
+// Lists compiler code layouts and reachable parser field types using SDK reflection.
+// Reflection gives the syntax registry an SDK-derived inventory instead of a hand-maintained field list.
+
 #import "Basic";
 #import "Compiler";
 #import "String";

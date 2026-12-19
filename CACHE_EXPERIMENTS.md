@@ -1165,12 +1165,14 @@ No production cache API or migration plan was added.
 ### E13 Results: Explicit `using,map` Wrapper
 
 Completed 2026-10-20 on Windows with the same installed Jai beta 0.2.030 compiler and fast x64 backend.
-Runner: [experiment_using_map.ps1](examples/experiment_using_map.ps1).
+Runner: [experiment_using_map.jai](examples/experiment_using_map.jai).
+The Jai runner reproduces the authored probes and audits its own versioned text receipts; the historical results below refer to the original JSON evidence.
 From the examples directory:
 
 ```bash
-pwsh -NoProfile -File experiment_using_map.ps1
-pwsh -NoProfile -File experiment_using_map.ps1 -Mode Audit -RunDirectory .build/using_map/7123e26ddfbd4d16a824c1dfaa907127
+../../../bin/jai.exe experiment_using_map.jai -x64 -output_path .build -exe experiment_using_map
+./.build/experiment_using_map.exe run .build/using-map-new
+./.build/experiment_using_map.exe audit .build/using-map-new
 ```
 
 Hypothesis: for an explicitly supported member set, a generated mutable name array produces the same ordered mapping as real `using,map` when the callback's module context is preserved.

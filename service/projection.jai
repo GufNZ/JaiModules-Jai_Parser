@@ -62,6 +62,7 @@ KNOWN_VALUE_FLAGS :u32: 0x1070_001F;
 
 // Identifies an observed token without exposing the parser's internal token numbering.
 Token_Tag :: struct {
+	// Identifies how to interpret the stable token tag rather than a producer-local enum value.
 	kind: enum u8 {
 		BYTE_CHAR;	// A single-byte character token identified by its byte value.
 		NAMED;		// A registered token identified by its stable name.
@@ -96,6 +97,7 @@ Token_Span_Observation :: struct {
 
 // Carries the decoded token payload separately from exact source spelling.
 Token_Value :: struct {
+	// Selects a decoded payload independently of the source spelling and token tag.
 	kind: enum u8 {
 		NAME;				// Decoded identifier bytes.
 		UNSIGNED_INTEGER;	// Unsigned numeric value in the bits field.
@@ -131,6 +133,7 @@ Synthetic_Token_Record :: struct {
 
 // Connects a projected syntax repair to the affected source and related observations.
 Recovery_Observation :: struct {
+	// Identifies the recorded parser repair or error span represented by this observation.
 	kind: enum u8 {
 		MISSING_TOKEN;			// A missing token was inferred at an insertion point.
 		EXPECTED_EXPRESSION;	// The parser needed an expression at this point.

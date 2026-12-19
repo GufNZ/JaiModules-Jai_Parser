@@ -38,25 +38,25 @@ Parser_Asm_Feature :: struct {
 
 // Selects the parsed assembly statement payload, with an unparsed case for recovery.
 Parser_Asm_Statement_Kind :: enum u8 {
-	UNPARSED;
-	INSTRUCTION;
-	REGISTER_DECLARATION;
-	REGISTER_PINNING;
+	UNPARSED;				// Recovery retained the statement without a recognised payload.
+	INSTRUCTION;			// Mnemonic with its parsed operands.
+	REGISTER_DECLARATION;	// Statement introducing a named register.
+	REGISTER_PINNING;		// Statement binding a value to a register.
 }
 
 // Selects how an assembly operand was written so consumers can interpret its payload.
 Parser_Asm_Operand_Kind :: enum u8 {
-	UNPARSED;
-	VALUE;
-	REGISTER_DECLARATION;
-	REGISTER_PINNING;
-	MEMORY;
+	UNPARSED;				// Recovery retained the operand without a recognised payload.
+	VALUE;					// Operand backed by a Jai expression.
+	REGISTER_DECLARATION;	// Operand declaring a named register.
+	REGISTER_PINNING;		// Operand with a register constraint.
+	MEMORY;					// Operand using the assembly address syntax.
 }
 
 // Distinguishes a literal mnemonic size from one supplied through a polymorphic name.
 Parser_Asm_Mnemonic_Size_Kind :: enum u8 {
-	FIXED;
-	POLYMORPHIC;
+	FIXED;			// The suffix gives a literal size.
+	POLYMORPHIC; // The suffix names a size parameter.
 }
 
 // Preserves the optional size suffix separately from the mnemonic and names its parameter when polymorphic.
@@ -68,13 +68,13 @@ Parser_Asm_Mnemonic_Size :: struct {
 
 // Classifies textual operand modifiers without requiring the caller to reparse their spelling.
 Parser_Asm_Operand_Modifier_Kind :: enum u8 {
-	BANG;
-	BANG_N;
-	BANG_D;
-	BANG_U;
-	BANG_Z;
-	AMPERSAND;
-	AMPERSAND_STAR;
+	BANG;			// Bare `!` modifier.
+	BANG_N;			// `!n` modifier.
+	BANG_D;			// `!d` modifier.
+	BANG_U;			// `!u` modifier.
+	BANG_Z;			// `!z` modifier.
+	AMPERSAND;		// Bare `&` modifier.
+	AMPERSAND_STAR; // `&*` modifier.
 }
 
 // Couples an assembly expression with its token provenance, including when recovery leaves no expression.
@@ -145,25 +145,25 @@ Parser_Asm_Statement :: struct {
 
 // Tells a caller whether the tree is complete, partial, recovered, or unusable after a fatal failure.
 Parse_Status :: enum u8 {
-	COMPLETE;
-	INCOMPLETE;
-	RECOVERED;
-	FATAL;
+	COMPLETE;	// The parser did not mark the input incomplete or erroneous.
+	INCOMPLETE; // Input ended while the parser still needed syntax.
+	RECOVERED;	// An error was recorded and the parser could retain syntax.
+	FATAL;		// The parse failed fatally; do not rely on a usable tree.
 }
 
 // Identifies the input repair associated with a diagnostic, if any.
 Recovery_Action :: enum u8 {
-	NONE;
-	INSERT_MISSING_TOKEN;
-	SKIP_TOKENS;
+	NONE;					// Diagnostic without an associated input repair.
+	INSERT_MISSING_TOKEN; // Record a synthetic token at a source boundary.
+	SKIP_TOKENS;			// Consume source tokens to resume at a grammar boundary.
 }
 
 // Selects recovery boundaries appropriate to the grammar construct being abandoned.
 Synchronization_Context :: enum u8 {
-	EXPRESSION;
-	STATEMENT;
-	DECLARATION;
-	BLOCK;
+	EXPRESSION;		// Stop at an expression boundary or enclosing delimiter.
+	STATEMENT;		// Resume at a statement boundary.
+	DECLARATION; // Resume at a declaration boundary.
+	BLOCK;			// Seek a boundary of the enclosing block.
 }
 
 // Records a loop iteration's starting cursor so parser_ensure_progress can consume one token, or stop at end of input, when parsing makes no progress during recovery.
@@ -182,10 +182,10 @@ Synthetic_Token :: struct {
 Recovery_Record :: struct {
 	// Distinguishes inserted, skipped, and otherwise erroneous syntax.
 	kind: enum u8 {
-		MISSING_TOKEN;
-		EXPECTED_EXPRESSION;
-		SKIPPED_TOKENS;
-		ERROR_SPAN;
+		MISSING_TOKEN;			// Points to an insertion in the synthetic-token table.
+		EXPECTED_EXPRESSION; // Marks an absent or malformed expression.
+		SKIPPED_TOKENS;			// Covers source consumed to resume parsing.
+		ERROR_SPAN;				// Marks erroneous source retained in the tree.
 	}
 
 	span:					Token_Span;	// Source token range affected by the event.
@@ -208,8 +208,8 @@ Recovery_Record :: struct {
 Restart_Point :: struct {
 	// Identifies which grammar production owns this restart boundary.
 	kind: enum u8 {
-		DECLARATION;
-		BLOCK;
+		DECLARATION; // The recorded span belongs to a declaration.
+		BLOCK;			// The recorded span belongs to a block.
 	}
 
 	span: Token_Span;
@@ -243,16 +243,20 @@ Parse_Diagnostic_Info :: struct {
 Parse_Diagnostic :: struct {
 	// Identifies the specific condition that caused the diagnostic.
 	kind: enum u8 {
-		EXPECTED_TOKEN;
-		EXPECTED_EXPRESSION;
-		UNEXPECTED_TOKEN;
-		UNNECESSARY_SEMICOLON;
-		LEXER_ERROR;
-		REMOVED_BACKTICK_STATEMENT;
-		DEPRECATED_BACKTICK_IDENTIFIER;
+		EXPECTED_TOKEN;					// A grammar production needed a different token.
+		EXPECTED_EXPRESSION;			// A grammar production needed an expression.
+		UNEXPECTED_TOKEN;				// The token is not accepted in this context.
+		UNNECESSARY_SEMICOLON;			// The optional semicolon warning was enabled.
+		LEXER_ERROR;					// The lexer reported a source error during materialisation.
+		REMOVED_BACKTICK_STATEMENT;		// The input uses a backtick statement form that is no longer accepted.
+		DEPRECATED_BACKTICK_IDENTIFIER; // The input uses the older backtick identifier form.
 	}
 
-	severity:				enum u8 { ERROR; WARNING; } = .ERROR;	// Distinguishes failures from advisory messages about otherwise usable syntax.
+	// Distinguishes failures from advisory messages about otherwise usable syntax.
+	severity: enum u8 {
+		ERROR;		// Input failed a lexer or grammar requirement.
+		WARNING; // Advisory diagnostic; not itself a parse failure.
+	} = .ERROR;
 	span:					Token_Span;								// Primary location in the real token stream.
 	message:				string;									// Human-readable description of the condition.
 	lexer_line:				s32;									// Direct lexer line for errors not anchored to a normal token.
@@ -1260,7 +1264,7 @@ reuse_simple_declaration :: (parser: *Parser) -> *Parser_Node {
 						|| it.node.one_past_last_token.(s64) != argument_first + 1
 						|| old.tokens[argument_first].type != .IDENT
 						|| it_index < argument_count - 1 && old.tokens[argument_first + 1].type != #char ","
-					 ) {
+						) {
 						return null;
 					}
 				}
@@ -2790,7 +2794,7 @@ parse_asm_instruction_span :: (parser: *Parser, statement: *Parser_Asm_Statement
 			case #char ")";	if parenthesis_depth	parenthesis_depth -= 1;
 
 			case #char "[";							bracket_depth += 1;
-			case #char "]";	if bracket_depth  		bracket_depth -= 1;
+			case #char "]";	if bracket_depth		bracket_depth -= 1;
 
 			case #char "{";							brace_depth += 1;
 			case #char "}";	if brace_depth			brace_depth -= 1;
@@ -3234,7 +3238,7 @@ has_switch_case_block :: (parser: *Parser) -> bool {
 			case .ISEQUAL;
 				if !parenthesis_depth && !bracket_depth {
 					opening := parser_peek(parser, lookahead + 1);
-					if opening.type != #char "{"  {
+					if opening.type != #char "{"	{
 						return false;
 					}
 
@@ -6243,7 +6247,7 @@ parser_synchronise :: (parser: *Parser, synchronization_context: Synchronization
 			case #char ")";	if parenthesis_depth	parenthesis_depth -= 1;
 
 			case #char "[";							bracket_depth += 1;
-			case #char "]";	if bracket_depth 		bracket_depth -= 1;
+			case #char "]";	if bracket_depth		bracket_depth -= 1;
 
 			case #char "{";							brace_depth += 1;
 			case #char "}";

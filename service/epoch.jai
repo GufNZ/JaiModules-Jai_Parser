@@ -377,6 +377,7 @@ prepare_native_service_path :: (path: string) -> Native_Service_Path {
 
 #if TEST_HOOKS && OS == .WINDOWS {
 	#scope_module
+	// Traces native issuer operations so tests can tell a read from a durable epoch replacement.
 	Epoch_File_Attempt :: enum {
 		LOCK_OPEN;		// Open the file used to serialise epoch issuers.
 		READ_OPEN;		// Open the existing issuer state for reading.

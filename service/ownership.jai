@@ -12,7 +12,10 @@ Owned_Allocation :: struct {
 	next:		*Owned_Allocation;
 	size:		s64;
 	heap:		*Owned_Heap;
+	payload:	*Owned_Payload #align 16;
 }
+
+#assert size_of(Owned_Allocation) % 16 == 0;
 
 // Accounts for owner allocations even while allocator delegates run outside the heap gate.
 // Holding the gate across a delegate would obstruct reentry; forgetting the pending charge would let another operation spend the same quota.
@@ -26,6 +29,17 @@ Owned_Heap :: struct {
 	bytes:			s64;
 	byte_limit:		s64 = S64_MAX;
 	charged_bytes:	s64;
+	technical_limit: s64;
+	oversized:		*Owned_Payload;
+	payload_exceptions: bool;
+}
+
+// Tracks provisional and live allocations for one independently retained syntax payload.
+Owned_Payload :: struct {
+	heap:				*Owned_Heap;
+	references:			s64 = 1;
+	oversized:			bool;
+	pending_exception:	s64;
 }
 
 #if TEST_HOOKS {
@@ -34,6 +48,14 @@ Owned_Heap :: struct {
 }
 
 free_description :: (description: *Session_Description) {
+	free(description.capabilities.provider.authority_identity.data);
+	free(description.capabilities.tuples.data);
+	for description.capabilities.syntax_adapters {
+		free(it.data);
+	}
+	free(description.capabilities.syntax_adapters.data);
+	free(description.capabilities.queries.data);
+	free(description.capabilities.clock_identity.data);
 	free(description.session_identity.data);
 	free(description.workspace.data);
 	free(description.provider_namespace.data);
@@ -2734,6 +2756,11 @@ try_output_description :: (
 	result.provider_namespace = [];
 	result.accepted_frontier = [];
 	result.clock_identity = [];
+	result.capabilities.provider.authority_identity = [];
+	result.capabilities.clock_identity = [];
+	result.capabilities.tuples = [];
+	result.capabilities.syntax_adapters = [];
+	result.capabilities.queries = [];
 	result.tracked_document_states = [];
 	sources := ([]u8).[
 		xx source.session_identity,
@@ -2741,6 +2768,8 @@ try_output_description :: (
 		source.provider_namespace,
 		source.accepted_frontier,
 		source.clock_identity,
+		source.capabilities.provider.authority_identity,
+		source.capabilities.clock_identity,
 	];
 
 	destinations := (*[]u8).[
@@ -2749,6 +2778,8 @@ try_output_description :: (
 		*result.provider_namespace,
 		*result.accepted_frontier,
 		*result.clock_identity,
+		*result.capabilities.provider.authority_identity,
+		*result.capabilities.clock_identity,
 	];
 
 	for sources {
@@ -2770,6 +2801,49 @@ try_output_description :: (
 
 
 		destinations[it_index].* = bytes;
+	}
+
+
+	if measure {
+		for s64.[source.capabilities.tuples.count * size_of(Schema_Tuple), source.capabilities.queries.count * size_of(Query_Kind), source.capabilities.syntax_adapters.count * size_of([]u8)] {
+			if it && reserve_description_storage(measure, it) < 0 {
+				return false, {};
+			}
+		}
+
+
+		for source.capabilities.syntax_adapters {
+			if it.count && reserve_description_storage(measure, it.count) < 0 {
+				return false, {};
+			}
+		}
+	} else {
+		ok:, result.capabilities.tuples = try_output_array(allocator, source.capabilities.tuples.count, Schema_Tuple);
+		if ok {
+			for source.capabilities.tuples {
+				result.capabilities.tuples[it_index] = it;
+			}
+			ok, result.capabilities.queries = try_output_array(allocator, source.capabilities.queries.count, Query_Kind);
+		}
+		if ok {
+			for source.capabilities.queries {
+				result.capabilities.queries[it_index] = it;
+			}
+			ok, result.capabilities.syntax_adapters = try_output_array(allocator, source.capabilities.syntax_adapters.count, []u8);
+		}
+		if ok {
+			for source.capabilities.syntax_adapters {
+				ok, result.capabilities.syntax_adapters[it_index] = try_output_bytes(allocator, it);
+				if !ok {
+					break;
+				}
+			}
+		}
+
+		if !ok {
+			free_description(*result,, allocator);
+			return false, {};
+		}
 	}
 
 
@@ -3092,7 +3166,41 @@ output_allocator :: () -> Allocator {
 }
 
 owned_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {
-	heap := data.(*Owned_Heap);
+	return allocate_owned(mode, size, old_size, old_memory, data.(*Owned_Heap));
+}
+
+owned_payload_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *void, data: *void) -> *void {
+	payload := data.(*Owned_Payload);
+	return allocate_owned(mode, size, old_size, old_memory, payload.heap, payload);
+}
+
+release_owned_payload :: (payload: *Owned_Payload) -> bool {
+	heap := payload.heap;
+	retire: bool;
+	oversized: bool;
+	lock(*heap.gate, #code {
+		oversized = payload.oversized;
+		payload.references -= 1;
+		retire = !payload.references;
+		if retire && heap.oversized == payload {
+			heap.oversized = null;
+		}
+	});
+	if retire {
+		free(payload,, Allocator.{proc = owned_allocate, data = heap});
+	}
+
+	return oversized;
+}
+
+allocate_owned :: (
+	mode: Allocator_Mode,
+	size: s64,
+	old_size: s64,
+	old_memory: *void,
+	heap: *Owned_Heap,
+	payload: *Owned_Payload = null
+) -> *void {
 	if mode != .ALLOCATE && mode != .RESIZE && mode != .FREE {
 		return heap.delegate.proc(mode, size, old_size, old_memory, heap.delegate.data);
 	}
@@ -3107,15 +3215,30 @@ owned_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *
 	old: *Owned_Allocation;
 	if mode != .FREE {
 		charged := size + size_of(Owned_Allocation);
+		claimed := false;
 		lock(
 			*heap.gate,
 			#code {
 				if charged > heap.byte_limit - heap.charged_bytes {
-					return null;
+					if (
+						!payload || !heap.payload_exceptions
+						|| charged > heap.technical_limit - heap.charged_bytes
+						|| (heap.oversized && heap.oversized != payload)
+					) {
+						return null;
+					}
+
+
+					claimed = true;
+					heap.oversized = payload;
+					payload.pending_exception += 1;
 				}
 
 
 				heap.charged_bytes += charged;
+				if payload {
+					payload.references += 1;
+				}
 			}
 		);
 
@@ -3125,10 +3248,27 @@ owned_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *
 				*heap.gate,
 				#code {
 					heap.charged_bytes -= charged;
+					if claimed {
+						payload.pending_exception -= 1;
+						if !payload.pending_exception && !payload.oversized {
+							heap.oversized = null;
+						}
+					}
 				}
 			);
+			if payload {
+				release_owned_payload(payload);
+			}
 
 			return null;
+		}
+
+
+		if claimed {
+			lock(*heap.gate, #code {
+				payload.pending_exception -= 1;
+				payload.oversized = true;
+			});
 		}
 	}
 
@@ -3142,7 +3282,7 @@ owned_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *
 			}
 
 			if result {
-				result.* = {size = size, next = heap.first, heap = heap};
+				result.* = {size = size, next = heap.first, heap = heap, payload = payload};
 				if heap.first {
 					heap.first.previous = result;
 				}
@@ -3183,6 +3323,7 @@ owned_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *
 
 	if old {
 		charged := old.size + size_of(Owned_Allocation);
+		old_payload := old.payload;
 		heap.delegate.proc(.FREE, 0, charged, old, heap.delegate.data);
 		lock(
 			*heap.gate,
@@ -3190,6 +3331,9 @@ owned_allocate :: (mode: Allocator_Mode, size: s64, old_size: s64, old_memory: *
 				heap.charged_bytes -= charged;
 			}
 		);
+		if old_payload {
+			release_owned_payload(old_payload);
+		}
 	}
 
 	return ifx result then result.(*u8) + size_of(Owned_Allocation);
